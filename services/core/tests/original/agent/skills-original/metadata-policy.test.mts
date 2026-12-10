@@ -5,7 +5,7 @@ import {parseDocument, SkillParseError} from '../../../../src/agent/skills.mts';
 import {apply} from '../../../../src/agent/skills/policy.mts';
 const parse = (text: string) => parseDocument('project', 'proofread/SKILL.md', 'proofread', Buffer.from(text));
 const parsedError = (kind: 'Invalid' | 'Encoding' | 'Budget') => (cause: unknown) => cause instanceof SkillParseError && cause.kind === kind;
-const skill = () => parseDocument('paper', 'review/SKILL.md', 'review', Buffer.from('---\ndescription: Review\n---\nBody'));
+const skill = () => parseDocument('workspace', 'review/SKILL.md', 'review', Buffer.from('---\ndescription: Review\n---\nBody'));
 
 test('folded_metadata_crlf_body_and_exact_version_are_preserved', () => {
   const text = '---\r\ndescription: >-\r\n  Check prose\r\n  for clarity.\r\n---\r\nUse exact terminology.\r\n', first = parse(text);

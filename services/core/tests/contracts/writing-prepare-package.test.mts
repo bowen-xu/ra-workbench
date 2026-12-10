@@ -31,7 +31,6 @@ import {SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PluginDataError, PluginDeclaredError} from '../../src/plugin-data/errors.mts';
 import {WorkspaceSubmissionError, WorkspaceSubmissionService, count, db, fixture, request, v4, wireRequest, type Fixture} from '../original/agent/writing-submission-original/preparation-original-fixture.mts';
-import {sql} from '../original/agent/writing-submission-original/preparation-original-sql.mts';
 import {borrowMutable, must} from '../original/agent/model-contracts-original/fixture.mts';
 import type {WorkspaceSubmissionRequest} from '../../src/agent/workspace-submission.mts';
 import {KIND, kindsWith, scopeKinds} from './package-kind-fixture.mts';
@@ -178,7 +177,7 @@ test('the stand-in declares the materialization\'s refusals as the writing packa
   const changed = await refusalOf(f.store, f, stale);
   // A conversation that was archived after the request was formed.
   const formed = request(f, v4());
-  await db(f, connection => connection.run(sql('contract', 6), []));
+  await db(f, connection => connection.run('update agent_conversations set archived=1', []));
   const archived = await refusalOf(f.store, f, formed);
   for (const [refusal, id] of [[changed, staleId], [archived, formed.requestId]] as const) {
     assert.equal(refusal.phase, 'workspace-prepare-materialize', refusal.safeCause);

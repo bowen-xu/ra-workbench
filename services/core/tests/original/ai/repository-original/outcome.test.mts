@@ -18,7 +18,7 @@ import {finishRun} from '../runtime-original/fixture.mts';
 import {statusForOutcome} from '../../../../src/agent/repository/legacy-ai-runs.mts';
 import {AiError} from '../../../../src/ai/error.mts';
 import {scalar, rowValues, database, expectAiError, denySchemaAfterWrite, clearAuthorizer} from './fixture.mts';
-const generatingSql = "insert into ai_runs (id,task_kind,status,provider_id,model_id,pipeline_version,prompt_version,output_schema_version,user_goal,scope_hash,input_item_count,max_input_tokens,max_output_tokens,timeout_ms,created_at,updated_at) values(?1,'paper_overview','generating','fixture-generation','fixture-v1','test','test',1,'',?2,0,100,100,1000,'now','now')";
+const generatingSql = "insert into ai_runs (id,task_kind,status,provider_id,model_id,pipeline_version,prompt_version,output_schema_version,user_goal,scope_hash,input_item_count,max_input_tokens,max_output_tokens,timeout_ms,created_at,updated_at) values(?1,'selection_explanation','generating','fixture-generation','fixture-v1','test','test',1,'',?2,0,100,100,1000,'now','now')";
 // sqlite/sqlite 3.50.2 src/sqlite.h.in: SQLITE_BUSY | (2 << 8).
 const SQLITE_BUSY_SNAPSHOT = 5 | (2 << 8);
 async function guardedFixture() {
@@ -53,7 +53,7 @@ test('guarded_terminal_known_conflict_does_not_block_the_data_owner', async () =
 test('late_terminal_update_does_not_rewrite_an_existing_outcome_or_stage', async () => {
   const db = await database(); try {
     const run = randomUUID(), stage = randomUUID();
-    await db.run("insert into ai_runs (id,task_kind,status,provider_id,model_id,pipeline_version,prompt_version,output_schema_version,user_goal,scope_hash,input_item_count,max_input_tokens,max_output_tokens,timeout_ms,created_at,updated_at) values(?1,'paper_overview','failed','fixture-generation','fixture-v1','test','test',1,'',?2,0,100,100,1000,'now','now')", [run, 'a'.repeat(64)]);
+    await db.run("insert into ai_runs (id,task_kind,status,provider_id,model_id,pipeline_version,prompt_version,output_schema_version,user_goal,scope_hash,input_item_count,max_input_tokens,max_output_tokens,timeout_ms,created_at,updated_at) values(?1,'selection_explanation','failed','fixture-generation','fixture-v1','test','test',1,'',?2,0,100,100,1000,'now','now')", [run, 'a'.repeat(64)]);
     await db.run("insert into ai_run_stages (id,run_id,stage_kind,attempt,status,created_at) values(?1,?2,'generating',1,'running','now')", [stage, run]);
     const error = await expectAiError(finishRun(db, run, 'canceled', 'late_cancel', null, null)); assert.equal(error.code(), 'ai_run_terminal_conflict'); assert.ok(error.userMessage().includes(run));
     await expectAiError(finishRun(db, run, 'failed', null, null, null), 'RunTerminalConflict');
@@ -72,7 +72,7 @@ test('terminal_projection_rejects_a_changed_shared_binding_snapshot', async () =
           injected = true;
           // The physical callback waits for the peer's commit before returning.
           // Both connections retain their actual worker and WAL snapshot owners.
-          await peer.run("insert into agent_legacy_ai_run_bindings(ai_run_id,conversation_id,request_id,task_kind) values(?1,?2,?3,'paper_overview')", [run, conversation, request]);
+          await peer.run("insert into agent_legacy_ai_run_bindings(ai_run_id,conversation_id,request_id,task_kind) values(?1,?2,?3,'selection_explanation')", [run, conversation, request]);
         } return Authorization.Allow;
       });
       let failure: unknown; try {await finishRun(db, run, 'failed', null, null, null);} catch (error) {failure = error;}
@@ -100,7 +100,7 @@ test('completed_shared_turn_without_candidate_cannot_finish_as_reviewable', asyn
     const run = randomUUID(), conversation = randomUUID(), request = randomUUID(), turn = randomUUID(), snapshot = randomUUID();
     await db.run("insert into agent_conversations(id,title) values(?1,'legacy')", [conversation]);
     await db.run("insert into agent_submissions(conversation_id,request_id,turn_id,context_snapshot_id,schema_version,input_json) values(?1,?2,?3,?4,1,'{}')", [conversation, request, turn, snapshot]);
-    await db.run(generatingSql, [run, 'a'.repeat(64)]); await db.run("insert into agent_legacy_ai_run_bindings(ai_run_id,conversation_id,request_id,task_kind) values(?1,?2,?3,'paper_overview')", [run, conversation, request]);
+    await db.run(generatingSql, [run, 'a'.repeat(64)]); await db.run("insert into agent_legacy_ai_run_bindings(ai_run_id,conversation_id,request_id,task_kind) values(?1,?2,?3,'selection_explanation')", [run, conversation, request]);
     const payloads: EventPayload[] = [{type: 'turnStarted', taskKind: 'regular', turnId: turn, contextSnapshotId: snapshot, model: {providerId: 'fixture-generation', modelId: 'fixture-v1', revision: null}}, {type: 'turnFinished', turnId: turn, outcome: 'completed'}];
     for (const [ordinal, payload] of payloads.entries()) {
       const event = AgentEvent.new(ConversationId.fromUuid(conversation), BigInt(ordinal + 1), 1n, request, payload);

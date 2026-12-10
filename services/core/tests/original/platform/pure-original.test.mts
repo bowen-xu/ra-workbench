@@ -1,4 +1,4 @@
-// Original dictionary, image-name and content report tests (DOI tests moved to ra-literature-library).
+// Original dictionary, image-name and content report tests (identifier tests moved to external plugin).
 import assert from 'node:assert/strict';import {test} from 'node:test';
 import {validateAssetName} from '../../../src/dictionary.mts';import {noteImageDisplayName} from '../../../src/content/asset-name.mts';
 import {ContentStorageReportSerde} from '../../../src/content/model.mts';import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';import {jsonField} from '../../../src/notes/sql-values.mts';

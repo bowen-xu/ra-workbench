@@ -6,7 +6,7 @@ import {decodeJsonValue,encodeJsonValue} from '@research-assistant/workbench-bac
 import {SqliteConversationStore} from '../../../../src/agent/repository/sqlite-store.mts';
 import {readHistory,writeBatch,agentEventCodec} from '../../../../src/agent/repository/journal.mts';
 import {database,id,lease,shared,stringCodec,kind,count,Notify} from './fixture.mts';
-async function setup(){const connection=await database(),owner=shared(connection);return {connection,owner,store:new SqliteConversationStore<string>(owner,'Paper',stringCodec),conversation:id()};}
+async function setup(){const connection=await database(),owner=shared(connection);return {connection,owner,store:new SqliteConversationStore<string>(owner,'Topic',stringCodec),conversation:id()};}
 test('live_owner_uses_lazy_sqlite_storage_and_preserves_committed_prefix',async()=>{
  const {store,conversation}=await setup(),live=await LiveConversation.create(store,lease(conversation)),query=new HistoryQuery(conversation,0n,10);
  await assert.rejects(store.history(query),error=>error instanceof StoreError&&kind('NotFound')(error)&&error.conversation_id===conversation);
@@ -42,8 +42,8 @@ test('pending_limit_rejection_does_not_partially_append',async()=>{
  const {store,conversation}=await setup(),live=await LiveConversation.create(store,lease(conversation));await live.append(Array<string>(499).fill('kept'));await assert.rejects(live.append(['no','no']),kind('InvalidBatch'));assert.equal(await live.persist(),499n);
 });
 test('commit_that_won_before_discard_remains_readable',async()=>{
- const connection=await database(),store=new SqliteConversationStore(shared(connection),'Paper',stringCodec),writer=lease(id());store.reserveWriter(writer);const started=new Notify(),finish=new Notify(),controller=new AbortController();let settled=false;
- const operation=store.run(writer,async db=>{started.notifyOne();await finish.notified();return writeBatch(db,writer.conversation_id,id(),0n,['committed'],'Paper',stringCodec);},controller.signal);void operation.then(()=>{settled=true;},()=>{settled=true;});await Promise.resolve();assert.equal(settled,false);await started.notified();
+ const connection=await database(),store=new SqliteConversationStore(shared(connection),'Topic',stringCodec),writer=lease(id());store.reserveWriter(writer);const started=new Notify(),finish=new Notify(),controller=new AbortController();let settled=false;
+ const operation=store.run(writer,async db=>{started.notifyOne();await finish.notified();return writeBatch(db,writer.conversation_id,id(),0n,['committed'],'Topic',stringCodec);},controller.signal);void operation.then(()=>{settled=true;},()=>{settled=true;});await Promise.resolve();assert.equal(settled,false);await started.notified();
  // Started commit owns its database guard even after the caller's Future is dropped.
  controller.abort();await assert.rejects(operation,error=>error instanceof DOMException&&error.name==='AbortError');store.discard(writer);finish.notifyOne();await store.drain();assert.deepEqual((await readHistory(connection,new HistoryQuery(writer.conversation_id,0n,10),stringCodec)).items,['committed']);
 });

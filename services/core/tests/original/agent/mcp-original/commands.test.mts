@@ -13,13 +13,13 @@ test('installs_app_configured_runtime_into_shared_session_service',async t=>{
   const store=await AppStore.forTest(database,join(dataRoot,'objects')),configurationRoot=store.agentConfigurationDirectory();
   mkdirSync(join(configurationRoot,'agent'),{recursive:true});
   const serverScript=join(dataRoot,'mcp-fixture.sh');writeFileSync(serverScript,discoveryScript+'\n');
-  writeFileSync(join(configurationRoot,'agent/mcp.toml'),`schema_version=1\n[servers.literature]\nenvironment_id='project'\nrevision='r1'\nprogram='/bin/sh'\narguments=['${serverScript}']\ndirectory='${dataRoot}'\n`);
+  writeFileSync(join(configurationRoot,'agent/mcp.toml'),`schema_version=1\n[servers.catalog]\nenvironment_id='project'\nrevision='r1'\nprogram='/bin/sh'\narguments=['${serverScript}']\ndirectory='${dataRoot}'\n`);
   const credentials=JsonCredentialStore.fromExplicitDevelopmentPath(join(dataRoot,'credentials.json')),sessions=await AgentSessionService.fromAppStore(store);
   try{
-    const response=await installMcpRuntimeFromConfig(store,credentials,sessions,{approvedServerIds:['literature']});
-    assert.deepEqual(response.serverIds,['literature']);assert.deepEqual(response.toolNames,['literature__search']);
+    const response=await installMcpRuntimeFromConfig(store,credentials,sessions,{approvedServerIds:['catalog']});
+    assert.deepEqual(response.serverIds,['catalog']);assert.deepEqual(response.toolNames,['catalog__search']);
     await using runtime=await sessions.mcpRuntime();assert.ok(runtime);assert.equal(runtime.definitions().length,1);
-    assert.deepEqual(runtime.identities(),[['literature','project','r1']]);
-    const guard=await store.connection();try{assert.deepEqual(await read(guard.raw,'literature'),{server_id:'literature',environment_id:'project',revision:'r1'});}finally{await guard.close();}
+    assert.deepEqual(runtime.identities(),[['catalog','project','r1']]);
+    const guard=await store.connection();try{assert.deepEqual(await read(guard.raw,'catalog'),{server_id:'catalog',environment_id:'project',revision:'r1'});}finally{await guard.close();}
   }finally{try{await sessions.shutdown();}finally{await store.sharedAgentConnection().close();}}
 });

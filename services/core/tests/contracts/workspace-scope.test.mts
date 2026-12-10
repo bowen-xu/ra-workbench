@@ -36,7 +36,6 @@ import {sqlText} from '../original/sqlite-values.mts';
 import {confirmAdmitted, confirmBoundWorkspace} from '../../src/agent/workspace-scope.mts';
 import {KIND, kindsWith, scopeKinds, confirmedScope} from './package-kind-fixture.mts';
 import {prepared, executionWorkspaces, WorkspaceError, fixtureWithObjects, existing, discovery, undoDiscovery, CommandError, sqlCount, Scope} from '../original/agent/writing-submission-original/workspace-original-fixture.mts';
-import {sql} from '../original/runtime-plugins/project-role/workspace-original-sql.mts';
 import {ContextSourceProviders} from '../../src/agent/context-session/source-providers.mts';
 import {listDirectories, readDirectory, changeIn} from '../../src/agent/context-session/workspace.mts';
 import {CatalogCommandError} from '../../src/agent/catalog-commands.mts';
@@ -57,7 +56,7 @@ async function over<T>(store: Setup['f']['store'], read: (connection: Connection
   try {return await read(guard.raw);} finally {await guard.close();}
 }
 /** The resource's own state changes, by the statement the original workspace tests archive it with. */
-const archive = (f: Setup['f']) => over(f.store, connection => connection.run(sql('input', 0), [f.workspaceResource]));
+const archive = (f: Setup['f']) => over(f.store, connection => connection.run("update manuscripts set status='archived' where id=?1", [f.workspaceResource]));
 /** The same kind, provided by a package that confirms no scope at all: the answer the stand-in gives once the resource is no longer usable. */
 const confirmingNothing = (store: Setup['f']['store']) => store.withSessionKinds(kindsWith(async () => {throw new PluginDeclaredError('unbound', 'the resource is no longer usable', {});}));
 

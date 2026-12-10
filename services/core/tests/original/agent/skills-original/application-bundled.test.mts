@@ -48,7 +48,7 @@ test('freezes_only_explicit_skills_from_the_application_root', async t => {
   assert.equal(selected.length, 1); assert.equal(selected[0]!.explicit, true); assert.equal(selected[0]!.descriptor.identity.environment_id, 'application');
 });
 test('rejects_persisted_skill_identities_outside_the_application_root', () => {
-  const value = {...input(), skills: [{descriptor: {identity: {environment_id: 'manuscript:other', source_id: '.agents/skills/review/SKILL.md', revision: 'revision'}, name: 'review', description: 'Review', allow_implicit_invocation: true}, explicit: true}]};
+  const value = {...input(), skills: [{descriptor: {identity: {environment_id: 'workspace:other', source_id: '.agents/skills/review/SKILL.md', revision: 'revision'}, name: 'review', description: 'Review', allow_implicit_invocation: true}, explicit: true}]};
   assert.throws(() => application.validate(value), (cause: unknown) => cause instanceof SubmissionError && cause.code === 'Corrupt');
 });
 test('disabled_application_skill_is_not_frozen_even_when_explicitly_named', async t => {

@@ -28,8 +28,8 @@ const CODES: ReadonlySet<string> = new Set<CatalogError['code']>(['InvalidInput'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const corruptCause = (family: QueueFamily): string => family === 'preview' ? 'queue_prepare_state_corrupt' : 'queued_compaction_state_corrupt';
 /** The step of the queue preview's own materialization that gave a refusal with this cause. */
-const previewPhase = (cause: string): string => cause.startsWith('writing_context_') ? 'queue-prepare-context' : cause.startsWith('writing_instructions_') ? 'queue-prepare-instructions'
-  : cause.startsWith('writing_input_') ? 'queue-prepare-input' : cause === 'workspace_model_preparation_unavailable' ? 'queue-prepare-model'
+const previewPhase = (cause: string): string => cause.startsWith('workspace_context_') ? 'queue-prepare-context' : cause.startsWith('workspace_instructions_') ? 'queue-prepare-instructions'
+  : cause.startsWith('workspace_input_') ? 'queue-prepare-input' : cause === 'workspace_model_preparation_unavailable' ? 'queue-prepare-model'
   : cause === 'workspace_grants_unavailable' || cause === 'submission_grants_unavailable' ? 'queue-prepare-grants' : 'queue-prepare-materialize';
 
 /** The queue preview's statement of a refusal of the record's content that Core's participant

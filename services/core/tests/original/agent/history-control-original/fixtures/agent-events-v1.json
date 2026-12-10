@@ -130,7 +130,7 @@
       "kind": {
         "type": "toolCall",
         "callId": "00000000-0000-0000-0000-000000000005",
-        "name": "manuscript.read",
+        "name": "resource.read",
         "providerCallId": "provider-call-1"
       }
     }

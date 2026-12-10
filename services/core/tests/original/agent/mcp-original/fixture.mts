@@ -4,7 +4,7 @@ import {ConfiguredServer,type Transport} from '../../../../src/agent/mcp-config.
 import type {ToolCall} from '@research-assistant/agent-core/model';import type {Request} from '@research-assistant/agent-core/mcp';
 export {temporary,timeout,sleep} from '../process-original/fixture.mts';export {assertPending} from '../cancellation-source-child-original/cancellation-fixture.mts';export {tmpdir,randomUUID};
 export const discoveryScript=`while IFS= read line; do case "$line" in *initialize*) printf '%s\\n' '{"jsonrpc":"2.0","id":1,"result":{}}' ;; *tools/list*) printf '%s\\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"search","description":"search","inputSchema":{"type":"object"}}]}}' ;; esac; done`;
-export function configured(id='literature',enabled=true,script=discoveryScript,environment='project',directory=tmpdir(),credential:string|null=null){return new ConfiguredServer(id,environment,'r1',{kind:'stdio',program:'/bin/sh',arguments:['-c',script],directory},new Map(),credential,enabled);}
+export function configured(id='catalog',enabled=true,script=discoveryScript,environment='project',directory=tmpdir(),credential:string|null=null){return new ConfiguredServer(id,environment,'r1',{kind:'stdio',program:'/bin/sh',arguments:['-c',script],directory},new Map(),credential,enabled);}
 export const client=(script='exit 0')=>StdioClient.spawn({program:'/bin/sh',arguments:['-c',script],directory:tmpdir(),environment:new Map()});
 export const request=(id=7n,method='tools/list',params:Request['params']={}):Request=>({jsonrpc:'2.0',id,method,params});
 export const call=(name='fixture__search',id='call',arguments_:ToolCall['arguments']={}):ToolCall=>({namespace:null,rawArgumentsJson:null,callId:id,name,arguments:arguments_});
