@@ -13,7 +13,7 @@ export interface NativeCanvasSettings {
 }
 export interface NativeCanvasFixture {
   readonly schemaVersion: 1; readonly generation: string; readonly fixtureId: string; readonly scenario: AgentCanvasScenario;
-  readonly conversationId: string; readonly manuscriptId: string; readonly activePath: string; readonly created: boolean; readonly startRequestId: string;
+  readonly conversationId: string; readonly resourceId: string; readonly activePath: string; readonly created: boolean; readonly startRequestId: string;
 }
 export interface NativeCanvasStart { readonly requestId: string; readonly text: string; readonly userInput?: readonly AgentUserInput[]; readonly queuedTexts?:readonly string[] }
 export type NativeCanvasControl =
@@ -33,7 +33,7 @@ export const isNativeCanvasId = (value: unknown): value is string => typeof valu
 export function decodeNativeCanvasFixture(value: unknown): NativeCanvasFixture {
   if (!value || typeof value !== "object") throw canvasFixtureError("CANVAS_FIXTURE_INVALID_RESPONSE");
   const row = value as Record<string, unknown>;
-  if (row.schemaVersion !== 1 || !isNativeCanvasId(row.generation) || !isNativeCanvasId(row.fixtureId) || !isNativeCanvasId(row.conversationId) || !isNativeCanvasId(row.manuscriptId) || !isNativeCanvasId(row.startRequestId)
+  if (row.schemaVersion !== 1 || !isNativeCanvasId(row.generation) || !isNativeCanvasId(row.fixtureId) || !isNativeCanvasId(row.conversationId) || !isNativeCanvasId(row.resourceId) || !isNativeCanvasId(row.startRequestId)
     || typeof row.scenario !== "string" || !isAgentCanvasScenario(row.scenario) || typeof row.created !== "boolean"
     || typeof row.activePath !== "string" || !row.activePath || row.activePath.includes("\0") || row.activePath.startsWith("/") || row.activePath.split("/").includes(".."))
     throw canvasFixtureError("CANVAS_FIXTURE_INVALID_RESPONSE");

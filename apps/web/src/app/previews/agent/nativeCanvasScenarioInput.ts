@@ -10,7 +10,7 @@ export async function nativeCanvasScenarioInput(fixture: NativeCanvasFixture): P
   if (scenario === "longHistory") return {...base, text:"长历史第 1 轮：检查研究问题与证据。",
     queuedTexts:Array.from({length:59},(_,index)=>`长历史第 ${index+2} 轮：继续检查方法、证据与结论，保留 Markdown 格式。`)};
   if (scenario === "evidence") {
-    const source = formatSourceLink({path:["writings",fixture.manuscriptId,...fixture.activePath.split("/")]});
+    const source = formatSourceLink({path:["writings",fixture.resourceId,...fixture.activePath.split("/")]});
     return {...base,userInput:[{type:"text",text,textElements:[]},
       {type:"annotation",source:`${source}:#line{2-1:2-26}`,title:"关键词定义",text:"\\keywords{research, agent}",comment:"请结合文章内容检查这些关键词。"},
       {type:"annotation",source:`${source}:#line{2-1:2-26}`,title:`${fixture.activePath} · 关键词`,text:"\\keywords{research, agent}",comment:""},
@@ -21,12 +21,12 @@ export async function nativeCanvasScenarioInput(fixture: NativeCanvasFixture): P
   if (!skill) throw canvasFixtureError("CANVAS_FIXTURE_SKILL_UNAVAILABLE");
   const reference = {type:"skill" as const,name:skill.name,identity:{environment_id:catalog.environmentId,source_id:skill.sourceId,revision:skill.revision}};
   if (scenario === "longMessage") {
-    const resources=await agentHostResourceGateway({kind:"manuscript",resourceId:fixture.manuscriptId,conversationId:fixture.conversationId});
+    const resources=await agentHostResourceGateway({kind:"workspace",resourceId:fixture.resourceId,conversationId:fixture.conversationId});
     const file=resources.find(value=>value.label===fixture.activePath&&value.input.type==="mention"&&value.input.target.kind==="file");
     if(!file)throw canvasFixtureError("CANVAS_FIXTURE_FILE_REFERENCE_UNAVAILABLE");
-    const draft=insertAgentReference(insertAgentReference({text:"🧪 请结合以下引用检查稿件。\n",bindings:[]},reference),file.input);
+    const draft=insertAgentReference(insertAgentReference({text:"🧪 请结合以下引用检查项目。\n",bindings:[]},reference),file.input);
     const long=draft.text+"\n"+Array.from({length:20},(_,index)=>`第 ${index+1} 项：检查研究问题、方法、证据和结论的对应关系，并保留引用来源。`).join("\n");
-    const input=serializeAgentSourceReferences({...draft,text:long},{kind:"manuscript",resourceId:fixture.manuscriptId,conversationId:fixture.conversationId});
+    const input=serializeAgentSourceReferences({...draft,text:long},{kind:"workspace",resourceId:fixture.resourceId,conversationId:fixture.conversationId});
     return {...base,text:input.text,userInput:input.userInput};
   }
   const userInput:AgentUserInput[]=[{type:"text",text,textElements:[]},reference];

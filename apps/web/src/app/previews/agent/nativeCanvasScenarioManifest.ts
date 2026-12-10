@@ -6,7 +6,7 @@ import type { NativeAgentPreviewSample } from "../../../core/runtime/nativeAgent
 
 export const NATIVE_CANVAS_MANIFEST_KEY="research-assistant:agent-canvas-native-fixture:v1";
 export interface NativeCanvasDisposal {
-  readonly fixtureId:string;readonly conversationId:string;readonly manuscriptId:string;readonly activePath:string;readonly startRequestId:string;
+  readonly fixtureId:string;readonly conversationId:string;readonly resourceId:string;readonly activePath:string;readonly startRequestId:string;
 }
 export interface NativeCanvasManifest {
   readonly schemaVersion:1;readonly fixtureId:string;readonly choice:NativeCanvasChoice;readonly scenario:AgentCanvasScenario;
@@ -22,12 +22,12 @@ export interface NativeCanvasManifest {
 function validateDisposal(row:Partial<NativeCanvasManifest>):void{
   const value=row.disposal;if(value===undefined)return;
   if(!value||typeof value!=="object"||!isNativeCanvasId(value.fixtureId)||value.fixtureId!==row.fixtureId
-    ||!isNativeCanvasId(value.conversationId)||!isNativeCanvasId(value.manuscriptId)||!isNativeCanvasId(value.startRequestId)
+    ||!isNativeCanvasId(value.conversationId)||!isNativeCanvasId(value.resourceId)||!isNativeCanvasId(value.startRequestId)
     ||typeof value.activePath!=="string"||!value.activePath||value.activePath.includes("\0")||value.activePath.startsWith("/")||value.activePath.split("/").includes("..")
     ||(row.start!==undefined&&row.start.requestId!==value.startRequestId))throw canvasFixtureError("CANVAS_FIXTURE_LOCATOR_INVALID");
 }
 function disposalIdentity(value:NativeCanvasManifest):string{
-  const item=value.disposal;return JSON.stringify(item?[item.fixtureId,item.conversationId,item.manuscriptId,item.activePath,item.startRequestId]:null);
+  const item=value.disposal;return JSON.stringify(item?[item.fixtureId,item.conversationId,item.resourceId,item.activePath,item.startRequestId]:null);
 }
 export function isNativeCanvasChoice(value:string):value is NativeCanvasChoice {
   return isAgentCanvasScenario(value)||(value.startsWith("wire:")&&nativeCanvasScenarioOptions.some(([name])=>name===value.slice(5)));

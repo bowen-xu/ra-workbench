@@ -12,12 +12,12 @@ export const noteFixture: NoteDocumentV1 = {
     ] } },
     { ...block("hbs-formula", ""), type: "formulaBlock", props: {}, content: { kind: "formula", source: "E = mc^2" } },
     { ...block("hbs-inline", ""), content: { kind: "inline", items: [{ type: "text", text: "行内公式：", styles: [] }, { type: "inlineFormula", source: "x^2" }] } },
-    { ...block("hbs-mention", ""), content: { kind: "inline", items: [{ type: "mention", targetKind: "paper", targetId: "synthetic-paper", labelSnapshot: "合成文献提及" }] } },
+    { ...block("hbs-mention", ""), content: { kind: "inline", items: [{ type: "mention", targetKind: "source", targetId: "synthetic-source", labelSnapshot: "合成来源提及" }] } },
     block("hbs-next", "下一步：补充复杂场景的验证。"),
   ],
 };
 export const structuredFixture = {
-  kind: "paper_overview_unit_v1", schemaVersion: 1, profileId: "generic_overview_v1",
+  kind: "source_overview_unit_v1", schemaVersion: 1, profileId: "generic_overview_v1",
   fields: ["research_question", "approach", "key_result", "conclusion", "limitation", "open_question"].map((field, index) => ({ field,
     status: index < 2 ? "filled" : "not_found", statements: index < 2 ? [{ id: `hbs-statement-${index}`,
       text: index ? "比较不同噪声条件下的准确率。" : "局部观察如何支持逻辑推理？", epistemicRole: "uncertain", evidenceItemIds: [] }] : [] })),

@@ -66,7 +66,7 @@ export function changeNoteExample(document: NoteDocumentV1, operation: string, v
     const id="hbs-demo-styled";
     result=put(id,create(id,"paragraph",{kind:"inline",items:[{type:"text",text:stamp,styles:["bold","italic"],textColor:version % 2 ? "blue" : "green"},
       {type:"link",href:`https://example.org/hbs/${version}`,content:[{type:"text",text:" 合成链接",styles:["underline"]}]},
-      {type:"mention",targetKind:"paper",targetId:"synthetic-paper",labelSnapshot:" 合成文献提及"}]}));
+      {type:"mention",targetKind:"source",targetId:"synthetic-source",labelSnapshot:" 合成来源提及"}]}));
   } else if (operation === "nestedText") {
     result=mapBlock(document,"hbs-nested-a",block=>({...block,content:inline(stamp)}));
   } else if (operation.startsWith("table")) {

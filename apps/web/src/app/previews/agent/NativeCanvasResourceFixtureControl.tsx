@@ -8,10 +8,10 @@ export function NativeCanvasResourceFixtureControl({ preview, fixture, disabled,
   readonly preview: NativeAgentPreview;
   readonly fixture: NativeCanvasFixture;
   readonly disabled: boolean;
-  readonly kind: "paper" | "note";
+  readonly kind: "source" | "note";
   readonly onPrepared?: (id: string) => void;
 }): React.JSX.Element {
-  const label = kind === "paper" ? "论文" : "笔记";
+  const label = kind === "source" ? "来源" : "笔记";
   const [pending, setPending] = useState(false);
   const [title, setTitle] = useState<string>();
   const [error, setError] = useState<unknown>();
@@ -20,7 +20,7 @@ export function NativeCanvasResourceFixtureControl({ preview, fixture, disabled,
   async function prepare(): Promise<void> {
     setPending(true); setError(undefined);
     try {
-      const value = await preview.invoke(kind === "paper" ? "agent_preview_ensure_paper_fixture" : "agent_preview_ensure_note_fixture", {request: {
+      const value = await preview.invoke(kind === "source" ? "agent_preview_ensure_source_fixture" : "agent_preview_ensure_note_fixture", {request: {
         fixtureId: fixture.fixtureId, generation: fixture.generation,
       }});
       if (!value || typeof value !== "object" || !("id" in value) || typeof value.id !== "string"

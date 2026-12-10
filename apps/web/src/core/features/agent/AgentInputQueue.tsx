@@ -36,7 +36,7 @@ export interface AgentInputQueueProps {
   /** Items owned by a visible queue-to-steer handoff remain durable but are not queued for display. */
   readonly hiddenInputIds?: readonly string[] | undefined;
 }
-const originLabel: Record<string, string> = { manuscript: "稿件", paper: "文献", note: "独立笔记", readingNote: "阅读笔记" };
+const originLabel: Record<string, string> = { workspace: "工作区", source: "来源", note: "独立笔记", readingNote: "阅读笔记" };
 export function AgentInputQueue({ state, disabled, compaction, onEdit, onEditInComposer, onReload, onRetry, onSteer, steerDisabled, steerStartsTurn=false, preparingStatus="recovery", hiddenInputIds=[], className="agent-input-queue" }: AgentInputQueueProps): React.JSX.Element | null {
   const compactionId = compaction?.state === "pending" ? compaction.id : undefined;
   const executingInputId = compactionId ? compaction?.inputId ?? compaction?.requestId : undefined;
@@ -82,7 +82,7 @@ export function AgentInputQueue({ state, disabled, compaction, onEdit, onEditInC
             onPointerDown={event=>reorder.start(input.inputId,event)}
             disabled={busy || reorder.pending || !!executingInputId || !!queue.preparingInputId || hiddenInputIds.length > 0 || (!!draggingInputId && draggingInputId!==input.inputId)} /> : <span aria-hidden="true" className="agent-input-queue-drag-placeholder" />}
           <ListPlus aria-hidden="true" className="agent-input-queue-item-icon" size={17} />
-          <ControlHint content={`入队来源：${input.origin ? `${originLabel[input.origin.kind]} · ${input.origin.resourceId}` : "未记录"}`}><p aria-description={`入队来源：${input.origin ? `${originLabel[input.origin.kind]} · ${input.origin.resourceId}` : "未记录"}`} className="ui-fade-truncated">{input.text}</p></ControlHint>
+          <ControlHint content={`入队来源：${input.origin ? `${originLabel[input.origin.kind] ?? input.origin.kind} · ${input.origin.resourceId}` : "未记录"}`}><p aria-description={`入队来源：${input.origin ? `${originLabel[input.origin.kind] ?? input.origin.kind} · ${input.origin.resourceId}` : "未记录"}`} className="ui-fade-truncated">{input.text}</p></ControlHint>
           <div className="agent-input-queue-item-actions">
             {onSteer && <ControlHint content="（非打断）提交引导"><button type="button" className="agent-input-queue-inline-action" aria-label={steerStartsTurn ? `用第 ${index + 1} 条消息启动新轮次` : `将第 ${index + 1} 条消息插入当前轮次`}  disabled={steerBusy || !!compactionId || queue.preparingInputId === input.inputId} onClick={() => { if (!compactionId) void onSteer(input.inputId, input.text); }}><CornerUpRight aria-hidden="true" size={14} /><span>引导</span></button></ControlHint>}
             <button type="button" className="agent-input-queue-inline-action agent-input-queue-icon-action" aria-label={`移除第 ${index + 1} 条消息`}  disabled={busy || queue.preparingInputId === input.inputId} onClick={() => void onEdit({ type: "remove", inputId: input.inputId })}><Trash2 aria-hidden="true" size={15} /></button>

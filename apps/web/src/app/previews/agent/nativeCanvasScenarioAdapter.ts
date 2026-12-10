@@ -66,7 +66,7 @@ export class NativeCanvasScenarioAdapter {
     if (!locator) throw canvasFixtureError("CANVAS_FIXTURE_LOCATOR_INVALID");
     this.autoStartNeeded = false;
     this.update({ fixture: { schemaVersion: 1, fixtureId: locator.fixtureId, conversationId: locator.conversationId,
-      manuscriptId: locator.manuscriptId, activePath: locator.activePath, startRequestId: locator.startRequestId, scenario: manifest.scenario,
+      resourceId: locator.resourceId, activePath: locator.activePath, startRequestId: locator.startRequestId, scenario: manifest.scenario,
       generation: this.preview.bootstrap.generation, created: false }, choice: manifest.choice,
       settings: manifest.currentSettings ?? manifest.settings, needsStart: false, disposing: true });
   }
@@ -214,7 +214,7 @@ export class NativeCanvasScenarioAdapter {
         return false;
       }
       const recovered = { ...manifest, disposal: { fixtureId: fixture.fixtureId, conversationId: fixture.conversationId,
-        manuscriptId: fixture.manuscriptId, activePath: fixture.activePath, startRequestId: fixture.startRequestId } };
+        resourceId: fixture.resourceId, activePath: fixture.activePath, startRequestId: fixture.startRequestId } };
       this.manifest = recovered;
       this.restoreDisposal(recovered);
       return true;
@@ -270,7 +270,7 @@ export class NativeCanvasScenarioAdapter {
       const manifest = this.manifest;
       this.autoStartNeeded = false;
       const closing = manifest.disposal ? manifest : { ...manifest, disposal: {
-        fixtureId: fixture.fixtureId, conversationId: fixture.conversationId, manuscriptId: fixture.manuscriptId,
+        fixtureId: fixture.fixtureId, conversationId: fixture.conversationId, resourceId: fixture.resourceId,
         activePath: fixture.activePath, startRequestId: fixture.startRequestId,
       } };
       this.manifest = closing;

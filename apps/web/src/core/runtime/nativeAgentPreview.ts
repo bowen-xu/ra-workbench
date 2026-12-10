@@ -6,7 +6,7 @@ export interface NativeAgentPreviewBootstrap {
   readonly schemaVersion: 1;
   readonly generation: string;
   readonly model: AgentModelIdentity;
-  readonly manuscriptId: string;
+  readonly resourceId: string;
   readonly mechanism: "native-agent-raft-sqlite";
   readonly supported: readonly string[];
   readonly pending: readonly string[];
@@ -54,7 +54,7 @@ const historyReads = new Set(["agent_open_conversation", "agent_read_history", "
 function uuid(value: unknown): value is string { return typeof value === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(value); }
 function decodeBootstrap(value: unknown): NativeAgentPreviewBootstrap {
   const data = object(value), model = object(data.model);
-  if (data.schemaVersion !== 1 || data.mechanism !== "native-agent-raft-sqlite" || !uuid(data.generation) || !uuid(data.manuscriptId)
+  if (data.schemaVersion !== 1 || data.mechanism !== "native-agent-raft-sqlite" || !uuid(data.generation) || !uuid(data.resourceId)
     || typeof model.providerId !== "string" || typeof model.modelId !== "string" || !model.providerId || !model.modelId
     || (model.revision !== undefined && model.revision !== null && typeof model.revision !== "string")
     || !Array.isArray(data.supported) || data.supported.some(item => typeof item !== "string")
