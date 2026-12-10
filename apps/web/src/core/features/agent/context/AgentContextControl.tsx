@@ -40,8 +40,8 @@ export function AgentContextControl({recommendations, onChange, gateway, disable
   const autoKey = `research-assistant:context-auto:${conversationId}`;
   const recommendation = recommendations.items[0];
   const base = optimistic ?? recommendations.effective;
-  const legacyProject = directory && !base.persistent.some(item => item.resource.kind === "manuscript" && item.resource.resourceId === directory.manuscriptId)
-    ? results.find(item => item.resource.kind === "manuscript" && item.resource.resourceId === directory.manuscriptId) ?? (directoryItem?.resource.resourceId === directory.manuscriptId ? directoryItem : undefined) : undefined;
+  const legacyProject = directory && !base.persistent.some(item => item.resource.kind === "manuscript" && item.resource.resourceId === directory.resourceId)
+    ? results.find(item => item.resource.kind === "manuscript" && item.resource.resourceId === directory.resourceId) ?? (directoryItem?.resource.resourceId === directory.resourceId ? directoryItem : undefined) : undefined;
   const displayed = legacyProject && legacyProject.resource.kind === "manuscript" ? selectAgentContext(withoutCatalogMembers(base, legacyProject), {...legacyProject,resource:{...legacyProject.resource,newMemberAccess:"readWrite",parts:legacyProject.resource.parts.map(part => ({...part,access:"readWrite"}))}}, "persistent") : base;
   const locked = disabled || editing;
   const directories = gateway.directories ?? contextDirectoryGateway;
@@ -70,7 +70,7 @@ export function AgentContextControl({recommendations, onChange, gateway, disable
       if(!active)return;setDirectory(value);
       if(value && gateway.catalog) {
         const rows = await gateway.catalog(value.title);
-        if(active)setDirectoryItem(rows.find(item => item.resource.kind === "manuscript" && item.resource.resourceId === value.manuscriptId));
+        if(active)setDirectoryItem(rows.find(item => item.resource.kind === "manuscript" && item.resource.resourceId === value.resourceId));
       }
     }).catch(() => {if(active)setError("无法核对写作项目权限，请重试。");});
     return () => {active=false;};
@@ -105,7 +105,7 @@ export function AgentContextControl({recommendations, onChange, gateway, disable
       const editable = changed.persistent.filter(row => row.resource.kind === "manuscript" && row.resource.groupAccess !== "readOnly" && (row.resource.newMemberAccess === "readWrite" || row.resource.parts.some(part => part.selected && part.access === "readWrite")));
       if (editable.length > 1) throw new Error("一个对话同时只能编辑一个写作项目；其它项目可设为只读。");
       setOptimistic(changed);
-      const target = editable[0]?.resource.resourceId ?? null, previous = directory?.manuscriptId ?? null;
+      const target = editable[0]?.resource.resourceId ?? null, previous = directory?.resourceId ?? null;
       // The save may outlive this conversation's selection. Capture ownership
       // before awaiting; a stale completion saves data but must not navigate.
       const canNavigate = target !== previous ? captureDirectoryNavigation?.() : undefined;

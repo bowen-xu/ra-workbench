@@ -258,7 +258,7 @@ test('instruction trust asks once about the resource alone; archived, it is unav
   assert.deepEqual(asks.splice(0), [admitted(resource)]);
   const root = join(f.store.workspaceResourceDirectory(), resource, 'source');
   await mkdir(root, {recursive: true}); await writeFile(join(root, 'main.tex'), 'replacement');
-  await trust.update(store, {manuscriptId: resource, expectedRevision: 0n, granted: true});
+  await trust.update(store, {resourceId: resource, expectedRevision: 0n, granted: true});
   assert.deepEqual(asks.splice(0), [admitted(resource)]);
   const granted = await trust.read(store, resource);
   assert.equal(granted.granted, true); assert.equal(granted.revision, 1n); assert.equal(granted.rootMatches, true);
@@ -267,7 +267,7 @@ test('instruction trust asks once about the resource alone; archived, it is unav
   await archive(f);
   const before = connections();
   await assert.rejects(trust.read(store, resource), trustUnavailable);
-  await assert.rejects(trust.update(store, {manuscriptId: resource, expectedRevision: 1n, granted: false}), trustUnavailable);
+  await assert.rejects(trust.update(store, {resourceId: resource, expectedRevision: 1n, granted: false}), trustUnavailable);
   assert.equal(connections(), before);
   assert.deepEqual(asks.splice(0), [admitted(resource), admitted(resource)]);
   // What was granted is kept; read through the repository itself, with the scope by hand.
@@ -288,19 +288,19 @@ test('the context directory asks the declared directory provider and returns emp
   const store = f.store.withContextSourceProviders(providers!);
   // The ask replaces the read: the package's list is all Core serves, and the bound
   // resource's title is the package's answer, not a joined plugin table row.
-  assert.deepEqual((await listDirectories(store)).map(row => [row.manuscriptId, row.title]), [[other, marker]]);
+  assert.deepEqual((await listDirectories(store)).map(row => [row.resourceId, row.title]), [[other, marker]]);
   const bound = await readDirectory(store, f.conversation);
-  assert.equal(bound?.manuscriptId, f.workspaceResource); assert.equal(bound?.title, marker);
+  assert.equal(bound?.resourceId, f.workspaceResource); assert.equal(bound?.title, marker);
   // A change asks before the transaction: present, it swaps and returns the ask's title.
   const guard = await f.store.connection();
   try {const watermark = BigInt((await guard.raw.get('select durable_count from agent_conversations where id=?1', [f.conversation]) as {durable_count: bigint | number}).durable_count);
-    const change = await changeIn(guard.raw, {conversationId: f.conversation, expectedDirectoryId: f.workspaceResource, directoryId: other}, watermark, f.root, question => providers!.question('manuscript', 'directory', question));
-    assert.equal(change?.manuscriptId, other); assert.equal(change?.title, marker);
+    const change = await changeIn(guard.raw, {conversationId: f.conversation, expectedDirectoryId: f.workspaceResource, directoryId: other}, watermark, f.root, question => providers!.question(KIND, 'directory', question), undefined, KIND);
+    assert.equal(change?.resourceId, other); assert.equal(change?.title, marker);
     const bindings = await guard.raw.all("select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind='manuscript'", [f.conversation]);
     assert.deepEqual(bindings.map(row => String(row.resource_id)), [other]);
     // Gone by the package's answer: not found, and nothing bound.
     await assert.rejects(changeIn(guard.raw, {conversationId: f.conversation, expectedDirectoryId: other, directoryId: randomUUID()}, watermark, f.root,
-      question => providers!.question('manuscript', 'directory', question)), error => error instanceof CatalogCommandError && error.kind === 'NotFound');
+      question => providers!.question(KIND, 'directory', question), undefined, KIND), error => error instanceof CatalogCommandError && error.kind === 'NotFound');
     assert.deepEqual((await guard.raw.all("select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind='manuscript'", [f.conversation])).map(row => String(row.resource_id)), [other]);
   } finally {await guard.close();}
   // The questions were exactly the directory ones: the list, the bound read,

@@ -528,7 +528,7 @@ export function WorkbenchApp({composition, ...props}: {readonly composition: Wor
   const views = useSyncExternalStore(props.runtimePlugins?.views.subscribe ?? noViewSubscription, props.runtimePlugins?.views.getSnapshot ?? emptyViews);
   const statuses = useSyncExternalStore(props.runtimePlugins?.subscribe ?? noViewSubscription, props.runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
   const runtimeAgentRole = useRuntimeWorkspaceAgentRole(props.runtimePlugins, views, statuses);
-  const WorkspaceSession = runtimeAgentRole.Session;
+  const WorkspaceSession = runtimeAgentRole.Session as React.ComponentType<import("../core/features/agent/context/AgentConversationAdapters").AgentDomainSessionProps> | undefined;
   const readerContribution = sourceWorkspaceContribution(views, statuses, "reader");
   const ReadingActions = readerContribution?.sourceActions?.ObjectActions;
   return <AgentConversationAdaptersProvider {...(WorkspaceSession ? {WorkspaceSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeAgentRole={runtimeAgentRole} {...props}/>{runtimeAgentRole.host}</WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;

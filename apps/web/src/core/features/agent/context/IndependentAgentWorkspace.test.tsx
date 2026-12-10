@@ -148,7 +148,7 @@ it("allows another selection while metadata is pending and ignores the older res
 it("allows another selection while directory is pending and ignores the older result", async () => {
   const first = "22222222-2222-4222-8222-222222222222";
   const second = "33333333-3333-4333-8333-333333333333";
-  let resolveFirst!: (value: {manuscriptId:string; title:string; path:string}) => void;
+  let resolveFirst!: (value: {resourceId:string; title:string; path:string}) => void;
   ports.metadata.mockImplementation(async ({id}: {id:string}) => ({id, title:"Saved", archived:false}));
   ports.directory.mockImplementation((id:string) => id === first
     ? new Promise(resolve => {resolveFirst = resolve;})
@@ -159,13 +159,13 @@ it("allows another selection while directory is pending and ignores the older re
   expect(buttons[0]!.closest("[inert]")).toBeNull();
   await act(async () => buttons[1]!.click());
   expect(select).toHaveBeenCalledExactlyOnceWith(second, null, false);
-  await act(async () => resolveFirst({manuscriptId:"paper", title:"Paper", path:"main.tex"}));
+  await act(async () => resolveFirst({resourceId:"paper", title:"Paper", path:"main.tex"}));
   expect(select).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem(selectedKey)).toBe(second);
 });
 it("keeps an explicit selection in flight when the active manuscript gateway changes", async () => {
   const first = "22222222-2222-4222-8222-222222222222";
-  let resolveDirectory!: (value: {manuscriptId:string; title:string; path:string}) => void;
+  let resolveDirectory!: (value: {resourceId:string; title:string; path:string}) => void;
   ports.metadata.mockImplementation(async ({id}: {id:string}) => ({id, title:"Saved", archived:false}));
   ports.directory.mockImplementation((id:string) => id === first
     ? new Promise(resolve => {resolveDirectory = resolve;}) : Promise.resolve(null));
@@ -181,14 +181,14 @@ it("keeps an explicit selection in flight when the active manuscript gateway cha
   await render(gateway);
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="conversation-list"] button')!.click());
   await render({...gateway});
-  const directory = {manuscriptId:"paper",title:"Paper",path:"main.tex"};
+  const directory = {resourceId:"paper",title:"Paper",path:"main.tex"};
   await act(async () => resolveDirectory(directory));
   expect(selected).toHaveBeenCalledExactlyOnceWith(first,directory,false);
   expect(localStorage.getItem(selectedKey)).toBe(first);
 });
 it("uses the current navigation callbacks after an asynchronous selection", async () => {
   const first = "22222222-2222-4222-8222-222222222222";
-  let resolveDirectory!: (value: {manuscriptId:string; title:string; path:string}) => void;
+  let resolveDirectory!: (value: {resourceId:string; title:string; path:string}) => void;
   ports.metadata.mockImplementation(async ({id}: {id:string}) => ({id,title:"Saved",archived:false}));
   ports.directory.mockReturnValue(new Promise(resolve => {resolveDirectory = resolve;}));
   const history = new DemoAgentHistory();
@@ -203,7 +203,7 @@ it("uses the current navigation callbacks after an asynchronous selection", asyn
   await render(oldSelect,oldOpen);
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="conversation-list"] button')!.click());
   await render(newSelect,newOpen);
-  const directory = {manuscriptId:"paper",title:"Paper",path:"main.tex"};
+  const directory = {resourceId:"paper",title:"Paper",path:"main.tex"};
   await act(async () => resolveDirectory(directory));
   expect(oldSelect).not.toHaveBeenCalled(); expect(oldOpen).not.toHaveBeenCalled();
   expect(newSelect).toHaveBeenCalledExactlyOnceWith(first,directory,false);
@@ -212,7 +212,7 @@ it("uses the current navigation callbacks after an asynchronous selection", asyn
 it("restores a saved manuscript conversation in chat without navigating its project", async () => {
   localStorage.setItem(selectedKey,oldId);
   ports.metadata.mockResolvedValue({id:oldId,title:"Saved",archived:false});
-  const directory = {manuscriptId:"paper",title:"Paper",path:"main.tex"};
+  const directory = {resourceId:"paper",title:"Paper",path:"main.tex"};
   ports.directory.mockResolvedValue(directory);
   const {select,host} = await mount(true,false);
   expect(select).toHaveBeenCalledWith(oldId,directory,false);
@@ -221,7 +221,7 @@ it("restores a saved manuscript conversation in chat without navigating its proj
 it("does not open the writing host when restoring a closed chat", async () => {
   localStorage.setItem(selectedKey,oldId);
   ports.metadata.mockResolvedValue({id:oldId,title:"Saved",archived:false});
-  ports.directory.mockResolvedValue({manuscriptId:"paper",title:"Paper",path:"main.tex"});
+  ports.directory.mockResolvedValue({resourceId:"paper",title:"Paper",path:"main.tex"});
   const {select,reveal} = await mount(false,false);
   expect(select).not.toHaveBeenCalled(); expect(reveal).not.toHaveBeenCalled();
 });
@@ -260,7 +260,7 @@ it("does not retry a stale failure after a newer selection succeeds", async () =
 it("preserves the selected conversation when the latest directory lookup fails", async () => {
   const first = "22222222-2222-4222-8222-222222222222";
   const second = "33333333-3333-4333-8333-333333333333";
-  let resolveFirst!: (value: {manuscriptId:string; title:string; path:string}) => void;
+  let resolveFirst!: (value: {resourceId:string; title:string; path:string}) => void;
   ports.metadata.mockImplementation(async ({id}: {id:string}) => ({id, title:"Saved", archived:false}));
   ports.directory.mockImplementation((id:string) => id === first
     ? new Promise(resolve => {resolveFirst = resolve;})
@@ -271,7 +271,7 @@ it("preserves the selected conversation when the latest directory lookup fails",
   await act(async () => buttons[1]!.click());
   expect(notify.error).toHaveBeenCalledWith(expect.stringContaining("无法核对对话及上下文"), expect.any(Object));
   expect(buttons[0]!.closest("[inert]")).toBeNull();
-  await act(async () => resolveFirst({manuscriptId:"paper", title:"Paper", path:"main.tex"}));
+  await act(async () => resolveFirst({resourceId:"paper", title:"Paper", path:"main.tex"}));
   expect(select).not.toHaveBeenCalled();
   expect(localStorage.getItem(selectedKey)).toBeNull();
   ports.directory.mockResolvedValue(null);
@@ -301,7 +301,7 @@ it("selects the writing adapter immediately without waiting for a project page",
   localStorage.setItem(selectedKey, oldId);
   ports.metadata.mockImplementation(async ({id}: {id: string}) => ({id, title: "Saved", archived: false}));
   const writingId = "22222222-2222-4222-8222-222222222222";
-  const directory = {manuscriptId: "manuscript", title: "稿件", path: "main.tex"};
+  const directory = {resourceId: "manuscript", title: "稿件", path: "main.tex"};
   ports.directory.mockImplementation(async (id: string) => id === writingId ? directory : null);
   const history = new DemoAgentHistory();
   const gateway: AgentContextGateway = {sessions: history.gateway, list: async () => [], search: async () => [],
@@ -323,7 +323,7 @@ it("selects the writing adapter immediately without waiting for a project page",
 it("retains the selected domain identity and rejects a send when no writing execution adapter is installed", async () => {
   localStorage.setItem(selectedKey, oldId);
   ports.metadata.mockResolvedValue({id:oldId, title:"保留的稿件会话", archived:false});
-  ports.directory.mockResolvedValue({manuscriptId:"manuscript", title:"稿件", path:"main.tex"});
+  ports.directory.mockResolvedValue({resourceId:"manuscript", title:"稿件", path:"main.tex"});
   const history = new DemoAgentHistory();
   const create = vi.spyOn(history.gateway,"create");
   const gateway: AgentContextGateway = {sessions:history.gateway,list:async()=>[],search:async()=>[],

@@ -13,7 +13,7 @@ import { useAgentContextSuggestions } from "./AgentContextProvider";
 import { useCaptureAgentNavigation } from "../AgentCanvasNavigationGuard";
 import {useAgentExtensions} from "../../../extensions/AgentExtensionProvider";
 /** Keyed by conversation by its host; configuration never enters the Agent loop. */
-export function useContextContribution(id:string|null,disabled:boolean,existing?:AgentResourceGateways,_manuscriptId?:string,pending=false,gateway:AgentContextGateway=agentContextGateway,
+export function useContextContribution(id:string|null,disabled:boolean,existing?:AgentResourceGateways,_resourceId?:string,pending=false,gateway:AgentContextGateway=agentContextGateway,
   access: {readonly readOnly?: boolean} = {}) {
   const [context,setContext]=useState(()=>{try{return id?readConversationContext(id):EMPTY_AGENT_CONTEXT;}catch{return EMPTY_AGENT_CONTEXT;}});
   useEffect(()=>id?subscribeConversationContext(id,()=>{try{setContext(readConversationContext(id));}catch{notify.error("无法读取对话上下文，请重试。");}}):undefined,[id]);

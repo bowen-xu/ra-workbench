@@ -1,6 +1,6 @@
 import { invoke, isDesktopRuntime } from "../../../runtime/platformCore";
 import { getAppRuntime } from "../../../runtime/appRuntime";
-export interface AgentContextDirectory { readonly manuscriptId: string; readonly title: string; readonly path: string }
+export interface AgentContextDirectory { readonly resourceId: string; readonly title: string; readonly path: string }
 async function call(command: string, args: Record<string, unknown>): Promise<unknown> {
   const runtime = getAppRuntime();
   if (runtime.mode === "preview" && runtime.invoke) return runtime.invoke(command, args);
@@ -11,8 +11,8 @@ function decode(value: unknown): AgentContextDirectory | null {
   if (value === null) return null;
   if (!value || typeof value !== "object") throw new Error("目录配置无效");
   const row = value as Record<string, unknown>;
-  if (typeof row.manuscriptId !== "string" || typeof row.title !== "string" || typeof row.path !== "string") throw new Error("目录配置无效");
-  return { manuscriptId: row.manuscriptId, title: row.title, path: row.path };
+  if (typeof row.resourceId !== "string" || typeof row.title !== "string" || typeof row.path !== "string") throw new Error("目录配置无效");
+  return { resourceId: row.resourceId, title: row.title, path: row.path };
 }
 export const contextDirectoryGateway = {
   read: async (conversationId: string) => decode(await call("agent_read_context_directory", { conversationId })),

@@ -107,8 +107,8 @@ it("hides the header recommendation after closing all resources while keeping se
 it.each([true,false])("saves a delayed directory change and navigates only while its owner is current: %s",async(current)=>{
   vi.useFakeTimers(); selectAppStorage(storage);
   const project:AgentContextSelection={label:"Project",resource:{kind:"manuscript",resourceId:"project",groupAccess:"readWrite",newMemberAccess:"readWrite",parts:[]}};
-  let release!:(value:{manuscriptId:string;title:string;path:string})=>void;
-  const pending=new Promise<{manuscriptId:string;title:string;path:string}>(resolve=>{release=resolve;});
+  let release!:(value:{resourceId:string;title:string;path:string})=>void;
+  const pending=new Promise<{resourceId:string;title:string;path:string}>(resolve=>{release=resolve;});
   const saveDirectory=vi.spyOn(contextDirectoryGateway,"set").mockReturnValue(pending);
   const saveContext=vi.fn(async(_next:AgentContextState)=>{}), navigate=vi.fn();
   let valid=true; const capture=vi.fn(()=>()=>valid);
@@ -124,9 +124,9 @@ it.each([true,false])("saves a delayed directory change and navigates only while
   await act(async()=>input!.click());
   expect(capture).toHaveBeenCalledOnce();expect(saveDirectory).toHaveBeenCalledOnce();
   valid=current;
-  await act(async()=>release({manuscriptId:"project",title:"Project",path:"main.tex"}));
+  await act(async()=>release({resourceId:"project",title:"Project",path:"main.tex"}));
   expect(saveContext).toHaveBeenCalledOnce();
-  if(current) expect(navigate).toHaveBeenCalledExactlyOnceWith({manuscriptId:"project",title:"Project",path:"main.tex"});
+  if(current) expect(navigate).toHaveBeenCalledExactlyOnceWith({resourceId:"project",title:"Project",path:"main.tex"});
   else expect(navigate).not.toHaveBeenCalled();
 });
 

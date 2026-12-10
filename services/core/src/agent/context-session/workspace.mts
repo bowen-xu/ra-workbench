@@ -8,12 +8,12 @@ import {CatalogCommandError} from '../catalog-commands.mts';
 import type {SqliteConversationCatalog} from '../repository/catalog.mts';
 import type {AgentSessionService} from '../service.mts';
 import {RESOURCE_KINDS} from './sources/contracts.mts';
-export interface Directory {manuscriptId: string; title: string; path: string}
+export interface Directory {resourceId: string; title: string; path: string}
 export interface Change {conversationId: string; expectedDirectoryId: string | null; directoryId: string | null}
-export const DirectorySerde = defineSerde<Directory>({kind: 'struct', denyUnknown: false, fields: {manuscriptId: {shape: {kind: 'string'}}, title: {shape: {kind: 'string'}}, path: {shape: {kind: 'string'}}}});
+export const DirectorySerde = defineSerde<Directory>({kind: 'struct', denyUnknown: false, fields: {resourceId: {shape: {kind: 'string'}}, title: {shape: {kind: 'string'}}, path: {shape: {kind: 'string'}}}});
 export const ChangeSerde = defineSerde<Change>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, expectedDirectoryId: {shape: {kind: 'option', item: {kind: 'uuid'}}}, directoryId: {shape: {kind: 'option', item: {kind: 'uuid'}}}}});
-function directory(id: string, title: string, root: string): Directory {return {manuscriptId: id, title, path: join(root, id, 'source')};}
-const DIRECTORY_KIND = 'manuscript';
+function directory(id: string, title: string, root: string): Directory {return {resourceId: id, title, path: join(root, id, 'source')};}
+const DEFAULT_DIRECTORY_KIND = 'workspace';
 /** The plan-6.5 ask: the directory question answered by the providing package on
  * its own connection. `null` when no package declares it. */
 type DirectoryAsk = (question: JsonValue) => Promise<unknown>;
@@ -34,8 +34,13 @@ function rowsOf(answer: unknown): ReadonlyArray<{readonly id: string; readonly t
   return list as ReadonlyArray<{readonly id: string; readonly title: string}>;
 }
 /** The conversation's bound directory resource: Core's own binding table, no join. */
-async function boundDirectory(db: Connection, conversation: string, kind = DIRECTORY_KIND): Promise<string | null> {
-  try {const row = await db.get('select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind=?2 order by resource_id limit 1', [conversation, kind]); return row === undefined ? null : String(row.resource_id);} catch {throw new CatalogCommandError('Unavailable');}
+async function boundDirectory(db: Connection, conversation: string, kind?: string): Promise<string | null> {
+  try {
+    const row = kind === undefined
+      ? await db.get('select resource_id from agent_conversation_bindings where conversation_id=?1 order by resource_id limit 1', [conversation])
+      : await db.get('select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind=?2 order by resource_id limit 1', [conversation, kind]);
+    return row === undefined ? null : String(row.resource_id);
+  } catch {throw new CatalogCommandError('Unavailable');}
 }
 /** The title by id: answered exclusively by the declared directory provider. */
 async function titleBy(ask: DirectoryAsk | null, id: string, root: string): Promise<Directory | null> {
@@ -60,7 +65,7 @@ export async function listDirectories(store: AppStore): Promise<Directory[]> {
   if (provider === null) return [];
   const rows = rowsOf(await provider.ask({question: 'list'})); return rows.map(row => directory(row.id, row.title, store.workspaceResourceDirectory()));
 }
-export async function changeIn(db: Connection, request: Change, watermark: bigint, root: string, ask: DirectoryAsk | null = null, requireRecovery?: () => void, kind = DIRECTORY_KIND): Promise<Directory | null> {
+export async function changeIn(db: Connection, request: Change, watermark: bigint, root: string, ask: DirectoryAsk | null = null, requireRecovery?: () => void, kind?: string): Promise<Directory | null> {
   // The package answers before Core takes the transaction; the swap stays Core's.
   if (request.directoryId !== null) {
     if (ask === null) throw new CatalogCommandError('NotFound');
@@ -68,7 +73,11 @@ export async function changeIn(db: Connection, request: Change, watermark: bigin
   }
   try {await db.exec('BEGIN IMMEDIATE');} catch {throw new CatalogCommandError('Unavailable');}
   try {let valid; try {valid = Boolean((await db.get('select exists(select 1 from agent_conversations where id=?1 and archived=0 and durable_count=?2) as valid', [request.conversationId, watermark]))?.valid);} catch {throw new CatalogCommandError('Unavailable');} const current = await boundDirectory(db, request.conversationId, kind); if (!valid || current !== request.expectedDirectoryId) throw new CatalogCommandError('Conflict');
-    try {await db.run('delete from agent_conversation_bindings where conversation_id=?1 and resource_kind=?2', [request.conversationId, kind]); if (request.directoryId !== null) await db.run('insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values (?1,?2,?3)', [request.conversationId, kind, request.directoryId]);} catch {throw new CatalogCommandError('Unavailable');}
+    try {
+      if (kind === undefined) await db.run('delete from agent_conversation_bindings where conversation_id=?1', [request.conversationId]);
+      else await db.run('delete from agent_conversation_bindings where conversation_id=?1 and resource_kind=?2', [request.conversationId, kind]);
+      if (request.directoryId !== null) await db.run('insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values (?1,?2,?3)', [request.conversationId, kind ?? DEFAULT_DIRECTORY_KIND, request.directoryId]);
+    } catch {throw new CatalogCommandError('Unavailable');}
     const result = request.directoryId === null ? null : await titleBy(ask, request.directoryId, root); try {await db.exec('COMMIT');} catch {if (!db.inTransaction) requireRecovery?.(); throw new CatalogCommandError('Unavailable');} return result;
   } finally {if (db.inTransaction) try {await db.exec('ROLLBACK');} catch (cause) {requireRecovery?.(); throw cause;}}
 }
@@ -93,6 +102,6 @@ export async function setDirectory(store: AppStore, catalog: SqliteConversationC
       });
     }
     const guard = await store.connection();
-    try {return await changeIn(guard.raw, request, snapshot.watermark, store.workspaceResourceDirectory(), provider?.ask ?? null, undefined, provider?.kind ?? DIRECTORY_KIND);} finally {await guard.close();}
+    try {return await changeIn(guard.raw, request, snapshot.watermark, store.workspaceResourceDirectory(), provider?.ask ?? null, undefined, provider?.kind);} finally {await guard.close();}
   })(); return worker;
 }
