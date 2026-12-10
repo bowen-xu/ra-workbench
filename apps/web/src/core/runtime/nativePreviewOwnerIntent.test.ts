@@ -68,22 +68,22 @@ it("resolves ordinary and queued retries using the same previously persisted own
   const reopened = createTestNamespacedStorage(window.localStorage, prefix);
   const submission = {conversationId:conversation,requestId:request};
   for (const [command, data] of [
-    ["agent_prepare_writing_submission", submission], ["agent_start_writing_submission", submission],
-    ["agent_prepare_writing_queue_preview", {submission}], ["agent_start_writing_queued_submission", {start:submission}],
-    ["agent_prepare_writing_compaction", submission], ["agent_start_compaction", submission],
-    ["agent_prepare_writing_queued_compaction", {submission}], ["agent_settle_writing_queued_compaction", submission],
-    ["agent_cancel_writing_queue_preview", {conversationId:conversation, previewRequestId:request, operationId:fixture}],
+    ["agent_prepare_workspace_submission", submission], ["agent_start_workspace_submission", submission],
+    ["agent_prepare_workspace_queue_preview", {submission}], ["agent_start_workspace_queued_submission", {start:submission}],
+    ["agent_prepare_workspace_compaction", submission], ["agent_start_compaction", submission],
+    ["agent_prepare_workspace_queued_compaction", {submission}], ["agent_settle_workspace_queued_compaction", submission],
+    ["agent_cancel_workspace_queue_preview", {conversationId:conversation, previewRequestId:request, operationId:fixture}],
   ] as const) expect(resolveWritingOwnerIntent(reopened, command, {request:data})).toEqual({conversationId:conversation,fixtureId:fixture});
-  for (const command of ["agent_edit_writing_input_queue", "agent_edit_context_input_queue", "agent_edit_note_input_queue"])
+  for (const command of ["agent_edit_workspace_input_queue", "agent_edit_context_input_queue", "agent_edit_note_input_queue"])
     expect(resolveWritingOwnerIntent(reopened, command, {request:submission})).toEqual({conversationId:conversation,fixtureId:fixture});
-  for (const command of ["agent_steer_writing_turn", "agent_steer_context_turn", "agent_steer_note_turn"])
+  for (const command of ["agent_steer_workspace_turn", "agent_steer_context_turn", "agent_steer_note_turn"])
     expect(resolveWritingOwnerIntent(reopened, command, {request:{conversationId:conversation,inputId:request}})).toEqual({conversationId:conversation,fixtureId:fixture});
   expect(resolveWritingOwnerIntent(reopened,"agent_prepare_steering_handoff", {request:{conversationId:conversation,operationId:request}}))
     .toEqual({conversationId:conversation,fixtureId:fixture});
   for (const command of ["agent_finish_steering_handoff", "agent_release_steering_handoff", "agent_cancel_unregistered_steering_handoff"])
     expect(resolveWritingOwnerIntent(reopened,command,{request:{intent:{conversationId:conversation,operationId:request},expectedEpoch:"epoch"}}))
       .toEqual({conversationId:conversation,fixtureId:fixture});
-  expect(()=>resolveWritingOwnerIntent(reopened,"agent_prepare_writing_submission", {request:{conversationId:conversation,requestId:fixture}})).toThrow("agent_preview_owner_intent_missing");
+  expect(()=>resolveWritingOwnerIntent(reopened,"agent_prepare_workspace_submission", {request:{conversationId:conversation,requestId:fixture}})).toThrow("agent_preview_owner_intent_missing");
   expect(resolveWritingOwnerIntent(reopened,"agent_read_history", {request:submission})).toBeUndefined();
   reopened.clear();
 });
@@ -96,7 +96,7 @@ it("recovers only a matching native proof before replay, even after the active s
   const invoke=vi.fn(async()=>({schemaVersion:1,status:"found",generation:"g",conversationId:conversation,requestId:request,fixtureId:fixture}));
   const preview={bootstrap:{generation:"g",supported:[NATIVE_PREVIEW_OWNER_CAPABILITY]},invoke,
     snapshotConversationOwner:()=>({generation:"g",fixtureId:null})} as unknown as NativeAgentPreview;
-  const pending=resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_writing_submission",{request:{conversationId:conversation,requestId:request}});
+  const pending=resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_workspace_submission",{request:{conversationId:conversation,requestId:request}});
   await vi.waitFor(()=>expect(flush).toHaveBeenCalledOnce());
   expect(invoke).toHaveBeenCalledExactlyOnceWith("agent_preview_read_owner_proof",{request:{conversationId:conversation,requestId:request,expectedGeneration:"g"}});
   expect(readPreviewOwnerIntent(storage,conversation,request)).toEqual({fixtureId:fixture});
@@ -113,13 +113,13 @@ it("does not infer an owner when native proof is missing or belongs to another i
   const invoke=vi.fn(async()=>({schemaVersion:1,status:"missing",generation:"g",conversationId:conversation,requestId:request}));
   const preview={bootstrap:{generation:"g",supported:[NATIVE_PREVIEW_OWNER_CAPABILITY]},invoke} as unknown as NativeAgentPreview;
   const args={request:{conversationId:conversation,requestId:request}};
-  const missing = await resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_writing_submission",args).catch(cause=>cause as unknown);
+  const missing = await resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_workspace_submission",args).catch(cause=>cause as unknown);
   expect(missing).toBeInstanceOf(Error);
   expect(diagnosticError(missing).code).toBe("AGENT_PREVIEW_OWNER_INTENT_MISSING");
   expect(aiAssistanceErrorMessage(missing)).toContain("原请求的归属尚无法确认");
   expect(()=>readPreviewOwnerIntent(storage,conversation,request)).toThrow("agent_preview_owner_intent_missing");
   invoke.mockResolvedValueOnce({schemaVersion:1,status:"found",generation:"g",conversationId:fixture,requestId:request,fixtureId:null} as never);
-  await expect(resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_writing_submission",args)).rejects.toThrow("agent_preview_owner_proof_invalid");
+  await expect(resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_workspace_submission",args)).rejects.toThrow("agent_preview_owner_proof_invalid");
   storage.clear();
 });
 
@@ -130,8 +130,8 @@ it("does not dispatch from an in-memory recovered proof after its persistence fa
   const invoke=vi.fn(async()=>({schemaVersion:1,status:"found",generation:"g",conversationId:conversation,requestId:request,fixtureId:fixture}));
   const preview={bootstrap:{generation:"g",supported:[NATIVE_PREVIEW_OWNER_CAPABILITY]},invoke} as unknown as NativeAgentPreview;
   const args={request:{conversationId:conversation,requestId:request}};
-  await expect(resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_writing_submission",args)).rejects.toThrow("quota");
-  await expect(resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_writing_submission",args)).rejects.toThrow("quota");
+  await expect(resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_workspace_submission",args)).rejects.toThrow("quota");
+  await expect(resolveOrRecoverPreviewOwnerIntent(preview,storage,"agent_prepare_workspace_submission",args)).rejects.toThrow("quota");
   expect(invoke).toHaveBeenCalledOnce(); expect(flush).toHaveBeenCalledTimes(2);
   storage.clear();
 });

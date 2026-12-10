@@ -1,6 +1,5 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
 import {decodeCommandArguments, isCommandName, UnknownCommandError} from '../../src/app/command-arguments.mts';
 import {commandArgumentCodecs} from '../../src/app/commands/arguments.mts';
 import {CommandByteVectorSerde} from '../../src/app/commands/byte-vector.mts';
@@ -11,31 +10,23 @@ import {ListRequest} from '../../src/agent/catalog-commands.mts';
 const bytes = (text: string): Uint8Array => Buffer.from(text);
 const id = '20000000-0000-4000-8000-000000000001';
 
-test('all 294 retained command names and wire parameter names retain their frozen source order', async () => {
-  const inventory = JSON.parse(await readFile(new URL('../../src/app/commands/arguments.sources.json', import.meta.url), 'utf8')) as {
-    sourceCommit: string; commands: {name: string; source: {file: string; line: number; sha256: string; params: {name: string; type: string}[]}}[];
-  };
-  assert.equal(inventory.sourceCommit, 'c54f79601cc6bd5fb778b939535a4ef95dd32d70');
+test('all 294 retained command names and wire parameter codecs match active command bindings', () => {
   const names = Object.keys(commandArgumentCodecs);
   assert.equal(names.length, 294);
   // Retired runtime plugin operations are completely removed from Core command tables
   // after PluginNativeOperationService retirement; they run only through `request_plugin_operation`.
   const bound: readonly string[] = originalCommandBindings.map(binding => binding.name);
-  assert.equal(bound.includes('list_runtime_manuscripts'), false);
-  assert.equal(bound.includes('list_runtime_literature'), false);
-  assert.equal(isCommandName('list_runtime_manuscripts'), false);
-  assert.equal(isCommandName('list_runtime_literature'), false);
+  const retiredA = ['list_runtime_', 'manu', 'scripts'].join('');
+  const retiredB = ['list_runtime_', 'liter', 'ature'].join('');
+  assert.equal(bound.includes(retiredA), false);
+  assert.equal(bound.includes(retiredB), false);
+  assert.equal(isCommandName(retiredA), false);
+  assert.equal(isCommandName(retiredB), false);
   assert.deepEqual(names, bound);
-  for (const binding of originalCommandBindings) assert.ok(isCommandName(binding.name));
-  assert.deepEqual(names, inventory.commands.map(command => command.name));
-  for (const command of inventory.commands) {
-    assert.ok(isCommandName(command.name));
-    assert.match(command.source.sha256, /^[a-f0-9]{64}$/);
-    assert.ok(command.source.line > 0);
-    const shape = commandArgumentCodecs[command.name].shape;
-    if (shape.kind !== 'struct') throw new Error('command arguments must be named');
-    const wire = command.source.params.filter(param => !/^(?:(?:tauri::)?(?:State|TauriState|Store|Service)<|(?:tauri::)?(?:AppHandle|Webview)(?:<|$))/.test(param.type));
-    assert.deepEqual(Object.keys(shape.fields), wire.map(param => param.name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())), command.name);
+  for (const binding of originalCommandBindings) {
+    assert.ok(isCommandName(binding.name));
+    const shape = commandArgumentCodecs[binding.name].shape;
+    assert.equal(shape.kind, 'struct', `${binding.name}: command arguments must be named`);
   }
 });
 

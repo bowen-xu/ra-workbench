@@ -67,7 +67,7 @@ test('configuration states retain tagged variants, nullable observations and BTr
 });
 
 test('existing finite output codecs are selected for optional unions and inline runtime types', () => {
-  assert.equal(text(encodeCoreCommandResult('agent_find_writing_proposal_application', null).bytes), 'null');
-  assert.equal(text(encodeCoreCommandResult('agent_read_writing_queued_compaction', null).bytes), 'null');
+  assert.equal(text(encodeCoreCommandResult('agent_find_workspace_proposal_application', null).bytes), 'null');
+  assert.equal(text(encodeCoreCommandResult('agent_read_workspace_queued_compaction', null).bytes), 'null');
   assert.equal(text(encodeCoreCommandResult('system_documents_pending', [{id: 'request', conversationId: 'conversation', documentId: 'document', name: 'name', path: 'path', before: 'before', after: 'after'}]).bytes), '[{"id":"request","conversationId":"conversation","documentId":"document","name":"name","path":"path","before":"before","after":"after"}]');
 });
