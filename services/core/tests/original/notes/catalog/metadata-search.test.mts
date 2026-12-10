@@ -5,9 +5,7 @@ import {NotesError} from '../../../../src/notes/error.mts';
 async function fixture(db: Connection): Promise<string> {
   await insertSourceFixture(db); const page = await reading(db, 'highlight', 'source quote');
   await db.exec(`insert into tags(id,name) values('tag','oldtagtoken');
-      insert into research_projects(id,title,summary,created_at) values('project','oldprojecttoken','','now');
-      insert into creators(id,family_name,given_name) values('creator','Oldfamilytoken','Given');
-      insert into item_creators(item_id,creator_id,role,position) values('paper-1','creator','author',0);`);
+      insert into research_projects(id,title,summary,created_at) values('project','oldprojecttoken','','now');`);
   await db.run("insert into note_page_tags(page_id,tag_id) values(?1,'tag')", [page]); await db.run("insert into project_note_pages(project_id,page_id,added_at) values('project',?1,'now')", [page]); return page;
 }
 async function hits(db: Connection, search: string): Promise<number> {return (await queryFrom(db, {...query(), search})).items.length;}
@@ -16,20 +14,19 @@ async function integrity(db: Connection): Promise<void> {await db.run("insert in
 const pending = (db: Connection) => integer(db, 'select count(*) from note_catalog_metadata_pending');
 test('metadata_fields_update_incrementally_and_roll_back_with_their_canonical_metadata', async context => {
   const db = await migratedConnection(context), page = await fixture(db), before = await authority(db);
-  for (const term of ['oldtagtoken', 'oldprojecttoken', 'Oldfamilytoken']) assert.equal(await hits(db, term), 1, term);
+  for (const term of ['oldtagtoken', 'oldprojecttoken']) assert.equal(await hits(db, term), 1, term);
   await db.exec('BEGIN DEFERRED'); try {await db.run("update tags set name='rollbacktoken' where id='tag'", []);} finally {await db.exec('ROLLBACK');}
   assert.equal(await hits(db, 'rollbacktoken'), 0); assert.equal(await hits(db, 'oldtagtoken'), 1);
-  await db.exec("update tags set name='newtagtoken' where id='tag'; update research_projects set title='newprojecttoken' where id='project'; update creators set family_name='Newfamilytoken' where id='creator';");
-  for (const term of ['oldtagtoken', 'oldprojecttoken', 'Oldfamilytoken']) assert.equal(await hits(db, term), 0, term);
-  for (const term of ['newtagtoken', 'newprojecttoken', 'Newfamilytoken']) assert.equal(await hits(db, term), 1, term);
-  await db.run("update creators set literal_name='Corporateauthortoken' where id='creator'", []); assert.equal(await hits(db, 'Corporateauthortoken'), 1); assert.equal(await hits(db, 'Newfamilytoken'), 0, 'literal names retain the original author precedence');
-  await db.run('delete from note_page_tags where page_id=?1', [page]); await db.run('delete from project_note_pages where page_id=?1', [page]); await db.run("delete from item_creators where item_id='paper-1'", []);
-  for (const term of ['newtagtoken', 'newprojecttoken', 'Newfamilytoken']) assert.equal(await hits(db, term), 0, term); assert.equal(await hits(db, 'Corporateauthortoken'), 0); assert.deepEqual(await authority(db), before); await integrity(db);
+  await db.exec("update tags set name='newtagtoken' where id='tag'; update research_projects set title='newprojecttoken' where id='project';");
+  for (const term of ['oldtagtoken', 'oldprojecttoken']) assert.equal(await hits(db, term), 0, term);
+  for (const term of ['newtagtoken', 'newprojecttoken']) assert.equal(await hits(db, term), 1, term);
+  await db.run('delete from note_page_tags where page_id=?1', [page]); await db.run('delete from project_note_pages where page_id=?1', [page]);
+  for (const term of ['newtagtoken', 'newprojecttoken']) assert.equal(await hits(db, term), 0, term); assert.deepEqual(await authority(db), before); await integrity(db);
 });
 test('metadata_203_upgrades_the_frozen_202_schema_and_reopens_without_rewriting_documents', async context => {
   const file = await fileDatabase(context, 'note-metadata-upgrade-'); let db = file.db; await migrateThrough(db, 202); await fixture(db); const before = await authority(db);
   await migrate(db);
-  for (const term of ['oldtagtoken', 'oldprojecttoken', 'Oldfamilytoken']) assert.equal(await hits(db, term), 1, term); assert.deepEqual(await authority(db), before); await integrity(db);
+  for (const term of ['oldtagtoken', 'oldprojecttoken']) assert.equal(await hits(db, term), 1, term); assert.deepEqual(await authority(db), before); await integrity(db);
   db = await file.reopen(); await migrate(db); assert.deepEqual(await authority(db), before); assert.equal(await hits(db, 'oldtagtoken'), 1);
 });
 test('metadata_203_failure_preserves_the_old_projection_schema_and_allows_retry', async context => {

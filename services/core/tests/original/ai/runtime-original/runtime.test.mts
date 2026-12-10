@@ -22,10 +22,10 @@ test('model_routes_prefer_run_then_use_case_then_kind_default', async () => {
     const configuration = await llm.getConfiguration(db, credentials), openai = configuration.providers.find(p => p.providerId === 'openai'); assert.ok(openai);
     assert.equal(openai.authMode, 'chatgpt-login'); assert.equal(openai.protocol, 'codex-cli');
     await llm.saveRoutes(db, credentials, [{routeKind: 'default', routeId: 'text', selection: {providerId: 'deepseek', modelId: 'deepseek-chat', reasoningEffort: null}},
-      {routeKind: 'use_case', routeId: 'paper_overview', selection: {providerId: 'qwen', modelId: 'qwen-vl', reasoningEffort: null}}]);
-    const selected = await llm.resolveModelSelection(db, 'paper_overview', null); assert.deepEqual([selected.providerId, selected.modelId, selected.reasoningEffort], ['qwen', 'qwen-vl', null]);
+      {routeKind: 'use_case', routeId: 'source_overview', selection: {providerId: 'qwen', modelId: 'qwen-vl', reasoningEffort: null}}]);
+    const selected = await llm.resolveModelSelection(db, 'source_overview', null); assert.deepEqual([selected.providerId, selected.modelId, selected.reasoningEffort], ['qwen', 'qwen-vl', null]);
     assert.equal((await llm.resolveModelSelection(db, 'selection_explanation', null)).modelId, 'deepseek-chat');
-    const overridden = await llm.resolveModelSelection(db, 'paper_overview', {providerId: 'openai', modelId: 'gpt-5.3-codex', reasoningEffort: 'xhigh'}); assert.equal(overridden.modelId, 'gpt-5.3-codex');
+    const overridden = await llm.resolveModelSelection(db, 'source_overview', {providerId: 'openai', modelId: 'gpt-5.3-codex', reasoningEffort: 'xhigh'}); assert.equal(overridden.modelId, 'gpt-5.3-codex');
     await db.run("insert into ai_runs\n         (id, task_kind, status, provider_id, model_id, reasoning_effort, pipeline_version,\n          prompt_version, output_schema_version, user_goal, scope_hash, input_item_count,\n          max_input_tokens, max_output_tokens, timeout_ms, cancel_requested, created_at, updated_at)\n         values ('openai-run', 'provider_diagnostic', 'draft', 'openai', 'gpt-5.4', 'high',\n                 'v1', 'v1', 1, '', ?1, 0, 128, 64, 5000, 0, 'now', 'now')", ['a'.repeat(64)]);
   } finally {await db.close();}
 });
@@ -37,7 +37,7 @@ test('llm_configuration_uses_json_defaults_and_persists_model_routes', async () 
     assert.ok(qwen.modelKinds.includes('vision')); assert.ok(openai.modelKinds.includes('vision')); assert.ok(!initial.providers.some(p => p.providerId === 'qwen-embedding'));
     const saved = await llm.saveRoutes(db, credentials, [{routeKind: 'default', routeId: 'vision', selection: {providerId: 'openai', modelId: 'gpt-5.6-sol', reasoningEffort: null}}]);
     assert.equal(saved.defaultModels.find(route => route.routeId === 'vision')?.selection?.modelId, 'gpt-5.6-sol');
-    const inherited = await llm.resolveModelSelection(db, 'paper_overview', null); assert.deepEqual([inherited.providerId, inherited.modelId], ['openai', 'gpt-5.6-sol']);
+    const inherited = await llm.resolveModelSelection(db, 'source_overview', null); assert.deepEqual([inherited.providerId, inherited.modelId], ['openai', 'gpt-5.6-sol']);
   } finally {await db.close();}
 });
 test('provider_settings_require_credentials_and_allowlisted_urls', async () => {

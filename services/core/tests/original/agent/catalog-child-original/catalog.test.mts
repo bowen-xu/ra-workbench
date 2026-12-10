@@ -12,7 +12,7 @@ test('activity_wire_exposes_only_ids_and_classification_and_rejects_extra_capabi
   assert.deepEqual(to(ActivityResponseSerde,{schemaVersion:1,running:[{id:id(1),internal:true}]}),{schemaVersion:1n,running:[{id:id(1),internal:true}]});
 });
 test('exact_metadata_request_exposes_only_identity_and_optional_binding',()=>{
-  const request=from(ReadRequestSerde,{id:id(1),binding:{kind:'manuscript',resourceId:'one'}});assert.equal(request.binding?.decode().resourceId,'one');
+  const request=from(ReadRequestSerde,{id:id(1),binding:{kind:'workspace',resourceId:'one'}});assert.equal(request.binding?.decode().resourceId,'one');
   for(const value of [{id:'bad'},{id:id(1),archived:false},{id:id(1),binding:{kind:'not a kind',resourceId:'one'}}])assert.throws(()=>from(ReadRequestSerde,value));
 });
 test('archive_requests_use_explicit_boolean_state_and_reject_extra_capabilities',()=>{
@@ -31,7 +31,7 @@ test('metadata_requests_reject_unknown_fields_invalid_ids_and_unbounded_pages',(
   assert.throws(()=>new ListRequest(false,null,false,2,{createdAt:'unexpected',id:id(0)}).query());
 });
 test('binding_requests_validate_kind_identity_and_optional_filter',()=>{
-  for(const kind of ['manuscript','paper','note']){const request=from(ListRequestSerde,{archived:false,limit:10n,before:null,binding:{kind,resourceId:'resource'}});assert.equal(request.query().binding?.resourceId,'resource');}
+  for(const kind of ['workspace','source','note']){const request=from(ListRequestSerde,{archived:false,limit:10n,before:null,binding:{kind,resourceId:'resource'}});assert.equal(request.query().binding?.resourceId,'resource');}
   // A kind is whatever shape a package may declare (migration 245); the wire refuses only another shape.
   assert.equal(from(BindingDtoSerde,{kind:'shell',resourceId:'x'}).kind,'shell');assert.throws(()=>from(BindingDtoSerde,{kind:'shell script',resourceId:'x'}));assert.throws(()=>from(BindingDtoSerde,{kind:'note',resourceId:''}).decode());assert.equal(from(ListRequestSerde,{archived:false,limit:10n,before:null}).query().binding,null);
 });

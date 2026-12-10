@@ -24,7 +24,7 @@ export async function seed(db: Connection, count: number): Promise<void> {
 export async function reading(db: Connection, kind: string, quote: string): Promise<string> {
   const id = randomUUID(), now = '2026-10-23T00:00:00Z';
   const blockType = kind === 'highlight' ? 'reading_highlight' : kind === 'annotation' ? 'reading_annotation' : 'reading_page_note';
-  await db.run("insert into note_pages(id,title,status,is_favorite,revision,created_at,updated_at) values(?1,'Paper','active',0,0,?2,?2)", [id, now]);
+  await db.run("insert into note_pages(id,title,status,is_favorite,revision,created_at,updated_at) values(?1,'Source','active',0,0,?2,?2)", [id, now]);
   await saveDocumentIn(db, {
     document: {
       pageId: id, title: null, schemaVersion: 1n,
@@ -32,7 +32,7 @@ export async function reading(db: Connection, kind: string, quote: string): Prom
     },
     expectedRevision: 0n, saveReason: 'manual',
   });
-  await db.run("insert into reading_note_sources(block_id,page_id,note_type,color,paper_id_snapshot,paper_title_snapshot,attachment_id_snapshot,attachment_name_snapshot,content_sha256,page_index,rects_json,quote_exact,quote_prefix,quote_suffix,locator_version,created_at,updated_at) values(?1,?1,?2,'#f4cf65','paper-1','Paper','attachment-1','doc.pdf',?3,0,'[]',?4,'','',1,?5,?5)",
+  await db.run("insert into reading_note_sources values(?1,?1,?2,'#f4cf65',null,'source-1','Source','attachment-1','doc.pdf',?3,0,null,'[]',?4,'','',1,?5,?5,null)",
     [id, kind, 'a'.repeat(64), quote, now]);
   await db.run("update note_pages set revision=0 where id=?1", [id]);
   void blockType;

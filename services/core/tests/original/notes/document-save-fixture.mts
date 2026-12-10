@@ -15,14 +15,11 @@ export async function migratedConnection(context: TestContext): Promise<Connecti
   const db = await openDatabase(); context.after(async () => {if (db.open) await db.close();}); await migrate(db); return db;
 }
 export async function insertSourceFixture(db: Connection): Promise<void> {
-  await db.run(`insert into bibliographic_items
-         (id, item_type, title, created_at, updated_at)
-         values ('paper-1', 'journalArticle', 'Traceable Notes', 'now', 'now')`, []);
   await db.run(`insert into content_objects (sha256, relative_path, mime_type, byte_size, created_at)
          values (?1, 'aa/original.pdf', 'application/pdf', 10, 'now')`, ['a'.repeat(64)]);
   await db.run(`insert into attachments
          (id, item_id, content_sha256, display_name, attachment_kind, created_at)
-         values ('attachment-1', 'paper-1', ?1, 'paper.pdf', 'pdf', 'now')`, ['a'.repeat(64)]);
+         values ('attachment-1', null, ?1, 'doc.pdf', 'pdf', 'now')`, ['a'.repeat(64)]);
 }
 export function documentValue(document: NoteDocument): JsonValue {return jsonParse(new TextDecoder().decode(NoteDocumentSerde.encode(document)));}
 export async function row(db: Connection, sql: string, parameters: readonly unknown[] = []): Promise<SqlRow> {

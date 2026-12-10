@@ -10,7 +10,7 @@ import koffi from 'koffi';
 export {fs, path, sleep, randomUUID, WorkspaceStore, WorkspaceLease, LeaseError};
 import type {Mutable} from '../model-contracts-original/fixture.mts';
 export type {Mutable};
-export function manifest(): Mutable<WorkspaceManifest> {return {schema_version: 1, identity: {lease_id: randomUUID(), conversation_id: randomUUID(), turn_id: randomUUID(), environment_id: 'manuscript:test'}, files: [{file: {path: 'sections/main.tex', version: version(Buffer.from('user buffer'), false)}, source: {resource_id: 'manuscript:test/main', revision: 'disk:before-buffer', editor: null}}]};}
+export function manifest(): Mutable<WorkspaceManifest> {return {schema_version: 1, identity: {lease_id: randomUUID(), conversation_id: randomUUID(), turn_id: randomUUID(), environment_id: 'workspace:test'}, files: [{file: {path: 'sections/main.tex', version: version(Buffer.from('user buffer'), false)}, source: {resource_id: 'workspace:test/main', revision: 'disk:before-buffer', editor: null}}]};}
 export function input(): Mutable<WorkspaceInput>[] {return [{path: 'sections/main.tex', bytes: Buffer.from('user buffer')}];}
 export const error = (code: LeaseError['code']) => (cause: unknown): boolean => cause instanceof LeaseError && cause.code === code;
 export async function retryBusy<T>(operation: () => Promise<T>): Promise<T> {const deadline = performance.now() + 3000; for (;;) {try {return await operation();} catch (cause) {if (!(cause instanceof LeaseError && cause.code === 'Busy' && performance.now() < deadline)) throw cause; await sleep(5);}}}

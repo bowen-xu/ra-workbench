@@ -10,7 +10,7 @@ import {ModelError} from '@research-assistant/agent-core/model';
 import {fixture, route, selection, preparationError, UnavailableChatGpt} from './fixture.mts';
 
 test('override_then_host_route_then_default_and_snapshot_remains_frozen', async t => {
-  const f = await fixture(); t.after(() => f.close()); await route(f, 'use_case', 'paper_reading_chat', 'qwen', 'reading-model');
+  const f = await fixture(); t.after(() => f.close()); await route(f, 'use_case', 'source_reading_chat', 'qwen', 'reading-model');
   const reading = await f.resolver.prepare(AgentHost.Reading, null), writing = await f.resolver.prepare(AgentHost.Writing, null);
   const overridden = await f.resolver.prepare(AgentHost.Reading, selection('deepseek', ' once '));
   assert.equal(reading.identity().modelId, 'reading-model'); assert.equal(writing.identity().modelId, 'global-model'); assert.equal(overridden.identity().modelId, 'once');

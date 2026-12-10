@@ -17,7 +17,7 @@ import {migrate} from '../../../../src/storage/testing-migrations.mts';
 export {randomUUID as id} from 'node:crypto';
 export {AppStore} from '../../../../src/storage/app-store.mts';
 export {TempDir} from '../../../contracts/temp-dir-fixture.mts';
-export {source as writingSource} from '../../workspace-resources/test-sources.mts';
+export {source as workspaceSource} from '../../workspace-resources/test-sources.mts';
 export {ResourceSerde, type Resource, type Part, type Selection} from '../../../../src/agent/context-session/sources.mts';
 export type {Connection};
 export async function raw(t: TestContext): Promise<Connection> {const db = await openDatabase(':memory:'); t.after(() => db.close()); return db;}
