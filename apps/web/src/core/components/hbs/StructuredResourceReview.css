@@ -44,7 +44,7 @@
 .structured-resource-bulk { display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 38px; box-sizing: border-box; font-size: var(--ui-font-caption); margin-inline: calc(-1 * var(--reading-panel-inline-padding, 0px)); padding: 4px var(--reading-panel-inline-padding, 0px); background: var(--reading-panel-background, #fbfaf6); }
 .structured-resource-bulk.has-diff { position: sticky; top: var(--reading-review-top, 0px); z-index: 4; }
 .structured-resource-bulk.has-diff::after { position: absolute; top: 100%; right: 0; left: 0; height: 18px; background: linear-gradient(var(--reading-panel-background, #fbfaf6), transparent); pointer-events: none; content: ""; }
-.structured-resource-bulk .editor-diff-controls.writing-diff-control-row { flex: 1 1 auto; min-width: 0; gap: 4px; padding: 0; min-height: 28px; }
+.structured-resource-bulk .editor-diff-controls.editor-diff-control-row { flex: 1 1 auto; min-width: 0; gap: 4px; padding: 0; min-height: 28px; }
 .structured-resource-bulk .editor-diff-controls button { font: inherit; }
 .structured-review-menu { display: grid; padding: 5px; border: 1px solid #cbd5cb; border-radius: 8px; background: #fffefa; box-shadow: 0 8px 24px rgb(27 43 35 / 15%); color: #46544b; font-size: var(--ui-font-meta); }
 .structured-review-menu button { padding: 6px 9px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; text-align: left; }
@@ -53,7 +53,7 @@
 .structured-card-diff-before, .structured-card-diff-after { padding: 3px 5px; border-left: 2px solid; }
 .structured-card-diff-note { display: block; color: #738077; font-size: var(--ui-font-caption); }
 .structured-resource-field:focus-visible { outline: 2px solid #8caa93; outline-offset: 1px; }
-.structured-resource-field .writing-diff-chunk-actions { padding: 4px 0 0; }
+.structured-resource-field .editor-diff-chunk-actions { padding: 4px 0 0; }
 .structured-template-resource { display: grid; gap: 10px; min-width: 0; }
 .structured-template-resource .portrait-template-field-editor textarea { min-height: 64px; }
 .structured-template-resource > .structured-template-editor { width: 100%; max-width: none; margin: 0; }

@@ -23,7 +23,7 @@ async function setup(content:unknown=initial){
   await act(async()=>root.render(<HbsStructuredEditor session={session}/>));
   const native=(selector:string)=>{const surface=host.querySelector<HTMLElement>(selector);if(!surface)throw new Error(`missing ${selector}`);
     const editor=EditorView.findFromDOM(surface);if(!editor)throw new Error("missing CM editor");return editor;};
-  const click=async(text:string)=>{const button=[...host.querySelectorAll<HTMLButtonElement>("[data-review-location-side] button"),...host.querySelectorAll<HTMLButtonElement>(".writing-diff-chunk-actions button,.hbs-structural-change button")].find(item=>item.textContent===text);
+  const click=async(text:string)=>{const button=[...host.querySelectorAll<HTMLButtonElement>("[data-review-location-side] button"),...host.querySelectorAll<HTMLButtonElement>(".editor-diff-chunk-actions button,.hbs-structural-change button")].find(item=>item.textContent===text);
     if(!button)throw new Error(`missing ${text}`);await act(async()=>button.click());};
   const external=async(content:unknown)=>{saved={...saved,version:saved.version+1,saved:content};await act(async()=>session.syncLatest());};
   return {session,adapter,host,root,native,click,external,get saved(){return saved;}};
@@ -275,7 +275,7 @@ it.each(["keep","undo"] as const)("reviews live input with one pointer click on 
   await f.external(f.adapter.replace(f.saved.saved,path,"incoming 85%"));
   await editField(f.host,"approach","my candidate 91%");
   const input=f.host.querySelector("textarea")!;
-  const button=f.host.querySelector<HTMLButtonElement>(`[data-field-id="approach"] .writing-diff-chunk-${action}`)!;
+  const button=f.host.querySelector<HTMLButtonElement>(`[data-field-id="approach"] .editor-diff-chunk-${action}`)!;
   expect(button.disabled).toBe(false);expect(document.activeElement).toBe(input);
   const down=new PointerEvent("pointerdown",{button:0,bubbles:true,cancelable:true});
   await act(async()=>button.dispatchEvent(down));

@@ -36,7 +36,7 @@ export function HbsNoteReview({editor,port,session,configuration,tableComparison
     });
     refreshHosts.current=refresh;
     const plugin=createNoteUnitDecorations(editor,live.current,(owner,changes,conflict,number,location)=>{
-      const element=owner.createElement("div");element.className=`note-diff-chunk-actions${conflict?" editor-diff-chunk-actions writing-diff-chunk-actions":""}`;
+      const element=owner.createElement("div");element.className=`note-diff-chunk-actions${conflict?" editor-diff-chunk-actions":""}`;
       element.contentEditable="false";actionHosts.push({element,changes,conflict,number,...(location?{location}:{})});
       refresh();return element;
     },(change,current)=>{

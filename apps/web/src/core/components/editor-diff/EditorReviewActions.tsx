@@ -32,7 +32,7 @@ export function EditorReviewActionGroup({ onResolve, conflict = true, disabled =
   return <div role="group" aria-label={conflict ? "冲突变更操作" : "变更操作"}>
     {actions.map(action => {
       const hint = configuration?.hints?.[action] ?? hints[action];
-      const button = <button className={`writing-diff-chunk-${action === "both" ? "incoming" : action}`} disabled={disabled} type="button"
+      const button = <button className={`editor-diff-chunk-${action === "both" ? "incoming" : action}`} disabled={disabled} type="button"
         onClick={() => onResolve(action)}>{configuration?.labels?.[action] ?? labels[action]}</button>;
       return hint ? <ControlHint key={action} content={hint}>{button}</ControlHint> : <Fragment key={action}>{button}</Fragment>;
     })}

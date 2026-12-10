@@ -16,7 +16,7 @@ it("moves bulk review into concise menu actions with detailed focus hints", asyn
   await act(async () => root.render(<StructuredReviewControls count={3} active={1} busy={false}
     onMove={vi.fn()} onResolve={resolve} onKeepUnreviewed={keepUnreviewed}
     metadataActive={false}/>));
-  expect(host.querySelector(".writing-diff-bulk-group")).toBeNull();
+  expect(host.querySelector(".editor-diff-bulk-group")).toBeNull();
   expect(host.querySelector('[aria-label="撤销阅读操作"]')).toBeNull();
   expect(host.querySelector('[aria-label="重做阅读操作"]')).toBeNull();
   const open = async () => { await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="更多阅读审阅操作"]')!.click()); };
@@ -39,5 +39,5 @@ it("preserves bulk controls for writing hosts by default", async () => {
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host); dispose = () => act(async () => root.unmount());
   await act(async () => root.render(<EditorDiffControls count={2} active={1} onMove={vi.fn()} onResolve={vi.fn()}/>));
-  expect(host.querySelector(".writing-diff-bulk-group")?.textContent).toBe("Undo allKeep all");
+  expect(host.querySelector(".editor-diff-bulk-group")?.textContent).toBe("Undo allKeep all");
 });

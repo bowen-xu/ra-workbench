@@ -65,7 +65,7 @@ export function incomingGroups(state: EditorState, incoming: readonly TextEditor
       original: baseline.sliceString(baselineMapping.mapPos(group.from, -1), baselineMapping.mapPos(group.to, 1)),
       incomingHost: mount(`${id}:incoming`, "text-editor-incoming"),
       originalHost: mount(`${id}:original`, "text-editor-conflict-original"),
-      actionsHost: mount(`${id}:actions`, "editor-diff-chunk-actions writing-diff-chunk-actions"),
+      actionsHost: mount(`${id}:actions`, "editor-diff-chunk-actions"),
     };
   });
 }

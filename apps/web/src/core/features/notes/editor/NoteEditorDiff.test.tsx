@@ -61,7 +61,7 @@ it("decorates the true BlockNote instance with rich deletions, additions and sha
   expect(host.querySelector(".note-diff-deleted-blocks a")?.getAttribute("href")).toBe("https://example.org/method");
   expect(host.querySelector(".note-diff-deleted-text")?.textContent).not.toBe("");
   expect(host.querySelector(".note-diff-added-text")?.textContent).not.toBe("");
-  expect(host.querySelector(".writing-diff-control-row")?.textContent).toContain("1/1");
+  expect(host.querySelector(".editor-diff-control-row")?.textContent).toContain("1/1");
   expect(editor.document[0]?.content).toEqual([{ type: "text", text: "Revised method", styles: {} }]);
   expect(onChange).not.toHaveBeenCalled();
   await act(async () => button(host, "保留第 1 处变更").click());
@@ -70,7 +70,7 @@ it("decorates the true BlockNote instance with rich deletions, additions and sha
   expect(onResolve).toHaveBeenLastCalledWith("undo", undefined);
   await render([]);
   expect(host.querySelector(".bn-editor")).toBe(surface);
-  expect(host.querySelector(".writing-diff-control-row")).toBeNull();
+  expect(host.querySelector(".editor-diff-control-row")).toBeNull();
   expect(host.querySelector(".note-diff-deleted-blocks")).toBeNull();
   expect(editor.document[0]?.id).toBe("changed");
   await render([chunk], true);
@@ -250,8 +250,8 @@ it("ports the same controls into the host toolbar while decorations stay in the 
   cleanup.push(async () => target.remove());
   const dom = host.querySelector(".bn-editor");
   await render([chunk], false, false, target);
-  expect(host.querySelector(".writing-diff-control-row")).toBeNull();
-  expect(target.querySelector(".writing-diff-control-row")?.textContent).toContain("1/1");
+  expect(host.querySelector(".editor-diff-control-row")).toBeNull();
+  expect(target.querySelector(".editor-diff-control-row")?.textContent).toContain("1/1");
   expect(host.querySelectorAll(".note-diff-chunk-actions")).toHaveLength(1);
   expect(host.querySelector(".bn-editor")).toBe(dom);
   await act(async () => button(target, "Keep all").click());

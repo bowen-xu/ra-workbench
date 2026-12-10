@@ -107,7 +107,7 @@ export function HbsStructuredEditor({session,configuration,reviewProjector=proje
   };
   const disabled=busy||saving;
   const isReviewTarget=(target:EventTarget|null|undefined)=>target instanceof Element&&(
-    !!surface.current?.contains(target)&&!!target.closest(".structured-resource-bulk,.writing-diff-chunk-actions")
+    !!surface.current?.contains(target)&&!!target.closest(".structured-resource-bulk,.editor-diff-chunk-actions")
     ||!!target.closest(".structured-review-menu"));
   const fields=structuredFieldUnits(state.content),beforeFields=structuredFieldUnits(state.baselineProjection);
   const changes=[...state.conflicts,...state.changes.filter(change=>!state.conflicts.some(conflict=>conflict.id===change.id))];

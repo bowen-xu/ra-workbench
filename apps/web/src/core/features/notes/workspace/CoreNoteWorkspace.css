@@ -51,7 +51,7 @@
 .note-page-diff-controls { flex: 1; min-width: 0; }
 .note-page-diff-controls:empty { display: none; }
 .note-page-diff-controls > .note-editor-diff-controls { margin: 0; }
-.note-page-diff-controls .writing-diff-control-row { flex-wrap: wrap; min-height: 40px; padding: 4px 0; }
+.note-page-diff-controls .editor-diff-control-row { flex-wrap: wrap; min-height: 40px; padding: 4px 0; }
 .reading-note-document-topline .reading-note-document-actions { margin-left: auto; }
 @keyframes note-saving { to { transform: rotate(360deg); } }
 .note-save-recovery-actions button { min-height: 32px; padding: 5px 9px; border: 1px solid #d9d5cd; border-radius: 6px; color: #57524b; background: #fff; cursor: pointer; }

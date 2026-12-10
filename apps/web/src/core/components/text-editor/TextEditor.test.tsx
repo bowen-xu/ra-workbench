@@ -13,7 +13,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const props = { documentId: "test", path: "test.txt", value: "new", baseline: "old", onChange: () => {} };
 async function render(overrides: Partial<TextEditorProps> = {}): Promise<void> { await act(async () => root.render(<TextEditor {...props} {...overrides} />)); }
 function view(): EditorView { return EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!; }
-function keep(): HTMLButtonElement { return container.querySelector<HTMLButtonElement>(".cm-content .writing-diff-chunk-keep")!; }
+function keep(): HTMLButtonElement { return container.querySelector<HTMLButtonElement>(".cm-content .editor-diff-chunk-keep")!; }
 
 it("plans a controlled inline review without mutating editor state before host acknowledgement", async () => {
   const onReview = vi.fn(); await render({ onReview });

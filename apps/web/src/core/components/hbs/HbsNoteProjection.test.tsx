@@ -258,7 +258,7 @@ it("keeps deleted and relocated old fragments in their original order before the
   expect(controls).toHaveLength(3);
   expect(controls.filter(host => host.dataset.hbsReviewDecisions === JSON.stringify([order.id]))).toHaveLength(2);
   expect(controls.filter(host => host.dataset.hbsReviewDecisions === JSON.stringify([deletion.id]))).toHaveLength(1);
-  const orderKeep = controls.find(host => host.dataset.hbsReviewDecisions === JSON.stringify([order.id]) && host.dataset.hbsReviewSide === "after")?.querySelector<HTMLButtonElement>(".writing-diff-chunk-keep");
+  const orderKeep = controls.find(host => host.dataset.hbsReviewDecisions === JSON.stringify([order.id]) && host.dataset.hbsReviewSide === "after")?.querySelector<HTMLButtonElement>(".editor-diff-chunk-keep");
   if (!orderKeep) throw new Error("missing order keep endpoint");
   await act(async () => orderKeep.click());
   expect(ids(f.session.getSnapshot().content)).toEqual(["c", "a", "d"]);

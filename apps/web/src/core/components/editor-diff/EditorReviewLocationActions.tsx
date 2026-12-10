@@ -13,12 +13,12 @@ export function EditorReviewLocationActions({side,onJump,onResolve,configuration
   readonly disabled?: boolean;
 }): React.JSX.Element {
   const actions=editorReviewLocationActions(side), action=actions.resolve;
-  const button=<button type="button" className={`writing-diff-chunk-${action}`} disabled={disabled}
+  const button=<button type="button" className={`editor-diff-chunk-${action}`} disabled={disabled}
     onClick={()=>onResolve(action)}>{configuration?.labels?.[action] ?? (action === "keep" ? "Keep" : "Undo")}</button>;
   const hint=configuration?.hints?.[action];
-  return <div className="editor-diff-chunk-actions writing-diff-chunk-actions" data-review-location-side={side}>
+  return <div className="editor-diff-chunk-actions" data-review-location-side={side}>
     <div role="group" aria-label={side === "before" ? "旧位置审阅操作" : "新位置审阅操作"}>
-      <ControlHint content={actions.jumpHint}><button type="button" className="writing-diff-chunk-undo"
+      <ControlHint content={actions.jumpHint}><button type="button" className="editor-diff-chunk-undo"
         data-review-location-jump disabled={disabled} onClick={onJump}>{actions.jumpLabel}</button></ControlHint>
       {hint ? <ControlHint content={hint}>{button}</ControlHint> : button}
     </div>

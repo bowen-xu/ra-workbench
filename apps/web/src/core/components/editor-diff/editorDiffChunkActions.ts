@@ -8,13 +8,13 @@ export function createEditorDiffChunkActions({ document, number, disabled = fals
   readonly conflict?: { readonly choice: string | undefined; readonly onBoth: () => void };
 }): HTMLElement {
   const row = document.createElement("div");
-  row.className = "editor-diff-chunk-actions writing-diff-chunk-actions";
+  row.className = "editor-diff-chunk-actions";
   row.setAttribute("role", "group");
   const group = row.appendChild(document.createElement("div"));
   for (const action of ["undo", "keep"] as const) {
     const button = group.appendChild(document.createElement("button"));
     button.type = "button";
-    button.className = `writing-diff-chunk-${action}`;
+    button.className = `editor-diff-chunk-${action}`;
     button.textContent = labels?.[action] ?? (conflict ? action === "keep" ? "保留当前编辑" : "保留已保存内容" : action === "keep" ? "Keep" : "Undo");
     if (conflict) {
       button.dataset.conflictLabel = button.textContent;
@@ -43,7 +43,7 @@ export function updateEditorDiffChunkActions(row: HTMLElement, { number, disable
   const label = `第 ${number} 处变更操作`;
   if (row.getAttribute("aria-label") !== label) row.setAttribute("aria-label", label);
   row.querySelectorAll<HTMLButtonElement>("button").forEach(button => {
-    const keep = button.classList.contains("writing-diff-chunk-keep");
+    const keep = button.classList.contains("editor-diff-chunk-keep");
     const label = button.dataset.conflictLabel ? `第 ${number} 处差异：${button.dataset.conflictLabel}` : `${keep ? "保留" : "撤销"}第 ${number} 处变更`;
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
     if (button.disabled !== disabled) button.disabled = disabled;
