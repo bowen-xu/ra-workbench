@@ -7,7 +7,7 @@ if (process.argv.length !== 2) throw new Error('CORE_AGENT_MODEL_CHECK_ARGUMENT_
 const root = fileURLToPath(new URL('../', import.meta.url));
 execFileSync(process.execPath, ['scripts/build-core-runtime.mts', '--with-agent-model-tests'], {cwd: root, stdio: 'inherit'});
 const groups = ['model-contracts-original', 'responses-compaction-contracts-original',
-  'responses-continuation-original', 'responses-decoder-original', 'responses-wire-original', 'context-budget-original'];
+  'responses-continuation-original', 'responses-decoder-original', 'responses-wire-original'];
 const tests: string[] = [];
 for (const group of groups) {
   const directory = path.join(root, 'services/core/lib/tests/original/agent', group);

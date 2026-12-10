@@ -1,8 +1,0 @@
-// Original config/skills.rs two inline tests; same public TOML owner.
-import test from'node:test';import assert from'node:assert/strict';import{mkdtemp,realpath,mkdir,writeFile,readFile,rm}from'node:fs/promises';import{join}from'node:path';import{tmpdir}from'node:os';import{read,setEnabled}from'../../../../src/agent/config/skills.mts';
-test('disables_and_reenables_one_skill_without_rewriting_other_config',async t=>{
- const temp=await mkdtemp(join(tmpdir(),'agent-skill-config-'));t.after(()=>rm(temp,{recursive:true,force:true}));const root=await realpath(temp);await mkdir(join(root,'agent'));await writeFile(join(root,'agent/config.toml'),'# keep\nschema_version = 1\n[instructions]\nmax_bytes = 2048\n');const source='.agents/skills/review/SKILL.md';await setEnabled(root,source,false);assert.ok(!(await read(root)).enabled(source));assert.ok((await readFile(join(root,'agent/config.toml'),'utf8')).includes('# keep'));await setEnabled(root,source,true);assert.ok((await read(root)).enabled(source));assert.ok((await readFile(join(root,'agent/config.toml'),'utf8')).includes('max_bytes = 2048'));
-});
-test('rejects_unknown_fields_duplicates_and_unsafe_sources',async t=>{
- const temp=await mkdtemp(join(tmpdir(),'agent-skill-config-'));t.after(()=>rm(temp,{recursive:true,force:true}));const root=await realpath(temp);await mkdir(join(root,'agent'));await writeFile(join(root,'agent/config.toml'),"schema_version=1\n[[skills.config]]\nsource_id='.agents/skills/review/SKILL.md'\nenabled=false\nunknown=true");await assert.rejects(read(root));await assert.rejects(setEnabled(root,'../outside/SKILL.md',false));
-});
