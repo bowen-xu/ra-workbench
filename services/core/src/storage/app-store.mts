@@ -57,6 +57,18 @@ interface SharedStoreState {
   readonly pluginDataSelection: {readonly complete: boolean; readonly keys: ReadonlyMap<string, string | null>};
 }
 
+function workspaceRootName(plugins: NonNullable<AppStoreSources['pluginData']>): string {
+  for (const plugin of plugins) {
+    for (const kind of plugin.submissionKinds) {
+      if (kind.workspaceBuild?.artifactsRoot !== undefined) return kind.workspaceBuild.artifactsRoot;
+    }
+    if (plugin.contextSources.some(source => source.directory !== undefined) && plugin.adopts.length > 0) {
+      return plugin.adopts[0]!;
+    }
+  }
+  return 'workspaces';
+}
+
 /** Original AppStore factory and shared owners; plugin source selection remains App-owned. */
 export class AppStore {
   private constructor(private readonly paths: AppStorePaths, private readonly ports: StorePorts,
@@ -95,7 +107,8 @@ export class AppStore {
     const pluginDataSelection = {complete: ports.pluginDataSelectionComplete === true, keys};
     const projectionRuntime = ports.noteProjectionRuntime;
     if (projectionRuntime === undefined) throw new Error('note_catalog_projection_runtime_missing');
-    const directories = [path.join(paths.dataDirectory, 'objects'), path.join(paths.dataDirectory, 'manuscripts'),
+    const workspaceRoot = workspaceRootName(plugins);
+    const directories = [path.join(paths.dataDirectory, 'objects'), path.join(paths.dataDirectory, workspaceRoot),
       path.join(paths.dataDirectory, 'semantic-indexes'), path.join(paths.dataDirectory, 'cache', 'writing'), paths.agentConfigurationDirectory];
     try {for (const directory of directories) await mkdir(directory, {recursive: true});}
     catch (cause) {throw new StorageError('CreateDirectory', '', cause);}
@@ -229,7 +242,7 @@ export class AppStore {
   contentWrite() {return this.shared.contentIo.write();}
   contentDirectory(): string {return this.testContentDirectory ?? path.join(this.paths.dataDirectory, 'objects');}
   pdfObjects(): PdfObjectStore {return PdfObjectStore.forDirectory(this.contentDirectory());}
-  workspaceResourceDirectory(): string {return path.join(this.paths.dataDirectory, 'manuscripts');}
+  workspaceResourceDirectory(): string {return path.join(this.paths.dataDirectory, workspaceRootName(this.ports.pluginData ?? []));}
   workspaceScopedFiles(id: string): ScopedTextFiles {return new ScopedTextFiles(this.workspaceResourceDirectory(), id);}
   semanticIndexDirectory(): string {return path.join(this.paths.dataDirectory, 'semantic-indexes');}
   workspaceCacheDirectory(): string {return path.join(this.paths.dataDirectory, 'cache', 'writing');}

@@ -2,7 +2,7 @@ import {decimal, identity, MigrationError, sha256} from './contracts.mts';
 import type {LegacyExportManifest, MigrationFile} from './contracts.mts';
 import {relativeFile, verifyFile} from './files.mts';
 
-export function decodeLegacyManifest(value: unknown): LegacyExportManifest {
+export function decodeLegacyManifest(value: unknown, extraRoots: readonly string[] = []): LegacyExportManifest {
   if (!record(value) || value.formatVersion !== 1 || !identity(value.migrationId) || !identity(value.epoch)
     || value.runtimeRevision !== 'c54f79601cc6bd5fb778b939535a4ef95dd32d70'
     || !Number.isInteger(value.sourceSchemaVersion) || Number(value.sourceSchemaVersion) < 207
@@ -32,8 +32,9 @@ export function decodeLegacyManifest(value: unknown): LegacyExportManifest {
       && (count === 0n || first > BigInt(String(value.beforeMaterialized)) + 1n))) {
     throw new MigrationError('data_migration_manifest_invalid', value.migrationId);
   }
+  const allowedRoots = new Set(['objects', 'workspaces', 'semantic-indexes', 'agent-workspaces', 'plugin-workspaces', ...extraRoots]);
   for (const asset of value.files) {
-    if (!['objects', 'manuscripts', 'semantic-indexes', 'agent-workspaces'].includes(asset.path.split('/')[0] ?? '')) {
+    if (!allowedRoots.has(asset.path.split('/')[0] ?? '')) {
       throw new MigrationError('data_migration_asset_scope_invalid', value.migrationId);
     }
   }

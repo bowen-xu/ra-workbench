@@ -11,9 +11,7 @@ export const TEXT_SQL={
     "select id,parent_page_id from note_pages where id=?1"
   ],
   "addresses.rs:resolve_view": [
-    "select page_id from reading_note_sources where block_id=?1",
-    "select exists(select 1 from manuscripts where id=?1)",
-    "select exists(select 1 from bibliographic_items where id=?1 and trashed_at is null)"
+    "select page_id from reading_note_sources where block_id=?1"
   ],
   "decision_requests.rs:run": [
     "select input_sha256,owner_boot,owner_pid,state,error from agent_note_decision_requests where request_id=?1",
@@ -123,7 +121,6 @@ export const TEXT_SQL={
   ],
   "note/resources.rs:authorized_attachment": [
     "select exists(select 1 from agent_evidence_images where id=?1 and content_sha256=?2 and media_type=?3 and byte_size=?4)",
-    "select a.item_id from attachments a join bibliographic_items i on i.id=a.item_id where a.id=?1 and i.trashed_at is null",
     "select content_sha256 from attachments where id=?1"
   ],
   "note/resources.rs:validate": [

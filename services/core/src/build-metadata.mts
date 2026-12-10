@@ -1,4 +1,4 @@
-// Original literature_export/capture.rs uses env!("CARGO_PKG_VERSION").
+// Application build version metadata from Core package manifest.
 import {createRequire} from 'node:module';
 
 const metadata: unknown = createRequire(import.meta.url)('../package.json');

@@ -60,8 +60,7 @@ async function resolveView(db: Connection, record: SubmissionRecord, source: str
       if (observed !== undefined) {
         if (!observed) throw new Error('找不到文件对象');
       } else {
-        const row = await db.get(TEXT_SQL['addresses.rs:resolve_view'][root === 'writings' ? 1 : 2], [id]);
-        if (!row || !Boolean(Object.values(row)[0])) throw new Error('找不到文件对象');
+        throw new Error('找不到文件对象');
       }
       node = root === 'writings' ? {kind: 'File', project: id, path: ''} : {kind: 'Root', id};
       break;

@@ -11,7 +11,7 @@ import type {SourceRect} from './model.mts';
 import {jsonParse, jsonString, readInteger, readText, readOptionalText, type SqlRow} from './sql-values.mts';
 import {observeLinkedNoteRecord, type ObservedReadingRecord} from './linked-source-questions.mts';
 
-const OWNER_ID = 'paperId', OWNER_TITLE = 'paperTitle';
+const OWNER_ID = 'sourceId', OWNER_TITLE = 'sourceTitle';
 function requireObservedText(raw: Readonly<Record<string, unknown>>, key: string): string {
   const value = raw[key];
   if (typeof value !== 'string') throw new NoteContextError('Unavailable');
@@ -118,10 +118,10 @@ export async function materializeIn(
   } else {
     try {
       const row = await db.get(`select b.revision,b.status,coalesce((select sum(length(cast(t.content_json as blob))+length(cast(t.props_json as blob))) from note_blocks t where t.page_id=b.id),0)+
-         length(cast(s.paper_title_snapshot as blob))+length(cast(s.rects_json as blob))+
+         length(cast(s.source_title_snapshot as blob))+length(cast(s.rects_json as blob))+
          length(cast(s.quote_exact as blob))+length(cast(s.quote_prefix as blob))+
          length(cast(s.quote_suffix as blob))+coalesce(length(cast(s.selector_json as blob)),0) as bytes,b.schema_version
-         from note_pages b join reading_note_sources s on s.page_id=b.id
+         from note_pages b join reading_note_source_snapshots s on s.page_id=b.id
          where s.block_id=?1`, [id]) as SqlRow | undefined;
       if (row === undefined) throw new NoteContextError('Unavailable');
       revision = readInteger(row, 'revision'); status = readText(row, 'status'); bytes = readInteger(row, 'bytes'); schemaVersion = readInteger(row, 'schema_version');
@@ -130,12 +130,12 @@ export async function materializeIn(
     if (revision !== request.expectedRevision) throw new NoteContextError('Conflict');
     if (bytes > BigInt(MAX_BYTES)) throw new NoteContextError('Budget');
     try {
-      const row = await db.get(`select s.note_type,b.id,s.current_anchor_id,s.paper_id_snapshot,s.paper_title_snapshot,
+      const row = await db.get(`select s.note_type,b.id,s.current_anchor_id,s.source_id_snapshot,s.source_title_snapshot,
          s.attachment_id_snapshot,s.content_sha256,s.page_index,s.page_label,s.rects_json,
          s.quote_exact,s.quote_prefix,s.quote_suffix,s.selector_json,s.locator_version
-         from note_pages b join reading_note_sources s on s.page_id=b.id where s.block_id=?1`, [id]) as SqlRow;
+         from note_pages b join reading_note_source_snapshots s on s.page_id=b.id where s.block_id=?1`, [id]) as SqlRow;
       noteType = readText(row, 'note_type'); pageId = readText(row, 'id');
-      source = {anchorId: readOptionalText(row, 'current_anchor_id'), [OWNER_ID]: readText(row, 'paper_id_snapshot'), [OWNER_TITLE]: readText(row, 'paper_title_snapshot'),
+      source = {anchorId: readOptionalText(row, 'current_anchor_id'), [OWNER_ID]: readText(row, 'source_id_snapshot'), [OWNER_TITLE]: readText(row, 'source_title_snapshot'),
         attachmentId: readText(row, 'attachment_id_snapshot'), contentSha256: readText(row, 'content_sha256'), pageIndex: readInteger(row, 'page_index'),
         pageLabel: readOptionalText(row, 'page_label'), rects: readText(row, 'rects_json'), quoteExact: readText(row, 'quote_exact'),
         quotePrefix: readText(row, 'quote_prefix'), quoteSuffix: readText(row, 'quote_suffix'), selector: readOptionalText(row, 'selector_json'), locatorVersion: readInteger(row, 'locator_version')};

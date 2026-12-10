@@ -36,7 +36,7 @@ export class ContextCatalogReadError extends Error {
   constructor(readonly kind: 'Unavailable' | 'SourceUnavailable' | 'Native', readonly original: ContextCatalogFailure | null = null) {super(kind === 'Native' && original !== null ? original.diagnostic() : kind); this.name = 'ContextCatalogReadError';}
   clone(): ContextCatalogReadError {return new ContextCatalogReadError(this.kind, this.original?.clone() ?? null);}
 }
-/** A directory lookup neither authorizes a manuscript nor freezes files for later tools. */
+/** A directory lookup neither authorizes a workspace nor freezes files for later tools. */
 export interface WorkspaceCatalogReader {
   searchWorkspaceResources(db: Connection, query: string): Promise<ContextCatalogEntries>;
   listTextPaths(db: Connection, workspaceResource: string): Promise<readonly string[]>;

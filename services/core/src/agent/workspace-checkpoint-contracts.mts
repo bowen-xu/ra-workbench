@@ -1,4 +1,4 @@
-/** Migrated from packages/workbench-native-sdk/src/writing_checkpoint.rs at 864a8e559bad8324e60bd030f61c1c7e3c06fc43. */
+/** Migrated workspace checkpoint contracts from legacy native SDK snapshot. */
 import type {JsonValue} from "@research-assistant/workbench-backend-sdk/json-wire";
 import type {SerdeResult, Serde, Shape} from "@research-assistant/workbench-backend-sdk/serde";
 import {defineSerde} from "@research-assistant/workbench-backend-sdk/serde";

@@ -8,7 +8,21 @@ import {ProviderCatalogSerde, ModelsResponseSerde, type ProviderCatalog, type Pr
 import {text, optionalText, integer, boolean, transaction, type SqlRow} from './sql-values.mts';
 const MAX_MODEL_RESPONSE_BYTES = 1024 * 1024;
 const DEFAULT_ROUTES = [['text', '文本模型'], ['embedding', 'Embedding 模型'], ['vision', '视觉模型']] as const;
-const USE_CASE_ROUTES = [['selection_explanation', '解释所选内容', 'text'], ['paper_profile_classification', '生成文献画像', 'text'], ['paper_overview', '生成论文概览', 'vision'], ['paper_reading_chat', '论文 AI 阅读对话', 'vision'], ['paper_suggestions', '生成阅读建议', 'text'], ['reference_extraction', '提取参考文献', 'text'], ['matrix_synthesis', '多文献综合', 'text']] as const;
+const CORE_USE_CASE_ROUTES: readonly (readonly [string, string, 'text' | 'vision'])[] = [['selection_explanation', '解释所选内容', 'text'], ['reference_extraction', '提取参考文献', 'text'], ['matrix_synthesis', '多源综合', 'text']];
+const USE_CASE_ID = /^[a-z][a-z0-9_]{0,63}$/u;
+const VISION_USE_CASE_SUFFIX = /_(overview|reading_chat|vision)$/u;
+export interface RegisteredUseCaseRoute {readonly id: string; readonly label: string; readonly modelKind: 'text' | 'vision'}
+const registeredUseCaseRoutes = new Map<string, RegisteredUseCaseRoute>();
+export function registerUseCaseRoutes(routes: readonly RegisteredUseCaseRoute[]): void {
+  for (const entry of routes) {
+    if (USE_CASE_ID.test(entry.id)) registeredUseCaseRoutes.set(entry.id, entry);
+  }
+}
+function useCaseRoutes(): readonly (readonly [string, string, 'text' | 'vision'])[] {
+  const merged = new Map<string, readonly [string, string, 'text' | 'vision']>(CORE_USE_CASE_ROUTES.map(entry => [entry[0], entry]));
+  for (const entry of registeredUseCaseRoutes.values()) merged.set(entry.id, [entry.id, entry.label, entry.modelKind]);
+  return [...merged.values()];
+}
 interface StoredProviderConfig {readonly enabled: boolean; readonly baseUrl: string; readonly timeoutMs: bigint}
 const trim = (value: string): string => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
 export function catalog(): ProviderCatalog {
@@ -26,7 +40,7 @@ export async function getConfiguration(connection: Connection, credentials: Json
   const entries = catalog(), stored = await loadStoredProviders(connection), providers: LlmProviderConfig[] = [];
   for (const entry of entries.providers) providers.push(await providerConfig(entry, stored.get(entry.id), credentials));
   const selections = await loadRoutes(connection);
-  return {providers, defaultModels: DEFAULT_ROUTES.map(([id, label]) => route('default', id, label, id, selections)), useCases: USE_CASE_ROUTES.map(([id, label, kind]) => route('use_case', id, label, kind, selections))};
+  return {providers, defaultModels: DEFAULT_ROUTES.map(([id, label]) => route('default', id, label, id, selections)), useCases: useCaseRoutes().map(([id, label, kind]) => route('use_case', id, label, kind, selections))};
 }
 export async function saveProvider(connection: Connection, credentials: JsonCredentialStore, draft: LlmProviderConfigDraft): Promise<LlmConfiguration> {
   const entry = catalog().providers.find(provider => provider.id === draft.providerId); if (entry === undefined) throw new AiError('InvalidInput', '未知 LLM Provider');
@@ -85,7 +99,13 @@ async function loadRoutes(connection: Connection): Promise<Routes> {
   return new Map((await connection.all('select route_kind, route_id, provider_id, model_id, reasoning_effort from llm_model_routes', []) as SqlRow[]).map(row => [routeKey(text(row, 'route_kind'), text(row, 'route_id')), {providerId: text(row, 'provider_id'), modelId: text(row, 'model_id'), reasoningEffort: optionalText(row, 'reasoning_effort')}]));
 }
 function route(routeKind: string, routeId: string, label: string, modelKind: string, selections: Routes): LlmModelRoute {return {routeKind, routeId, label, modelKind, selection: selections.get(routeKey(routeKind, routeId)) ?? null};}
-function routeModelKind(kind: string, id: string): string | null {return kind === 'default' ? DEFAULT_ROUTES.some(([route]) => route === id) ? id : null : kind === 'use_case' ? USE_CASE_ROUTES.find(([route]) => route === id)?.[2] ?? null : null;}
+function routeModelKind(kind: string, id: string): string | null {
+  if (kind === 'default') return DEFAULT_ROUTES.some(([route]) => route === id) ? id : null;
+  if (kind !== 'use_case' || !USE_CASE_ID.test(id)) return null;
+  const known = useCaseRoutes().find(([route]) => route === id);
+  if (known !== undefined) return known[2];
+  return VISION_USE_CASE_SUFFIX.test(id) ? 'vision' : 'text';
+}
 async function persistRoute(tx: Connection, draft: LlmModelRouteDraft): Promise<void> {
   if (draft.selection === null) {await tx.run('delete from llm_model_routes where route_kind = ?1 and route_id = ?2', [draft.routeKind, draft.routeId]); return;}
   const modelKind = routeModelKind(draft.routeKind, draft.routeId); if (modelKind === null) throw new AiError('InvalidInput', '未知模型路由');

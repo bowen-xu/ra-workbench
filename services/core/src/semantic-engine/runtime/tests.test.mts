@@ -8,7 +8,7 @@ import { LanceDbStore } from './store.mts';
 
 function row(id: string, vector: number[]): SemanticVectorRow {
   return { row_id: id, representation_id: `representation-${id}`, subject_kind: 'concept', subject_id: `concept-${id}`,
-    subject_revision: 1n, representation_kind: 'concept_identity', language: 'en', input_sha256: 'a'.repeat(64),
+    subject_revision: 1n, representation_kind: 'subject_identity', language: 'en', input_sha256: 'a'.repeat(64),
     embedding_space_id: 'space-1', generation: 1n, vector, created_at: '2026-08-11T00:00:00.000Z' };
 }
 test('creates upserts searches reopens and deletes local table', async t => {

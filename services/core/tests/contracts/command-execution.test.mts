@@ -149,7 +149,7 @@ test('decoded requests execute original project/note SQL and survive store close
     if (!accepted.ok || accepted.result.kind !== 'json') throw new Error('encoded project result required');
     assert.equal(ResearchProjectSerde.decode(accepted.result.bytes).title, 'Dispatched project');
     const created = ResearchProjectSerde.decode(ResearchProjectSerde.encode(await commandExecutors.create_project(ctx, bytes('{"draft":{"title":"  Migrated project  ","summary":"synthetic"},"store":"fake"}'))));
-    projectId = created.id; assert.equal(created.title, 'Migrated project'); assert.equal(created.literatureCount, 0n);
+    projectId = created.id; assert.equal(created.title, 'Migrated project'); assert.equal(created.sourceCount, 0n);
     const listed = await commandExecutors.list_projects(ctx, bytes('{}')); assert.equal(listed.some(value => value.id === projectId), true);
     assert.deepEqual(encodeCoreCommandResult('list_projects', listed).bytes,
       new Uint8Array(Buffer.from('[' + listed.map(value => Buffer.from(ResearchProjectSerde.encode(value)).toString()).join(',') + ']')));

@@ -27,7 +27,7 @@ import * as preview from './agent-configuration/preview.mts';
 import {integer,text,type SqlRow} from './sql-values.mts';
 export const AgentHost = {General: 'General', Writing: 'Writing', Reading: 'Reading', Review: 'Review', Notes: 'Notes'} as const;
 export type AgentHost='General'|'Writing'|'Reading'|'Review'|'Notes';
-function route(host:AgentHost):string{return {General:'research_chat',Writing:'writing_agent',Reading:'paper_reading_chat',Review:'paper_review_agent',Notes:'note_agent'}[host];}
+function route(host:AgentHost):string{return {General:'research_chat',Writing:'workspace_agent',Reading:'source_reading_chat',Review:'source_review_agent',Notes:'note_agent'}[host];}
 export interface AgentModelSelection{providerId:string;modelId:string;reasoningEffort:string|null;serviceTier:string|null}
 export class AgentModelPreparationError extends Error{constructor(readonly kind:'Settings'|'Disabled'|'Credentials'|'ChatGptTransportUnavailable'|'UnsupportedProtocol'|'Worker'|'Transport',readonly modelError?:ModelError){super(modelError?.message??({Settings:'agent model settings are unavailable',Disabled:'agent model provider is disabled',Credentials:'agent model credentials are unavailable',ChatGptTransportUnavailable:'ChatGPT credential source is unavailable',UnsupportedProtocol:'agent model protocol is unsupported',Worker:'agent model preparation worker is unavailable',Transport:'model transport unavailable'}[kind]));}}
 export type PreparedAuthentication={kind:'ApiKey';secret:ProviderSecret}|{kind:'ChatGpt';source:ChatGptCredentialSource}|{kind:'Preview';prepared:preview.PreparedPreview};
