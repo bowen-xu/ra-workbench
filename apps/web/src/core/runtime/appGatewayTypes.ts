@@ -43,16 +43,11 @@ export interface AppGateways {
   agentSessionGateway: typeof Agent.agentSessionGateway;
   agentTurnGateway: typeof Agent.agentTurnGateway;
   agentTaskObservationGateway: typeof Agent.agentTaskObservationGateway;
-  agentSubmissionGateway: typeof Agent.agentSubmissionGateway;
-  agentCompactionGateway: typeof Agent.agentCompactionGateway;
   agentSteeringGateway: typeof Agent.agentSteeringGateway;
-  agentSteeringRecoveryGateway: typeof Agent.agentSteeringRecoveryGateway;
   agentInputQueueGateway: AgentInputQueueGateway & Partial<AgentQueueEditInspection<AgentWritingQueueEditRequest>>;
-  agentInputQueuePreviewGateway: typeof Agent.agentInputQueuePreviewGateway;
   agentSubtaskGateway: typeof Agent.agentSubtaskGateway;
   agentChildSpawnGateway: typeof Agent.agentChildSpawnGateway;
   agentChildCreationStatusGateway: typeof Agent.agentChildCreationStatusGateway;
-  agentQueueAdmissionsGateway: typeof Agent.agentQueueAdmissionsGateway;
   agentNoteRejectionGateway: typeof Agent.agentNoteRejectionGateway;
   agentNoteApplicationGateway: typeof Agent.agentNoteApplicationGateway;
   agentNoteUndoGateway: typeof Agent.agentNoteUndoGateway;

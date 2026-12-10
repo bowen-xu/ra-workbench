@@ -15,14 +15,13 @@ import { createAgentForkGateway, createAgentForkOriginGateway } from "@research-
 import { createAgentDeletionBatchGateway, createAgentDeletionGateway } from "@research-assistant/data/agent";
 import { createAgentNoteContextGateway, createAgentNoteSubmissionGateway, createAgentNoteRecoveryGateway, createAgentNoteReviewGateway } from "@research-assistant/data/agent";
 import { createAgentArchiveGateway, createAgentConversationExportGateway, createAgentMetadataGateway, createAgentCreationGateway, createAgentSearchGateway } from "@research-assistant/data/agent";
-import { createAgentQueueAdmissionsGateway, createAgentInputQueueGateway, createAgentInputQueuePreviewGateway, createAgentSubtaskGateway } from "@research-assistant/data/agent";
+import { createAgentInputQueueGateway, createAgentSubtaskGateway } from "@research-assistant/data/agent";
 import { createAgentChildSpawnGateway } from "@research-assistant/data/agent";
 import { createAgentChildCreationStatusGateway } from "@research-assistant/data/agent";
 import { createAgentTaskObservationGateway } from "@research-assistant/data/agent";
-import { createAgentCatalogGateway, createAgentSessionGateway, createAgentTurnGateway, createAgentSubmissionGateway, createAgentSteeringGateway, createAgentSteeringRecoveryGateway } from "@research-assistant/data/agent";
+import { createAgentCatalogGateway, createAgentSessionGateway, createAgentTurnGateway, createAgentSteeringGateway } from "@research-assistant/data/agent";
 import { createAgentSkillCatalogGateway } from "@research-assistant/data/agent";
 import { decodeAgentHostResources, type AgentResourceScope } from "@research-assistant/core/agent";
-import { createAgentCompactionGateway } from "@research-assistant/data/agent";
 import { invokeDesktopHistoryWait } from "./desktopHistoryWait";
 import { NATIVE_PREVIEW_OWNER_CAPABILITY, resolveOrRecoverPreviewOwnerIntent } from "../runtime/nativePreviewOwnerIntent";
 import type {AgentMcpServerSummary} from "../contracts/agentExtensions";
@@ -85,12 +84,8 @@ export const agentConversationExportGateway = runtimeAgentGateway("agentConversa
 export const agentSessionGateway = runtimeAgentGateway("agentSessionGateway", createAgentSessionGateway(invokeAgent));
 export const agentTurnGateway = runtimeAgentGateway("agentTurnGateway", createAgentTurnGateway(invokeAgent));
 export const agentTaskObservationGateway = runtimeAgentGateway("agentTaskObservationGateway", createAgentTaskObservationGateway(invokeAgent));
-export const agentSubmissionGateway = runtimeAgentGateway("agentSubmissionGateway", createAgentSubmissionGateway(invokeAgent));
-export const agentCompactionGateway = runtimeAgentGateway("agentCompactionGateway", createAgentCompactionGateway(invokeAgent));
 export const agentSteeringGateway = runtimeAgentGateway("agentSteeringGateway", createAgentSteeringGateway(invokeAgent));
-export const agentSteeringRecoveryGateway = runtimeAgentGateway("agentSteeringRecoveryGateway", createAgentSteeringRecoveryGateway(invokeAgent));
 export const agentInputQueueGateway = runtimeAgentGateway("agentInputQueueGateway", createAgentInputQueueGateway(invokeAgent));
-export const agentInputQueuePreviewGateway = runtimeAgentGateway("agentInputQueuePreviewGateway", createAgentInputQueuePreviewGateway(invokeAgent));
 export const agentSubtaskGateway: AgentSubtaskGateway = runtimeAgentGateway("agentSubtaskGateway", {
   ...createAgentSubtaskGateway(invokeAgent),
   subscribe: async (parentConversationId: string, changed: () => void) => hasPlatformCapabilities()
@@ -100,8 +95,6 @@ export const agentSubtaskGateway: AgentSubtaskGateway = runtimeAgentGateway("age
 });
 export const agentChildSpawnGateway = runtimeAgentGateway("agentChildSpawnGateway", createAgentChildSpawnGateway(invokeAgent));
 export const agentChildCreationStatusGateway = runtimeAgentGateway("agentChildCreationStatusGateway", createAgentChildCreationStatusGateway(invokeAgent));
-
-export const agentQueueAdmissionsGateway = runtimeAgentGateway("agentQueueAdmissionsGateway", createAgentQueueAdmissionsGateway(invokeAgent));
 
 export const agentNoteRejectionGateway = runtimeAgentGateway("agentNoteRejectionGateway", createAgentNoteRejectionGateway(invokeAgent));
 export const agentNoteApplicationGateway = runtimeAgentGateway("agentNoteApplicationGateway", createAgentNoteApplicationGateway(invokeAgent));
