@@ -160,7 +160,7 @@ const facades: readonly Facade[] = [
     exports: ["createStructuredDocumentAdapter", "DocumentVersionConflict", "HbsSession"]},
   {name: "data-hbs", source: "@research-assistant/data/hbs",
     exports: ["createDocumentPort", "createDocumentPreservationPort"]},
-  {name: "core-agent", source: "@research-assistant/core/agent", exports: ["PromptTemplate", "decodeAgentEvidenceInput", "executionModeForModel", "agentTurnUnconfirmedChildCreations", "decodeAgentStartResponse", "decodeAgentSqlImmediateFailure", "agentConversationRequiresToolRecovery", "agentDraftInput", "agentDraftFromInput", "decodeAgentWritingQueueEditRequest", "decodeAgentWritingQueueScope", "decodeAgentWritingStartResponse"]},
+  {name: "core-agent", source: "@research-assistant/core/agent", exports: ["PromptTemplate", "decodeAgentEvidenceInput", "executionModeForModel", "agentTurnUnconfirmedChildCreations", "decodeAgentStartResponse", "decodeAgentSqlImmediateFailure", "agentConversationRequiresToolRecovery", "agentDraftInput", "agentDraftFromInput", "decodeAgentWritingQueueEditRequest", "decodeAgentWritingQueueScope"]},
   {name: "core-content-trust", source: "@research-assistant/core/content-trust", exports: ["aggregateContentTrust"]},
   {name: "core-dictionary", source: "@research-assistant/core/dictionary", exports: ["isDictionaryQuery", "normalizeDictionaryQuery", "wordExplanationForSelection"]},
   {name: "core-source", source: "@research-assistant/core/source", exports: ["formatSourceLink"]},
