@@ -11,13 +11,13 @@ import {ListRequest} from '../../src/agent/catalog-commands.mts';
 const bytes = (text: string): Uint8Array => Buffer.from(text);
 const id = '20000000-0000-4000-8000-000000000001';
 
-test('all 308 retained command names and wire parameter names retain their frozen source order', async () => {
+test('all 298 retained command names and wire parameter names retain their frozen source order', async () => {
   const inventory = JSON.parse(await readFile(new URL('../../src/app/commands/arguments.sources.json', import.meta.url), 'utf8')) as {
     sourceCommit: string; commands: {name: string; source: {file: string; line: number; sha256: string; params: {name: string; type: string}[]}}[];
   };
   assert.equal(inventory.sourceCommit, 'c54f79601cc6bd5fb778b939535a4ef95dd32d70');
   const names = Object.keys(commandArgumentCodecs);
-  assert.equal(names.length, 308);
+  assert.equal(names.length, 298);
   // Retired runtime plugin operations are completely removed from Core command tables
   // after PluginNativeOperationService retirement; they run only through `request_plugin_operation`.
   const bound: readonly string[] = originalCommandBindings.map(binding => binding.name);
@@ -96,8 +96,8 @@ test('nullable u16 limits retain their upper bound', () => {
 });
 
 test('signed integers and float arguments preserve original JSON number categories', () => {
-  assert.equal(decodeCommandArguments('structured_get_resource_version', bytes('{"resourceId":"resource","revision":9223372036854775807}')).revision, 9223372036854775807n);
-  assert.throws(() => decodeCommandArguments('structured_get_resource_version', bytes('{"resourceId":"resource","revision":1.0}')));
+  assert.equal(decodeCommandArguments('restore_note_revision', bytes('{"pageId":"page","revisionId":"rev","expectedRevision":9223372036854775807}')).expectedRevision, 9223372036854775807n);
+  assert.throws(() => decodeCommandArguments('restore_note_revision', bytes('{"pageId":"page","revisionId":"rev","expectedRevision":1.0}')));
 });
 
 test('byte-vector codec reconstructs Uint8Array without accepting float bytes', () => {

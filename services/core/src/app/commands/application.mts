@@ -2,7 +2,6 @@
 import * as commandSource0 from "../../hbs-commands.mts";
 import * as commandSource1 from "../../notes/draft.mts";
 import * as commandSource2 from "../../application-update.mts";
-import * as commandSource3 from "../../structured-resources.mts";
 import * as commandSource4 from "../../browser-connector/index.mts";
 import * as commandSource5 from "../../ai/word-explanation.mts";
 import * as commandSource7 from "../../dictionary.mts";
@@ -30,17 +29,6 @@ export const applicationCommands = [
   {order: 116, name: "application_update_download", guard: null, handler: commandSource2.applicationUpdateDownload},
   {order: 117, name: "application_update_pause", guard: null, handler: commandSource2.applicationUpdatePause},
   {order: 118, name: "application_update_install", guard: null, handler: commandSource2.applicationUpdateInstall},
-  {order: 119, name: "structured_list_resources", guard: null, handler: commandSource3.structuredListResources},
-  {order: 120, name: "structured_get_resource", guard: null, handler: commandSource3.structuredGetResource},
-  {order: 121, name: "structured_get_resource_version", guard: null, handler: commandSource3.structuredGetResourceVersion},
-  {order: 122, name: "structured_get_resource_sources", guard: null, handler: commandSource3.structuredGetResourceSources},
-  {order: 123, name: "structured_create_template", guard: null, handler: commandSource3.structuredCreateTemplate},
-  {order: 124, name: "structured_write_resource", guard: null, handler: commandSource3.structuredWriteResource},
-  {order: 126, name: "structured_review_resource", guard: null, handler: commandSource3.structuredReviewResource},
-  {order: 127, name: "structured_restore_resource_history", guard: null, handler: commandSource3.structuredRestoreResourceHistory},
-  {order: 128, name: "structured_bind_template", guard: null, handler: commandSource3.structuredBindTemplate},
-  {order: 129, name: "structured_import_legacy", guard: null, handler: commandSource3.structuredImportLegacy},
-  {order: 130, name: "structured_resource_import_startup", guard: null, handler: commandSource3.structuredResourceImportStartup},
   {order: 138, name: "get_browser_connector_status", guard: null, handler: commandSource4.getBrowserConnectorStatus},
   {order: 145, name: "explain_dictionary_word", guard: null, handler: commandSource5.explainDictionaryWord},
   {order: 146, name: "follow_up_dictionary_word", guard: null, handler: commandSource5.followUpDictionaryWord},

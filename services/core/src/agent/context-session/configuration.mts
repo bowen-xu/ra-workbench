@@ -22,9 +22,13 @@ import {observeOwnership, type OwnershipAnswers} from './ownership-questions.mts
 import {supportsNoteAccess} from './group-scope.mts';
 export interface Configuration {revision: bigint; state: JsonValue}
 export interface SaveRequest {conversationId: string; expectedRevision: bigint; state: JsonValue}
+export interface LegacyContextEntry {readonly conversationId: string; readonly state: JsonValue}
+export interface LegacyContextImportResult {readonly importedContextCount: bigint; readonly deferredContextIds: readonly string[]}
 export interface ConfigurationEnvironment {schemaVersion: number; operationId: string; conversationId: string; epoch: string; sqlFence: string; configuration: Configuration | null}
 export const ConfigurationSerde = defineSerde<Configuration>({kind: 'struct', denyUnknown: false, fields: {revision: {shape: {kind: 'i64'}}, state: {shape: {kind: 'json'}}}});
 export const SaveRequestSerde = defineSerde<SaveRequest>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, expectedRevision: {shape: {kind: 'i64'}}, state: {shape: {kind: 'json'}}}});
+export const LegacyContextEntrySerde = defineSerde<LegacyContextEntry>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, state: {shape: {kind: 'json'}}}});
+export const LegacyContextImportResultSerde = defineSerde<LegacyContextImportResult>({kind: 'struct', denyUnknown: false, fields: {importedContextCount: {shape: {kind: 'u64'}}, deferredContextIds: {shape: {kind: 'array', item: {kind: 'string'}}}}});
 export type SaveStatus = {type: 'committed'; proof: CatalogMutationProofDto} | {type: 'noSqlReceipt'; epoch: string; sqlFence: string; closed: boolean} | {type: 'unconfirmed'; epoch: string; sqlFence: string; blocked: boolean; closed: boolean; reason: string};
 const json = (value: JsonValue): string => Buffer.from(encodeCanonicalJsonValue(value)).toString();
 const workerError = (operation: string, phase: string, writing: boolean): SqlImmediateFailure => new SqlImmediateFailure(writing ? 'Unknown' : 'RecoveryRequired', SqlImmediateDiagnostic.forOperation(operation, undefined, phase, 'configuration_worker_failed'));
@@ -149,7 +153,8 @@ export async function addCreatedIn(db: Connection, conversation: string, resourc
   if (changed.changes !== 1) throw new Error('ConfirmationMismatch');
 }
 export const agentReadContextConfiguration = (store: AppStore, conversation: string, initializeInternal: boolean | null) => readConfiguration(store, conversation, initializeInternal);
-export async function readConfiguration(store: AppStore, conversation: string, initializeInternal: boolean | null): Promise<Configuration | null> {const guard = await store.connection(); try {if (await readIn(guard.raw, conversation) === null && (initializeInternal ?? true)) try {await seedExistingStructuredContext(store.paperAnalysisSource(), store.paperReadingSource(), guard.raw, conversation, store.writingResourceSource());} catch {throw new Error('Unavailable');} return await readIn(guard.raw, conversation);} finally {await guard.close();}}
+const fallbackResourceSource = (store: AppStore) => store.writingResourceSource();
+export async function readConfiguration(store: AppStore, conversation: string, initializeInternal: boolean | null): Promise<Configuration | null> {const guard = await store.connection(); try {if (await readIn(guard.raw, conversation) === null && (initializeInternal ?? true)) try {await seedExistingStructuredContext(store.paperAnalysisSource(), store.paperReadingSource(), guard.raw, conversation, fallbackResourceSource(store));} catch {throw new Error('Unavailable');} return await readIn(guard.raw, conversation);} finally {await guard.close();}}
 export const agentSaveContextConfiguration = (store: AppStore, request: SaveRequest) => saveConfiguration(store, request);
 export async function saveConfiguration(store: AppStore, request: SaveRequest): Promise<Configuration> {
   if (request.expectedRevision < 0n || Buffer.byteLength(json(request.state)) > 1_048_576) throw new Error('InvalidInput');
@@ -158,5 +163,32 @@ export async function saveConfiguration(store: AppStore, request: SaveRequest): 
   const inventories = await observeConfigurationInventory(store, request.state);
   const ownership = await observeConfigurationOwnership(store, request.state);
   const guard = await store.connection();
-  try {const db = guard.raw; await db.exec('BEGIN IMMEDIATE'); try {await check(db, request.conversationId, true); await validate(db, request.state, store.writingResourceSource(), answers, inventories, ownership); const current = await readIn(db, request.conversationId); if ((current?.revision ?? 0n) !== request.expectedRevision) throw new Error('ConfirmationMismatch'); if (request.expectedRevision === 0x7fff_ffff_ffff_ffffn) throw new Error('InvalidInput'); const revision = request.expectedRevision + 1n; try {await db.run("insert into agent_context_configurations(conversation_id,revision,state_json,updated_at) values(?1,?2,?3,strftime('%Y-%m-%dT%H:%M:%fZ','now')) on conflict(conversation_id) do update set revision=excluded.revision,state_json=excluded.state_json,updated_at=excluded.updated_at", [request.conversationId, revision, json(request.state)]); await db.exec('COMMIT');} catch {throw new Error('Unavailable');} return {revision, state: request.state};} finally {if (db.inTransaction) await db.exec('ROLLBACK');}} finally {await guard.close();}
+  try {const db = guard.raw; await db.exec('BEGIN IMMEDIATE'); try {await check(db, request.conversationId, true); await validate(db, request.state, fallbackResourceSource(store), answers, inventories, ownership); const current = await readIn(db, request.conversationId); if ((current?.revision ?? 0n) !== request.expectedRevision) throw new Error('ConfirmationMismatch'); if (request.expectedRevision === 0x7fff_ffff_ffff_ffffn) throw new Error('InvalidInput'); const revision = request.expectedRevision + 1n; try {await db.run("insert into agent_context_configurations(conversation_id,revision,state_json,updated_at) values(?1,?2,?3,strftime('%Y-%m-%dT%H:%M:%fZ','now')) on conflict(conversation_id) do update set revision=excluded.revision,state_json=excluded.state_json,updated_at=excluded.updated_at", [request.conversationId, revision, json(request.state)]); await db.exec('COMMIT');} catch {throw new Error('Unavailable');} return {revision, state: request.state};} finally {if (db.inTransaction) await db.exec('ROLLBACK');}} finally {await guard.close();}
+}
+export async function agentImportLegacyContextConfigurations(store: AppStore, contexts: readonly LegacyContextEntry[]): Promise<LegacyContextImportResult> {
+  const entries = structuredClone(contexts);
+  const observations = [];
+  for (const entry of entries) observations.push(await observeConfigurationState(store, entry.state));
+  const guard = await store.connection();
+  try {
+    const db = guard.raw;
+    let importedContextCount = 0n;
+    const deferredContextIds: string[] = [];
+    for (const [index, entry] of entries.entries()) {
+      const before = await readIn(db, entry.conversationId);
+      const observed = observations[index];
+      if (before !== null) continue;
+      try {
+        await importLegacyIn(db, entry.conversationId, entry.state, fallbackResourceSource(store) ?? null, observed?.inventories, observed);
+      } catch (cause) {
+        if (cause instanceof Error && cause.kind === 'Unavailable') {
+          deferredContextIds.push(entry.conversationId);
+          continue;
+        }
+        throw cause;
+      }
+      if (await readIn(db, entry.conversationId) !== null) importedContextCount++;
+    }
+    return {importedContextCount, deferredContextIds};
+  } finally {await guard.close();}
 }

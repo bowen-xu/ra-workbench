@@ -354,274 +354,24 @@
       }
     },
     {
-      "name": "structured_list_resources",
-      "order": 119,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 88,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "paper_id",
-            "type": "Option<String>"
-          }
-        ],
-        "result": "-> Result<Vec<Resource>, CommandError>"
-      }
-    },
-    {
-      "name": "structured_get_resource",
-      "order": 120,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 106,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "resource_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Resource, CommandError>"
-      }
-    },
-    {
-      "name": "structured_get_resource_version",
-      "order": 121,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 124,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "resource_id",
-            "type": "String"
-          },
-          {
-            "name": "revision",
-            "type": "i64"
-          }
-        ],
-        "result": "-> Result<Resource, CommandError>"
-      }
-    },
-    {
-      "name": "structured_get_resource_sources",
-      "order": 122,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 315,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "resource_id",
-            "type": "String"
-          }
-        ],
-        "result": "-> Result<Value, CommandError>"
-      }
-    },
-    {
-      "name": "structured_create_template",
-      "order": 123,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 134,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "title",
-            "type": "String"
-          },
-          {
-            "name": "request_id",
-            "type": "String"
-          },
-          {
-            "name": "conversation_id",
-            "type": "Option<String>"
-          }
-        ],
-        "result": "-> Result<Resource, CommandError>"
-      }
-    },
-    {
-      "name": "structured_write_resource",
-      "order": 124,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 149,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "draft",
-            "type": "WriteDraft"
-          }
-        ],
-        "result": "-> Result<WriteResult, CommandError>"
-      }
-    },
-    {
-      "name": "structured_review_resource",
-      "order": 126,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 195,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "draft",
-            "type": "ReviewDraft"
-          }
-        ],
-        "result": "-> Result<Resource, CommandError>"
-      }
-    },
-    {
-      "name": "structured_restore_resource_history",
-      "order": 127,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 221,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "draft",
-            "type": "HistoryDraft"
-          }
-        ],
-        "result": "-> Result<Resource, CommandError>"
-      }
-    },
-    {
-      "name": "structured_bind_template",
-      "order": 128,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 255,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "draft",
-            "type": "AdoptionDraft"
-          }
-        ],
-        "result": "-> Result<Resource, CommandError>"
-      }
-    },
-    {
-      "name": "structured_import_legacy",
-      "order": 129,
-      "guard": null,
-      "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 281,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
-        "params": [
-          {
-            "name": "store",
-            "type": "State<'_, AppStore>"
-          },
-          {
-            "name": "service",
-            "type": "State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "draft",
-            "type": "LegacyImportDraft"
-          }
-        ],
-        "result": "-> Result<Vec<Resource>, CommandError>"
-      }
-    },
-    {
-      "name": "structured_resource_import_startup",
+      "name": "agent_import_legacy_context_configurations",
       "order": 130,
       "guard": null,
       "source": {
-        "file": "core/structured_resources/commands.rs",
-        "line": 40,
-        "sha256": "7a14d4d62db4cab917a98b7739a8e4a5e4ab66abd61577893161a0ab0a9a80d1",
+        "file": "core/agent/context_session/configuration.rs",
+        "line": 590,
+        "sha256": "2ddeb466bb0628481c7fb4c6d5dcdd21f8d6b87c31cff2b40b671f890f1bd862",
         "params": [
           {
             "name": "store",
-            "type": "State<'_, AppStore>"
+            "type": "tauri::State<'_, AppStore>"
           },
           {
-            "name": "service",
-            "type": "State<'_, Arc<LiteratureTraceService>>"
-          },
-          {
-            "name": "draft",
-            "type": "StartupImportDraft"
+            "name": "contexts",
+            "type": "Vec<LegacyContextEntry>"
           }
         ],
-        "result": "-> Result<StartupImportResult, CommandError>"
+        "result": "-> Result<LegacyContextImportResult, Error>"
       }
     },
     {
@@ -6921,5 +6671,6 @@
         "result": "-> Result<(), String>"
       }
     }
-  ]
+  ],
+  "count": 298
 }

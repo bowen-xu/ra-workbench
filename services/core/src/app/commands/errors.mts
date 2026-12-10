@@ -4,7 +4,6 @@ import {classErrorOwner, projectOwnedError} from '../command-errors.mts';
 import {RuntimePluginError as source0} from "../../runtime-plugins/index.mts";
 import {RuntimePluginErrorSerde as source1} from "../../runtime-plugins/index.wire.mts";
 import {CommandError as source8} from "../../hbs-commands.mts";
-import {CommandError as source9} from "../../structured-resources.mts";
 import {Error as source10} from "../../agent/context-session.mts";
 import {ContextConfigurationFailure as source11} from "../../data-interface/index.mts";
 import {SqlImmediateFailure as source12} from "../../data-interface/index.mts";
@@ -84,7 +83,6 @@ import {ErrorSerde as source97} from "../../agent/note-review.mts";
 export const errorOwners = {
   error0: classErrorOwner(source0, value => writeShape(source1.shape, value.toWire())),
   error4: classErrorOwner(source8, value => projectOwnedError(value.toJSON())),
-  error5: classErrorOwner(source9, value => projectOwnedError(value.toJSON())),
   error6: classErrorOwner(source10, value => projectOwnedError(value.toWire())),
   error7: classErrorOwner(source11, value => projectOwnedError(value.original)),
   error8: classErrorOwner(source12, value => writeShape(source13.shape, value)),
@@ -147,17 +145,7 @@ export const commandErrorEncoders = {
   "application_update_download": [],
   "application_update_pause": [],
   "application_update_install": [],
-  "structured_list_resources": [errorOwners.error5],
-  "structured_get_resource": [errorOwners.error5],
-  "structured_get_resource_version": [errorOwners.error5],
-  "structured_get_resource_sources": [errorOwners.error5],
-  "structured_create_template": [errorOwners.error5],
-  "structured_write_resource": [errorOwners.error5],
-  "structured_review_resource": [errorOwners.error5],
-  "structured_restore_resource_history": [errorOwners.error5],
-  "structured_bind_template": [errorOwners.error5],
-  "structured_import_legacy": [errorOwners.error5],
-  "structured_resource_import_startup": [errorOwners.error5],
+  "agent_import_legacy_context_configurations": [errorOwners.error6],
   "agent_read_context_configuration": [errorOwners.error6],
   "agent_save_context_configuration": [errorOwners.error6],
   "agent_save_context_configuration_proven": [errorOwners.error7],

@@ -73,6 +73,7 @@ import * as commandSource84 from "../../agent/note-start.mts";
 import * as commandSource85 from "../../agent/compaction-commands/preparation.mts";
 import * as commandSource86 from "../../agent/context-usage-commands.mts";
 export const agentCommands = [
+  {order: 130, name: "agent_import_legacy_context_configurations", guard: null, handler: commandSource0.agentImportLegacyContextConfigurations},
   {order: 131, name: "agent_read_context_configuration", guard: null, handler: commandSource0.agentReadContextConfiguration},
   {order: 132, name: "agent_save_context_configuration", guard: null, handler: commandSource0.agentSaveContextConfiguration},
   {order: 133, name: "agent_save_context_configuration_proven", guard: null, handler: commandSource0.agentSaveContextConfigurationProven},

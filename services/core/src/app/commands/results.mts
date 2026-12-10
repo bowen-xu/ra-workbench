@@ -7,10 +7,7 @@ import {RuntimePluginListingSerde as codec0} from "../../runtime-plugins/index.m
 import {ManagedPluginListingSerde as codec1} from "../../runtime-plugins/management.mts";
 import {RuntimePluginPackageSerde as codec2} from "../../runtime-plugins/index.mts";
 import {UpdateStatusSerde as codec49} from "../../application-update.mts";
-import {ResourceSerde as codec50} from "../../structured-resources/index.mts";
-import {WriteResultSerde as codec51} from "../../structured-resources/index.mts";
-import {StartupImportResultSerde as codec52} from "../../structured-resources/index.mts";
-import {ConfigurationSerde as codec53} from "../../agent/context-session/configuration.mts";
+import {LegacyContextImportResultSerde as codec52, ConfigurationSerde as codec53} from "../../agent/context-session/configuration.mts";
 import {CatalogMutationProofDtoSerde as codec54} from "../../agent/catalog-commands.mts";
 import {SaveStatusSerde as codec55} from "../../agent/context-session/command-results.mts";
 import {ConfigurationEnvironmentSerde as codec56} from "../../agent/context-session/command-results.mts";
@@ -169,17 +166,7 @@ export const commandResultCodecs = {
   "application_update_download": {kind: 'json', codec: defineSerde<CommandResult<"application_update_download">>({kind: 'ref', resolve: () => codec49.shape})},
   "application_update_pause": {kind: 'json', codec: defineSerde<CommandResult<"application_update_pause">>({kind: 'ref', resolve: () => codec49.shape})},
   "application_update_install": {kind: 'json', codec: defineSerde<CommandResult<"application_update_install">>({kind: 'ref', resolve: () => codec49.shape})},
-  "structured_list_resources": {kind: 'json', codec: defineSerde<CommandResult<"structured_list_resources">>({kind: 'array', item: {kind: 'ref', resolve: () => codec50.shape}})},
-  "structured_get_resource": {kind: 'json', codec: defineSerde<CommandResult<"structured_get_resource">>({kind: 'ref', resolve: () => codec50.shape})},
-  "structured_get_resource_version": {kind: 'json', codec: defineSerde<CommandResult<"structured_get_resource_version">>({kind: 'ref', resolve: () => codec50.shape})},
-  "structured_get_resource_sources": {kind: 'json', codec: defineSerde<CommandResult<"structured_get_resource_sources">>({kind: 'json'})},
-  "structured_create_template": {kind: 'json', codec: defineSerde<CommandResult<"structured_create_template">>({kind: 'ref', resolve: () => codec50.shape})},
-  "structured_write_resource": {kind: 'json', codec: defineSerde<CommandResult<"structured_write_resource">>({kind: 'ref', resolve: () => codec51.shape})},
-  "structured_review_resource": {kind: 'json', codec: defineSerde<CommandResult<"structured_review_resource">>({kind: 'ref', resolve: () => codec50.shape})},
-  "structured_restore_resource_history": {kind: 'json', codec: defineSerde<CommandResult<"structured_restore_resource_history">>({kind: 'ref', resolve: () => codec50.shape})},
-  "structured_bind_template": {kind: 'json', codec: defineSerde<CommandResult<"structured_bind_template">>({kind: 'ref', resolve: () => codec50.shape})},
-  "structured_import_legacy": {kind: 'json', codec: defineSerde<CommandResult<"structured_import_legacy">>({kind: 'array', item: {kind: 'ref', resolve: () => codec50.shape}})},
-  "structured_resource_import_startup": {kind: 'json', codec: defineSerde<CommandResult<"structured_resource_import_startup">>({kind: 'ref', resolve: () => codec52.shape})},
+  "agent_import_legacy_context_configurations": {kind: 'json', codec: defineSerde<CommandResult<"agent_import_legacy_context_configurations">>({kind: 'ref', resolve: () => codec52.shape})},
   "agent_read_context_configuration": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_context_configuration">>({kind: 'option', item: {kind: 'ref', resolve: () => codec53.shape}})},
   "agent_save_context_configuration": {kind: 'json', codec: defineSerde<CommandResult<"agent_save_context_configuration">>({kind: 'ref', resolve: () => codec53.shape})},
   "agent_save_context_configuration_proven": {kind: 'json', codec: defineSerde<CommandResult<"agent_save_context_configuration_proven">>({kind: 'ref', resolve: () => codec54.shape})},

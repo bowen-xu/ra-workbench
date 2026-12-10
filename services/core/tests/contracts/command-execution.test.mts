@@ -44,8 +44,8 @@ async function isolated(t: TestContext): Promise<string> {
   const root = await mkdtemp(join(parent, 'app-')); t.after(() => rm(root, {recursive: true, force: true})); return root;
 }
 
-test('execution covers the 308 retained commands in source order', () => {
-  assert.equal(Object.keys(commandExecutors).length, 308);
+test('execution covers the 298 retained commands in source order', () => {
+  assert.equal(Object.keys(commandExecutors).length, 298);
   assert.deepEqual(Object.keys(commandExecutors), Object.keys(commandArgumentCodecs));
 });
 
@@ -53,7 +53,7 @@ test('invalid arguments and unavailable platform commands fail before any owner 
   const app = application(), base = context(app);
   let accessed = false;
   const guarded: CommandContext = {...base, get application(): never {accessed = true; throw new Error('unexpected owner access');}};
-  await assert.rejects(executeCoreCommand(guarded, 'structured_get_resource_version', bytes('{}')));
+  await assert.rejects(executeCoreCommand(guarded, 'restore_note_revision', bytes('{}')));
   const unix = originalCommandBindings.find(binding => binding.guard === 'unix'); assert.ok(unix);
   await assert.rejects(executeCoreCommand(guarded, unix.name, bytes('{}'), 'win32'), UnknownCommandError);
   await assert.rejects(executeCoreCommand(guarded, 'toString', bytes('{}')), UnknownCommandError);
@@ -116,9 +116,9 @@ test('confirmed quit delegates to the same host gate and retains failed-quit ide
 test('dispatch distinguishes invalid arguments, missing owners, declared errors and unexpected failures', async () => {
   const base = context(application()); let accessed = false;
   const guarded: CommandContext = {...base, get application(): never {accessed = true; throw new Error('unexpected access');}};
-  const invalid = await dispatchCoreCommand(guarded, 'request-1', 'structured_get_resource_version', bytes('{'));
+  const invalid = await dispatchCoreCommand(guarded, 'request-1', 'restore_note_revision', bytes('{'));
   assert.equal(accessed, false);
-  assert.equal(invalid.requestId, 'request-1'); assert.equal(invalid.command, 'structured_get_resource_version');
+  assert.equal(invalid.requestId, 'request-1'); assert.equal(invalid.command, 'restore_note_revision');
   assert.equal(invalid.ok, false);
   if (invalid.ok || invalid.error.kind !== 'runtime') throw new Error('runtime argument failure required');
   assert.equal(invalid.error.failure.code, 'CORE_COMMAND_ARGUMENTS_INVALID');

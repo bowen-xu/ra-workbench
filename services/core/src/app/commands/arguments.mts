@@ -3,12 +3,7 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {PageCatalogQuerySerde as codec4} from "../../notes/catalog/model.mts";
 import {CommitSerde as codec30} from "../../hbs-storage/index.mts";
 import {DraftCommitSerde as codec31} from "../../notes/draft.mts";
-import {WriteDraftSerde as codec32} from "../../structured-resources/index.mts";
-import {ReviewDraftSerde as codec34} from "../../structured-resources/index.mts";
-import {HistoryDraftSerde as codec35} from "../../structured-resources/index.mts";
-import {AdoptionDraftSerde as codec36} from "../../structured-resources/index.mts";
-import {LegacyImportDraftSerde as codec37} from "../../structured-resources/index.mts";
-import {StartupImportDraftSerde as codec38} from "../../structured-resources/index.mts";
+import {LegacyContextEntrySerde as codec38} from "../../agent/context-session/configuration.mts";
 import {SaveRequestSerde as codec39} from "../../agent/context-session/configuration.mts";
 import {ContextConfigurationIntentSerde as codec40} from "../../data-interface/sql-immediate/context-configuration.wire.mts";
 import {ContextConfigurationSeedIntentSerde as codec41} from "../../data-interface/sql-immediate/context-configuration.wire.mts";
@@ -150,7 +145,6 @@ import type * as source1 from "../../runtime-plugins/management/commands.mts";
 import type * as source55 from "../../hbs-commands.mts";
 import type * as source56 from "../../notes/draft.mts";
 import type * as source57 from "../../application-update.mts";
-import type * as source58 from "../../structured-resources.mts";
 import type * as source59 from "../../agent/context-session/configuration.mts";
 import type * as source61 from "../../agent/text-tools/decisions.mts";
 import type * as source62 from "../../agent/text-tools/note-review/index.mts";
@@ -254,17 +248,7 @@ export const commandArgumentCodecs = {
   "application_update_download": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "application_update_pause": defineSerde<{readonly "paused": Parameters<typeof source57.applicationUpdatePause>[2]}>({kind: 'struct', denyUnknown: false, fields: {"paused": {shape: {kind: 'bool'}}}}),
   "application_update_install": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
-  "structured_list_resources": defineSerde<{readonly "paperId": Parameters<typeof source58.structuredListResources>[1]}>({kind: 'struct', denyUnknown: false, fields: {"paperId": {shape: {kind: 'option', item: {kind: 'string'}}}}}),
-  "structured_get_resource": defineSerde<{readonly "resourceId": Parameters<typeof source58.structuredGetResource>[1]}>({kind: 'struct', denyUnknown: false, fields: {"resourceId": {shape: {kind: 'string'}}}}),
-  "structured_get_resource_version": defineSerde<{readonly "resourceId": Parameters<typeof source58.structuredGetResourceVersion>[1]; readonly "revision": Parameters<typeof source58.structuredGetResourceVersion>[2]}>({kind: 'struct', denyUnknown: false, fields: {"resourceId": {shape: {kind: 'string'}}, "revision": {shape: {kind: 'i64'}}}}),
-  "structured_get_resource_sources": defineSerde<{readonly "resourceId": Parameters<typeof source58.structuredGetResourceSources>[2]}>({kind: 'struct', denyUnknown: false, fields: {"resourceId": {shape: {kind: 'string'}}}}),
-  "structured_create_template": defineSerde<{readonly "title": Parameters<typeof source58.structuredCreateTemplate>[1]; readonly "requestId": Parameters<typeof source58.structuredCreateTemplate>[2]; readonly "conversationId": Parameters<typeof source58.structuredCreateTemplate>[3]}>({kind: 'struct', denyUnknown: false, fields: {"title": {shape: {kind: 'string'}}, "requestId": {shape: {kind: 'string'}}, "conversationId": {shape: {kind: 'option', item: {kind: 'string'}}}}}),
-  "structured_write_resource": defineSerde<{readonly "draft": Parameters<typeof source58.structuredWriteResource>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec32.shape}}}}),
-  "structured_review_resource": defineSerde<{readonly "draft": Parameters<typeof source58.structuredReviewResource>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec34.shape}}}}),
-  "structured_restore_resource_history": defineSerde<{readonly "draft": Parameters<typeof source58.structuredRestoreResourceHistory>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec35.shape}}}}),
-  "structured_bind_template": defineSerde<{readonly "draft": Parameters<typeof source58.structuredBindTemplate>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec36.shape}}}}),
-  "structured_import_legacy": defineSerde<{readonly "draft": Parameters<typeof source58.structuredImportLegacy>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec37.shape}}}}),
-  "structured_resource_import_startup": defineSerde<{readonly "draft": Parameters<typeof source58.structuredResourceImportStartup>[2]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec38.shape}}}}),
+  "agent_import_legacy_context_configurations": defineSerde<{readonly "contexts": Parameters<typeof source59.agentImportLegacyContextConfigurations>[1]}>({kind: 'struct', denyUnknown: false, fields: {"contexts": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => codec38.shape}}}}}),
   "agent_read_context_configuration": defineSerde<{readonly "conversationId": Parameters<typeof source59.agentReadContextConfiguration>[1]; readonly "initializeInternal": Parameters<typeof source59.agentReadContextConfiguration>[2]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'uuid'}}, "initializeInternal": {shape: {kind: 'option', item: {kind: 'bool'}}}}}),
   "agent_save_context_configuration": defineSerde<{readonly "request": Parameters<typeof source59.agentSaveContextConfiguration>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec39.shape}}}}),
   "agent_save_context_configuration_proven": defineSerde<{readonly "request": Parameters<typeof source59.agentSaveContextConfigurationProven>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec40.shape}}}}),
