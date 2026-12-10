@@ -6,8 +6,9 @@ import {decodeQueueDraftPlacement, type ConversationInputDraft, type QueueDraftP
 import {releaseRemovedEvidence} from "./evidenceImageGateway";
 import type {ConversationDraftStore as ConversationDraftStorePort} from "@research-assistant/workbench-sdk/agent-drafts";
 const emptyDraft: AgentInputDraft = {text: "", bindings: []};
+const hostKindToken = /^[a-z][a-zA-Z0-9_-]{0,63}$/u;
 export interface ConversationDraftScope {
-  readonly hostKind: "manuscript" | "paper" | "note" | "readingNote";
+  readonly hostKind: string;
   readonly hostId: string;
   readonly conversationId: string | null;
 }
@@ -30,7 +31,7 @@ export function conversationDraftKey(scope: ConversationDraftScope): string {ret
 function readScope(key: unknown): ConversationDraftScope {
   if (typeof key !== "string") throw new Error("AGENT_DRAFT_ACKNOWLEDGMENT_INVALID");
   const value: unknown = JSON.parse(key);
-  if (!Array.isArray(value) || value.length !== 3 || !["manuscript", "paper", "note", "readingNote"].includes(value[0])
+  if (!Array.isArray(value) || value.length !== 3 || typeof value[0] !== "string" || !hostKindToken.test(value[0])
     || typeof value[1] !== "string" || (value[2] !== null && typeof value[2] !== "string") || JSON.stringify(value) !== key) throw new Error("AGENT_DRAFT_ACKNOWLEDGMENT_INVALID");
   return {hostKind: value[0], hostId: value[1], conversationId: value[2]};
 }

@@ -19,10 +19,9 @@ export function queueReadDiagnostic(failure: {readonly cause: unknown; readonly 
   if (scope && typeof scope === "object") {
     const value = scope as Record<string, unknown>;
     if (typeof value.conversationId === "string" && uuid.test(value.conversationId)) details.push(`C=${value.conversationId}`);
-    if (typeof value.manuscriptId === "string" && uuid.test(value.manuscriptId)) details.push(`M=${value.manuscriptId}`);
-    if (typeof value.paperId === "string" && uuid.test(value.paperId)) details.push(`paperId=${value.paperId}`);
+    if (typeof value.ownerId === "string" && uuid.test(value.ownerId)) details.push(`ownerId=${value.ownerId}`);
     if (typeof value.resourceId === "string" && uuid.test(value.resourceId)) details.push(`resourceId=${value.resourceId}`);
-    if (typeof value.kind === "string" && ["manuscript", "paper", "note", "readingNote", "context"].includes(value.kind)) details.push(`scope=${value.kind}`);
+    if (typeof value.kind === "string" && /^[a-z][a-zA-Z0-9_-]{0,63}$/u.test(value.kind)) details.push(`scope=${value.kind}`);
   }
   if (typeof safe.httpStatus === "number" && Number.isInteger(safe.httpStatus) && safe.httpStatus >= 100 && safe.httpStatus <= 599)
     details.push(`HTTP=${safe.httpStatus}`);

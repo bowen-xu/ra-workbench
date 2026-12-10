@@ -23,10 +23,10 @@ export type StructuredResourceEvidence = AiEvidenceItem & {
 export interface StructuredResourceGateway {
   subscribeChanges?(changed: (change: {
     resourceId: string;
-    paperId: string | null;
+    ownerId: string | null;
   }) => void): Promise<() => void>;
   createTemplate(title: string, requestId: string): Promise<StructuredResource>;
-  list(paperId?: string): Promise<readonly StructuredResource[]>;
+  list(ownerId?: string): Promise<readonly StructuredResource[]>;
   get(resourceId: string): Promise<StructuredResource>;
   getSources(resourceId: string): Promise<readonly StructuredResourceEvidence[]>;
   getVersion(resourceId: string, revision: number): Promise<StructuredResource>;
@@ -81,16 +81,16 @@ const native: StructuredResourceGateway = {
       cleanups.push(await provider.subscribeChanges(changed));
     } else if (typeof window !== "undefined") {
       const handler = (event: Event) => {
-        const detail = (event as CustomEvent<{resourceId: string; paperId: string | null}>).detail;
+        const detail = (event as CustomEvent<{resourceId: string; ownerId: string | null}>).detail;
         if (detail && typeof detail.resourceId === "string") {
-          changed({resourceId: detail.resourceId, paperId: detail.paperId ?? null});
+          changed({resourceId: detail.resourceId, ownerId: detail.ownerId ?? null});
         }
       };
       window.addEventListener(CHANGE_EVENT, handler);
       cleanups.push(() => window.removeEventListener(CHANGE_EVENT, handler));
     }
     try {
-      const unlisten = await listen<{resourceId: string; paperId: string | null}>(CHANGE_EVENT, event => changed(event.payload));
+      const unlisten = await listen<{resourceId: string; ownerId: string | null}>(CHANGE_EVENT, event => changed(event.payload));
       cleanups.push(unlisten);
     } catch {
       // Non-desktop or event bus unavailable; local CustomEvent listener remains active.
@@ -100,9 +100,9 @@ const native: StructuredResourceGateway = {
     };
   },
   createTemplate: async (title, requestId) => requireProvider().createTemplate(title, requestId),
-  list: async (paperId) => {
+  list: async (ownerId) => {
     const provider = optionalProvider();
-    return provider ? provider.list(paperId) : [];
+    return provider ? provider.list(ownerId) : [];
   },
   get: async (resourceId) => requireProvider().get(resourceId),
   getSources: async (resourceId) => requireProvider().getSources(resourceId),

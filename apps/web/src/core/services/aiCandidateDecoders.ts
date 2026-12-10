@@ -16,7 +16,7 @@ function oneOf<const Values extends readonly string[]>(value: unknown, values: V
 export function decodeEvidenceItem(value: unknown): AiEvidenceItem | undefined {
   const data = record(value); if (data === undefined) return undefined;
   const id = string(data.id); const citationKey = string(data.citationKey); const ordinal = integer(data.ordinal);
-  const anchorId = string(data.anchorId); const ownerId = string(data.ownerId ?? data.paperId); const ownerTitle = string(data.ownerTitle ?? data.paperTitle);
+  const anchorId = string(data.anchorId); const ownerId = string(data.ownerId); const ownerTitle = string(data.ownerTitle);
   const attachmentId = string(data.attachmentId); const contentSha256 = string(data.contentSha256);
   const pageIndex = integer(data.pageIndex); const pageLabel = optionalString(data.pageLabel);
   const quoteExact = string(data.quoteExact); const quotePrefix = string(data.quotePrefix); const quoteSuffix = string(data.quoteSuffix);

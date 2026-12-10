@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { agentContextKey, type AgentContextSelection } from "@research-assistant/core/agent";
+import { agentContextKey, isAgentContextGroup, type AgentContextSelection } from "@research-assistant/core/agent";
 import { agentContextGateway } from "../../../services/agentContextGateway";
 import { ContextRecommendationCache } from "./ContextRecommendationCache";
 interface ContextObservation {
@@ -31,11 +31,11 @@ export function AgentContextProvider({ children }: {
             // scan on every autosave in the currently open editor.
             recommendations.invalidate(candidate => candidate.resource.kind === "note" && (!detail?.pageId || candidate.resource.resourceId === detail.pageId), detail?.revision === undefined);
         };
-        const writing = () => recommendations.invalidate(candidate => candidate.resource.kind === "manuscriptFile" || candidate.resource.kind === "manuscript");
+        const workspaceNotes = () => recommendations.invalidate(candidate => candidate.resource.kind !== "note");
         window.addEventListener("focus", focus);
         window.addEventListener("research-assistant:note-resources-changed", notes);
-        window.addEventListener("research-assistant:writing-notes-changed", writing);
-        return () => {window.removeEventListener("focus", focus); window.removeEventListener("research-assistant:note-resources-changed", notes); window.removeEventListener("research-assistant:writing-notes-changed", writing);};
+        window.addEventListener("research-assistant:workspace-notes-changed", workspaceNotes);
+        return () => {window.removeEventListener("focus", focus); window.removeEventListener("research-assistant:note-resources-changed", notes); window.removeEventListener("research-assistant:workspace-notes-changed", workspaceNotes);};
     }, [recommendations]);
     const publish = useMemo(() => (id: string, value: AgentContextSelection | null, active: boolean, surface: ContextObservation["surface"] = "tab") => setEntries(previous => {
         const old = previous.get(id);
@@ -78,7 +78,8 @@ export function useAgentContextCandidate(candidate: AgentContextSelection | null
         }
         publish(id, null, active, surface);
         let release: (() => void) | undefined;
-        if (recommendations && ["paper","note","manuscriptFile","manuscript"].includes(candidate.resource.kind)) {
+        if (recommendations && !["structuredObject", "templateCatalog"].includes(candidate.resource.kind)
+            && !(isAgentContextGroup(candidate.resource) && candidate.resource.kind.endsWith("Group"))) {
             // Open projects and files resolve their managed group; @ still exposes exact files.
             let request: ReturnType<ContextRecommendationCache["acquire"]>;
             try {request = recommendations.acquire(candidate);}

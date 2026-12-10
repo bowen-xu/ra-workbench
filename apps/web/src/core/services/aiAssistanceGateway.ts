@@ -142,12 +142,12 @@ const browserLlmConfiguration: LlmConfiguration = {
   ],
   useCases: [
     { routeKind: "use_case", routeId: "selection_explanation", label: "解释所选内容", modelKind: "text" },
-    { routeKind: "use_case", routeId: "paper_profile_classification", label: "生成文献画像", modelKind: "text" },
-    { routeKind: "use_case", routeId: "paper_overview", label: "生成论文概览", modelKind: "vision" },
-    { routeKind: "use_case", routeId: "paper_reading_chat", label: "论文 AI 阅读对话", modelKind: "vision" },
-    { routeKind: "use_case", routeId: "paper_suggestions", label: "生成阅读建议", modelKind: "text" },
-    { routeKind: "use_case", routeId: "reference_extraction", label: "提取参考文献", modelKind: "text" },
-    { routeKind: "use_case", routeId: "matrix_synthesis", label: "多文献综合", modelKind: "text" },
+    { routeKind: "use_case", routeId: "source_profile_classification", label: "生成对象画像", modelKind: "text" },
+    { routeKind: "use_case", routeId: "source_overview", label: "生成对象概览", modelKind: "vision" },
+    { routeKind: "use_case", routeId: "source_reading_chat", label: "来源 AI 阅读对话", modelKind: "vision" },
+    { routeKind: "use_case", routeId: "source_suggestions", label: "生成阅读建议", modelKind: "text" },
+    { routeKind: "use_case", routeId: "reference_extraction", label: "提取参考条目", modelKind: "text" },
+    { routeKind: "use_case", routeId: "matrix_synthesis", label: "多对象综合", modelKind: "text" },
   ],
 };
 

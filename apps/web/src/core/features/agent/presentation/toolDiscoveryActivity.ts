@@ -12,7 +12,17 @@ export function toolDiscoveryDescription(row:ToolActivityRow){
  if(kind==="search"&&!query)return;
  const labels={search:{success:"已搜索",running:"正在搜索",error:"搜索失败",interrupted:"搜索中断"},find:{success:"已查找",running:"正在查找",error:"查找失败",interrupted:"查找中断"},list:{success:"已列出文件",running:"正在列出文件",error:"列出文件失败",interrupted:"列出文件中断"}};
  const type=text(args.resourceType);
- const listCategory=kind==="list"&&type?({note:"所有笔记",paper:"所有文献",manuscriptFile:"所有写作项目",paperMetadata:"所有文献 / 元数据",paperPortrait:"所有文献 / 文献画像",portrait:"所有文献 / 文献画像",structuredReading:"所有文献 / 结构化阅读",readingTemplate:"全局阅读模板库",templateCatalog:"全局阅读模板库"} as Record<string,string>)[type]:undefined;
+ const categoryOf=(raw:string,scoped:boolean):string|undefined=>{
+  const exact=(scoped
+    ?{note:"笔记",source:"PDF",workspaceFile:"文件",sourceMetadata:"元数据",sourcePortrait:"文献画像",portrait:"文献画像",structuredReading:"结构化阅读",readingTemplate:"阅读模板",templateCatalog:"全局阅读模板库"}
+    :{note:"所有笔记",source:"所有文献",workspaceFile:"所有写作项目",sourceMetadata:"所有文献 / 元数据",sourcePortrait:"所有文献 / 文献画像",portrait:"所有文献 / 文献画像",structuredReading:"所有文献 / 结构化阅读",readingTemplate:"全局阅读模板库",templateCatalog:"全局阅读模板库"}) as Record<string,string>;
+  if(exact[raw])return exact[raw];
+  if(raw.endsWith("File"))return scoped?"文件":"所有写作项目";
+  if(raw.endsWith("Metadata"))return scoped?"元数据":"所有文献 / 元数据";
+  if(raw.endsWith("Portrait"))return scoped?"文献画像":"所有文献 / 文献画像";
+  return undefined;
+ };
+ const listCategory=kind==="list"&&type?categoryOf(type,false):undefined;
  const filters=([["nameQuery","名称"],["pathGlob","路径"],["resourceType","类型"]] as const).flatMap(([key,label])=>text(args[key])&&!(key==="resourceType"&&listCategory)?[`${label} ${args[key]}`]:[]);
  const identity=text(args.fileId)??text(args.sourceId)??text(args.resourceId);
  let scope: {path?:string;name?:string}|undefined;
@@ -23,13 +33,13 @@ export function toolDiscoveryDescription(row:ToolActivityRow){
   let path=text(metadata.sourceUrl);
   if(!path && identity.startsWith("source://")) path=identity;
   if(!path && type === "note") path=formatSourceLink({path:["notes",identity]});
-  if(!path && type === "paperMetadata") path=formatSourceLink({path:["library",identity]});
+  if(!path && type?.endsWith("Metadata")) path=formatSourceLink({path:["library",identity]});
   if(!path && type === "templateCatalog") path="source://agents/skills/edit-structured-resources/assets/reading";
 
   const name=text(metadata.name);
   scope={...path?{path}:{},...name?{name}:{}};
  }
- const scopedCategory=scope&&type?({note:"笔记",paper:"PDF",manuscriptFile:"文件",paperMetadata:"元数据",paperPortrait:"文献画像",portrait:"文献画像",structuredReading:"结构化阅读",readingTemplate:"阅读模板",templateCatalog:"全局阅读模板库"} as Record<string,string>)[type]:undefined;
+ const scopedCategory=scope&&type?categoryOf(type,true):undefined;
  return {kind,label:labels[kind][row.status],query,filters,scope,listCategory:scopedCategory??listCategory};
 }
 export function toolDiscoveryText(row:ToolActivityRow):string|undefined {

@@ -30,7 +30,7 @@ export function useMessageSearchTarget(target: AgentMessageSearchTarget | null |
       return;
     }
     if (element && list) {
-      // Scroll only the transcript, never the manuscript or the surrounding application shell.
+      // Scroll only the transcript, never the workspace document or the surrounding application shell.
       const rect = element.getBoundingClientRect();
       const frame = list.getBoundingClientRect();
       list.scrollTop += rect.top - frame.top - Math.max(0, (list.clientHeight - rect.height) / 2);

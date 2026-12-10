@@ -104,7 +104,7 @@ export function ConversationArchiveClearDialog({binding, internal = false, catal
     } finally {running.current = false; if (accept()) setPending(false);}
   }
   if (view.current.generation !== 0) return null;
-  const scopeLabel = original.binding ? `${{manuscript: "当前稿件", paper: "当前文献", note: "当前笔记", readingNote: "当前阅读笔记"}[original.binding.kind]}关联的` : "全部";
+  const scopeLabel = original.binding ? `${({note: "当前笔记", readingNote: "当前阅读笔记", workspace: "当前工作区", source: "当前来源"} as Record<string, string>)[original.binding.kind] ?? "当前对象"}关联的` : "全部";
   const description = loading ? "正在核对已归档对话…" : loadFailure ? "尚未核对归档对话，未发送本批次删除。" : requests?.length === 0 ? "没有可清理的归档对话。"
     : `将永久删除${scopeLabel} ${requests?.length ?? ""} 个已归档对话及其历史、分支来源和执行副本，无法撤销。论文、稿件、笔记、待确认修改及文件恢复记录会保留。搜索条件不限制清理范围，运行中的对话需先停止。`;
   return <ConversationDeleteConfirmation title="清空归档对话" description={description} tone="warning" confirmLabel="清空归档" autoConfirm={false}

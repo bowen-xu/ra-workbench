@@ -27,6 +27,6 @@ export function AgentConversationAdaptersProvider({ WorkspaceSession, children }
   return <Context value={WorkspaceSession ? {WorkspaceSession} : {}}>{children}</Context>;
 }
 
-export function useWritingConversationSession(): ComponentType<AgentDomainSessionProps> | undefined {
+export function useWorkspaceConversationSession(): ComponentType<AgentDomainSessionProps> | undefined {
   return useContext(Context).WorkspaceSession;
 }

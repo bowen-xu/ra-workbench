@@ -53,7 +53,7 @@ import {independentQueuePreparingPresentation} from "../queuePreparingPresentati
 const DRAFT_ACKNOWLEDGED = "research-assistant:independent-steering-draft-acknowledged";
 function message(error: unknown): string {
     const code = typeof error === "string" ? error : error instanceof Error ? error.message : "unavailable";
-    return ({ paperNotParsed: "所选 PDF 尚无对应版本的 Docling 解析，请先解析后重试。", paperNotIndexed: "请先完成 PDF 解析后重试。", sourceUnavailable: "所选材料不可用或尚未保存，请检查后重试。", budget: "所选材料过大，请缩小范围。", modelUnavailable: "当前模型未配置或不支持独立对话，请重新选择。", conversationUnavailable: "此独立对话已不可用，请新建对话。", confirmationMismatch: "待发送快照身份不匹配，请重新准备。", unavailable: "暂时无法完成请求，请重试。", invalidInput: "消息或材料选择无效，请检查后重试。" } as Record<string, string>)[code] ?? code;
+    return ({ sourceNotParsed: "所选 PDF 尚无对应版本的 Docling 解析，请先解析后重试。", sourceNotIndexed: "请先完成 PDF 解析后重试。", sourceUnavailable: "所选材料不可用或尚未保存，请检查后重试。", budget: "所选材料过大，请缩小范围。", modelUnavailable: "当前模型未配置或不支持独立对话，请重新选择。", conversationUnavailable: "此独立对话已不可用，请新建对话。", confirmationMismatch: "待发送快照身份不匹配，请重新准备。", unavailable: "暂时无法完成请求，请重试。", invalidInput: "消息或材料选择无效，请检查后重试。" } as Record<string, string>)[code] ?? code;
 }
 export function IndependentAgentSession({ messageRequest, id, title, gateway, open, onOpenChange, headerControls, onStarted, onBusyChange, archived = false, onDirectoryChanged,pending=false,ensureCreated=async()=>undefined, onRenamed, onRefreshTitle }: {
     readonly messageRequest?: AgentCanvasMessage | null;
@@ -258,7 +258,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         pending || archived || !nativeContext.ready || busy || stopping || recoveryBlocked || guardedBlocked || !!taskObservation.state || !!preview || retrieval.pending || !!queueBlocked || handoffBlocked || history.status !== "ready" || !!error || steering.unresolved || !!steering.state.awaitingHistory?.length,
         input => {
             if (operation.current) return false;
-            void prepare(input.text, {contextScope:"manuscript",userInput:input.userInput ?? []}, undefined, false, input);
+            void prepare(input.text, {contextScope:"workspace",userInput:input.userInput ?? []}, undefined, false, input);
         });
     useEffect(() => {
         if (!queueState?.preparingInputId || !gateway.recoverQueue || preview || recoveryBlocked || guardedBlocked || handoffBlocked || taskObservation.state || operation.current || running || archived) return;
@@ -625,7 +625,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
             return;
         }
         externalRequest.current = messageRequest;
-        void prepare(messageRequest.text, { contextScope: "manuscript", ...(messageRequest.options?.evidence?.length ? {userInput: agentDraftInput({text: messageRequest.text, bindings: [], evidence: messageRequest.options.evidence})} : {}), ...(chatModel ? { modelSelection: chatModel } : {}) }, undefined, true);
+        void prepare(messageRequest.text, { contextScope: "workspace", ...(messageRequest.options?.evidence?.length ? {userInput: agentDraftInput({text: messageRequest.text, bindings: [], evidence: messageRequest.options.evidence})} : {}), ...(chatModel ? { modelSelection: chatModel } : {}) }, undefined, true);
     }, [messageRequest, archived, recoveryBlocked, guardedBlocked, handoffBlocked, taskObservation.state, preview, running, retrieval.pending, pending, history.status]);
     const taskSettling = !!taskObservation.state && !running;
     const guardedSnapshot = guarded?.getSnapshot();

@@ -1,7 +1,7 @@
 import { type CSSProperties } from "react";
 import { ControlHint } from "../../../public/overlay";
 
-export type AgentContextScope = "current-file" | "manuscript";
+export type AgentContextScope = "current-file" | "workspace";
 
 import type { AgentContextUsage as AgentContextUsage } from "../../../contracts/agentContext";
 export type { AgentContextUsage as AgentContextUsage } from "../../../contracts/agentContext";

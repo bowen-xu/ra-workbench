@@ -139,7 +139,7 @@ function workspaceSourceFields(value: unknown): string[] {
 
 function queuedWorkspaceMessage(reason: unknown): string | undefined {
   const outer = record(reason);
-  const scope = record(outer?.writingSource);
+  const scope = record(outer?.workspaceSource);
   if (!outer || !scope || typeof outer.code !== "string" || !["storage", "queue", "preparation"].includes(outer.code)
     || !uuid(scope.conversationId) || !uuid(scope.resourceId)
     || !uuid(scope.operationId) || !uuid(scope.inputId)) return undefined;

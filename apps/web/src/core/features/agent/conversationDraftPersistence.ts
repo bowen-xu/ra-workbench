@@ -21,7 +21,7 @@ const uuid = (value: unknown): value is string => typeof value === "string"
 function scope(key: unknown): readonly [string, string, string | null] {
   if (typeof key !== "string") throw new Error("草稿身份无效");
   const value: unknown = JSON.parse(key);
-  if (!Array.isArray(value) || value.length !== 3 || !["manuscript", "paper", "note", "readingNote"].includes(value[0])
+  if (!Array.isArray(value) || value.length !== 3 || typeof value[0] !== "string" || !/^[a-z][a-zA-Z0-9_-]{0,63}$/u.test(value[0])
     || typeof value[1] !== "string" || (value[2] !== null && typeof value[2] !== "string") || JSON.stringify(value) !== key) throw new Error("草稿身份无效");
   return value as [string, string, string | null];
 }

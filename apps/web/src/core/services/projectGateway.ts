@@ -26,7 +26,7 @@ function readBrowserProjects(): readonly ResearchProject[] {
     return Array.isArray(parsed)
       ? (parsed as ResearchProject[]).map((project) => ({
           ...project,
-          sourceCount: project.sourceCount ?? (project as {literatureCount?: number}).literatureCount ?? 0,
+          sourceCount: project.sourceCount ?? 0,
           evidenceCount: project.evidenceCount ?? 0,
         }))
       : [];

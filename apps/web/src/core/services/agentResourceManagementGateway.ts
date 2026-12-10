@@ -47,7 +47,7 @@ function decodeHosts(value: unknown): readonly AgentExecutionHost[] {
   if (!Array.isArray(value) || value.length > 256) throw new Error("聊天执行授权响应无效");
   return value.map(value => {
     const row = object(value);
-    if (typeof row.approved !== "boolean" || !["paper", "note", "readingNote"].includes(String(row.kind))) throw new Error("聊天执行授权身份无效");
+    if (typeof row.approved !== "boolean" || typeof row.kind !== "string" || !/^[a-z][a-zA-Z0-9_-]{0,63}$/u.test(row.kind)) throw new Error("聊天执行授权身份无效");
     return {conversationId: text(row.conversationId), title: text(row.title), kind: text(row.kind), resourceId: text(row.resourceId), approved: row.approved};
   });
 }

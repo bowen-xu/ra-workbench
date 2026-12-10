@@ -14,7 +14,7 @@ import { contextDirectoryGateway, type AgentContextDirectory } from "./contextDi
 import { contextStorageKey, writeConversationContext } from "./contextStorage";
 import { CONVERSATION_TITLE_CHANGED_EVENT } from "../ConversationHeaderTitle";
 import { recommendationDraftKey, recommendationSubmissionKey } from "./contextRecommendationDraft";
-import { useWritingConversationSession } from "./AgentConversationAdapters";
+import { useWorkspaceConversationSession } from "./AgentConversationAdapters";
 /** One catalog and identity for every conversation; execution context selects adapters. */
 export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, open, onOpenChange, headerControls, drawer, gateway = agentContextGateway, workspaceActive = false, navigationPending = false, navigationRevision = 0, externalId, onSelectionStarted, onSelectContext, onArchiveContext, onDeleteContext }: {
   readonly messageRequest?: AgentCanvasMessage | null;
@@ -28,7 +28,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   readonly onArchiveContext?: (id: string, archived: boolean) => void;
   readonly onDeleteContext?: (id: string) => void;
 }): React.JSX.Element {
-  const WritingConversationSession = useWritingConversationSession();
+  const WorkspaceConversationSession = useWorkspaceConversationSession();
 
   const candidates=useAgentContextCandidates();
   const storage = getAppStorage(), key = "research-assistant:independent-selected";
@@ -37,10 +37,10 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   // Resolve the execution adapter without opening a resource page.
   const [selectedDirectory, setSelectedDirectory] = useState<{id:string; directory:AgentContextDirectory|null} | null>(null);
   useEffect(() => {
-    if (messageRequest && selectedDirectory?.id === id && selectedDirectory.directory && !WritingConversationSession) {
+    if (messageRequest && selectedDirectory?.id === id && selectedDirectory.directory && !WorkspaceConversationSession) {
       messageRequest.reject(Object.assign(new Error("当前工作台尚未接入写作对话。"), {code:"agent_execution_adapter_unavailable"}));
     }
-  }, [messageRequest, selectedDirectory, id, WritingConversationSession]);
+  }, [messageRequest, selectedDirectory, id, WorkspaceConversationSession]);
   const pendingKey="research-assistant:conversation-pending";
   const [pending,setPending]=useState(false);
   const [restoring,setRestoring]=useState(true);
@@ -104,7 +104,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     }
     finally { if (alive.current && generation.current === request) {selectionInFlight.current = false; setBusy(false);} }
   }
-  // Selection belongs to the storage identity, not the active manuscript's
+  // Selection belongs to the storage identity, not the active workspace's
   // execution gateway. Gateway replacement must not cancel a user selection.
   useEffect(() => { alive.current=true; const saved=storage.getItem(key); if(saved===storage.getItem(pendingKey)&&saved){setId(saved);setPending(true);setRestoring(false);}else if(saved) {setRestoreId(saved);void select(saved,false,false).finally(()=>{if(alive.current)setRestoring(false);});}else setRestoring(false); return()=>{alive.current=false;generation.current+=1;}; }, [storage]);
   useEffect(() => {if (navigationPending) {generation.current += 1; selectionInFlight.current = false; setBusy(false);}}, [navigationPending]);
@@ -157,7 +157,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   const list=<div inert={creatingBusy||sessionBusy}><BoundConversationList binding={null} selectedId={id} pendingConversationId={pending?id:null} onCreate={()=>void create()} onSelect={(next,archived)=>{onSelectionStarted?.();void select(next,archived);}} onArchiveChange={archiveChanged} onDeleted={deleted} onRefreshSelected={()=>void refreshSelected()} refreshToken={refresh} catalog={agentCatalogGateway} metadata={agentMetadataGateway} archives={agentArchiveGateway} search={agentSearchGateway} deletions={agentDeletionGateway} exports={agentConversationExportGateway}/></div>;
   const independentReady = id !== null && (pending || selectedDirectory?.id === id);
   return <>{!workspaceActive&&(id&&independentReady ? selectedDirectory?.id === id && selectedDirectory.directory
-    ? WritingConversationSession ? <Suspense fallback={<AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} historyReady={false} inputDisabled isSubmitting submittingText="正在读取对话……"/>}><WritingConversationSession messageRequest={messageRequest ?? null} key={id} id={id} directory={selectedDirectory.directory} title={selected?.title??"对话"} archived={selected?.archived??false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} onRenamed={row=>{setSelected(row);setRefresh(value=>value+1);}}/></Suspense> : <AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} conversationTitle={selected?.title??"对话"} historyReady inputDisabled disabledReason="当前工作台尚未接入写作对话"/>
+    ? WorkspaceConversationSession ? <Suspense fallback={<AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} historyReady={false} inputDisabled isSubmitting submittingText="正在读取对话……"/>}><WorkspaceConversationSession messageRequest={messageRequest ?? null} key={id} id={id} directory={selectedDirectory.directory} title={selected?.title??"对话"} archived={selected?.archived??false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} onRenamed={row=>{setSelected(row);setRefresh(value=>value+1);}}/></Suspense> : <AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} conversationTitle={selected?.title??"对话"} historyReady inputDisabled disabledReason="当前工作台尚未接入写作对话"/>
     : <IndependentAgentSession messageRequest={handledDraftRequest === draftRequest ? messageRequest ?? null : null} key={id} pending={pending} ensureCreated={ensureCreated} id={id} onRenamed={row=>{if(alive.current && storage.getItem(key)===row.id)setSelected(row);if(alive.current)setRefresh(value=>value+1);}} onRefreshTitle={()=>void refreshSelected()} title={selected?.title??"新对话"} archived={selected?.archived??false} gateway={gateway} open={open} onOpenChange={onOpenChange} headerControls={headerControls} onBusyChange={setSessionBusy} onDirectoryChanged={directory=>{setSelectedDirectory({id,directory});onSelectContext?.(id,directory,false);}} onStarted={()=>{setRefresh(v=>v+1);void refreshSelected();}}/>:
     <AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} historyReady={!!error} inputDisabled isSubmitting={busy || restoring} submittingText="正在核对对话状态……" disabledReason="正在核对对话……"/>)}{drawer(list)}</>;
 }

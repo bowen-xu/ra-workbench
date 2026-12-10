@@ -132,7 +132,7 @@ export function AgentPanel({
     if (controlledDraft === undefined) setInternalDraft(value);
     onDraftChange?.(value);
   }
-  const [contextScope, setContextScope] = useState<AgentContextScope>(activePath === undefined ? "manuscript" : "current-file");
+  const [contextScope, setContextScope] = useState<AgentContextScope>(activePath === undefined ? "workspace" : "current-file");
   const [goalMode, setGoalMode] = useState(false);
   const [modelSelection, setModelSelection] = useState<LlmModelSelection | undefined>(undefined);
   useEffect(() => { onModelSelectionChange?.(modelSelection); }, [modelSelection, onModelSelectionChange]);
@@ -231,7 +231,7 @@ export function AgentPanel({
 
   useEffect(() => {
     if (activePath === undefined) {
-      setContextScope("manuscript");
+      setContextScope("workspace");
       return;
     }
     if (!contextScopeWasChosenRef.current) setContextScope("current-file");

@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useVisibleLayoutMeasurement } from "./layout/useVisibleLayoutMeasurement";
 
 export interface DoclingNotificationDocument {
-  readonly paperTitle: string;
+  readonly sourceTitle: string;
   readonly fileName: string;
 }
 
@@ -35,9 +35,9 @@ function CaptionLine({ text, middle = false }: { readonly text: string; readonly
   return <ControlHint content={text}><span className="docling-notification-caption-line" ref={ref} aria-label={text}>{visible}</span></ControlHint>;
 }
 
-export function DoclingNotificationCaption({ paperTitle, fileName }: DoclingNotificationDocument): React.JSX.Element {
+export function DoclingNotificationCaption({ sourceTitle, fileName }: DoclingNotificationDocument): React.JSX.Element {
   return <span className="docling-notification-caption">
-    <CaptionLine text={paperTitle} />
+    <CaptionLine text={sourceTitle} />
     <CaptionLine text={fileName} middle />
   </span>;
 }

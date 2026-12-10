@@ -61,7 +61,7 @@ function resolveSiblingBoundary(editor: HTMLElement, outer: HTMLElement, placeme
 }
 
 /** Resolve a handle gesture by block geometry, never by the target's text caret.
- * SiYuan/AppFlowy inform the boundary-first interaction (see reference records);
+ * SiYuan/AppFlowy inform the boundary-first interaction (see prior-art docs);
  * The same block identity/placement drives feedback and the public editor command.
  */
 export function resolveBlockDropTarget(editor: HTMLElement, pointer: DropCoordinates, geometry?: BlockDropGeometry, dom: BlockDragDom = blockNoteDragDom): BlockDropTarget | undefined {

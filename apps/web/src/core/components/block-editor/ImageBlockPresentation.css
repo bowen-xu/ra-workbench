@@ -1,4 +1,4 @@
-.note-image-block.managed-note-asset, .note-image-block.writing-note-asset, .note-image-block {
+.note-image-block.managed-note-asset, .note-image-block {
   display:grid; grid-template-columns:fit-content(100%); justify-content:start; gap:2px; width:100%; max-width:100%;
   margin:0; padding:0; border:0; border-radius:0; background:transparent;
 }

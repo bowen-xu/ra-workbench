@@ -9,7 +9,7 @@ export interface AgentSteeringRecoveryProps {
   readonly onRestore: (text: string,userInput?:readonly AgentUserInput[]) => void;
 }
 
-/** Mounted per manuscript/conversation. Restoring only appends local draft text. */
+/** Mounted per workspace/conversation. Restoring only appends local draft text. */
 export function AgentSteeringRecovery(props: AgentSteeringRecoveryProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");

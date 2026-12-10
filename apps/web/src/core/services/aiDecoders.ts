@@ -180,7 +180,7 @@ function decodeScopeItem(value: unknown): AiScopeItem | undefined {
 function decodeEvidencePreview(value: unknown): AiEvidencePreview | undefined {
   const data = record(value); if (data === undefined) return undefined;
   const citationKey = string(data.citationKey); const anchorId = string(data.anchorId);
-  const ownerTitle = string(data.ownerTitle ?? data.paperTitle); const attachmentId = string(data.attachmentId);
+  const ownerTitle = string(data.ownerTitle); const attachmentId = string(data.attachmentId);
   const contentSha256 = string(data.contentSha256); const pageIndex = integer(data.pageIndex);
   const pageLabel = optionalString(data.pageLabel); const quoteExact = string(data.quoteExact);
   const contextText = string(data.contextText);

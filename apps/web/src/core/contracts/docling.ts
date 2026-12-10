@@ -135,7 +135,7 @@ export type DoclingParserGateway = Pick<DoclingGateway,
 /** The parser owns execution; its caller supplies only display metadata. */
 export interface DoclingAttachmentMetadataPort {
   describe(itemId: string, attachmentId: string): Promise<{
-    readonly paperTitle: string;
+    readonly sourceTitle: string;
     readonly fileName: string;
   }>;
 }

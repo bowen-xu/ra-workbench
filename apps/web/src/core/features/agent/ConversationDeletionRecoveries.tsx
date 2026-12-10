@@ -17,7 +17,7 @@ export function ConversationDeletionRecoveries({records, issue, activeId, showOr
     {visible.length > 0 && <><p>待核对的删除（{visible.length}）</p>
       {visible.slice(0, limit).map(record => <button type="button" key={record.intent.requestId}
         aria-label={`核对“${record.intent.expectedTitle}”`} onClick={() => onOpen(record)}>核对“{record.intent.expectedTitle}”
-        {showOrigin && record.intent.binding && <small>原{{manuscript: "稿件", paper: "文献", note: "笔记", readingNote: "阅读笔记"}[record.intent.binding.kind]}</small>}
+        {showOrigin && record.intent.binding && <small>原{({note: "笔记", readingNote: "阅读笔记", workspace: "工作区", source: "来源"} as Record<string, string>)[record.intent.binding.kind] ?? "对象"}</small>}
       </button>)}
       {visible.length > limit && <button type="button" onClick={() => setLimit(value => value + 16)}>显示更多删除核对记录</button>}
     </>}

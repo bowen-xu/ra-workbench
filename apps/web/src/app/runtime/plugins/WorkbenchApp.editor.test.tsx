@@ -5,7 +5,7 @@ import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {decodePluginManifest, hasPluginFrontend, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
 import type {PluginEditorRuntimeBinding, PluginEditorRuntimeProps, PluginEditorWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
 import {getReaderCloseCoordinator} from "../../../core/workspace/DocumentCloseCoordinator";
-import {useWritingConversationSession} from "../../../core/features/agent/context/AgentConversationAdapters";
+import {useWorkspaceConversationSession} from "../../../core/features/agent/context/AgentConversationAdapters";
 import {WorkbenchApp} from "../../WorkbenchApp";
 import {assembleWorkbench, type WorkbenchComposition} from "../../workbenchComposition";
 import {createRuntimePluginWorkbench} from "./runtimePluginWorkbench";
@@ -44,9 +44,9 @@ vi.mock("../../../core/components/NoteRecoveryPreviewControl", () => ({NoteRecov
 const CanvasContext = createContext("outside"), FileContext = createContext<object | null>(null);
 function CanvasProbe({children}: {children: ReactNode}) {
   useEffect(() => {probes.coreMounts++; return () => {probes.coreUnmounts++;};}, []);
-  const Session = useWritingConversationSession();
+  const Session = useWorkspaceConversationSession();
   return <CanvasContext value="original-canvas">{children}{Session && <Session id="conversation"
-    directory={{manuscriptId: "paper", title: "Paper", path: "paper"}} title="Conversation" archived={false}
+    directory={{resourceId: "item", title: "Item", path: "item"}} title="Conversation" archived={false}
     open onOpenChange={() => undefined} headerControls={null} onRenamed={() => undefined}/>}</CanvasContext>;
 }
 const roots: Root[] = [], unregister: (() => void)[] = [];
@@ -74,7 +74,7 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
   function Runtime(props: PluginEditorRuntimeProps) {
     if (runtimeFails) {
       seen.abandoned.push(props);
-      throw Object.assign(new Error("Synthetic initial owner failure"), {code: "WRITING_OWNER_UNAVAILABLE"});
+      throw Object.assign(new Error("Synthetic initial owner failure"), {code: "EDITOR_OWNER_UNAVAILABLE"});
     }
     const [owner] = useState(() => ({}));
     const binding = useMemo<PluginEditorRuntimeBinding>(() => ({Scope: ({children}) => <FileContext value={owner}>{children}</FileContext>, prepareClose}), [owner]);
@@ -106,7 +106,7 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
     entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
     dependencies: {required: [], optional: []}, provides: [{id: "project.sources", version: 1}], consumes: {required: [], optional: []}});
   const module = {activate(context: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
-    context.registerView({id: viewId, title: "Writing", sourceRole: "editor", writing: {Runtime, Session},
+    context.registerView({id: viewId, title: "Editor", sourceRole: "editor", editor: {Runtime, Session},
       ...(explicitOwners ? {sessionOwner: {Runtime}, sessions: [{kind: "fixture.first", Session: () => <Session/>}]} : {}), render(props) {
       const owner = useContext(FileContext); if (!owner) throw new Error("Workspace fallback must not create another owner");
       seen.workspaces.push(owner); seen.props.push(props.editorWorkspace!); return <textarea defaultValue="Retained writing draft"/>;
@@ -120,7 +120,7 @@ async function setup({ready = true, failRuntime = false, composition = assembleW
     dependencies: {required: [], optional: []}, provides: [{id: "project.sources", version: 1}], consumes: {required: [], optional: []}});
   const secondaryModule = {activate(context: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
     context.registerView({id: "writing", title: "Second editor", sourceRole: "editor",
-      writing: {Runtime: SecondaryRuntime, Session: SecondarySession},
+      editor: {Runtime: SecondaryRuntime, Session: SecondarySession},
       ...(explicitOwners ? {sessionOwner: {Runtime: SecondaryRuntime}, sessions: [{kind: "fixture.second", Session: () => <SecondarySession/>}]} : {}),
       render: () => explicitOwners ? <SecondarySession/> : null});
   }};
@@ -268,7 +268,7 @@ it("blocks an unready Runtime and accepts only that retained registration's late
 
 it("keeps Core mounted when the writing Runtime fails its initial mount", async () => {
   const f = await setup({failRuntime: true}); await f.activate();
-  expect(f.node.textContent).toContain("WRITING_OWNER_UNAVAILABLE");
+  expect(f.node.textContent).toContain("EDITOR_OWNER_UNAVAILABLE");
   expect(f.node.textContent).toContain("Core settings");
   expect(f.seen.workspaces).toEqual([]); expect(f.seen.sessions).toEqual([]);
   expect(probes.coreMounts).toBe(1); expect(probes.coreUnmounts).toBe(0);
@@ -279,7 +279,7 @@ it("rejects extra, hidden and symbol binding fields while retaining the unready 
   const binding = f.seen.bindings[0]!, runtime = f.seen.runtime[0]!;
   const invalid = [{...binding, Store: {synthetic: true}}, Object.defineProperty({...binding}, "extra", {value: true}),
     {...binding, [Symbol("extra")]: true}];
-  for (const value of invalid) expect(() => runtime.onReady(value)).toThrow("plugin_writing_binding_invalid");
+  for (const value of invalid) expect(() => runtime.onReady(value)).toThrow("plugin_workspace_agent_binding_invalid");
   expect(f.seen.workspaces).toEqual([]); expect(f.seen.sessions).toEqual([]);
   expect(f.prepareClose).not.toHaveBeenCalled(); expect(f.seen.unmounted).toBe(0);
   await act(async () => {runtime.onReady(binding);});

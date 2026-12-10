@@ -7,7 +7,7 @@ import type {agentMcpGateway} from "../../services/agentGateway";
 export class MockAgentResourceRuntime {
  enabled=true;approved=true;revision="1";
  readonly name="模拟写作技能";
- readonly sourceId=".agents/skills/academic-writing/SKILL.md";
+ readonly sourceId=".agents/skills/workspace-helper/SKILL.md";
  private readonly skillContents="使用参考资料和只读 scripts/run.sh；脚本通过现有 shell 工具执行，缺少依赖时报告错误。";
  constructor(private readonly files:(scope:AgentResourceScope)=>Promise<readonly AgentPickerResource[]>=async()=>[]){}
  readonly gateways:AgentResourceGateways & {readonly skills: AgentSkillCatalogGateway; readonly tools: typeof agentMcpGateway}={

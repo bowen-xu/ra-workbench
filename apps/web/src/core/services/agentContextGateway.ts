@@ -1,5 +1,5 @@
 import { listen } from "../runtime/platformEvents";
-import { decodeAgentContextState, decodeAgentContextPreview, decodeAgentContextConversations, decodeAgentContextResources, decodeAgentStartResponse, decodeAgentSteerResponse, type AgentWorkspaceSteerRequest, type AgentSteerResponse, type AgentContextPrepareRequest, type AgentContextReceipt, type AgentContextPreview, type AgentContextConversation, type AgentContextSelection, type AgentContextState, type AgentStartResponse } from "@research-assistant/core/agent";
+import { decodeAgentContextState, decodeAgentContextPreview, decodeAgentContextConversations, decodeAgentContextResources, decodeAgentStartResponse, decodeAgentSteerResponse, isAgentContextGroup, type AgentWorkspaceSteerRequest, type AgentSteerResponse, type AgentContextPrepareRequest, type AgentContextReceipt, type AgentContextPreview, type AgentContextConversation, type AgentContextSelection, type AgentContextState, type AgentStartResponse } from "@research-assistant/core/agent";
 import {createAgentContextQueueGateway, createAgentContextPrepareProvenGateway, createAgentContextPrepareStatusGateway, createAgentContextStartGateway, createAgentSteeringHandoffGateway, createAgentContextConfigurationSaveGateway, createAgentContextConfigurationSeedGateway,
   type AgentSessionGateway, type AgentContextQueueGateway, type AgentQueueEditInspection, type AgentContextPrepareProvenGateway,
   type AgentContextPrepareStatusGateway, type AgentContextStartGateway, type AgentTaskObservationGateway, type AgentSteeringHandoffGateway, type AgentContextConfigurationSaveGateway, type AgentContextConfigurationSeedGateway} from "@research-assistant/data/agent";
@@ -91,8 +91,18 @@ export const agentContextGateway: AgentContextGateway = runtimeAgentGateway("age
     recommend: async (candidate: AgentContextSelection, signal?: AbortSignal) => {
         const [result] = decodeAgentContextResources([await call("agent_recommend_context", {candidate}, signal ? {signal} : undefined)]);
         signal?.throwIfAborted();
-        const kinds = candidate.resource.kind === "note" ? ["note", "noteGroup"] : candidate.resource.kind === "paper" ? ["paperGroup"] : ["manuscript"];
-        if (!result || !kinds.includes(result.resource.kind) || result.resource.resourceId !== candidate.resource.resourceId)
+        const valid = result !== undefined && result.resource.resourceId === candidate.resource.resourceId && (
+            candidate.resource.kind === "note"
+                ? (result.resource.kind === "note" || result.resource.kind === "noteGroup")
+                : isAgentContextGroup(result.resource) && result.resource.kind !== "noteGroup" && (
+                    isAgentContextGroup(candidate.resource)
+                        ? result.resource.kind === candidate.resource.kind
+                        : candidate.resource.path !== undefined
+                            ? !result.resource.kind.endsWith("Group")
+                            : result.resource.kind.endsWith("Group")
+                )
+        );
+        if (!valid)
             throw new Error("推荐资源身份不匹配");
         return result;
     },

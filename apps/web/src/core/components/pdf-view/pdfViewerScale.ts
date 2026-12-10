@@ -22,11 +22,11 @@ export function setPdfViewerScale(viewer: PDFViewer, scale: PdfScale, limits: Pd
     { readonly width: number; readonly scale: number; readonly div: HTMLDivElement } | undefined;
   if (!page || !viewer.viewer || viewer.container.clientWidth <= 0 || page.width <= 0) return;
   const layout = getComputedStyle(viewer.viewer);
-  const paper = getComputedStyle(page.div);
+  const pageStyle = getComputedStyle(page.div);
   const px = (value: string): number => Number.parseFloat(value) || 0;
   const outerWidth = px(layout.paddingLeft) + px(layout.paddingRight)
-    + px(paper.borderLeftWidth) + px(paper.borderRightWidth)
-    + px(paper.marginLeft) + px(paper.marginRight);
+    + px(pageStyle.borderLeftWidth) + px(pageStyle.borderRightWidth)
+    + px(pageStyle.marginLeft) + px(pageStyle.marginRight);
   // Reserve one CSS pixel for PDF.js dimension rounding at fractional scales.
   const available = Math.floor(viewer.container.clientWidth - outerWidth) - 1;
   if (available <= 0) return;

@@ -2,10 +2,7 @@ import { nativeDataDiagnostic } from "./nativeDataDiagnostic";
 
 const FALLBACK = "无法读取材料，请重试。";
 const MESSAGE = "文献上下文目录来源不可用。";
-const RESOURCES = new Set([
-  "literature.context-catalog.papers",
-  "literature.context-catalog.pdf-attachments",
-]);
+const CONTEXT_CATALOG_RESOURCE = /^[a-z][a-z0-9-]*\.context-catalog\.[a-z][a-z0-9-]*$/u;
 
 /** Project only the new finite catalog failure; legacy failures keep their UI. */
 export function contextCatalogErrorMessage(reason: unknown): string {
@@ -15,7 +12,7 @@ export function contextCatalogErrorMessage(reason: unknown): string {
     || !/^(?:plugin_|runtime_plugin_)[a-z0-9_]+$/u.test(value.code)
     || typeof value.phase !== "string"
     || !["admission", "resource", "read"].includes(value.phase)) return FALLBACK;
-  const resource = typeof value.resourceId === "string" && RESOURCES.has(value.resourceId);
+  const resource = typeof value.resourceId === "string" && CONTEXT_CATALOG_RESOURCE.test(value.resourceId);
   const safe = nativeDataDiagnostic({
     ...value,
     resourceId: resource ? value.resourceId : undefined,

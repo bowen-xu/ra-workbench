@@ -1,1 +1,1 @@
-export { summarizeConversationTitle } from "../features/agent/presentation/writingConversationTitle";
+export { summarizeConversationTitle } from "../features/agent/presentation/conversationTitle";

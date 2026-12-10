@@ -78,7 +78,7 @@ export function AgentModelPicker(props: AgentModelPickerProps): React.JSX.Elemen
   useLayoutEffect(() => {
     if (!open) return;
     const composer = container.current?.closest(".agent-reference-anchor");
-    const send = composer?.querySelector(".agent-send, .paper-ai-reading-send, .note-agent-send");
+    const send = composer?.querySelector(".agent-send, [data-agent-send], .note-agent-send");
     if (!composer || !send) return;
     const measure = () => setRightPadding(Math.max(12, window.innerWidth - send.getBoundingClientRect().right));
     const observer = new ResizeObserver(measure);

@@ -14,7 +14,6 @@
 .agent-reference-anchor > .agent-evidence-references { margin-bottom: 4px; }
 .agent-reference-anchor > .agent-evidence-references + textarea,
 .agent-reference-anchor > .agent-evidence-references + .agent-composer-inline-input .cm-content { padding-top: 4px; }
-.paper-ai-reading-composer .agent-composer-inline-input .cm-content { font-size: var(--ui-font-meta); }
 .agent-reference-anchor > textarea[aria-label],
 .agent-reference-anchor .agent-composer-inline-input .cm-editor .cm-scroller {
   max-height: var(--agent-composer-input-max-height, 130px);

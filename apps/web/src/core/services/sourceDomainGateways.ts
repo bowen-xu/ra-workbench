@@ -17,7 +17,7 @@ export interface SourceCatalogItem {
   readonly year?: number;
   readonly journal?: string;
   readonly venue?: string;
-  readonly doi?: string;
+  readonly externalId?: string;
   readonly attachments: readonly SourceCatalogAttachment[];
   readonly trashedAt?: string;
 }

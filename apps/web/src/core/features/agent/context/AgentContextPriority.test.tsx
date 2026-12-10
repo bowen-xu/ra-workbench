@@ -14,8 +14,8 @@ const selection=(id:string):AgentContextSelection=>({label:id,resource:{kind:"no
 it("resolves the open project through the gateway and refreshes it after project resource changes",async()=>{
   let finish!:(value:AgentContextSelection)=>void,candidates:readonly AgentContextSelection[]=[];
   recommend.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
-  const candidate:AgentContextSelection={label:"Project",resource:{kind:"manuscript",resourceId:"project",parts:[]}};
-  const resolved:AgentContextSelection={...candidate,resource:{...candidate.resource,kind:"manuscript",parts:[],groupAccess:"readWrite",newMemberAccess:"readWrite"}};
+  const candidate:AgentContextSelection={label:"Project",resource:{kind:"workspace",resourceId:"project",parts:[]}};
+  const resolved:AgentContextSelection={...candidate,resource:{...candidate.resource,kind:"workspace",parts:[],groupAccess:"readWrite",newMemberAccess:"readWrite"}};
   function Project(){useAgentContextCandidate(candidate);candidates=useAgentContextCandidates();return null;}
   const root=createRoot(document.createElement("div"));
   try{
@@ -23,7 +23,7 @@ it("resolves the open project through the gateway and refreshes it after project
     expect(recommend).toHaveBeenCalledWith(candidate,expect.any(AbortSignal));
     expect(candidates).toEqual([]);
     await act(async()=>finish(resolved));expect(candidates).toEqual([resolved]);
-    await act(async()=>window.dispatchEvent(new Event("research-assistant:writing-notes-changed")));
+    await act(async()=>window.dispatchEvent(new Event("research-assistant:workspace-notes-changed")));
     expect(recommend).toHaveBeenCalledTimes(2);
     expect(candidates).toEqual([]);
     await act(async()=>finish(resolved));expect(candidates).toEqual([resolved]);
@@ -71,17 +71,17 @@ it("prefers the tab's label for a shared identity and falls back only when no ac
   }finally{await act(async()=>root.unmount());recommend.mockReset();}
 });
 
-it("merges floating literature notes into the paper already recommended by its tab",async()=>{
-  recommend.mockImplementation(async(item:AgentContextSelection)=>({label:"Paper",resource:{kind:"paperGroup",resourceId:item.resource.resourceId,parts:[],groupAccess:"readWrite",newMemberAccess:"readWrite"}}));
+it("merges floating source notes into the source already recommended by its tab",async()=>{
+  recommend.mockImplementation(async(item:AgentContextSelection)=>({label:"Source",resource:{kind:"sourceGroup",resourceId:item.resource.resourceId,parts:[],groupAccess:"readWrite",newMemberAccess:"readWrite"}}));
   let candidates:readonly AgentContextSelection[]=[],suggestions:readonly AgentContextSelection[]=[];
   function Document({surface,attachmentId}:{surface:"tab"|"floating";attachmentId?:string}){
-    useAgentContextCandidate({label:"Paper",resource:{kind:"paper",resourceId:"paper",...(attachmentId?{attachmentId}:{})}},true,surface);return null;
+    useAgentContextCandidate({label:"Source",resource:{kind:"source",resourceId:"item",...(attachmentId?{attachmentId}:{})}},true,surface);return null;
   }
   function Observe(){candidates=useAgentContextCandidates();suggestions=useContextRecommendations(null,EMPTY_AGENT_CONTEXT,true).items;return null;}
   const root=createRoot(document.createElement("div"));
   try{
     await act(async()=>root.render(<AgentContextProvider><Document surface="tab" attachmentId="pdf"/><Document surface="floating"/><Document surface="floating"/><Observe/></AgentContextProvider>));
-    expect(candidates.map(item=>item.resource)).toEqual([{kind:"paperGroup",resourceId:"paper",parts:[],groupAccess:"readWrite",newMemberAccess:"readWrite"}]);
+    expect(candidates.map(item=>item.resource)).toEqual([{kind:"sourceGroup",resourceId:"item",parts:[],groupAccess:"readWrite",newMemberAccess:"readWrite"}]);
     expect(suggestions).toEqual(candidates);
   }finally{await act(async()=>root.unmount());recommend.mockReset();}
 });

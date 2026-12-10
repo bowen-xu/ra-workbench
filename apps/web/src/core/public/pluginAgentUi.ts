@@ -1,4 +1,4 @@
-/** Finite Agent UI surface used by existing literature consumers. Every value
+/** Finite Agent UI surface used by existing plugin consumers. Every value
  * retains its original Core component, context and resource owner. */
 export {SelectionAskAiButton, SelectionAskAiEditor} from "./agentContext/SelectionAskAi";
 export {submitEvidenceAnnotation} from "./agentContext/submitEvidenceAnnotation";

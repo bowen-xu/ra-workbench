@@ -93,7 +93,7 @@ describe("SQL operation diagnostics", () => {
   });
 });
 
-describe("queued writing source diagnostics", () => {
+describe("queued workspace source diagnostics", () => {
   const conversationId = "10000000-0000-0000-0000-000000000001";
   const resourceId = "10000000-0000-0000-0000-000000000002";
   const operationId = "10000000-0000-0000-0000-000000000003";
@@ -102,9 +102,9 @@ describe("queued writing source diagnostics", () => {
   const scope = {conversationId, resourceId, operationId, inputId};
 
   it.each(["queue", "preparation"])("retains %s classification and exact source rejection", code => {
-    const message = aiAssistanceErrorMessage({code, reason: code === "queue" ? {code: "unavailable"} : "unavailable", writingSource: {...scope,
+    const message = aiAssistanceErrorMessage({code, reason: code === "queue" ? {code: "unavailable"} : "unavailable", workspaceSource: {...scope,
       source: {kind: "native", packageKey: "c".repeat(64), instanceId: inputId, requestId,
-        rejection: "conflict", body: "private manuscript", authorization: "private credential"},
+        rejection: "conflict", body: "private workspace", authorization: "private credential"},
     }});
     for (const token of [`错误码：${code}`, "reason=unavailable", `conversationId=${conversationId}`,
       `resourceId=${resourceId}`, `operationId=${operationId}`, `inputId=${inputId}`,
@@ -115,13 +115,13 @@ describe("queued writing source diagnostics", () => {
   it("retains original SQL diagnostics together with queued input provenance", () => {
     const message = aiAssistanceErrorMessage({code: "storage", reason: {
       code: "DATA_SQL_OPERATION_CONFLICT", reason: {operationId, phase: "queue-prepare-context", safeCause: "workspace_context_changed"},
-    }, writingSource: {...scope, source: {kind: "native", instanceId: inputId, requestId, rejection: "conflict"}}});
+    }, workspaceSource: {...scope, source: {kind: "native", instanceId: inputId, requestId, rejection: "conflict"}}});
     for (const token of ["DATA_SQL_OPERATION_CONFLICT", "queue-prepare-context", "workspace_context_changed",
       `operationId=${operationId}`, `inputId=${inputId}`, `nativeRequestId=${requestId}`]) expect(message).toContain(token);
   });
 
   it("retains queued transport error details without replacing the caller operation", () => {
-    const message = aiAssistanceErrorMessage({code: "preparation", reason: "unavailable", writingSource: {...scope,
+    const message = aiAssistanceErrorMessage({code: "preparation", reason: "unavailable", workspaceSource: {...scope,
       source: {kind: "nativeFailure", error: {code: "plugin_host_exited", pluginId: "native.project",
         message: "写作宿主已退出。", requestId, exitCode: 43, rawStderr: "private body", authorization: "private credential"}},
     }});
@@ -131,12 +131,12 @@ describe("queued writing source diagnostics", () => {
   });
 
   it("ignores invalid source scope and unknown source properties", () => {
-    const message = aiAssistanceErrorMessage({code: "queue", reason: "unavailable", writingSource: {...scope,
-      operationId: "private manuscript", source: {kind: "nativeFailure", error: {message: "private data"}},
+    const message = aiAssistanceErrorMessage({code: "queue", reason: "unavailable", workspaceSource: {...scope,
+      operationId: "private workspace", source: {kind: "nativeFailure", error: {message: "private data"}},
     }});
-    expect(message).not.toMatch(/private|writingSource|inputId=/u);
-    const valid = aiAssistanceErrorMessage({code: "queue", reason: "unavailable", writingSource: {...scope,
-      source: {kind: "native", rejection: "private manuscript", requestId: "private request", sql: "private SQL"},
+    expect(message).not.toMatch(/private|workspaceSource|inputId=/u);
+    const valid = aiAssistanceErrorMessage({code: "queue", reason: "unavailable", workspaceSource: {...scope,
+      source: {kind: "native", rejection: "private workspace", requestId: "private request", sql: "private SQL"},
     }});
     expect(valid).not.toMatch(/private|rejection=|nativeRequestId=/u);
   });

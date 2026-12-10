@@ -27,7 +27,7 @@ function decode(value: unknown): ConversationArchiveRecord {
     if (!context.binding || typeof context.binding !== "object" || Array.isArray(context.binding)) return invalid();
     const source = context.binding as Record<string, unknown>;
     if (Object.keys(source).some(name => !["kind", "resourceId"].includes(name))
-      || !["manuscript", "paper", "note", "readingNote"].includes(String(source.kind))
+      || typeof source.kind !== "string" || !/^[a-z][a-zA-Z0-9_-]{0,63}$/u.test(source.kind)
       || typeof source.resourceId !== "string" || !source.resourceId) return invalid();
     binding = { kind: source.kind as AgentConversationBinding["kind"], resourceId: source.resourceId };
   }
