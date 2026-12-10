@@ -127,8 +127,6 @@ export {isSourceNavigationPreview, SOURCE_NAVIGATION_PREVIEW_URL} from "../apps/
 export {storagePersistence} from "../apps/web/src/core/runtime/storagePersistence";
 export {StructuredResourceStartupGate} from "../apps/web/src/core/runtime/StructuredResourceStartupGate";
 export {createTestNamespacedStorage} from "../apps/web/src/core/runtime/testing/createTestNamespacedStorage";
-export {readWritingRecoveryScenario} from "../apps/web/src/core/runtime/writingRecoveryPreview";
-export type {WritingRecoveryScenario} from "../apps/web/src/core/runtime/writingRecoveryPreview";
 export type {AgentContextConfiguration, AgentContextGateway} from "../apps/web/src/core/services/agentContextGateway";
 export {agentContextGateway} from "../apps/web/src/core/services/agentContextGateway";
 export type {agentMcpGateway} from "../apps/web/src/core/services/agentGateway";

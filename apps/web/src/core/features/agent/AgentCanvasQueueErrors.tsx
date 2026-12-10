@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { AgentWritingQueueResponse, AgentWritingQueueScope } from "@research-assistant/core/agent";
+import type { AgentQueueState } from "@research-assistant/core/agent";
 import type { AgentInputQueueController, AgentInputQueueRegistry } from "@research-assistant/data/agent";
 import type { CanvasQueueFaultPort, CanvasQueueFailure } from "./agentCanvasFaultPorts";
 import { agentCanvasPreviewError } from "./agentCanvasPreviewError";
@@ -15,21 +15,21 @@ const emptySnapshot = () => null;
 const emptySubscribe = () => () => undefined;
 
 /** Only injects mock I/O. The existing host owns all error and recovery UI. */
-export function AgentCanvasQueueErrors({ faults, registry, scope, ready }: {
+export function AgentCanvasQueueErrors<S extends { readonly conversationId: string }, R extends AgentQueueState>({ faults, registry, scope, ready }: {
   readonly faults: CanvasQueueFaultPort;
-  readonly registry: AgentInputQueueRegistry<AgentWritingQueueScope, AgentWritingQueueResponse>;
-  readonly scope: AgentWritingQueueScope;
+  readonly registry: AgentInputQueueRegistry<S, R>;
+  readonly scope: S;
   readonly ready: boolean;
 }): React.JSX.Element {
   const [failure, setFailure] = useState<CanvasQueueFailure>("rejected");
   const [arming,setArming]=useState(false);
-  const [controller, setController] = useState<AgentInputQueueController<AgentWritingQueueScope, AgentWritingQueueResponse> | null>(null);
-  const { manuscriptId, conversationId } = scope;
+  const [controller, setController] = useState<AgentInputQueueController<S, R> | null>(null);
+  const scopeKey = JSON.stringify(scope);
   useEffect(() => {
-    const lease = registry.acquire({ manuscriptId, conversationId });
+    const lease = registry.acquire(scope);
     setController(lease?.controller ?? null);
     return () => lease?.release();
-  }, [registry, manuscriptId, conversationId]);
+  }, [registry, scopeKey]);
   const state = useSyncExternalStore(controller?.subscribe ?? emptySubscribe, controller?.getSnapshot ?? emptySnapshot);
   const disabled = arming || !ready || !state?.queue || state.loading || state.editing || state.uncertain || !!state.queue.preparingInputId;
   async function trigger(): Promise<void> {

@@ -75,7 +75,7 @@ describe("runtime plugin configuration compatibility", () => {
     {owner: "notes_fixture", setting: {...visible, key: "explorerOpen", defaultValue: false, scopes: ["application"]}, address: "notes-explorer-open", raw: " true \n", value: true},
     {owner: "notes_fixture", setting: {...visible, key: "fullIndex", defaultValue: false, scopes: ["application"]}, address: "notes-full-index", raw: "true", value: true},
     {owner: "source_fixture", setting: {key: "sort", schema: {type: "object", properties: {key: {type: "string", enum: ["created", "title", "creator", "itemType", "year", "attachment"]}, direction: {type: "string", enum: ["ascending", "descending"]}}}, defaultValue: {key: "created", direction: "descending"}, scopes: ["application"], effect: "immediate"}, address: "library-sort", raw: '{ "direction": "ascending", "key": "title" }', value: {direction: "ascending", key: "title"}},
-    {owner: "project_fixture", setting: {...visible, key: "outlineVisible"}, address: "writing-outline", raw: " false ", value: false},
+    {owner: "project_fixture", setting: {...visible, key: "outlineVisible"}, address: "outline-visible", raw: " false ", value: false},
   ];
   it.each(historical)("retains exact $address bytes with a declaring compatibility fixture", ({owner, setting, address, raw, value}) => {
     localStorage.setItem(legacy + address, raw);
@@ -86,48 +86,48 @@ describe("runtime plugin configuration compatibility", () => {
     open(configuration, owner).update(setting.key, undefined); expect(localStorage.length).toBe(0);
   });
 
-  it("uses the exact old writing resource prefix, retains invalid bytes and never copies to a new key", () => {
-    const configuration = declaration("project_fixture", {visible: {application: legacy + "writing-outline", resourcePrefix: legacy + "writing-outline:"}});
-    localStorage.setItem(legacy + "writing-outline", " false ");
-    localStorage.setItem(legacy + "writing-outline:论文:one", " true \n");
-    localStorage.setItem(legacy + "writing-outline:bad", "{invalid historical bytes}");
+  it("uses the exact old resource prefix, retains invalid bytes and never copies to a new key", () => {
+    const configuration = declaration("project_fixture", {visible: {application: legacy + "outline-visible", resourcePrefix: legacy + "outline-visible:"}});
+    localStorage.setItem(legacy + "outline-visible", " false ");
+    localStorage.setItem(legacy + "outline-visible:文档:one", " true \n");
+    localStorage.setItem(legacy + "outline-visible:bad", "{invalid historical bytes}");
     const bound = open(configuration, "project_fixture");
-    expect(bound.inspect("visible", resource("论文:one"))).toMatchObject({value: true, origin: "resource"});
+    expect(bound.inspect("visible", resource("文档:one"))).toMatchObject({value: true, origin: "resource"});
     expect(bound.inspect("visible", resource("bad"))).toMatchObject({value: false, invalidScopes: ["resource"]});
-    expect(localStorage.getItem(legacy + "writing-outline:bad")).toBe("{invalid historical bytes}");
-    expect(localStorage.getItem(legacy + "writing-outline:论文:one")).toBe(" true \n");
-    bound.update("visible", undefined, resource("论文:one")); expect(bound.get("visible", resource("论文:one"))).toBe(false);
-    bound.update("visible", true, resource("论文:two"));
-    expect(open(configuration, "project_fixture").get("visible", resource("论文:two"))).toBe(true);
+    expect(localStorage.getItem(legacy + "outline-visible:bad")).toBe("{invalid historical bytes}");
+    expect(localStorage.getItem(legacy + "outline-visible:文档:one")).toBe(" true \n");
+    bound.update("visible", undefined, resource("文档:one")); expect(bound.get("visible", resource("文档:one"))).toBe(false);
+    bound.update("visible", true, resource("文档:two"));
+    expect(open(configuration, "project_fixture").get("visible", resource("文档:two"))).toBe(true);
     expect(localStorage.getItem(generated + "project_fixture:visible")).toBeNull();
-    expect(localStorage.getItem(generated + "project_fixture:visible:resource:论文:two")).toBeNull();
+    expect(localStorage.getItem(generated + "project_fixture:visible:resource:文档:two")).toBeNull();
   });
 
   it.each(["{invalid historical bytes}", "null", '"false"', "{}"])("retains invalid application bytes %# across inspection and reopen", raw => {
-    const configuration = declaration("fixture", {visible: {application: legacy + "writing-outline"}});
-    localStorage.setItem(legacy + "writing-outline", raw);
+    const configuration = declaration("fixture", {visible: {application: legacy + "outline-visible"}});
+    localStorage.setItem(legacy + "outline-visible", raw);
     for (const bound of [open(configuration), open(configuration)]) {
       expect(bound.inspect("visible")).toMatchObject({value: true, origin: "default", invalidScopes: ["application"]});
       expect(() => bound.update("visible", "invalid")).toThrow("configuration_value_invalid");
-      expect(localStorage.getItem(legacy + "writing-outline")).toBe(raw);
+      expect(localStorage.getItem(legacy + "outline-visible")).toBe(raw);
     }
     expect(localStorage.length).toBe(1);
   });
 
   it.each(["application", "resource"] as const)("fills only a missing %s mapping with the App-assigned address", missing => {
-    const configuration = declaration("fixture", {visible: missing === "application" ? {resourcePrefix: legacy + "writing-outline:"} : {application: legacy + "writing-outline"}});
+    const configuration = declaration("fixture", {visible: missing === "application" ? {resourcePrefix: legacy + "outline-visible:"} : {application: legacy + "outline-visible"}});
     const bound = open(configuration); bound.update("visible", false); bound.update("visible", true, resource("one"));
-    expect(localStorage.getItem(missing === "application" ? generated + "fixture:visible" : legacy + "writing-outline")).toBe("false");
-    expect(localStorage.getItem(missing === "resource" ? generated + "fixture:visible:resource:one" : legacy + "writing-outline:one")).toBe("true");
+    expect(localStorage.getItem(missing === "application" ? generated + "fixture:visible" : legacy + "outline-visible")).toBe("false");
+    expect(localStorage.getItem(missing === "resource" ? generated + "fixture:visible:resource:one" : legacy + "outline-visible:one")).toBe("true");
   });
 
   it("keeps changes/subscriptions and safe read/write diagnostics on the existing Core producer", () => {
-    const configuration = declaration("fixture", {visible: {application: legacy + "writing-outline"}});
+    const configuration = declaration("fixture", {visible: {application: legacy + "outline-visible"}});
     const bound = open(configuration), first = vi.fn(), second = vi.fn();
     const leave = bound.subscribe("visible", first), leaveOther = bound.subscribe("visible", second);
     try {
       bound.update("visible", false); bound.update("visible", false); expect(first).toHaveBeenCalledTimes(1);
-      leave(); window.dispatchEvent(new StorageEvent("storage", {key: legacy + "writing-outline"}));
+      leave(); window.dispatchEvent(new StorageEvent("storage", {key: legacy + "outline-visible"}));
       expect(first).toHaveBeenCalledTimes(1); expect(second).toHaveBeenCalledTimes(2);
     } finally {leave(); leaveOther();}
     const denied: Storage = {length: 0, key: () => null, clear() {}, getItem: () => "false",
@@ -159,25 +159,25 @@ describe("legacy declaration validation without touching storage", () => {
   it.each(["other", "__proto__", "constructor", "toString"])("rejects unknown mapping field %s instead of ignoring it", key => {
     expectInvalid(declaration("fixture", {visible: {application: legacy + "notes-mode", [key]: "ignored"}}), "configuration_declaration_invalid", "visible");
   });
-  it.each(["", legacy, legacy + "location", legacy + "notes-mode:new", legacy + "notes-mode\u0000", legacy + "notes-mode\n", legacy + "writing-outline:", generated + "other:visible", "research-assistant:credentials", true, null, 1])("rejects unknown/application-out-of-range address %#", application => {
+  it.each(["", legacy, legacy + "location", legacy + "chat-open", legacy + "note-tabs", legacy + "notes-mode:new", legacy + "notes-mode\u0000", legacy + "notes-mode\n", legacy + "outline-visible:", generated + "other:visible", "research-assistant:credentials", true, null, 1])("rejects unknown/application-out-of-range address %#", application => {
     expectInvalid(declaration("fixture", {visible: {application}}), "configuration_declaration_invalid", "visible");
   });
-  it.each([legacy, legacy + "notes-", legacy + "notes-mode", legacy + "writing-outline", legacy + "writing-outline:one", generated + "fixture:"])("rejects unknown or overly broad resource prefix %s", resourcePrefix => {
+  it.each([legacy, legacy + "location:", legacy + "chat-open:", legacy + "notes-", legacy + "notes-mode", legacy + "outline-visible", legacy + "outline-visible:one", generated + "fixture:"])("rejects unknown or overly broad resource prefix %s", resourcePrefix => {
     expectInvalid(declaration("fixture", {visible: {resourcePrefix}}), "configuration_declaration_invalid", "visible");
   });
   it.each([
-    {scopes: ["application"], mapping: {resourcePrefix: legacy + "writing-outline:"}},
-    {scopes: ["resource"], mapping: {application: legacy + "writing-outline"}},
-    {scopes: ["application"], mapping: {application: legacy + "writing-outline", resourcePrefix: legacy + "writing-outline:"}},
+    {scopes: ["application"], mapping: {resourcePrefix: legacy + "outline-visible:"}},
+    {scopes: ["resource"], mapping: {application: legacy + "outline-visible"}},
+    {scopes: ["application"], mapping: {application: legacy + "outline-visible", resourcePrefix: legacy + "outline-visible:"}},
   ])("does not silently drop mappings for unsupported scopes %#", ({scopes, mapping}) => {
     expectInvalid(declaration("fixture", {visible: mapping}, [{...visible, scopes: scopes as ConfigurationSetting["scopes"]}]), "configuration_declaration_invalid", "visible");
   });
 
   it("accepts null-prototype data, snapshots mappings and never uses Object.prototype as a route", () => {
-    const mapping = Object.assign(Object.create(null), {application: legacy + "writing-outline"});
+    const mapping = Object.assign(Object.create(null), {application: legacy + "outline-visible"});
     const table = Object.assign(Object.create(null), {visible: mapping});
     const bound = open(declaration("fixture", table)); mapping.application = legacy + "notes-mode";
-    bound.update("visible", false); expect(localStorage.getItem(legacy + "writing-outline")).toBe("false");
+    bound.update("visible", false); expect(localStorage.getItem(legacy + "outline-visible")).toBe("false");
     expect(localStorage.getItem(legacy + "notes-mode")).toBeNull();
     for (const key of ["constructor", "toString", "hasOwnProperty", "prototype"]) {
       open(declaration("fixture", {}, [{...visible, key}])).update(key, false);
@@ -224,10 +224,10 @@ describe("legacy declaration validation without touching storage", () => {
     expect(localStorage.length).toBe(0);
   });
   it("rejects overlapping resource claims while keeping the existing exact application plus resource pair valid", () => {
-    const first = plugin("fixture", declaration("fixture", {visible: {resourcePrefix: legacy + "writing-outline:"}}));
-    const second = plugin("other", declaration("other", {visible: {resourcePrefix: legacy + "writing-outline:"}}));
+    const first = plugin("fixture", declaration("fixture", {visible: {resourcePrefix: legacy + "outline-visible:"}}));
+    const second = plugin("other", declaration("other", {visible: {resourcePrefix: legacy + "outline-visible:"}}));
     expect(() => bindRuntimePluginConfigurations(localStorage, [first, second])).toThrow("configuration_storage_conflict");
-    expect(() => open(declaration("fixture", {visible: {application: legacy + "writing-outline", resourcePrefix: legacy + "writing-outline:"}}))).not.toThrow();
+    expect(() => open(declaration("fixture", {visible: {application: legacy + "outline-visible", resourcePrefix: legacy + "outline-visible:"}}))).not.toThrow();
     expect(localStorage.length).toBe(0);
   });
   it("does not claim cross-owner authorization: an unclaimed historical address can be declared by another ID", () => {

@@ -14,8 +14,8 @@ interface Props {
   readonly showSummary?: boolean;
 }
 
-/** Frozen historical comparison only. Editing and review commands belong to LatexEditor. */
-export function WritingTextDiff({ before, after, showNavigation = true, showSummary = true, appearance }: Props): React.JSX.Element {
+/** Frozen historical comparison only; read-only and independent of any document owner. */
+export function ReadOnlyTextDiff({ before, after, showNavigation = true, showSummary = true, appearance }: Props): React.JSX.Element {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
   const [summary, setSummary] = useState({ count: 0, precise: true });
@@ -62,8 +62,8 @@ export function WritingTextDiff({ before, after, showNavigation = true, showSumm
     view.dispatch({ selection: { anchor: target.fromB }, scrollIntoView: true });
     view.focus();
   }
-  return <EditorDiffHighlight appearance={appearance}><section className="writing-text-diff" aria-label="逐行修改比较">
-    {showSummary && <p><span className="writing-diff-removed">− 删除内容</span> · <span className="writing-diff-added">+ 新增内容</span> · {summary.count} 处变更</p>}
+  return <EditorDiffHighlight appearance={appearance}><section className="readonly-text-diff" aria-label="逐行修改比较">
+    {showSummary && <p><span className="text-diff-removed">− 删除内容</span> · <span className="text-diff-added">+ 新增内容</span> · {summary.count} 处变更</p>}
     {!summary.precise && <p role="status">差异较复杂，当前按较大范围分组。完整内容未省略。</p>}
     {before === after && <p>文本内容相同。</p>}
     {before.endsWith("\n") !== after.endsWith("\n") && <p>文件末尾换行：{before.endsWith("\n") ? "有" : "无"} → {after.endsWith("\n") ? "有" : "无"}</p>}

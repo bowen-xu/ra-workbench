@@ -14,23 +14,23 @@ it("uses shared notifications without a banner and removes only the old scope on
     await act(async () => root.render(<StrictMode><NotificationEffect id={id} message={message} /></StrictMode>));
   };
   try {
-    await render("manuscript-a:delivery", "交付记录待确认");
-    expect(notify.warning).toHaveBeenLastCalledWith("交付记录待确认", { id: "manuscript-a:delivery" });
+    await render("resource-a:delivery", "交付记录待确认");
+    expect(notify.warning).toHaveBeenLastCalledWith("交付记录待确认", { id: "resource-a:delivery" });
     expect(notify.dismiss).not.toHaveBeenCalled();
     const calls = vi.mocked(notify.warning).mock.calls.length;
-    await render("manuscript-a:delivery", "交付记录待确认");
+    await render("resource-a:delivery", "交付记录待确认");
     expect(notify.warning).toHaveBeenCalledTimes(calls);
     expect(host.childNodes).toHaveLength(0);
-    await render("manuscript-b:delivery", "读取失败");
-    expect(notify.dismiss).toHaveBeenLastCalledWith("manuscript-a:delivery");
-    expect(notify.warning).toHaveBeenLastCalledWith("读取失败", { id: "manuscript-b:delivery" });
-    await render("manuscript-b:delivery", undefined);
-    expect(notify.dismiss).toHaveBeenLastCalledWith("manuscript-b:delivery");
+    await render("resource-b:delivery", "读取失败");
+    expect(notify.dismiss).toHaveBeenLastCalledWith("resource-a:delivery");
+    expect(notify.warning).toHaveBeenLastCalledWith("读取失败", { id: "resource-b:delivery" });
+    await render("resource-b:delivery", undefined);
+    expect(notify.dismiss).toHaveBeenLastCalledWith("resource-b:delivery");
     expect(notify.warning).toHaveBeenCalledTimes(calls + 1);
-    await render("manuscript-c:delivery", "等待核对");
+    await render("resource-c:delivery", "等待核对");
   } finally {
     await act(async () => root.unmount());
-    expect(notify.dismiss).toHaveBeenLastCalledWith("manuscript-c:delivery");
+    expect(notify.dismiss).toHaveBeenLastCalledWith("resource-c:delivery");
     vi.unstubAllGlobals(); vi.clearAllMocks();
   }
 });

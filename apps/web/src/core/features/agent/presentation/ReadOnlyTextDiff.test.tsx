@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
 import { getChunks, getOriginalDoc } from "@codemirror/merge";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { WritingTextDiff } from "./WritingTextDiff";
+import { ReadOnlyTextDiff } from "./ReadOnlyTextDiff";
 let root:Root; let container:HTMLDivElement;
 beforeEach(()=>{
   (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
@@ -12,7 +12,7 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(async()=>root.unmount());container.remove();vi.restoreAllMocks();});
 async function render(before:string,after:string):Promise<EditorView> {
-  await act(async()=>root.render(<WritingTextDiff before={before} after={after}/>));
+  await act(async()=>root.render(<ReadOnlyTextDiff before={before} after={after}/>));
   const element=container.querySelector('.cm-editor');
   const view=element && EditorView.findFromDOM(element as HTMLElement);
   if(!view) throw new Error('Missing editor'); return view;
@@ -49,12 +49,12 @@ it("updates frozen after bytes in the read-only view without exposing editing or
   expect(getOriginalDoc(current.state).toString()).toBe("old\r\n");
   expect(current.state.readOnly).toBe(true);
   expect(current.contentDOM.contentEditable).toBe("false");
-  expect(container.querySelector(".writing-diff-control-row")).toBeNull();
-  expect(container.querySelector(".writing-diff-chunk-actions")).toBeNull();
+  expect(container.querySelector(".editor-diff-controls")).toBeNull();
+  expect(container.querySelector(".editor-diff-chunk-actions")).toBeNull();
   expect(container.querySelector(".cm-merge-revert")).toBeNull();
 });
 it("navigates between diffs without wrapping at either boundary",async()=>{
-  await act(async()=>root.render(<WritingTextDiff before={"a\nold\nb\nold2\nc"} after={"a\nnew\nb\nnew2\nc"} showSummary={false}/>));
+  await act(async()=>root.render(<ReadOnlyTextDiff before={"a\nold\nb\nold2\nc"} after={"a\nnew\nb\nnew2\nc"} showSummary={false}/>));
   const element=container.querySelector('.cm-editor');
   const view=element && EditorView.findFromDOM(element as HTMLElement);
   if(!view) throw new Error('Missing editor');

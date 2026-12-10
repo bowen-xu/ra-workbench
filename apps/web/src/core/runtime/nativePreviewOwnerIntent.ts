@@ -39,8 +39,8 @@ export function readPreviewOwnerIntent(storage: Storage, conversationId: string,
   return {fixtureId: row.fixtureId as string | null};
 }
 
-/** Resolve only the exact typed writing paths; missing recovery intent fails closed. */
-function writingOwnerIntentIdentity(command: string, args: Record<string, unknown>): {conversationId: string; requestId: string} | undefined {
+/** Resolve only the exact typed workspace paths; missing recovery intent fails closed. */
+function workspaceOwnerIntentIdentity(command: string, args: Record<string, unknown>): {conversationId: string; requestId: string} | undefined {
   const steer = ["agent_steer_workspace_turn", "agent_steer_context_turn", "agent_steer_note_turn"].includes(command);
   const handoffResolution = ["agent_finish_steering_handoff", "agent_release_steering_handoff", "agent_cancel_unregistered_steering_handoff"].includes(command);
   const handoff = command === "agent_prepare_steering_handoff" || handoffResolution;
@@ -71,9 +71,9 @@ function writingOwnerIntentIdentity(command: string, args: Record<string, unknow
   return {conversationId, requestId};
 }
 
-export function resolveWritingOwnerIntent(storage: Storage, command: string, args: Record<string, unknown>):
+export function resolveWorkspaceOwnerIntent(storage: Storage, command: string, args: Record<string, unknown>):
   {conversationId: string; fixtureId: string | null} | undefined {
-  const identity = writingOwnerIntentIdentity(command, args);
+  const identity = workspaceOwnerIntentIdentity(command, args);
   return identity ? {conversationId:identity.conversationId, ...readPreviewOwnerIntent(storage, identity.conversationId, identity.requestId)} : undefined;
 }
 
@@ -81,7 +81,7 @@ export function resolveWritingOwnerIntent(storage: Storage, command: string, arg
  * A missing receipt means unknown, never an ordinary (null) owner. */
 export async function resolveOrRecoverPreviewOwnerIntent(preview: NativeAgentPreview, storage: Storage, command: string, args: Record<string, unknown>):
   Promise<{conversationId: string; fixtureId: string | null} | undefined> {
-  const identity = writingOwnerIntentIdentity(command, args);
+  const identity = workspaceOwnerIntentIdentity(command, args);
   if (!identity) return undefined;
   try {
     const owner = readPreviewOwnerIntent(storage,identity.conversationId,identity.requestId);

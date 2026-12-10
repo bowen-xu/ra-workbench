@@ -41,9 +41,9 @@ const reexports: Readonly<Record<string, readonly string[]>> = {
   "note-documents": ["NOTE_METADATA_CHANGED", "NOTE_PAGES_DELETED"],
   "note-resources": ["applyNotePageStatus", "publishNoteMetadataReceipt", "requestNotePageTrash", "stageRecoveredNoteDocument"],
 };
-// C02's finite literature consumers extend six existing facades. Keep these
+// Source plugin consumers extend six existing facades. Keep these
 // separate from the historical A00 values and A04/A05 note increments.
-const literatureRuntimeExtensions: Readonly<Record<string, readonly string[]>> = {
+const sourceRuntimeExtensions: Readonly<Record<string, readonly string[]>> = {
   "core-notes": ["isPositionReadingNote", "readingNoteSourceAt", "createNoteDocumentFromText"],
   "feedback": ["useNotificationState"],
   "note-resources": ["useNoteAnnotations"],
@@ -52,8 +52,8 @@ const literatureRuntimeExtensions: Readonly<Record<string, readonly string[]>> =
   "reorder": ["ReorderableListRow", "ReorderDragHandle"],
   "workbench": ["usePublishWorkspaceTabs"],
 };
-// Existing Core producers consumed by the three canonical writing roots.
-const canonicalWritingExtensions: Readonly<Record<string, readonly string[]>> = {
+// Existing Core producers consumed by workspace plugin roots.
+const workspaceRuntimeExtensions: Readonly<Record<string, readonly string[]>> = {
   "core-notes": ["blocksToEditor", "decodeNoteBlocks", "editorToBlocks", "isAllowedNoteHref", "noteImageDisplayName"],
   "feedback": ["NotificationEffect"],
   "note-documents": ["NotePageToolbar", "openNoteDocumentTab"],
@@ -69,7 +69,7 @@ const facades: readonly Facade[] = [
       ? fileURLToPath(new URL("./src/" + value.module + ".ts", import.meta.url)) : value.module,
     exports: [...new Set([...value.runtime, ...(reexports[name] ?? []),
       ...surface.runtimeExtensions.filter(extension => extension.module === value.module).flatMap(extension => extension.runtime),
-      ...(literatureRuntimeExtensions[name] ?? []), ...(canonicalWritingExtensions[name] ?? [])])]};
+      ...(sourceRuntimeExtensions[name] ?? []), ...(workspaceRuntimeExtensions[name] ?? [])])]};
   }),
   // These five C00 consumer groups are new SDK leaves, not changes to A00's
   // frozen note surface. Static bindings below derive from this same table.
@@ -174,7 +174,7 @@ const facades: readonly Facade[] = [
   {name: "codemirror-language", source: "@codemirror/language", exports: ["StreamLanguage", "bracketMatching", "defaultHighlightStyle", "foldAll", "foldGutter", "foldKeymap", "indentOnInput", "indentUnit", "syntaxHighlighting", "toggleFold", "unfoldAll"]},
   {name: "codemirror-autocomplete", source: "@codemirror/autocomplete", exports: ["acceptCompletion", "clearSnippet", "closeBrackets", "closeBracketsKeymap", "closeCompletion", "completionKeymap", "insertCompletionText", "nextSnippetField", "pickedCompletion", "prevSnippetField", "snippet", "snippetKeymap", "startCompletion"]},
   {name: "blocknote-react", source: "@blocknote/react", exports: ["createReactBlockSpec", "useCreateBlockNote"]},
-  // Exact third-party imports already consumed by the C00 literature roots.
+  // Exact third-party imports already consumed by plugin roots.
   // The worker's default value is Core's emitted asset URL, not a second worker.
   {name: "ariakit-react", source: "@ariakit/react", exports: ["Tab", "TabList", "TabPanel", "TabProvider", "PopoverDisclosure", "PopoverProvider", "usePopoverStore", "useStoreState", "DialogHeading"]},
   {name: "pdfjs", source: "pdfjs-dist/legacy/build/pdf.mjs", exports: ["GlobalWorkerOptions", "getDocument"]},

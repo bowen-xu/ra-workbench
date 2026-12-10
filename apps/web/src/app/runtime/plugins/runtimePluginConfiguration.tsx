@@ -5,14 +5,26 @@ import type {LoadedRuntimePlugin} from "../../../core/runtime/plugins/loader";
 type ConfigurationStorage = ConfigurationRegistration["storage"][string];
 type ConfigurationSetting = ConfigurationRegistration["declaration"]["settings"][number];
 
-/** Physical compatibility boundary, not an owner/setting routing table. These
- * are the exact previously App-mapped addresses; sharing their old namespace
- * does not prove which plugin owns an address. Never admit arbitrary Core keys. */
+/** Physical compatibility boundary, not an owner/setting routing table. Legacy
+ * plugin keys share the old workspace namespace without owner metadata; Core
+ * reserved keys and malformed/arbitrary namespaces are never admitted. */
 const legacyPrefix = "research-assistant:workspace.v1:";
-const legacyApplications = new Set([
-  "notes-mode", "notes-scope", "notes-explorer-open", "notes-full-index", "library-sort", "writing-outline",
-].map(key => legacyPrefix + key));
-const legacyResources = new Set([legacyPrefix + "writing-outline:"]);
+const legacySlugPattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/u;
+const coreReservedWorkspaceKeys = new Set([
+  "location", "note-tabs", "text-tabs", "chat-open", "chat-list-open", "chat-pinned", "settings-page", "settings-query",
+]);
+
+function isAllowedLegacyApplication(address: string): boolean {
+  if (!address.startsWith(legacyPrefix)) return false;
+  const slug = address.slice(legacyPrefix.length);
+  return legacySlugPattern.test(slug) && !coreReservedWorkspaceKeys.has(slug);
+}
+
+function isAllowedLegacyResourcePrefix(address: string): boolean {
+  if (!address.startsWith(legacyPrefix) || !address.endsWith(":")) return false;
+  const slug = address.slice(legacyPrefix.length, -1);
+  return legacySlugPattern.test(slug) && !coreReservedWorkspaceKeys.has(slug);
+}
 
 /** Read only own data properties. Inherited values, getters, hidden fields and
  * symbol keys are not part of the declarative legacy-storage contract. */
@@ -41,9 +53,9 @@ function legacyStorage(owner: string, declared: unknown, settings: readonly Conf
     const mapping = dataRecord(value, owner, key), entries = Object.entries(mapping);
     if (!entries.length) throw new ConfigurationError("configuration_declaration_invalid", owner, key);
     for (const [scope, address] of entries) {
-      const allowed = scope === "application" ? legacyApplications : scope === "resourcePrefix" ? legacyResources : undefined;
+      const check = scope === "application" ? isAllowedLegacyApplication : scope === "resourcePrefix" ? isAllowedLegacyResourcePrefix : undefined;
       const supported = scope === "application" ? setting.scopes.includes("application") : scope === "resourcePrefix" && setting.scopes.includes("resource");
-      if (!allowed || !supported || (address !== undefined && (typeof address !== "string" || !allowed.has(address)))) {
+      if (!check || !supported || (address !== undefined && (typeof address !== "string" || !check(address)))) {
         throw new ConfigurationError("configuration_declaration_invalid", owner, key);
       }
     }

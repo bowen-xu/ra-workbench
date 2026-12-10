@@ -14,9 +14,9 @@ import { contextDirectoryGateway } from "./context/contextDirectoryGateway";
 import { OPEN_AGENT_CONVERSATION } from "./openAgentConversation";
 
 vi.mock("./presentation/AgentPanel", () => ({ AgentPanel: () => null }));
-vi.mock("./context/IndependentAgentWorkspace", () => ({ IndependentAgentWorkspace: ({open,workspaceActive,headerControls,drawer,onSelectContext,messageRequest}: {open:boolean;workspaceActive:boolean;headerControls:React.ReactNode;drawer:(content:React.ReactNode)=>React.ReactNode;onSelectContext:(id:string,directory:{manuscriptId:string;title:string;path:string},archived:boolean)=>void;messageRequest?:import("./AgentCanvasMessage").AgentCanvasMessage|null}) => {
+vi.mock("./context/IndependentAgentWorkspace", () => ({ IndependentAgentWorkspace: ({open,workspaceActive,headerControls,drawer,onSelectContext,messageRequest}: {open:boolean;workspaceActive:boolean;headerControls:React.ReactNode;drawer:(content:React.ReactNode)=>React.ReactNode;onSelectContext:(id:string,directory:null,archived:boolean)=>void;messageRequest?:import("./AgentCanvasMessage").AgentCanvasMessage|null}) => {
   useEffect(()=>{messageRequest?.resolve();},[messageRequest]);
-  return <section className="independent-test-panel" hidden={!open||workspaceActive}>{headerControls}<button onClick={()=>onSelectContext("conversation",{manuscriptId:"directory",title:"目录",path:"source"},false)}>选择配置了目录的对话</button><button onClick={()=>onSelectContext("conversation-2",{manuscriptId:"directory-2",title:"目录 2",path:"source"},false)}>选择另一个目录的对话</button>{drawer(<p>统一历史</p>)}</section>;
+  return <section className="independent-test-panel" hidden={!open||workspaceActive}>{headerControls}<button onClick={()=>onSelectContext("conversation",null,false)}>选择配置了目录的对话</button><button onClick={()=>onSelectContext("conversation-2",null,false)}>选择另一个目录的对话</button>{drawer(<p>统一历史</p>)}</section>;
 } }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let unmount: (() => Promise<void>) | undefined;
@@ -56,21 +56,21 @@ it("preserves outside input focus when hiding the chat and retains its draft", a
   expect(draft.value).toBe("保留草稿");
 });
 afterEach(async () => { await unmount?.(); unmount = undefined; });
-it("opens the production independent host from a writing-first canvas without destroying the writing draft", async () => {
+it("opens the production independent host from a workspace-first canvas without destroying the workspace draft", async () => {
   const element = document.createElement("div"); document.body.append(element); const root = createRoot(element);
   unmount = async () => {await act(async () => root.unmount()); element.remove();};
   function App() {
     const [open, setOpen] = useState(true);
-    return <AgentCanvasShell independent initialMode="writing" placement="contained"><AgentCanvasHost workspaceId="directory" open={open} onOpenChange={setOpen} onNewConversation={() => undefined} conversations={null}>
-      {controls => <section className="writing-test-panel" hidden={!open}>{controls.headerControls}<textarea defaultValue="保留稿件草稿" /></section>}
+    return <AgentCanvasShell independent initialMode="workspace" placement="contained"><AgentCanvasHost workspaceId="directory" open={open} onOpenChange={setOpen} onNewConversation={() => undefined} conversations={null}>
+      {controls => <section className="workspace-test-panel" hidden={!open}>{controls.headerControls}<textarea defaultValue="保留草稿内容" /></section>}
     </AgentCanvasHost></AgentCanvasShell>;
   }
   await act(async () => root.render(<App />));
-  const writing = element.querySelector<HTMLElement>(".writing-test-panel")!, draft = writing.querySelector<HTMLTextAreaElement>("textarea")!;
-  expect(writing.hidden).toBe(false);
-  await act(async () => writing.querySelector<HTMLButtonElement>('[aria-label="新建会话"]')!.click());
+  const workspace = element.querySelector<HTMLElement>(".workspace-test-panel")!, draft = workspace.querySelector<HTMLTextAreaElement>("textarea")!;
+  expect(workspace.hidden).toBe(false);
+  await act(async () => workspace.querySelector<HTMLButtonElement>('[aria-label="新建会话"]')!.click());
   expect(element.querySelector<HTMLElement>(".independent-test-panel")?.hidden).toBe(false);
-  expect(element.querySelector(".writing-test-panel textarea")).toBe(draft); expect(draft.value).toBe("保留稿件草稿");
+  expect(element.querySelector(".workspace-test-panel textarea")).toBe(draft); expect(draft.value).toBe("保留草稿内容");
 });
 it("keeps a pinned workspace open after document navigation and preserves the pin across manual hide", async () => {
   const host = document.createElement("div"); document.body.append(host);
@@ -166,7 +166,7 @@ it("keeps silent draft captures hidden while ordinary Add reveals the same chat"
   const host=document.createElement("div");document.body.append(host);const root=createRoot(host);
   unmount=async()=>{await act(async()=>root.unmount());host.remove();};
   await act(async()=>root.render(<AgentCanvasShell independent><Sender/></AgentCanvasShell>));
-  const evidence=[{type:"annotation" as const,title:"PDF",source:"source://library/paper/pdf",text:"原文",comment:"评论"}];
+  const evidence=[{type:"annotation" as const,title:"PDF",source:"source://notes/item-1",text:"原文",comment:"评论"}];
   let receipt!:Promise<void>;
   await act(async()=>{receipt=send("",undefined,{mode:"draft",reveal:false,evidence});});await receipt;
   expect(host.querySelector<HTMLElement>(".independent-test-panel")?.hidden).toBe(true);
@@ -227,8 +227,8 @@ it("keeps one application launcher and retains the runtime while the resource pa
     </AgentCanvasHost>;
   }
   function App(): React.JSX.Element {
-    const [page, setPage] = useState("writing");
-    return <AgentCanvasShell><button onClick={() => setPage("library")}>文献库</button><div hidden={page !== "writing"}><Resource /></div></AgentCanvasShell>;
+    const [page, setPage] = useState("workspace");
+    return <AgentCanvasShell><button onClick={() => setPage("secondary")}>其他视图</button><div hidden={page !== "workspace"}><Resource /></div></AgentCanvasShell>;
   }
   await act(async () => root.render(<App />));
   expect(host.querySelector('.agent-canvas-shell')?.getAttribute('data-placement')).toBe("viewport");
@@ -244,7 +244,7 @@ it("keeps one application launcher and retains the runtime while the resource pa
   const drawer = host.querySelector<HTMLElement>('[aria-label="对话列表面板"]');
   expect(drawer?.hidden).toBe(false);
   expect(drawer?.textContent).toContain("历史对话");
-  await click("文献库");
+  await click("其他视图");
   expect(host.querySelector('input[aria-label="测试草稿"]')).toBe(input);
   expect(mounted).toHaveBeenCalledTimes(1); expect(disposed).not.toHaveBeenCalled();
   await act(async () => input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
@@ -296,7 +296,7 @@ it("retains inactive resource hosts without letting their updates replace the ac
   function App(): React.JSX.Element {
     const [active, setActive] = useState("A"), [openA, setOpenA] = useState(true), [openB, setOpenB] = useState(true);
     const [selectedB, setSelectedB] = useState("B-old");
-    return <AgentCanvasShell independent initialMode="writing">
+    return <AgentCanvasShell independent initialMode="workspace">
       <button onClick={() => setActive("B")}>切到 B 宿主</button>
       <button onClick={() => {setOpenB(false); setSelectedB("B-new");}}>更新后台 B</button>
       <button onClick={() => setOpenB(true)}>重新打开后台 B</button>
@@ -331,7 +331,7 @@ it("retains inactive resource hosts without letting their updates replace the ac
   expect(disposed).not.toHaveBeenCalled();
 });
 
-it("submits a reader action into the current writing conversation without creating a new conversation or changing its draft", async () => {
+it("submits a reader action into the current workspace conversation without creating a new conversation or changing its draft", async () => {
   const {useAgentCanvasMessage,useAgentCanvasExternalSubmission}=await import("./AgentCanvasShell");
   const receive=vi.fn(async()=>undefined),create=vi.fn();let send!:ReturnType<typeof useAgentCanvasMessage>;
   function Sender(){send=useAgentCanvasMessage();return null;}
@@ -339,7 +339,7 @@ it("submits a reader action into the current writing conversation without creati
   const host=document.createElement("div");document.body.append(host);const root=createRoot(host);
   unmount=async()=>{await act(async()=>root.unmount());host.remove();};
   await act(async()=>root.render(<AgentCanvasShell><Sender/><AgentCanvasHost selectedId="current-conversation" open onOpenChange={()=>undefined} onNewConversation={create} conversations={null}>{()=> <Runtime/>}</AgentCanvasHost></AgentCanvasShell>));
-  const resources=[{kind:"paper" as const,resourceId:"paper",attachmentId:"pdf"}];
+  const resources=[{kind:"note" as const,resourceId:"note-1"}];
   await act(async()=>send("explain selection",resources));
   expect(receive).toHaveBeenCalledExactlyOnceWith("explain selection",resources);expect(create).not.toHaveBeenCalled();expect(document.querySelector<HTMLInputElement>('[aria-label="current draft"]')!.value).toBe("retained draft");
 });

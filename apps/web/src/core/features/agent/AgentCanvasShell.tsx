@@ -80,7 +80,7 @@ export function useAgentCanvasMessage(): ExternalSubmission {
 export function AgentCanvasShell(props: {
   readonly independent?: boolean;
   readonly independentGateway?: import("../../services/agentContextGateway").AgentContextGateway;
-  readonly initialMode?: "writing" | "independent";
+  readonly initialMode?: "workspace" | "independent";
   readonly defaultOpen?: boolean;
   readonly children: ReactNode;
   readonly onChooseContext?: () => void;
@@ -95,7 +95,7 @@ export function AgentCanvasShell(props: {
 function AgentCanvasPresentation({ children, independent = false, independentGateway, initialMode, defaultOpen = false, onChooseContext, navigationRevision = 0, onNavigationIntent, topInset = 0, placement = "viewport", reconcileEvidence = reconcileEvidenceDrafts }: {
   readonly independent?: boolean;
   readonly independentGateway?: import("../../services/agentContextGateway").AgentContextGateway;
-  readonly initialMode?: "writing" | "independent";
+  readonly initialMode?: "workspace" | "independent";
   readonly defaultOpen?: boolean;
   readonly children: ReactNode;
   readonly onChooseContext?: () => void;
@@ -113,7 +113,7 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
   const [active, setActive] = useState(false);
   const [independentReferenceCount, setIndependentReferenceCount] = useState(0);
   const [emptyOpen, setEmptyOpen] = useWorkspaceState("chat-open",defaultOpen,workspaceBoolean,independent);
-  const [mode, setMode] = useState<"independent" | "writing">(independent ? initialMode ?? "independent" : "writing");
+  const [mode, setMode] = useState<"independent" | "workspace">(independent ? initialMode ?? "independent" : "workspace");
   const modeRef = useRef(mode); modeRef.current = mode;
   const [requestedIndependent, setRequestedIndependent] = useState<string|null>(null);
   // A navigation owns its async results only until a newer user intent. The
@@ -128,14 +128,14 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     setRequestedIndependent(null);
   }, [navigationRevision]);
   useEffect(()=>{const handle=(event:Event)=>{const detail=(event as CustomEvent<{id:string;directory:AgentContextDirectory|null}>).detail;
-    // A retained writing host can finish saving after the user has switched
+    // A retained workspace host can finish saving after the user has switched
     // chats. Its directory remains saved, but must not navigate the new chat.
-    if(modeRef.current!=="writing" || !host?.selectedId || host.selectedId!==detail.id)return;
+    if(modeRef.current!=="workspace" || !host?.selectedId || host.selectedId!==detail.id)return;
     selectContext(detail.id,detail.directory,false);
   };window.addEventListener("research-assistant:agent-directory-changed",handle);return()=>window.removeEventListener("research-assistant:agent-directory-changed",handle);});
   function selectContext(id:string,_directory:AgentContextDirectory|null,_archived:boolean):void {
     navigationEpoch.current++;
-    if(modeRef.current === "writing") host?.onOpenChange(false);
+    if(modeRef.current === "workspace") host?.onOpenChange(false);
     setRequestedIndependent(id); setMode("independent"); setEmptyOpen(true);
   }
   useEffect(() => {
@@ -147,7 +147,7 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     window.addEventListener(OPEN_AGENT_CONVERSATION,handle);
     return () => window.removeEventListener(OPEN_AGENT_CONVERSATION,handle);
   });
-  const hostVisible = mode === "writing";
+  const hostVisible = mode === "workspace";
   const emptyOpenRef = useRef(emptyOpen); emptyOpenRef.current = emptyOpen;
   const [listOpen, setListOpen] = useWorkspaceState("chat-list-open",false,workspaceBoolean,independent);
   const [draftRequest, setDraftRequest] = useState(0);
@@ -180,15 +180,15 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     previousOpen.current = open;
   }, [open, target]);
   const register = useCallback((next: HostControl) => {
-      const transfer = (!independent || modeRef.current === "writing") && emptyOpenRef.current;
+      const transfer = (!independent || modeRef.current === "workspace") && emptyOpenRef.current;
       setHost(transfer ? {...next,open:true} : next);
       if (!independent) setListOpen(false);
       if (transfer) { next.onOpenChange(true); setEmptyOpen(false); }
-      return () => { setHost(current => current?.id === next.id ? null : current); if (!independent || modeRef.current === "writing") setListOpen(false); };
+      return () => { setHost(current => current?.id === next.id ? null : current); if (!independent || modeRef.current === "workspace") setListOpen(false); };
   }, [independent]);
   const updateOpen = useCallback((id: string, next: boolean) => {
     setHost(current => current?.id === id && current.open !== next ? { ...current, open: next } : current);
-    if (next) setMode("writing");
+    if (next) setMode("workspace");
   }, []);
   const updateSelection=useCallback((id:string,selectedId:string|null|undefined)=>{
     setHost(current=>current?.id===id&&current.selectedId!==selectedId?{...current,...(selectedId===undefined?{}:{selectedId})}:current);
@@ -218,7 +218,7 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     else if (hostVisible) setEmptyOpen(open);
     if (options?.evidence?.length) {
       setMode("independent");
-      // A writing-bound conversation cannot be prepared by the independent
+      // A workspace-bound conversation cannot be prepared by the independent
       // gateway. Keep its draft/runtime and capture into a fresh pending chat.
       if (hostVisible) setDraftRequest(value => value + 1);
     }

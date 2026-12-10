@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { textPatchGateway, notifyTextPatchesChanged, subscribeTextPatches, type TextPatchDecision, type TextPatchReview as Review } from "./textPatchGateway";
 import "./TextPatchReview.css";
 import { getAppStorage } from "../../runtime/appStorage";
-import { WritingTextDiff } from "./presentation/WritingTextDiff";
+import { ReadOnlyTextDiff } from "./presentation/ReadOnlyTextDiff";
 import { AgentSourceLink } from "./AgentSourceLink";
 import { openAgentConversation } from "./openAgentConversation";
 import { AgentChangeContribution } from "./AgentTurnChangeSummary";
@@ -97,6 +97,6 @@ function PageDiff({ page, expanded }: { readonly page: Review["pages"][number]; 
   const [open, setOpen] = useState(expanded);
   return <details open={open} onToggle={event => setOpen(event.currentTarget.open)}><summary>{page.title} · {{ create: "新建", trash: "移入回收站", move: "移动", update: "正文及关联变化" }[page.kind]}</summary>
     {page.kind !== "create" && <AgentSourceLink path={`source://notes/${page.pageId}`}>打开笔记</AgentSourceLink>}
-    {open && <WritingTextDiff before={page.before ?? ""} after={page.after ?? ""} />}
+    {open && <ReadOnlyTextDiff before={page.before ?? ""} after={page.after ?? ""} />}
   </details>;
 }

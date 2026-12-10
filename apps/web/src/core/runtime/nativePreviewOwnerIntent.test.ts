@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import {expect, it, vi} from "vitest";
 import type {NativeAgentPreview} from "./nativeAgentPreview";
-import {captureNewPreviewOwnerIntent, clearPreviewOwnerIntents, freezeNewPreviewOwnerIntent, readPreviewOwnerIntent, resolveWritingOwnerIntent, resolveOrRecoverPreviewOwnerIntent, NATIVE_PREVIEW_OWNER_CAPABILITY} from "./nativePreviewOwnerIntent";
+import {captureNewPreviewOwnerIntent, clearPreviewOwnerIntents, freezeNewPreviewOwnerIntent, readPreviewOwnerIntent, resolveWorkspaceOwnerIntent, resolveOrRecoverPreviewOwnerIntent, NATIVE_PREVIEW_OWNER_CAPABILITY} from "./nativePreviewOwnerIntent";
 import {registerStoragePersistence} from "./storagePersistence";
 import {createTestNamespacedStorage} from "./testing/createTestNamespacedStorage";
 import {aiAssistanceErrorMessage} from "../services/aiAssistanceErrorMessage";
@@ -73,18 +73,18 @@ it("resolves ordinary and queued retries using the same previously persisted own
     ["agent_prepare_workspace_compaction", submission], ["agent_start_compaction", submission],
     ["agent_prepare_workspace_queued_compaction", {submission}], ["agent_settle_workspace_queued_compaction", submission],
     ["agent_cancel_workspace_queue_preview", {conversationId:conversation, previewRequestId:request, operationId:fixture}],
-  ] as const) expect(resolveWritingOwnerIntent(reopened, command, {request:data})).toEqual({conversationId:conversation,fixtureId:fixture});
+  ] as const) expect(resolveWorkspaceOwnerIntent(reopened, command, {request:data})).toEqual({conversationId:conversation,fixtureId:fixture});
   for (const command of ["agent_edit_workspace_input_queue", "agent_edit_context_input_queue", "agent_edit_note_input_queue"])
-    expect(resolveWritingOwnerIntent(reopened, command, {request:submission})).toEqual({conversationId:conversation,fixtureId:fixture});
+    expect(resolveWorkspaceOwnerIntent(reopened, command, {request:submission})).toEqual({conversationId:conversation,fixtureId:fixture});
   for (const command of ["agent_steer_workspace_turn", "agent_steer_context_turn", "agent_steer_note_turn"])
-    expect(resolveWritingOwnerIntent(reopened, command, {request:{conversationId:conversation,inputId:request}})).toEqual({conversationId:conversation,fixtureId:fixture});
-  expect(resolveWritingOwnerIntent(reopened,"agent_prepare_steering_handoff", {request:{conversationId:conversation,operationId:request}}))
+    expect(resolveWorkspaceOwnerIntent(reopened, command, {request:{conversationId:conversation,inputId:request}})).toEqual({conversationId:conversation,fixtureId:fixture});
+  expect(resolveWorkspaceOwnerIntent(reopened,"agent_prepare_steering_handoff", {request:{conversationId:conversation,operationId:request}}))
     .toEqual({conversationId:conversation,fixtureId:fixture});
   for (const command of ["agent_finish_steering_handoff", "agent_release_steering_handoff", "agent_cancel_unregistered_steering_handoff"])
-    expect(resolveWritingOwnerIntent(reopened,command,{request:{intent:{conversationId:conversation,operationId:request},expectedEpoch:"epoch"}}))
+    expect(resolveWorkspaceOwnerIntent(reopened,command,{request:{intent:{conversationId:conversation,operationId:request},expectedEpoch:"epoch"}}))
       .toEqual({conversationId:conversation,fixtureId:fixture});
-  expect(()=>resolveWritingOwnerIntent(reopened,"agent_prepare_workspace_submission", {request:{conversationId:conversation,requestId:fixture}})).toThrow("agent_preview_owner_intent_missing");
-  expect(resolveWritingOwnerIntent(reopened,"agent_read_history", {request:submission})).toBeUndefined();
+  expect(()=>resolveWorkspaceOwnerIntent(reopened,"agent_prepare_workspace_submission", {request:{conversationId:conversation,requestId:fixture}})).toThrow("agent_preview_owner_intent_missing");
+  expect(resolveWorkspaceOwnerIntent(reopened,"agent_read_history", {request:submission})).toBeUndefined();
   reopened.clear();
 });
 

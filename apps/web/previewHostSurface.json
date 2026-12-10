@@ -63,7 +63,6 @@
     "agentMetadataBlocked",
     "agentMetadataGateway",
     "agentSessionGateway",
-    "allWritingRecordStores",
     "assembleWorkbench",
     "attachmentBytes",
     "browserNoteHostExists",
@@ -86,9 +85,6 @@
     "createPreviewNote",
     "createRuntimePluginWorkbench",
     "createTestNamespacedStorage",
-    "createWritingCatalogStores",
-    "createWritingCheckpointStore",
-    "createWritingRecordStores",
     "decodeCodexCatalogVersions",
     "decodeMockState",
     "demoAgentContextCatalog",
@@ -98,7 +94,6 @@
     "demoAgentSpeechAdapter",
     "diagnosticError",
     "directTextDiff",
-    "emptyWritingCatalogState",
     "encodeMockState",
     "failHeldLauncherPreparation",
     "flushNoteReview",
@@ -120,7 +115,6 @@
     "holdLauncherPreparation",
     "holdLiveAgentOutput",
     "holdTextEditor",
-    "indexedWritingRecords",
     "installAgentStartFailure",
     "installLiveContextCatalog",
     "installPreviewDatabaseFactory",
@@ -158,13 +152,9 @@
     "readNoteRecoveryScenario",
     "readSamplePdf",
     "readState",
-    "readWritingRecoveryScenario",
-    "readingState",
-    "readingStateArguments",
     "recordBrowserOpenings",
     "refreshLauncherActivity",
     "registerAppStoragePrefix",
-    "registerWritingRecords",
     "releaseAgentMetadata",
     "resolveNoteReviewDocument",
     "runDoclingParse",
@@ -177,9 +167,6 @@
     "storagePersistence",
     "synchronizeNoteReviewBaseline",
     "textInstallPort",
-    "upgradeWritingCatalog",
-    "upgradeWritingCheckpoints",
-    "upgradeWritingRecords",
     "useAgentCanvasHostVisible",
     "useAgentQueueOwners",
     "useNoteDocumentSession",
@@ -189,10 +176,7 @@
     "withPreviewPersistence",
     "writeAgentSessionSelection",
     "writeState",
-    "writeWorkspaceState",
-    "writingCatalogStores",
-    "writingFileKey",
-    "writingRecords"
+    "writeWorkspaceState"
   ],
   "modules": [
     {
@@ -2175,7 +2159,6 @@
         "NOTE_TAG_KEY",
         "browserNoteHostExists",
         "now",
-        "queryBrowserNoteSearch",
         "queryBrowserPageCatalog",
         "readIndexDocuments",
         "readJsonArray",
@@ -2220,17 +2203,6 @@
         "ReadingNoteSourceSection"
       ],
       "types": []
-    },
-    {
-      "name": "literature-note-panel-actions",
-      "source": "apps/web/src/core/features/notes/reading-notes/literatureNotePanelActions.ts",
-      "exports": [
-        "LITERATURE_NOTE_TRASH_EVENT",
-        "requestLiteratureNoteTrash"
-      ],
-      "types": [
-        "LiteratureNoteTrashRequest"
-      ]
     },
     {
       "name": "note-markdown",
@@ -2396,16 +2368,6 @@
       "types": []
     },
     {
-      "name": "paper-ai-reading-speech-input",
-      "source": "apps/web/src/core/features/speech/PaperAiReadingSpeechInput.tsx",
-      "exports": [
-        "PaperAiReadingSpeechInput",
-        "speechInputHostFailure",
-        "speechInputStateLabel"
-      ],
-      "types": []
-    },
-    {
       "name": "speech-input-adapter",
       "source": "apps/web/src/core/features/speech/SpeechInputAdapter.tsx",
       "exports": [
@@ -2457,43 +2419,16 @@
       "name": "agent",
       "source": "apps/web/src/core/public/agent.ts",
       "exports": [
-        "agentApplicationGateway",
         "agentArchiveGateway",
         "agentCatalogGateway",
-        "agentCompactionGateway",
-        "agentCompileResultGateway",
         "agentCreationGateway",
-        "agentEditorRestorationGateway",
         "agentInputQueueGateway",
-        "agentInputQueuePreviewGateway",
-        "agentInstructionTrustGateway",
         "agentMetadataGateway",
-        "agentPaperContextGateway",
-        "agentPaperPrepareProvenGateway",
-        "agentPaperPrepareStatusGateway",
-        "agentPaperQueueGateway",
-        "agentPaperReadingHistoryMigrationGateway",
-        "agentPaperRecoveryGateway",
-        "agentPaperStartStatusGateway",
-        "agentPaperSubmissionGateway",
-        "agentPendingWritingApplicationGateway",
-        "agentPendingWritingUndoGateway",
-        "agentProposalGateway",
-        "agentQueueAdmissionsGateway",
         "agentSessionGateway",
         "agentSteeringGateway",
-        "agentSteeringRecoveryGateway",
-        "agentSubmissionGateway",
         "agentSubtaskGateway",
         "agentTaskObservationGateway",
-        "agentTurnGateway",
-        "agentUndoGateway",
-        "agentWorkspaceDiscardGateway",
-        "agentWorkspaceGateway",
-        "agentWorkspaceReviewGateway",
-        "agentWorkspaceSuccessorGateway",
-        "agentWritingFileDeliveryGateway",
-        "getAgentUndoEditorRestorationGateway"
+        "agentTurnGateway"
       ],
       "types": [
         "AgentSessionGateway",
@@ -2571,18 +2506,6 @@
         "useConversationArchives"
       ],
       "types": []
-    },
-    {
-      "name": "agent-file-delivery",
-      "source": "apps/web/src/core/public/agentFileDelivery.ts",
-      "exports": [
-        "writingDeliveryToolGateway"
-      ],
-      "types": [
-        "WritingDeliveryToolGateway",
-        "WritingDeliveryToolRequest",
-        "WritingDeliveryToolResult"
-      ]
     },
     {
       "name": "agent-child-creation-recovery",
@@ -2856,17 +2779,6 @@
       ],
       "types": [
         "AgentSteeringSubmitCallbacks"
-      ]
-    },
-    {
-      "name": "agent-successor-workspace",
-      "source": "apps/web/src/core/public/agentSuccessorWorkspace.ts",
-      "exports": [
-        "writingSuccessorToolGateway"
-      ],
-      "types": [
-        "WritingSuccessorToolGateway",
-        "WritingSuccessorToolRequest"
       ]
     },
     {
@@ -3183,7 +3095,6 @@
       "name": "speech",
       "source": "apps/web/src/core/public/speech.ts",
       "exports": [
-        "PaperAiReadingSpeechInput",
         "speechInputStateLabel"
       ],
       "types": [
@@ -3365,7 +3276,7 @@
         "freezeNewPreviewOwnerIntent",
         "readPreviewOwnerIntent",
         "resolveOrRecoverPreviewOwnerIntent",
-        "resolveWritingOwnerIntent"
+        "resolveWorkspaceOwnerIntent"
       ],
       "types": []
     },
@@ -3565,18 +3476,6 @@
       "types": []
     },
     {
-      "name": "writing-recovery-preview",
-      "source": "apps/web/src/core/runtime/writingRecoveryPreview.ts",
-      "exports": [
-        "readWritingRecoveryScenario",
-        "writingRecoveryPreviewUrl",
-        "writingRecoveryScenarios"
-      ],
-      "types": [
-        "WritingRecoveryScenario"
-      ]
-    },
-    {
       "name": "agent-context-gateway",
       "source": "apps/web/src/core/services/agentContextGateway.ts",
       "exports": [
@@ -3592,24 +3491,18 @@
       "name": "agent-gateway",
       "source": "apps/web/src/core/services/agentGateway.ts",
       "exports": [
-        "agentApplicationGateway",
         "agentArchiveGateway",
         "agentCatalogGateway",
         "agentChildCreationStatusGateway",
         "agentChildSpawnGateway",
-        "agentCompactionGateway",
-        "agentCompileResultGateway",
         "agentConversationExportGateway",
         "agentCreationGateway",
         "agentDeletionBatchGateway",
         "agentDeletionGateway",
-        "agentEditorRestorationGateway",
         "agentForkGateway",
         "agentForkOriginGateway",
         "agentHostResourceGateway",
         "agentInputQueueGateway",
-        "agentInputQueuePreviewGateway",
-        "agentInstructionTrustGateway",
         "agentMcpGateway",
         "agentMetadataGateway",
         "agentNoteApplicationGateway",
@@ -3621,18 +3514,6 @@
         "agentNoteSteeringGateway",
         "agentNoteSubmissionGateway",
         "agentNoteUndoGateway",
-        "agentPaperContextGateway",
-        "agentPaperPrepareProvenGateway",
-        "agentPaperPrepareStatusGateway",
-        "agentPaperQueueGateway",
-        "agentPaperReadingHistoryMigrationGateway",
-        "agentPaperRecoveryGateway",
-        "agentPaperStartStatusGateway",
-        "agentPaperSubmissionGateway",
-        "agentPendingWritingApplicationGateway",
-        "agentPendingWritingUndoGateway",
-        "agentProposalGateway",
-        "agentQueueAdmissionsGateway",
         "agentReadingNoteContextGateway",
         "agentReadingNoteRecoveryGateway",
         "agentReadingNoteSubmissionGateway",
@@ -3640,18 +3521,9 @@
         "agentSessionGateway",
         "agentSkillCatalogGateway",
         "agentSteeringGateway",
-        "agentSteeringRecoveryGateway",
-        "agentSubmissionGateway",
         "agentSubtaskGateway",
         "agentTaskObservationGateway",
-        "agentTurnGateway",
-        "agentUndoGateway",
-        "agentWorkspaceDiscardGateway",
-        "agentWorkspaceGateway",
-        "agentWorkspaceReviewGateway",
-        "agentWorkspaceSuccessorGateway",
-        "agentWritingFileDeliveryGateway",
-        "getAgentUndoEditorRestorationGateway"
+        "agentTurnGateway"
       ],
       "types": [
         "AgentMcpServerSummary"
@@ -3948,8 +3820,8 @@
       "types": []
     },
     {
-      "name": "writing-text-diff",
-      "source": "apps/web/src/core/features/agent/presentation/WritingTextDiff.tsx",
+      "name": "readonly-text-diff",
+      "source": "apps/web/src/core/features/agent/presentation/ReadOnlyTextDiff.tsx",
       "exports": [],
       "types": []
     },

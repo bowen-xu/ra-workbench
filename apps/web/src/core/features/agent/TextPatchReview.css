@@ -5,4 +5,4 @@
 .agent-text-patch-comparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; }
 .agent-text-patch-comparison pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; font-size: var(--ui-font-caption); }
 .agent-text-patch-review button { font-size: var(--ui-font-caption); }
-.agent-text-patch-review .writing-text-diff .cm-editor { max-height: 320px; overflow: auto; font-size: var(--ui-font-caption); }
+.agent-text-patch-review .readonly-text-diff .cm-editor { max-height: 320px; overflow: auto; font-size: var(--ui-font-caption); }

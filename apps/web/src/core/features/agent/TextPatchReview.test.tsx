@@ -15,7 +15,7 @@ vi.mock("./textPatchGateway", () => ({
   notifyTextPatchesChanged: () => mock.observers.forEach(listener => listener()),
 }));
 vi.mock("./AgentSourceLink", () => ({ AgentSourceLink: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }));
-vi.mock("./presentation/WritingTextDiff", () => ({ WritingTextDiff: ({ before, after }: { before: string; after: string }) => <pre>{before} → {after}</pre> }));
+vi.mock("./presentation/ReadOnlyTextDiff", () => ({ ReadOnlyTextDiff: ({ before, after }: { before: string; after: string }) => <pre>{before} → {after}</pre> }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const pending = { proposalId:"proposal", generation:3, state:"pending", baselineMatches:true, pages:[{pageId:"page", path:"source://notes/page", title:"笔记", kind:"update", before:"旧文", after:"新文", expectedRevision:1}] };
 beforeEach(() => {
