@@ -107,100 +107,38 @@ describe("AI IPC decoders", () => {
     expect(decodeAiRun({ ...base, inputTokens: "12" })).toBeUndefined();
     expect(decodeAiRun({ ...base, inputTokens: 12 })?.inputTokens).toBe(12);
     const retry = { candidateId: "candidate", baseRevision: 2, targetFields: ["limitation"] };
-    expect(decodeAiRun({ ...base, taskKind: "paper_overview", overviewRetry: retry })
+    expect(decodeAiRun({ ...base, taskKind: "custom_task", overviewRetry: retry })
       ?.overviewRetry?.targetFields).toEqual(["limitation"]);
     expect(decodeAiRun({ ...base, overviewRetry: { ...retry, targetFields: ["custom_evidence"] } })
       ?.overviewRetry?.targetFields).toEqual(["custom_evidence"]);
     expect(decodeAiRun({ ...base, overviewRetry: { ...retry, targetFields: ["invalid field"] } }))
       .toBeUndefined();
-    const profile = {
-      paperId: "paper-1",
-      selectionRevision: 2,
-      profileRefs: [{ profileId: "philosophical_conceptual", profileVersion: 1 }],
-      fieldKinds: ["research_question", "argument", "objection", "response"],
-    };
-    expect(decodeAiRun({ ...base, taskKind: "paper_overview", overviewProfile: profile })
-      ?.overviewProfile?.fieldKinds).toContain("argument");
-    expect(decodeAiRun({ ...base, overviewProfile: { ...profile, fieldKinds: ["unknown"] } }))
-      .toBeUndefined();
-    expect(decodeAiRun({
-      ...base,
-      taskKind: "paper_suggestions",
-      suggestionCandidateKind: "concept_suggestion_v1",
-    })?.suggestionCandidateKind).toBe("concept_suggestion_v1");
-    expect(decodeAiRun({ ...base, taskKind: "paper_suggestions" })).toBeDefined();
-    expect(decodeAiRun({
-      ...base,
-      suggestionCandidateKind: "concept_suggestion_v1",
-    })).toBeUndefined();
-    expect(decodeAiRun({
-      ...base,
-      taskKind: "paper_suggestions",
-      suggestionCandidateKind: "invented_suggestion_v1",
-    })).toBeUndefined();
-    const matrixContext = {
-      projectId: "project", matrixId: "matrix", matrixRevision: 1,
-      viewKind: "taxonomy", title: "Taxonomy", scopeNote: "Selected cells only",
-      inputs: [
-        { objectKind: "matrix_cell", objectId: "cell-a", objectRevision: 1, selectionReason: "" },
-        { objectKind: "matrix_cell", objectId: "cell-b", objectRevision: 2, selectionReason: "" },
-      ],
-      evidenceAnchorIds: ["anchor-a", "anchor-b"],
-    };
-    expect(decodeAiRun({
-      ...base, taskKind: "matrix_synthesis", matrixSynthesisContext: matrixContext,
-    })?.matrixSynthesisContext?.inputs).toHaveLength(2);
-    expect(decodeAiRun({ ...base, taskKind: "matrix_synthesis" })).toBeDefined();
-    expect(decodeAiRun({
-      ...base, matrixSynthesisContext: matrixContext,
-    })).toBeUndefined();
-    expect(decodeAiRun({
-      ...base, taskKind: "matrix_synthesis",
-      matrixSynthesisContext: { ...matrixContext, evidenceAnchorIds: ["anchor-a", "anchor-a"] },
-    })).toBeUndefined();
+    expect(decodeAiRun({ ...base, overviewProfile: { selectionRevision: 2 } })).toBeDefined();
+    expect(decodeAiRun({ ...base, overviewProfile: "invalid" })).toBeUndefined();
+    expect(decodeAiRun({ ...base, suggestionCandidateKind: "custom_kind" })?.suggestionCandidateKind).toBe("custom_kind");
+    expect(decodeAiRun({ ...base, suggestionCandidateKind: "" })).toBeUndefined();
+    expect(decodeAiRun({ ...base, matrixSynthesisContext: { revision: 1 } })).toBeDefined();
+    expect(decodeAiRun({ ...base, matrixSynthesisContext: "invalid" })).toBeUndefined();
   });
 
-  it("requires the exact outgoing evidence preview for selection tasks", () => {
+  it("requires the exact outgoing evidence preview for preview tasks", () => {
     const preview = {
-      taskKind: "selection_explanation", providerId: "fixture-generation", modelId: "fixture-v1",
+      taskKind: "custom_task", providerId: "fixture-generation", modelId: "fixture-v1",
       isCloud: false, scopeHash: "a".repeat(64), inputItemCount: 1, scopeItems: [],
       requiresCloudConsent: false,
       evidencePreview: [{
-        citationKey: "ev-quote", anchorId: "anchor", paperTitle: "Paper",
+        citationKey: "ev-quote", anchorId: "anchor", paperTitle: "Source",
         attachmentId: "attachment", contentSha256: "b".repeat(64), pageIndex: 2,
         quoteExact: "Exact quote", contextText: "Exact quote", relationKind: "direct_quote",
       }],
     };
     expect(decodeAiTaskPreview(preview)?.evidencePreview[0]?.quoteExact).toBe("Exact quote");
-    expect(decodeAiTaskPreview({ ...preview, taskKind: "paper_overview", overviewProfile: {
-      paperId: "paper", selectionRevision: 1,
-      profileRefs: [{ profileId: "generic_overview", profileVersion: 1 }],
-      fieldKinds: ["research_question"],
-    } })?.overviewProfile?.selectionRevision).toBe(1);
     expect(decodeAiTaskPreview({ ...preview, evidencePreview: undefined })).toBeUndefined();
-    expect(decodeAiTaskPreview({
-      ...preview,
-      taskKind: "paper_suggestions",
-      suggestionCandidateKind: "attention_suggestion_v1",
-    })?.suggestionCandidateKind).toBe("attention_suggestion_v1");
-    expect(decodeAiTaskPreview({ ...preview, taskKind: "paper_suggestions" })).toBeDefined();
-    expect(decodeAiTaskPreview({
-      ...preview,
-      suggestionCandidateKind: "attention_suggestion_v1",
-    })).toBeUndefined();
-    const matrixContext = {
-      projectId: "project", matrixId: "matrix", matrixRevision: 1,
-      viewKind: "historical_context", title: "History", scopeNote: "Selected cells only",
-      inputs: [
-        { objectKind: "matrix_cell", objectId: "cell-a", objectRevision: 1, selectionReason: "" },
-        { objectKind: "matrix_cell", objectId: "cell-b", objectRevision: 1, selectionReason: "" },
-      ],
-      evidenceAnchorIds: ["anchor-a", "anchor-b"],
-    };
-    expect(decodeAiTaskPreview({
-      ...preview, taskKind: "matrix_synthesis", matrixSynthesisContext: matrixContext,
-    })?.matrixSynthesisContext?.viewKind).toBe("historical_context");
-    expect(decodeAiTaskPreview({ ...preview, matrixSynthesisContext: matrixContext }))
-      .toBeUndefined();
+    expect(decodeAiTaskPreview({ ...preview, overviewProfile: { selectionRevision: 1 } })).toBeDefined();
+    expect(decodeAiTaskPreview({ ...preview, overviewProfile: 123 })).toBeUndefined();
+    expect(decodeAiTaskPreview({ ...preview, suggestionCandidateKind: "custom_kind" })?.suggestionCandidateKind).toBe("custom_kind");
+    expect(decodeAiTaskPreview({ ...preview, suggestionCandidateKind: "" })).toBeUndefined();
+    expect(decodeAiTaskPreview({ ...preview, matrixSynthesisContext: { revision: 1 } })).toBeDefined();
+    expect(decodeAiTaskPreview({ ...preview, matrixSynthesisContext: 123 })).toBeUndefined();
   });
 });

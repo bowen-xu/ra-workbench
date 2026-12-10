@@ -96,7 +96,7 @@ const facades: readonly Facade[] = [
   {name: "block-controls", source: fileURLToPath(new URL("./src/core/public/blockControls.ts", import.meta.url)),
     exports: ["BlockControlsProvider", "FloatingBlockControls", "NoteActionMenu", "NoteActionMenuItem", "BlockAddButton", "BlockDragButton", "useBlockControlsRoot", "startBlockPointerDrag", "getEditorScrollContainer", "useBlockDragAutoScroll"]},
   {name: "ui", source: fileURLToPath(new URL("./src/core/public/ui.ts", import.meta.url)),
-    exports: ["ContentTrustIndicator", "ContentTrustGroupControls", "CitationStyleSelect", "MouseLeftShortcut", "InlineReference"]},
+    exports: ["ContentTrustIndicator", "ContentTrustGroupControls", "MouseLeftShortcut", "InlineReference"]},
   {name: "structured-field-colors", source: fileURLToPath(new URL("./src/core/public/structuredFieldColors.ts", import.meta.url)),
     exports: ["READING_FIELD_PALETTE", "readingFieldColor"]},
   {name: "text-documents", source: fileURLToPath(new URL("./src/core/public/textEditor.ts", import.meta.url)),

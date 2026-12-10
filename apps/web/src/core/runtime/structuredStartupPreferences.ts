@@ -1,4 +1,3 @@
-import { DEFAULT_PORTRAIT_CATALOG, decodePortraitCatalog } from "@research-assistant/core/ai";
 import type { StructuredLegacyImport, StructuredStartupImport } from "@research-assistant/core/structured-resources";
 
 const PRESENTATION_PREFIX = "research-assistant.reading-presentation.v1:";
@@ -64,7 +63,7 @@ export function readStructuredStartupPreferences(storage: Storage): StructuredSt
   }
   try {
     const raw = storage.getItem(CATALOG_KEY);
-    const catalog = raw === null ? DEFAULT_PORTRAIT_CATALOG : decodePortraitCatalog(JSON.parse(raw));
+    const catalog = raw === null ? undefined : JSON.parse(raw);
     return {catalog, presentations, contexts};
   } catch {
     throw new Error(`无法迁移旧模板配置 ${CATALOG_KEY}。原配置已保留，请恢复有效配置后重试。`);

@@ -1,5 +1,4 @@
 /** Shared workbench capability; implementation and lifecycle remain owned by Core. */
-export { CitationStyleSelect } from "../components/CitationStyleSelect";
 export { ContentTrustGroupControls, ContentTrustIndicator } from "../components/ContentTrustIndicator";
 export { MouseLeftShortcut } from "../components/MouseLeftButtonIcon";
 export { Shimmer } from "../components/Shimmer";

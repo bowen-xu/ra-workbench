@@ -1,10 +1,6 @@
 import {
-  AI_SUGGESTION_CANDIDATE_KINDS,
-  decodePaperTemplateSnapshot, paperTemplateRevision,
   AI_RUN_STATUSES,
   AI_STAGE_KINDS,
-  AI_TASK_KINDS,
-  PROFILED_OVERVIEW_FIELDS,
   type AiCredentialSummary,
   type AiEvidencePreview,
   type AiOverviewRetryContext,
@@ -13,6 +9,7 @@ import {
   type AiRun,
   type AiRunStage,
   type AiScopeItem,
+  type AiTaskKind,
   type AiTaskPreview,
   type LlmConfiguration,
   type ChatGptAccountStatus,
@@ -38,8 +35,8 @@ function optionalInteger(value: unknown): number | undefined | null { return val
 function oneOf<const Values extends readonly string[]>(value: unknown, values: Values): Values[number] | undefined {
   return typeof value === "string" && values.includes(value) ? value as Values[number] : undefined;
 }
-function optionalSuggestionKind(value: unknown) {
-  return value === undefined ? null : oneOf(value, AI_SUGGESTION_CANDIDATE_KINDS);
+function optionalSuggestionKind(value: unknown): NonNullable<AiRun["suggestionCandidateKind"]> | null | undefined {
+  return value === undefined ? null : (typeof value === "string" && value.length > 0 ? value as NonNullable<AiRun["suggestionCandidateKind"]> : undefined);
 }
 
 export function decodeList<T>(value: unknown, decode: (item: unknown) => T | undefined): readonly T[] | undefined {
@@ -198,7 +195,7 @@ function decodeEvidencePreview(value: unknown): AiEvidencePreview | undefined {
 
 export function decodeAiTaskPreview(value: unknown): AiTaskPreview | undefined {
   const data = record(value); if (data === undefined) return undefined;
-  const taskKind = oneOf(data.taskKind, AI_TASK_KINDS); const providerId = string(data.providerId); const modelId = string(data.modelId);
+  const taskKind = string(data.taskKind); const providerId = string(data.providerId); const modelId = string(data.modelId);
   const reasoningEffort = data.reasoningEffort === undefined ? null : oneOf(data.reasoningEffort, LLM_REASONING_EFFORTS);
   const isCloud = boolean(data.isCloud); const scopeHash = string(data.scopeHash); const inputItemCount = integer(data.inputItemCount);
   const scopeItems = decodeList(data.scopeItems, decodeScopeItem); const requiresCloudConsent = boolean(data.requiresCloudConsent);
@@ -206,14 +203,11 @@ export function decodeAiTaskPreview(value: unknown): AiTaskPreview | undefined {
   const overviewProfile = decodeOverviewProfile(data.overviewProfile);
   const suggestionCandidateKind = optionalSuggestionKind(data.suggestionCandidateKind);
   const matrixSynthesisContext = decodeMatrixSynthesisContext(data.matrixSynthesisContext);
-  return taskKind === undefined || providerId === undefined || modelId === undefined || reasoningEffort === undefined || isCloud === undefined || scopeHash === undefined
+  return taskKind === undefined || taskKind.length === 0 || providerId === undefined || modelId === undefined || reasoningEffort === undefined || isCloud === undefined || scopeHash === undefined
     || inputItemCount === undefined || scopeItems === undefined || requiresCloudConsent === undefined
     || evidencePreview === undefined || overviewProfile === undefined
-    || suggestionCandidateKind === undefined || matrixSynthesisContext === undefined
-    || overviewProfile !== null && taskKind !== "paper_overview"
-    || suggestionCandidateKind !== null && taskKind !== "paper_suggestions"
-    || matrixSynthesisContext !== null && taskKind !== "matrix_synthesis" ? undefined
-    : { taskKind, providerId, modelId, isCloud, scopeHash, inputItemCount, scopeItems,
+    || suggestionCandidateKind === undefined || matrixSynthesisContext === undefined ? undefined
+    : { taskKind: taskKind as AiTaskKind, providerId, modelId, isCloud, scopeHash, inputItemCount, scopeItems,
       ...(reasoningEffort === null ? {} : { reasoningEffort }),
       requiresCloudConsent, evidencePreview,
       ...(overviewProfile === null ? {} : { overviewProfile }),
@@ -255,73 +249,21 @@ function decodeOverviewRetry(value: unknown): AiOverviewRetryContext | null | un
 
 function decodeOverviewProfile(value: unknown): AiOverviewProfileContext | null | undefined {
   if (value === undefined) return null;
-  const data = record(value); if (data === undefined) return undefined;
-  const paperId = string(data.paperId); const selectionRevision = integer(data.selectionRevision);
-  const profileRefs = decodeList(data.profileRefs, (value) => {
-    const reference = record(value); if (reference === undefined) return undefined;
-    const profileId = string(reference.profileId); const profileVersion = integer(reference.profileVersion);
-    return profileId === undefined || profileId.length === 0 || profileVersion === undefined
-      || profileVersion < 1 ? undefined : { profileId, profileVersion };
-  });
-  if (data.paperTemplate !== undefined) {
-    try {
-      const paperTemplate = decodePaperTemplateSnapshot(data.paperTemplate);
-      const fields = decodeList(data.fieldKinds, string);
-      if (paperId === undefined || paperId.length === 0 || selectionRevision !== paperTemplateRevision(paperTemplate) || profileRefs?.length !== 0 || fields === undefined || JSON.stringify(fields) !== JSON.stringify(paperTemplate.fields.map(field => field.id))) return undefined;
-      return { paperId, selectionRevision, profileRefs, fieldKinds: fields, paperTemplate };
-    } catch { return undefined; }
-  }
-  const fieldKinds = decodeList(data.fieldKinds, (field) => oneOf(field, PROFILED_OVERVIEW_FIELDS));
-  const refKeys = profileRefs?.map((reference) =>
-    `${reference.profileId}:${reference.profileVersion}`) ?? [];
-  return paperId === undefined || paperId.length === 0 || selectionRevision === undefined
-    || selectionRevision < 1 || profileRefs === undefined || profileRefs.length === 0
-    || profileRefs.length > 3 || new Set(refKeys).size !== refKeys.length
-    || fieldKinds === undefined || fieldKinds.length === 0
-    || new Set(fieldKinds).size !== fieldKinds.length
-    ? undefined : { paperId, selectionRevision, profileRefs, fieldKinds };
+  const data = record(value);
+  return data === undefined ? undefined : (data as unknown as AiOverviewProfileContext);
 }
 
 function decodeMatrixSynthesisContext(
   value: unknown,
 ): AiMatrixSynthesisContext | null | undefined {
   if (value === undefined) return null;
-  const data = record(value); if (data === undefined) return undefined;
-  const projectId = string(data.projectId); const matrixId = string(data.matrixId);
-  const matrixRevision = integer(data.matrixRevision);
-  const viewKind = oneOf(data.viewKind, [
-    "taxonomy", "historical_context", "gap_hypothesis", "innovation_hypothesis",
-  ] as const);
-  const title = string(data.title); const scopeNote = string(data.scopeNote);
-  const inputs = decodeList(data.inputs, (value) => {
-    const input = record(value); if (input === undefined) return undefined;
-    const objectKind = oneOf(input.objectKind, ["matrix_cell"] as const);
-    const objectId = string(input.objectId); const objectRevision = integer(input.objectRevision);
-    const selectionReason = string(input.selectionReason);
-    return objectKind === undefined || objectId === undefined || objectId.length === 0
-      || objectRevision === undefined || objectRevision < 1 || selectionReason === undefined
-      || selectionReason.length > 500 ? undefined
-      : { objectKind, objectId, objectRevision, selectionReason };
-  });
-  const evidenceAnchorIds = decodeList(data.evidenceAnchorIds, string);
-  const inputIds = inputs?.map((input) => input.objectId) ?? [];
-  return projectId === undefined || projectId.length === 0 || matrixId === undefined
-    || matrixId.length === 0 || matrixRevision === undefined || matrixRevision < 1
-    || viewKind === undefined || title === undefined || title.length === 0 || title.length > 240
-    || scopeNote === undefined || scopeNote.length === 0 || scopeNote.length > 4_000
-    || inputs === undefined || inputs.length < 2 || inputs.length > 20
-    || new Set(inputIds).size !== inputIds.length || evidenceAnchorIds === undefined
-    || evidenceAnchorIds.length < 2 || evidenceAnchorIds.length > 32
-    || evidenceAnchorIds.some((id) => id.length === 0)
-    || new Set(evidenceAnchorIds).size !== evidenceAnchorIds.length
-    ? undefined
-    : { projectId, matrixId, matrixRevision, viewKind, title, scopeNote, inputs,
-      evidenceAnchorIds };
+  const data = record(value);
+  return data === undefined ? undefined : (data as unknown as AiMatrixSynthesisContext);
 }
 
 export function decodeAiRun(value: unknown): AiRun | undefined {
   const data = record(value); if (data === undefined) return undefined;
-  const id = string(data.id); const taskKind = oneOf(data.taskKind, AI_TASK_KINDS); const status = oneOf(data.status, AI_RUN_STATUSES);
+  const id = string(data.id); const taskKind = string(data.taskKind); const status = oneOf(data.status, AI_RUN_STATUSES);
   const providerId = string(data.providerId); const modelId = string(data.modelId); const pipelineVersion = string(data.pipelineVersion);
   const reasoningEffort = data.reasoningEffort === undefined ? null : oneOf(data.reasoningEffort, LLM_REASONING_EFFORTS);
   const promptVersion = string(data.promptVersion); const outputSchemaVersion = integer(data.outputSchemaVersion); const userGoal = string(data.userGoal);
@@ -346,7 +288,7 @@ export function decodeAiRun(value: unknown): AiRun | undefined {
     : oneOf(data.sharedTurnOutcome, ["completed", "failed", "canceled", "interrupted"] as const);
   const sharedCandidateId = optionalString(data.sharedCandidateId);
   const sharedTerminalStatus = optionalString(data.sharedTerminalStatus);
-  if (id === undefined || taskKind === undefined || status === undefined || providerId === undefined
+  if (id === undefined || taskKind === undefined || taskKind.length === 0 || status === undefined || providerId === undefined
     || modelId === undefined || reasoningEffort === undefined || pipelineVersion === undefined || promptVersion === undefined
     || outputSchemaVersion === undefined || userGoal === undefined || scopeHash === undefined
     || inputItemCount === undefined || maxInputTokens === undefined || maxOutputTokens === undefined
@@ -359,11 +301,8 @@ export function decodeAiRun(value: unknown): AiRun | undefined {
     || suggestionCandidateKind === undefined || matrixSynthesisContext === undefined
     || sharedConversationId === undefined || sharedRequestId === undefined
     || sharedTurnId === undefined || sharedTurnOutcome === undefined
-    || sharedCandidateId === undefined || sharedTerminalStatus === undefined
-    || overviewProfile !== null && taskKind !== "paper_overview"
-    || suggestionCandidateKind !== null && taskKind !== "paper_suggestions"
-    || matrixSynthesisContext !== null && taskKind !== "matrix_synthesis") return undefined;
-  return { id, taskKind, status, providerId, modelId, pipelineVersion, promptVersion,
+    || sharedCandidateId === undefined || sharedTerminalStatus === undefined) return undefined;
+  return { id, taskKind: taskKind as AiTaskKind, status, providerId, modelId, pipelineVersion, promptVersion,
     ...(reasoningEffort === null ? {} : { reasoningEffort }),
     outputSchemaVersion, userGoal, scopeHash, inputItemCount, maxInputTokens, maxOutputTokens,
     timeoutMs, cancelRequested, createdAt, updatedAt, scopeItems, stages,
