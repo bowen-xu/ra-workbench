@@ -8,7 +8,7 @@ import {validatePath} from '@research-assistant/agent-core/workspace';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
-import {StaticManuscriptCatalog, paperCatalogReader, type ContextCatalogSource, type PaperCatalogReader, type ManuscriptCatalogReader} from '../context-catalog.mts';
+import {StaticManuscriptCatalog, type ContextCatalogSource, type ManuscriptCatalogReader} from '../context-catalog.mts';
 import type {WritingResourceSource, WritingScope} from '../writing-resources.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Part, type Resource, type Selection, materialize} from './sources.mts';
@@ -45,9 +45,8 @@ export async function recommendNote(db: Connection, candidate: Selection, readin
   if (row === undefined || (reading ?? Boolean(row.reading))) return candidate;
   return {label: `笔记 · ${row.title}`, resource: {kind: 'noteGroup', resourceId: id, newMemberAccess: 'readWrite', groupAccess: 'readWrite', parts: [part(candidate.resource, '正文')]}};
 }
-export function search(source: ContextCatalogSource, db: Connection, query: string, writing: WritingResourceSource | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {return searchWithPapers(source, db, query, writing, source.searchPapers === null ? null : paperCatalogReader(source), answered);}
-export function searchWithPapers(source: ContextCatalogSource, db: Connection, query: string, writing: WritingResourceSource | null, papers: PaperCatalogReader | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {const manuscripts = new StaticManuscriptCatalog(source, writing); return searchWithReaders(db, query, papers, source.searchManuscripts === null ? null : manuscripts, answered);}
-export async function searchWithReaders(db: Connection, query: string, papers: PaperCatalogReader | null, manuscripts: ManuscriptCatalogReader | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {
+export function search(source: ContextCatalogSource, db: Connection, query: string, writing: WritingResourceSource | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {const manuscripts = new StaticManuscriptCatalog(source, writing); return searchWithReaders(db, query, source.searchManuscripts === null ? null : manuscripts, answered);}
+export async function searchWithReaders(db: Connection, query: string, manuscripts: ManuscriptCatalogReader | null, answered?: CatalogSearchAnswers): Promise<Selection[]> {
   if (Buffer.byteLength(query) > 512) throw new Error('InvalidInput'); const rows: Selection[] = [];
   if (answered?.primaryGroups !== undefined) {
     for (const candidate of answered.primaryGroups) {
@@ -56,15 +55,12 @@ export async function searchWithReaders(db: Connection, query: string, papers: P
       for (const [page, label] of await paperNotePages(db, id, answered.ownership, answered.primaryKind)) {let identity; try {identity = normalizeUuid(page);} catch {throw new Error('Unavailable');} parts.push({...part({kind: 'note', resourceId: identity}, label), selected: false});}
       rows.push({label: candidate.label, resource: {...candidate.resource, parts}});
     }
-  } else if (papers !== null) for (const [id, title] of await papers.searchPapers(db, query)) {
-    const parts = [part({kind: 'paperMetadata', resourceId: id}, '元数据')]; for (const [attachment, name] of await papers.listPdfAttachments(db, id)) parts.push(part({kind: 'paper', resourceId: id, attachmentId: attachment, pageIndex: null}, name)); parts.push(part({kind: 'paperNotes', resourceId: id, excludedNoteIds: []}, '阅读笔记'));
-    for (const [page, label] of await paperNotePages(db, id)) {let identity; try {identity = normalizeUuid(page);} catch {throw new Error('Unavailable');} parts.push({...part({kind: 'note', resourceId: identity}, label), selected: false});} rows.push({label: title, resource: {kind: 'paperGroup', resourceId: id, parts, newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});
   }
   const noteRows = answered?.independentNotes ?? await pairs(db, "select id,title from note_pages n where status='active' and not exists(select 1 from reading_note_sources s where s.page_id=n.id) and instr(lower(title),lower(?1))>0 order by updated_at desc,id limit 60", [query]);
   for (const [id, title] of noteRows) {let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} rows.push({label: `笔记 · ${title}`, resource: {kind: 'noteGroup', resourceId: id, parts: [part({kind: 'note', resourceId: identity}, '正文')], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});}
   if (answered?.directoryGroups !== undefined) rows.push(...answered.directoryGroups);
   else if (manuscripts !== null) for (const [id, title] of await manuscripts.searchManuscripts(db, query)) {const parts: Part[] = []; for (const path of await manuscripts.listTextPaths(db, id)) {let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} parts.push(part({kind: 'manuscriptFile', resourceId: identity, path}, path));} rows.push({label: title, resource: {kind: 'manuscript', resourceId: id, parts, newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});}
-  if (answered?.primaryGroups !== undefined || papers !== null) {const label = '全局阅读模板（新建草稿）'; if (query === '' || label.includes(query)) rows.push({label, resource: {kind: 'templateCatalog', resourceId: structured.TEMPLATE_CATALOG_ID, access: 'readOnly'}});}
+  if (answered?.primaryGroups !== undefined) {const label = '全局阅读模板（新建草稿）'; if (query === '' || label.includes(query)) rows.push({label, resource: {kind: 'templateCatalog', resourceId: structured.TEMPLATE_CATALOG_ID, access: 'readOnly'}});}
   return rows;
 }
 export async function validatePartsWithScope(db: Connection, owner: Resource, id: string, parts: readonly Part[], writing: WritingScope | null, ownership?: OwnershipAnswers): Promise<void> {

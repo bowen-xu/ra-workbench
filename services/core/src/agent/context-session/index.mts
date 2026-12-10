@@ -8,7 +8,7 @@ import type {Connection} from '../../storage/connection.mts';
 import {read as readSubmission} from '../repository/submissions.mts';
 import type {RetrievalSelection} from '../retrieval-context.mts';
 import type {Confirmation} from '../queue-contract.mts';
-import {paperCatalogReader, ContextCatalogReadError} from '../context-catalog.mts';
+import {ContextCatalogReadError} from '../context-catalog.mts';
 import * as catalog from './catalog.mts';
 import * as sources from './sources.mts';
 import * as queue from './queue.mts';
@@ -52,7 +52,7 @@ export async function searchCatalog(store: AppStore, query: string): Promise<sou
   const answered = await askCatalogSearch(store, query);
   const writing = answered?.directoryGroups !== undefined ? null : store.nativeWritingContext(); if (writing !== null && Buffer.byteLength(query) > 512) throw new Error('InvalidInput');
   const manuscripts = writing === null ? null : await writing.contextCatalogResources();
-  const guard = await store.connection(); try {const source = store.contextCatalogSource(); if (manuscripts !== null) return await catalog.searchWithReaders(guard.raw, query, source.searchPapers === null ? null : paperCatalogReader(source), manuscripts, answered); return await catalog.search(source, guard.raw, query, store.writingResourceSource(), answered);} finally {await guard.close();}
+  const guard = await store.connection(); try {const source = store.contextCatalogSource(); if (manuscripts !== null) return await catalog.searchWithReaders(guard.raw, query, manuscripts, answered); return await catalog.search(source, guard.raw, query, store.writingResourceSource(), answered);} finally {await guard.close();}
 
   }catch(cause){if(cause instanceof ContextCatalogReadError)throw Error.fromCatalog(cause);throw cause;}
 }

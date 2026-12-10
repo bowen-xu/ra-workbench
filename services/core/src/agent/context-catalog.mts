@@ -4,9 +4,8 @@ import type {WritingResourceSource} from './writing-resources.mts';
 export type ContextCatalogEntries = readonly (readonly [string, string])[];
 export class ContextCatalogError extends Error {readonly kind = 'Unavailable'; constructor() {super('Unavailable'); this.name = 'ContextCatalogError';}}
 export type Query = (db: Connection, query: string) => ContextCatalogEntries | Promise<ContextCatalogEntries>;
-/** Original nullable callback fields. The PaperCatalogReader trait adapter below owns the original error mapping. */
 export class ContextCatalogSource {
-  constructor(public searchPapers: Query | null = null, public listPdfAttachments: Query | null = null, public searchManuscripts: Query | null = null) {}
+  constructor(public searchManuscripts: Query | null = null) {}
 }
 export interface ContextCatalogFailureFields {
   readonly code: string; readonly message: string; readonly packageKey: string; readonly phase: string; readonly safeCause: string;
@@ -37,11 +36,6 @@ export class ContextCatalogReadError extends Error {
   constructor(readonly kind: 'Unavailable' | 'SourceUnavailable' | 'Native', readonly original: ContextCatalogFailure | null = null) {super(kind === 'Native' && original !== null ? original.diagnostic() : kind); this.name = 'ContextCatalogReadError';}
   clone(): ContextCatalogReadError {return new ContextCatalogReadError(this.kind, this.original?.clone() ?? null);}
 }
-/** Only literature inventory varies; Core keeps grouping and permissions. */
-export interface PaperCatalogReader {
-  searchPapers(db: Connection, query: string): Promise<ContextCatalogEntries>;
-  listPdfAttachments(db: Connection, paper: string): Promise<ContextCatalogEntries>;
-}
 /** A directory lookup neither authorizes a manuscript nor freezes files for later tools. */
 export interface ManuscriptCatalogReader {
   searchManuscripts(db: Connection, query: string): Promise<ContextCatalogEntries>;
@@ -57,11 +51,4 @@ export class StaticManuscriptCatalog implements ManuscriptCatalogReader {
     if (this.resources === null) throw new ContextCatalogReadError('Unavailable');
     try {return await this.resources.listTextPaths(db, manuscript);} catch {throw new ContextCatalogReadError('Unavailable');}
   }
-}
-/** Actual port of `impl PaperCatalogReader for ContextCatalogSource`; separate from nullable fields with the same Rust names. */
-export function paperCatalogReader(catalog: ContextCatalogSource): PaperCatalogReader {
-  return {
-    async searchPapers(db, query) {const read = catalog.searchPapers; if (read === null) throw new ContextCatalogReadError('SourceUnavailable'); try {return await read(db, query);} catch {throw new ContextCatalogReadError('Unavailable');}},
-    async listPdfAttachments(db, paper) {const read = catalog.listPdfAttachments; if (read === null) throw new ContextCatalogReadError('SourceUnavailable'); try {return await read(db, paper);} catch {throw new ContextCatalogReadError('Unavailable');}},
-  };
 }

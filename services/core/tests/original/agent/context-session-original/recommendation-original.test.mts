@@ -1,12 +1,8 @@
-/** All original recommendation_tests.rs bodies, including 70 ambiguous identities. */
+/** Original recommendation_tests.rs bodies for exact identity metadata and membership. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {encodeCanonicalJsonValue, decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {resolve} from '../../../../src/agent/context-session/recommendation.mts';
-import {search} from '../../../../src/agent/context-session/catalog.mts';
-import {compact} from '../../../../src/agent/context-session/group-scope.mts';
-import {catalog as applicationCatalog} from './catalog-test-sources.mts';
-import {raw, database, id, writingSource, ResourceSerde, type Resource, type Selection} from './fixture.mts';
+import {raw, id, writingSource, type Resource, type Selection} from './fixture.mts';
 import {SQL} from './catalog-configuration-original-resources.mts';
 test('exact_recommendations_need_only_identity_metadata_and_preserve_membership', async t => {
   const db = await raw(t); await db.exec(SQL['recommendation_tests.rs'][0]!); const project = id();
@@ -17,8 +13,4 @@ test('exact_recommendations_need_only_identity_metadata_and_preserve_membership'
 });
 test('open_project_recommendation_needs_no_file_tab_or_file_inventory', async t => {
   const db = await raw(t); await db.exec(SQL['recommendation_tests.rs'][6]!); const candidate = (): Selection => ({label: 'Stale title', resource: {kind: 'manuscript', resourceId: 'project', parts: [], groupAccess: null, newMemberAccess: null}}), result = await resolve(db, candidate(), writingSource()); assert.equal(result.label, 'Project title'); assert.ok(result.resource.kind === 'manuscript' && result.resource.resourceId === 'project' && result.resource.parts.length === 0 && result.resource.groupAccess === 'readWrite'); await db.run(SQL['recommendation_tests.rs'][7]!); await assert.rejects(resolve(db, candidate(), writingSource()));
-});
-test('focused_groups_match_catalog_defaults_without_reading_bodies', async t => {
-  const db = await database(t); await db.run(SQL['recommendation_tests.rs'][8]!); await db.run(SQL['recommendation_tests.rs'][9]!, ['a'.repeat(64)]); await db.run(SQL['recommendation_tests.rs'][10]!, ['a'.repeat(64)]); const recommended = await resolve(db, {label: 'old', resource: {kind: 'paper', resourceId: 'paper', attachmentId: 'pdf', pageIndex: null}}, writingSource()), catalog = (await search(applicationCatalog(), db, 'Synthetic', writingSource()))[0]!;
-  assert.deepEqual(decodeJsonValue(ResourceSerde.encode(compact(recommended.resource))), decodeJsonValue(ResourceSerde.encode(compact(catalog.resource))));
 });

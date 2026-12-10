@@ -61,7 +61,7 @@ test('structured_source_selection_ignores_unknown_and_disabled_sources', async t
 });
 test('embedded_package_is_discovered_selected_and_resources_are_read_by_existing_ports', async t => {
   const directory = await canonicalDirectory(t), root = path.join(directory, 'application-config'); await installDefaults(root); const catalog = await application.discover(root);
-  assert.deepEqual(catalog.rejected, []); assert.equal(catalog.skills.length, 3); const descriptor = catalog.skills[0]!; assert.equal(descriptor.name, 'edit-notes'); assert.equal(descriptor.identity.environment_id, 'application'); assert.equal(descriptor.identity.source_id, '.agents/skills/edit-notes/SKILL.md');
+  assert.deepEqual(catalog.rejected, []); assert.equal(catalog.skills.length, 1); const descriptor = catalog.skills[0]!; assert.equal(descriptor.name, 'edit-notes'); assert.equal(descriptor.identity.environment_id, 'application'); assert.equal(descriptor.identity.source_id, '.agents/skills/edit-notes/SKILL.md');
   const selected = await application.freeze(root, '$edit-notes'); assert.equal(selected.filter(skill => skill.explicit).length, 1); assert.equal(selected[0]!.explicit, true); const canonical = await fs.realpath(root);
   assert.ok((await loadSelected(canonical, descriptor, true, 1_048_576n, allow)).body.includes('research_apply_patch'));
   const resource = await loadResource(canonical, descriptor, true, {identity: structuredClone(descriptor.identity), path: 'references/text-view.md', expected_revision: null}, 1_048_576n, allow); assert.equal(resource.text, EDIT_NOTES.protocol);
@@ -84,8 +84,15 @@ test('linked_installation_boundary_is_rejected_without_touching_the_destination'
   const root = await canonicalDirectory(t), outside = await canonicalDirectory(t); await fs.mkdir(path.join(root, '.agents')); await fs.symlink(outside, path.join(root, '.agents/skills'));
   await assert.rejects(installDefaults(root)); assert.equal((await fs.readdir(outside)).length, 0);
 });
-test('structured_package_has_independent_removal_receipt_and_versioned_references', async t => {
-  const root = await canonicalDirectory(t); await installDefaults(root); const descriptor = (await application.discover(root)).skills.find(skill => skill.name === 'edit-structured-resources'); assert.ok(descriptor); const canonical = await fs.realpath(root);
-  for (const name of ['portrait.md', 'reading.md', 'templates.md']) assert.notEqual((await loadResource(canonical, descriptor, true, {identity: structuredClone(descriptor.identity), path: `references/${name}`, expected_revision: null}, 1_048_576n, allow)).text, '');
-  await fs.rm(path.join(root, '.agents/skills/edit-structured-resources'), {recursive: true}); await installDefaults(root); assert.equal((await application.discover(root)).skills.some(skill => skill.name === 'edit-structured-resources'), false); assert.equal((await fs.stat(path.join(root, '.agents/skills/edit-notes'))).isDirectory(), true);
+test('plugin_skill_package_has_independent_removal_receipt_and_versioned_references', async t => {
+  const root = await canonicalDirectory(t);
+  const pluginDocs = [
+    {id: 'skill-sample-extra', assetPath: 'skills/sample-extra/SKILL.md', name: 'Sample Extra Skill', workflow: 'sample',
+      skillPath: '.agents/skills/sample-extra/SKILL.md', embedded: '---\nname: sample-extra\ndescription: Extra plugin skill\n---\nRead guide.\n'},
+    {id: 'skill-sample-extra-guide', assetPath: 'skills/sample-extra/references/guide.md', name: 'Sample Guide', workflow: 'sample',
+      skillPath: '.agents/skills/sample-extra/references/guide.md', embedded: 'Sample guide text.\n'},
+  ];
+  await installDefaults(root, pluginDocs); const descriptor = (await application.discover(root)).skills.find(skill => skill.name === 'sample-extra'); assert.ok(descriptor); const canonical = await fs.realpath(root);
+  assert.equal((await loadResource(canonical, descriptor, true, {identity: structuredClone(descriptor.identity), path: 'references/guide.md', expected_revision: null}, 1_048_576n, allow)).text, 'Sample guide text.\n');
+  await fs.rm(path.join(root, '.agents/skills/sample-extra'), {recursive: true}); await installDefaults(root, pluginDocs); assert.equal((await application.discover(root)).skills.some(skill => skill.name === 'sample-extra'), false); assert.equal((await fs.stat(path.join(root, '.agents/skills/edit-notes'))).isDirectory(), true);
 });
