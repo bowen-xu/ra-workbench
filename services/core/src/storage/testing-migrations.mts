@@ -16,5 +16,5 @@ export async function migrate(connection: Connection, runtime?: ProjectionRuntim
   }
   registerProjectionFunctions(connection, runtime);
   const selected = sources();
-  await migrateWithCatalogFunctions(connection, selected.paperAnalysisSource, selected.candidateRecoverySource, runtime);
+  await migrateWithCatalogFunctions(connection, selected.startupRecoveryHook, runtime);
 }

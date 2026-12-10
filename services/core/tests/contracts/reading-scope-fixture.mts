@@ -14,9 +14,8 @@ import {PluginDeclaredError} from '../../src/plugin-data/errors.mts';
 import {createDefaultParticipantRegistry, ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from '../../src/plugin-data/participants/index.mts';
 import {SessionKindProviders, type SessionBindingTarget, type SessionKindRunner, type SessionScopeCheck} from '../../src/agent/session-kinds.mts';
 import {consumeIn, RetrievalScope, RetrievalSelection} from '../../src/agent/retrieval-context.mts';
-import {isPaperContextError} from '../../src/agent/reading-context.mts';
 import * as agentPreview from '../../src/ai/paper-context/agent-preview.mts';
-import type {PaperContextPreview} from '../../src/ai/paper-reading-contracts.mts';
+import type {PaperContextError, PaperContextPreview} from '../../src/ai/paper-reading-contracts.mts';
 import type {DatabaseGuard} from '../../src/data-interface/database.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 import type {AppStore} from '../../src/storage/index.mts';
@@ -43,6 +42,8 @@ type Settled = {readonly epoch: string; readonly sqlFence: string; readonly rece
 const storage = (stated: Stated, fence: Fence | undefined, kind: keyof typeof CODES, phase: string, safeCause: string): PluginDeclaredError =>
   new PluginDeclaredError(kind, 'the preparation failed', {code: CODES[kind], operationId: stated.requestId, epoch: fence?.epoch ?? null, sqlFence: fence?.position.toString() ?? null, phase, safeCause, sqliteCode: null, sqliteExtendedCode: null});
 const declared = (cause: unknown): PluginDeclaredError => cause instanceof ParticipantError ? new PluginDeclaredError(cause.code, cause.message, isJsonObject(cause.details) ? cause.details : {}) : new PluginDeclaredError('unavailable', 'the participant failed', {});
+const isPaperContextError = (value: unknown): value is PaperContextError =>
+  value === 'invalidInput' || value === 'conflict' || value === 'budget' || value === 'unavailable' || value === 'corrupt';
 const previewFailure = (stated: Stated, fence: Fence | undefined, cause: unknown): PluginDeclaredError => {
   if (!isPaperContextError(cause)) throw cause;
   if (cause === 'corrupt') return storage(stated, fence, 'corrupt', 'paper-prepare', 'paper_prepare_snapshot_invalid');

@@ -16,7 +16,6 @@ import * as freeze from './structured-freeze.mts';
 import * as journal from './journal.mts';
 import * as preview from './patch-preview.mts';
 import * as backend from './structured/backend.mts';
-import * as native from './structured/native.mts';
 import * as write from './structured/write.mts';
 import type {InventoryAnswers} from '../context-session/inventory-questions.mts';
 import type {LabelAnswers} from '../context-session/label-questions.mts';
@@ -39,12 +38,10 @@ export class StructuredBackend implements TextBackend{
  preflight(changes:readonly TextChange[]){return backend.preflight(this,changes);}
  commit(requestId:string,changes:TextChange[]){return backend.commit(this,requestId,changes);}
  query(requestId:string){return backend.query(this,requestId);}
- commitNative(request:string,changes:TextChange[],binding:native.NoteTraceBinding){return native.commitNative(this,request,changes,binding);}
  beginCommit(db:Connection,requestId:string,changes:readonly TextChange[]){return write.beginCommit(this,db,requestId,changes);}
  prepareWrite(db:Connection,requestId:string,change:TextChange,results:TargetResult[],reading:resourceTools.FrozenReadingEvidence|null){return write.prepareWrite(this,db,requestId,change,results,reading);}
  publishWrite(db:Connection,requestId:string,prepared:write.PreparedTarget,outcome:resources.WriteResult,results:TargetResult[],observed?:configuration.ConfigurationObservation){return write.publishWrite(this,db,requestId,prepared,outcome,results,observed);}
  finishCommit(db:Connection,requestId:string,results:TargetResult[]){return write.finishCommit(this,db,requestId,results);}
- unsettled(request:string,changes:readonly TextChange[],phase:string){return native.unsettled(this,request,changes,phase);}
 }
 export async function targetResult(db:Connection,outcome:resources.WriteResult,path:string):Promise<TargetResult>{const resource=outcome.resource,status=outcome.status==='applied'?'applied':'failed',feedback:Record<string,JsonValue>={status:outcome.status,resourceId:resource.id,sourceUrl:resource.sourceUri,revision:resource.revision,draftId:outcome.draft?.id??null,draftRevision:outcome.draft?.revision??null,errors:outcome.errors.map(issue=>decodeJsonValue(resources.ValidationIssueSerde.encode(issue))),receipt:outcome.receipt===null?null:decodeJsonValue(resources.ReceiptSerde.encode(outcome.receipt)),guidance:status==='applied'?'Saved with pending review. Keep/Undo remains available.':'Draft retained. Read candidate view and patch the same source address to repair the listed errors.'};if(status==='applied')try{const previous=resource.revision===1n?null:(await resources.getVersion(db,resource.id,resource.revision-1n)).content,before=previous===null?null:previous.some,after=resource.content===null?null:resource.content.some;feedback.savedDiff=preview.savedStructured(path,resource.title,before,after);}catch(cause){feedback.savedDiff={path,name:resource.title,comparison:'saved',omitted:true,omissionReason:'无法读取当次保存前快照（snapshot_unavailable）。',diagnostic:{code:'snapshot_unavailable',cause:cause instanceof Error?cause.message:String(cause)}};}return{path,name:resource.title,status,message:jsonText(feedback),changeId:outcome.receipt?.requestId??null,generation:null};}
 export function hasNewCitations(before:JsonValue|null,draft:string|null,after:string){function ids(value:JsonValue,output:Set<string>){if(Array.isArray(value))for(const value_ of value)ids(value_,output);else if(value!==null&&typeof value==='object')for(const[key,item]of Object.entries(value)){if(key==='evidenceItemId'){if(typeof item==='string')output.add(item);}else if(key==='evidenceItemIds'){if(Array.isArray(item))for(const id of item)if(typeof id==='string')output.add(id);}else ids(item,output);}}const known=new Set<string>();if(before!==null)ids(before,known);if(draft!==null)try{ids(decodeJsonValue(Buffer.from(draft)),known);}catch{}const proposed=new Set<string>();try{ids(decodeJsonValue(Buffer.from(after)),proposed);}catch{}return[...proposed].some(id=>!known.has(id));}

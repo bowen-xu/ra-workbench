@@ -8,7 +8,6 @@ import type {PaperReadingSource} from '../../../ai/paper-reading-source.mts';
 import type {SnapshotItemGeometry} from '../../../ai/paper-reading-contracts.mts';
 import {explicitEvidence, ExplicitEvidenceError, type ExplicitReadingEvidence} from '../../../ai/structured-resource-validation/explicit.mts';
 import {Failure, FailureCause} from '../../../ai/structured-resource-validation/flow.mts';
-import {freezeStructuredSources} from '../../../ai/index.mts';
 import {SafeDatabaseError} from '../../../runtime-plugins/native/safe-database-error.mts';
 import {Error} from '../error.mts';
 import {resource} from '../resource-grants.mts';
@@ -45,10 +44,10 @@ export async function frozenViewWith(reading: FrozenReadingEvidence, db: Connect
 export async function structuredPdfSource(this: ResourceTools, db: Connection, entry: Entry, inventories?: InventoryAnswers, labels?: LabelAnswers, ownership?: OwnershipAnswers): Promise<ContextText> {
   const selected = entry.resource; if (selected?.kind !== 'paper' || selected.attachmentId === null) throw new Error('InvalidInput'); const paper = selected.resourceId, file = selected.attachmentId, page = selected.pageIndex, scopes = (await this.entries(db, labels, inventories, ownership)).flatMap(entry => entry.resource?.kind === 'paper' && entry.resource.resourceId === paper && entry.resource.attachmentId !== null ? [[entry.resource.attachmentId, entry.resource.pageIndex] as [string, number | null]] : []);
   scopes.sort(([a, x], [b, y]) => Buffer.compare(Buffer.from(a), Buffer.from(b)) || (x === null ? y === null ? 0 : -1 : y === null ? 1 : x - y)); const unique = scopes.filter((scope, i) => i === 0 || scope[0] !== scopes[i - 1]![0] || scope[1] !== scopes[i - 1]![1]);
-  let source; try {source = this.store.requirePaperReadingSource();} catch {throw new Error('SourceUnavailable');} let snapshot = await frozenSourceSnapshot(source, db, this.record, paper), value: JsonValue;
-  if (snapshot !== null) value = await frozenView(source, db, paper, snapshot, file, page, unique);
-  else {let frozen; try {frozen = await freezeStructuredSources(source, db, paper, unique);} catch {throw new Error('SourceUnavailable');} try {value = decodeJsonValue(Buffer.from(frozen.text));} catch {throw new Error('Unavailable');} if (!isJsonObject(value) || !Array.isArray(value.items)) throw new Error('Unavailable'); const items = value.items.filter((item: JsonValue) => isJsonObject(item) && item.attachmentId === file && (page === null || item.pageIndex === BigInt(page) && Array.isArray(item.regions) && item.regions.every((region: JsonValue) => isJsonObject(region) && region.pageIndex === BigInt(page)))); value = {...value, items}; snapshot = frozen.snapshotId;}
+  let source; try {source = this.store.requirePaperReadingSource();} catch {throw new Error('SourceUnavailable');} const snapshot = await frozenSourceSnapshot(source, db, this.record, paper);
+  if (snapshot === null) throw new Error('SourceUnavailable');
+  const value: JsonValue = await frozenView(source, db, paper, snapshot, file, page, unique);
   const proof = {kind: 'structuredEvidenceRead', paperId: paper, snapshotId: snapshot, scopes: unique}, path = object('library', [paper]);
   try {await db.run('insert into agent_text_read_scopes(conversation_id,scope_request_id,path,version,snapshot_json) values(?1,?2,?3,?4,?5) on conflict(conversation_id,scope_request_id,path) do update set version=excluded.version,snapshot_json=excluded.snapshot_json', [this.record.conversation_id, this.record.request_id, path, snapshot, Buffer.from(encodeCanonicalJsonValue(proof)).toString()]);} catch {throw new Error('Unavailable');}
-  return {...entry.identity, text: Buffer.from(encodeCanonicalJsonValue(value)).toString(), revision: snapshot};
+  return {...entry.identity, text: Buffer.from(encodeCanonicalJsonValue(value)).toString(), revision: snapshot ?? ''};
 }

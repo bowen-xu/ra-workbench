@@ -6,10 +6,9 @@ import type {CandidateValidationError} from '@research-assistant/workbench-backe
 import {StorageError} from '../storage/error.mts';
 import {NativeHostError, NativeHostErrorSerde} from '../runtime-plugins/native/diagnostics.mts';
 import {NativeProfile} from '../runtime-plugins/native/profile.mts';
-import {KnowledgeError} from './knowledge-contracts.mts';
 import type {GenerationStorageUnknown} from './generation-storage-failure.mts';
 export type AiErrorKind = 'GenerationStorageUnknown' | 'Storage' | 'Database' | 'PluginDatabase' | 'NativeWorkflow' | 'RunCreationUnknown'
-  | 'RunTerminalConflict' | 'RunTerminalUnknown' | 'Knowledge' | 'CapabilityUnavailable' | 'InvalidInput' | 'Validation' | 'CredentialMissing'
+  | 'RunTerminalConflict' | 'RunTerminalUnknown' | 'CapabilityUnavailable' | 'InvalidInput' | 'Validation' | 'CredentialMissing'
   | 'CredentialInvalid' | 'CredentialPermissions' | 'CredentialFileType' | 'CredentialIo' | 'CredentialLocation' | 'TemporaryUnavailable'
   | 'Timeout' | 'Canceled' | 'Provider' | 'ToolOutcomeDiagnostic' | 'CodexVersion' | 'Model';
 export interface AiFailureDetails {
@@ -17,7 +16,7 @@ export interface AiFailureDetails {
   readonly priorCode?: string | null; readonly sqliteCode?: string | null; readonly sqliteExtendedCode?: number | null;
   readonly path?: string; readonly message?: string; readonly cause?: Error | string;
 }
-type Detail = string | Error | ToolOutcomeDiagnostic | AiFailureDetails | KnowledgeError | GenerationStorageUnknown;
+type Detail = string | Error | ToolOutcomeDiagnostic | AiFailureDetails | GenerationStorageUnknown;
 const PROVIDER_MESSAGES: Readonly<Record<string, string>> = {
   authentication: '模型服务认证失败；请核对当前服务的登录状态、凭据和访问权限', insufficient_balance: 'provider 账户余额不足；请检查账户后重试',
   rate_limited: 'provider 请求频率受限；请稍后重试', invalid_request: 'provider 拒绝了请求参数；请检查当前模型 ID、endpoint 和任务设置',
@@ -30,7 +29,7 @@ function fields(detail: Detail | undefined): AiFailureDetails {return typeof det
 function display(kind: AiErrorKind, detail: Detail | undefined): string {
   const value = typeof detail === 'string' ? detail : detail instanceof Error ? detail.message : '', data = fields(detail);
   switch (kind) {
-    case 'GenerationStorageUnknown': case 'Storage': case 'Knowledge': return value;
+    case 'GenerationStorageUnknown': case 'Storage': return value;
     case 'Database': case 'PluginDatabase': return 'AI 运行数据保存失败';
     case 'NativeWorkflow': return String(data.failure);
     case 'RunCreationUnknown': case 'RunTerminalUnknown': return `AI 运行${kind === 'RunCreationUnknown' ? '创建结果' : ` ${data.runId} 的终态结果`}尚未确认，请重启应用后核对原运行${kind === 'RunCreationUnknown' ? ` ${data.runId}` : ''}；阶段：${data.phase}；原因：${data.safeCause}；SQLite：${option(data.sqliteCode)} / ${option(data.sqliteExtendedCode)}；原错误码：${option(data.priorCode)}`;
@@ -58,17 +57,8 @@ export class AiError extends Error {
     return detail.failure;
   }
   get databaseError(): Error | undefined {return this.kind === 'Database' && this.detail instanceof Error ? this.detail : undefined;}
-  get knowledgeError(): KnowledgeError | undefined {return this.kind === 'Knowledge' ? this.detail as KnowledgeError : undefined;}
   static fromDatabase(cause: unknown): AiError {if (!(cause instanceof Error)) throw cause; return new AiError('Database', cause);}
   static fromStorage(cause: unknown): AiError {if (!(cause instanceof StorageError)) throw cause; return new AiError('Storage', cause);}
-  static fromKnowledge(cause: unknown): AiError {if (!(cause instanceof KnowledgeError)) throw cause; return new AiError('Knowledge', cause);}
-  static fromAnalysisWorkflow(error: unknown): AiError {
-    if (typeof error === 'object' && error !== null && 'kind' in error) {
-      if (error.kind === 'invalidInput' && 'message' in error && typeof error.message === 'string') return new AiError('InvalidInput', error.message);
-      if (error.kind === 'temporaryUnavailable') return new AiError('TemporaryUnavailable');
-    }
-    throw error;
-  }
   static fromCandidateValidation(error: CandidateValidationError): AiError {
     return error.kind === 'invalidInput' ? new AiError('InvalidInput', error.detail) : new AiError('Validation', error.detail);
   }
@@ -78,7 +68,6 @@ export class AiError extends Error {
       case 'NativeWorkflow': case 'CodexVersion': case 'Model': return fields(this.detail).code ?? '';
       case 'RunTerminalConflict': return 'ai_run_terminal_conflict'; case 'RunTerminalUnknown': return 'ai_run_terminal_outcome_unknown';
       case 'Storage': case 'Database': case 'PluginDatabase': return 'storage_error';
-      case 'Knowledge': return ['Storage', 'Database', 'SemanticIndex'].includes(this.knowledgeError?.kind ?? '') ? 'storage_error' : 'invalid_input';
       case 'CapabilityUnavailable': return 'capability_unavailable'; case 'InvalidInput': case 'Validation': return 'invalid_input';
       case 'CredentialMissing': return 'credential_missing'; case 'CredentialInvalid': return 'credential_invalid';
       case 'CredentialPermissions': return 'credential_permissions'; case 'CredentialFileType': return 'credential_file_type';
@@ -103,7 +92,6 @@ export class AiError extends Error {
     if (this.kind === 'CodexVersion') return String(data.cause);
     if (this.kind === 'Model') return `${new AiError('Provider', data.code).userMessage()}（${String(data.cause)}）`;
     if (this.kind === 'Storage' || this.kind === 'Database') return 'AI 运行数据保存失败，请重试；若持续失败请检查本地存储状态';
-    if (this.kind === 'Knowledge' && ['Storage', 'Database', 'SemanticIndex'].includes(this.knowledgeError?.kind ?? '')) return '知识晋升失败，请重试；若持续失败请检查本地存储状态';
     if (this.kind === 'CredentialIo' || this.kind === 'CredentialLocation') return '本地凭据文件无法安全读写；原文件未被修改';
     if (this.kind === 'Provider') return PROVIDER_MESSAGES[String(this.detail)] ?? 'provider 请求失败；请检查设置或稍后重试';
     return this.message;

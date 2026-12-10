@@ -1,7 +1,6 @@
 // Original save-gated quit/reopen coordinator. Electron assembly supplies the actual platform/menu/window inputs.
 import type {AgentSessionService} from '../agent/service.mts';
 import type {NativePreviewService} from '../runtime-plugins/native/index.mts';
-import type {LiteratureTraceService} from '../runtime-plugins/literature-trace/service.mts';
 import type {PluginDataService} from '../plugin-data/service.mts';
 import type {BrowserConnector} from '../browser-connector/index.mts';
 import type {AppStore} from '../storage/index.mts';
@@ -16,7 +15,7 @@ export {APP_QUIT_REQUEST_EVENT} from './desktop-lifecycle/events.mts';
 export interface QuitWindow{emit(event:string,payload:null):void|Promise<void>;show():void|Promise<void>;focus():void|Promise<void>}
 export interface QuitPlatform{prepareDatabaseShutdown?():Promise<void>;emit(event:string,payload:null):void|Promise<void>;mainWindow():QuitWindow|null;exit(code:number):void;report(message:string):void}
 /** Quit consumes the existing shutdown operations, without service internals. */
-export interface QuitOwners{pluginData?:Pick<PluginDataService,'shutdown'>;sessions:{shutdown:OmitThisParameter<AgentSessionService['shutdown']>};nativePreview:Pick<NativePreviewService,'shutdown'>;literatureTrace:Pick<LiteratureTraceService,'shutdown'>;browserConnector:Pick<BrowserConnector,'shutdown'>;store:Pick<AppStore,'sharedAgentConnection'>}
+export interface QuitOwners{pluginData?:Pick<PluginDataService,'shutdown'>;sessions:{shutdown:OmitThisParameter<AgentSessionService['shutdown']>};nativePreview:Pick<NativePreviewService,'shutdown'>;browserConnector:Pick<BrowserConnector,'shutdown'>;store:Pick<AppStore,'sharedAgentConnection'>}
 export {installQuitMenu} from './desktop-lifecycle/menu.mts';
 export function shouldDeferExit(code:number|null){return code===null;}
 export function shouldRestoreMainWindow(hasVisibleWindows:boolean){return!hasVisibleWindows;}
@@ -61,7 +60,6 @@ export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners){
   // Plugin operations hold the connection; they settle before it closes.
   if (owners.pluginData !== undefined) await tolerateProjectionIo(() => owners.pluginData!.shutdown(), cause => String(cause));
   await tolerateProjectionIo(() => owners.nativePreview.shutdown(), cause => String(cause));
-  await tolerateProjectionIo(() => owners.literatureTrace.shutdown(), cause => String(cause));
   await tolerateProjectionIo(() => owners.browserConnector.shutdown(), cause => cause);
   if (platform.prepareDatabaseShutdown !== undefined) await tolerateProjectionIo(() => platform.prepareDatabaseShutdown!(), cause => cause);
   // Core owns the shared serializable CPU producer. Join it before releasing

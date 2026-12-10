@@ -15,6 +15,7 @@ import type {DatabaseGuard, SharedDatabase} from '../data-interface/database.mts
 import {DataError} from '../data-interface/error.mts';
 import {ScopedTextFiles} from '../scoped-text-files.mts';
 import {Approvals} from '../system-documents/approvals.mts';
+import {EMPTY_DEFINITIONS, registerDefinitionsForRoot, type Definition as SystemDocumentDefinition} from '../system-documents/registry.mts';
 import type {Binding as NativeWritingContext} from '../runtime-plugins/project-files/context.mts';
 import type {DoclingPreparation} from '../docling/preparation.mts';
 import {AiError} from '../ai/error.mts';
@@ -61,7 +62,9 @@ interface SharedStoreState {
 export class AppStore {
   private nativeWritingContextBinding: NativeWritingContext | undefined;
   private constructor(private readonly paths: AppStorePaths, private readonly ports: StorePorts,
-    private readonly shared: SharedStoreState) {}
+    private readonly shared: SharedStoreState) {
+    if (ports.systemDocuments !== undefined) registerDefinitionsForRoot(paths.agentConfigurationDirectory, ports.systemDocuments);
+  }
   clone(): AppStore {
     const store = new AppStore(this.paths, {...this.ports}, this.shared);
     store.nativeWritingContextBinding = this.nativeWritingContextBinding; store.testContentDirectory = this.testContentDirectory; return store;
@@ -120,9 +123,7 @@ export class AppStore {
       const prepared = await prepare(connection, logPath, startupLog, extentAccount);
       startupLog = prepared.log ?? startupLog;
       await migrateWithRecoverySources(prepared.connection, {
-        ...(ports.paperAnalysisSource === undefined ? {} : {paperAnalysisSource: ports.paperAnalysisSource}),
-        ...(ports.candidateRecoverySource === undefined ? {} : {candidateRecoverySource: ports.candidateRecoverySource}),
-        ...(ports.nativeNoteTrace === undefined ? {} : {native: ports.nativeNoteTrace}),
+        ...(ports.startupRecoveryHook === undefined ? {} : {startupRecoveryHook: ports.startupRecoveryHook}),
       });
       // Plugin schemas follow Core's, under the same backup and before serving.
       if (databaseExisted && coreBackup === undefined && await hasPendingPluginMigrations(prepared.connection, plugins))
@@ -155,7 +156,6 @@ export class AppStore {
     const {sources: coreSources} = await import('../app/core-sources.mts');
     const {source: testWritingResourceSource, contextSource: testWritingContextSource, workspaceSource: testWritingWorkspaceSource} = await import('../../tests/original/writing-resources/test-sources.mts');
     const dataDirectory = path.dirname(contentDirectory); const selected: AppStoreSources = {...coreSources()};
-    delete selected.nativeNoteTrace;
     const store = new AppStore({dataDirectory, agentConfigurationDirectory: path.join(dataDirectory, 'test-config')},
       {...selected, writingContextSource: testWritingContextSource(), writingResourceSource: testWritingResourceSource(), writingWorkspaceSource: testWritingWorkspaceSource(),
         textEditors: new EditorBarrier(), writingDeliveryTools: new DeliveryTools()},
@@ -281,21 +281,25 @@ export class AppStore {
   withAiTasks(providers: AiTaskProviders | undefined): AppStore {const store = this.clone(); if (providers === undefined) delete store.ports.aiTasks; else store.ports.aiTasks = providers; return store;}
   agentToolSource(): PluginToolSource | null {return this.ports.agentToolSource ?? null;}
   withAgentToolSource(source: PluginToolSource | undefined): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.agentToolSource; else store.ports.agentToolSource = source; return store;}
-  withNativeNoteTrace(binding: AppStorePorts['nativeNoteTrace']): AppStore {const store = this.clone(); if (binding === undefined) delete store.ports.nativeNoteTrace; else store.ports.nativeNoteTrace = binding; return store;}
+  systemDocuments(): readonly SystemDocumentDefinition[] {return this.ports.systemDocuments ?? EMPTY_DEFINITIONS;}
+  withSystemDocuments(definitions: readonly SystemDocumentDefinition[] | undefined): AppStore {
+    const store = this.clone();
+    if (definitions === undefined) delete store.ports.systemDocuments;
+    else store.ports.systemDocuments = definitions;
+    registerDefinitionsForRoot(this.paths.agentConfigurationDirectory, definitions ?? EMPTY_DEFINITIONS);
+    return store;
+  }
   withRetrievalTraceSource(source: AppStorePorts['retrievalTraceSource']): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.retrievalTraceSource; else store.ports.retrievalTraceSource = source; return store;}
-  nativeNoteTrace() {return this.ports.nativeNoteTrace ?? null;}
   retrievalTraceSource() {return this.ports.retrievalTraceSource ?? null;}
   paperPortraitSource() {return this.ports.paperPortraitSource ?? null;}
   contextCatalogSource() {return this.ports.contextCatalogSource;}
   generationPolicySource() {return this.ports.generationPolicySource ?? null;}
-  paperAnalysisSource() {return this.ports.paperAnalysisSource ?? null;}
   paperReadingSource() {return this.ports.paperReadingSource ?? null;}
   paperMetadataSource() {return this.ports.paperMetadataSource ?? null;}
   writingResourceSource() {return this.ports.writingResourceSource ?? null;}
   writingSourceDirectory() {return this.nativeWritingContextBinding ? sourceDirectory : this.ports.writingResourceSource?.sourceDirectory ?? null;}
   requireGenerationPolicySource() {if (!this.ports.generationPolicySource) throw new AiError('CapabilityUnavailable', 'native.source.generation_policy_source'); return this.ports.generationPolicySource;}
   requirePaperReadingSource() {if (!this.ports.paperReadingSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_reading_source'); return this.ports.paperReadingSource;}
-  requirePaperAnalysisSource() {if (!this.ports.paperAnalysisSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_analysis_source'); return this.ports.paperAnalysisSource;}
   writingWorkspaceSource() {return this.ports.writingWorkspaceSource ?? null;}
   writingCheckpointSource() {return this.ports.writingWorkspaceSource?.readCheckpoint ?? null;}
   snapshotWritingWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: WritingWorkspaceRequest,

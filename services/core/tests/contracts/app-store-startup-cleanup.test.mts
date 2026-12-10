@@ -85,7 +85,7 @@ test('checksum rejection closes startup SQL/log resources and allows repaired re
 test('recovery callback failure rolls back its open transaction and preserves the exact original error', async t => {
   const f = await fixture(t), original = new Error('synthetic startup recovery failure');
   let calls = 0;
-  await assert.rejects(f.open({candidateRecoverySource: async sql => {
+  await assert.rejects(f.open({startupRecoveryHook: async sql => {
     calls += 1;
     await sql.exec("begin immediate; update startup_fixture set value='uncommitted';");
     throw original;
@@ -100,7 +100,7 @@ test('recovery callback failure rolls back its open transaction and preserves th
 
 test('unknown SQL cleanup keeps log exclusion and both startup and cleanup errors', async t => {
   const f = await fixture(t), original = new Error('synthetic recovery failure'), cleanup = new Error('synthetic SQL cleanup failure');
-  await assert.rejects(f.open({candidateRecoverySource: async sql => {
+  await assert.rejects(f.open({startupRecoveryHook: async sql => {
     t.mock.method(sql, 'close', async () => {throw cleanup;});
     throw original;
   }}), cause => {
@@ -118,7 +118,7 @@ test('unknown SQL cleanup keeps log exclusion and both startup and cleanup error
 
 test('log cleanup failure keeps the original startup cause after SQL is confirmed closed', async t => {
   const f = await fixture(t), original = new Error('synthetic recovery failure'), cleanup = new Error('synthetic log cleanup failure');
-  await assert.rejects(f.open({candidateRecoverySource: async () => {
+  await assert.rejects(f.open({startupRecoveryHook: async () => {
     const log = f.attempts.at(-1)?.log; assert.ok(log !== undefined);
     t.mock.method(log, 'close', async () => {throw cleanup;});
     throw original;

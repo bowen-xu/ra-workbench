@@ -20,7 +20,6 @@ export async function commit(self:StructuredBackend,requestId:string,changes:Tex
  changes=structuredClone(changes);
  try{const prior=await self.query(requestId);if(prior!==null)return prior;}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.unavailableReceipt(self.record,requestId,errorText(cause)));}
  self=self.withAddressRoots(self.addressRoots??await observeAddressRoots(self.store,changes.map(change=>change.path)));
- const binding=self.store.nativeNoteTrace();if(binding!==null)return self.commitNative(requestId,changes,binding);
  let observed=changes.some(change=>change.before===null)?await configuration.observeStoredConfiguration(self.store,self.record.conversation_id):undefined;
  let db;try{db=await self.store.connection();}catch(cause){return patchJournal.unknownChanges(changes,patchJournal.queryOwnerDiagnostic(self.record,requestId,cause));}
  try{

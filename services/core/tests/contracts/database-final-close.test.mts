@@ -155,7 +155,7 @@ function quitFixture(database: Database, failAt?: string) {
   const failure = new Error('synthetic task shutdown failure');
   const task = (name: string) => ({async shutdown(): Promise<void> {order.push(name); if (failAt === name) throw failure;}});
   const owners: QuitOwners = {
-    sessions: task('sessions'), nativePreview: task('native'), literatureTrace: task('trace'),
+    sessions: task('sessions'), nativePreview: task('native'),
     browserConnector: task('browser'), store: {sharedAgentConnection: () => database},
   };
   const platform: QuitPlatform = {

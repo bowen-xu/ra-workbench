@@ -9,9 +9,6 @@ import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {QueueError} from '@research-assistant/agent-core/input-queue';
 import {SubmissionError} from '@research-assistant/agent-core/submission';
 import {AiError} from '../../src/ai/error.mts';
-import {SemanticIndexError, KnowledgeError} from '../../src/ai/knowledge-contracts.mts';
-import {AnalysisSupportError} from '../../src/ai/analysis-support.mts';
-import {VectorError} from '../../src/semantic-engine/error.mts';
 import {StorageError} from '../../src/storage/error.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 import {QueueStorageError} from '../../src/agent/repository/input-queue.mts';
@@ -56,23 +53,6 @@ test('queue conversion entries reject foreign failures without consuming their i
   for (const error of foreign()) for (const convert of entries) assert.throws(() => convert(error), value => Object.is(value, error));
   const invalid = new WritingSubmissionError('Input', {code: 'Conflict'});
   for (const convert of [compactWriting, previewWriting]) assert.throws(() => convert(invalid), value => value === invalid);
-});
-
-test('semantic conversion retains all original vector categories and the owned knowledge cause', () => {
-  for (const kind of ['InvalidInput', 'EngineLoad', 'EngineAbiMismatch', 'EngineProtocol', 'EngineOperation', 'WorkerUnavailable'] as const) {
-    const error = new VectorError(kind, 'safe detail'), index = SemanticIndexError.fromVector(error), knowledge = KnowledgeError.fromSemanticIndex(index);
-    assert.equal(index.kind, kind); assert.equal(index.detail, error.detail); assert.equal(knowledge.kind, 'SemanticIndex'); assert.equal(knowledge.detail, index); assert.equal(knowledge.cause, index);
-  }
-});
-
-test('analysis support conversion retains the original Core AI causes', () => {
-  for (const [context, expected] of [['invalidInput', 'InvalidInput'], ['conflict', 'InvalidInput'], ['budget', 'InvalidInput'], ['unavailable', 'TemporaryUnavailable'], ['corrupt', 'TemporaryUnavailable']] as const) assert.equal(AnalysisSupportError.paperContext(context).intoAiError().kind, expected);
-});
-
-test('semantic and analysis entries leave foreign exceptions with the original owner', () => {
-  const entries = [SemanticIndexError.fromVector, KnowledgeError.fromSemanticIndex, AnalysisSupportError.paperContext];
-  for (const error of foreign()) for (const convert of entries) assert.throws(() => convert(error), value => Object.is(value, error));
-  assert.throws(() => AnalysisSupportError.paperContext('not-a-paper-context-error'), value => value === 'not-a-paper-context-error');
 });
 
 test('fork decode keeps real domain errors and preserves unexpected exceptions before any SQL', async t => {

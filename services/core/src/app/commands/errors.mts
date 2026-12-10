@@ -9,7 +9,7 @@ import {ContextConfigurationFailure as source11} from "../../data-interface/inde
 import {SqlImmediateFailure as source12} from "../../data-interface/index.mts";
 import {SqlImmediateFailureSerde as source13} from "../../data-interface/sql-immediate/types.mts";
 import {Failure as source14} from "../../agent/text-tools/decision-requests.mts";
-import {AiCommandError as source15} from "../../ai/analysis-support.mts";
+import {AiCommandError as source15} from "../../ai/error.mts";
 import {AiCommandErrorSerde as source16} from "../../ai/error.mts";
 import {CatalogCommandError as source17} from "../../agent/catalog-commands.mts";
 import {CatalogCommandErrorSerde as source18} from "../../agent/catalog-commands.mts";

@@ -1,7 +1,7 @@
 // Original core/runtime_plugins/native/transport/inputs.rs, Workbench c54f796.
 import {catalogInputOperation} from '@research-assistant/workbench-backend-sdk/catalog';
 import {inputOperation as projectInputOperation} from '@research-assistant/workbench-backend-sdk/writing-project';
-import {InputLease} from '../../literature-trace/input.mts';
+import {InputLease} from '../input.mts';
 import {NativeHostError} from '../diagnostics.mts';
 import {OwnedTask, deadline, NativeWaitTimeout} from '../owned-task.mts';
 import type {WireRequest} from '../wire.mts';

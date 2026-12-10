@@ -8,16 +8,11 @@ import {backfillMigrationChecksums, recordMigrationChecksum, validateAiCandidate
 import {MIGRATIONS, MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED} from './migrations.mts';
 import {RECOVERY_SQL} from './migration-recovery-sql.mts';
 import {registerFunctions} from './schema-compat.mts';
-import type {NoteTraceBinding} from '../runtime-plugins/literature-trace/binding.mts';
 
-export type CandidateRecoverySource = (connection: Connection) => Promise<void>;
-export interface PaperAnalysisSource {interrupt(connection: Connection): Promise<void>;}
-export type NativeNoteTraceBinding = NoteTraceBinding;
+export type StartupRecoveryHook = (connection: Connection) => Promise<void>;
 export interface RecoverySources {
   readonly projectionRuntime?: ProjectionRuntime;
-  readonly paperAnalysisSource?: PaperAnalysisSource;
-  readonly candidateRecoverySource?: CandidateRecoverySource;
-  readonly native?: NativeNoteTraceBinding;
+  readonly startupRecoveryHook?: StartupRecoveryHook;
 }
 function sql(index: number): string {
   const value = RECOVERY_SQL[index];
@@ -31,18 +26,16 @@ export async function migrateWithRecoverySources(connection: Connection, sources
   await connection.exec(sql(0));
   for (const migration of MIGRATIONS) await applyMigration(connection, migration.version, migration.sql);
   await backfillMigrationChecksums(connection); await validateAiCandidateSchema(connection);
-  if (sources.candidateRecoverySource) await sources.candidateRecoverySource(connection);
+  if (sources.startupRecoveryHook) await sources.startupRecoveryHook(connection);
   await connection.run(sql(1)); await connection.run(sql(2)); await connection.run(sql(3));
   await connection.exec(sql(4));
-  if (sources.paperAnalysisSource) await sources.paperAnalysisSource.interrupt(connection);
   await connection.run(sql(5)); await connection.exec(sql(6));
 }
-export async function migrateWithCatalogFunctions(connection: Connection, paperAnalysisSource?: PaperAnalysisSource,
-  candidateRecoverySource?: CandidateRecoverySource, projectionRuntime?: ProjectionRuntime): Promise<void> {
+export async function migrateWithCatalogFunctions(connection: Connection,
+  startupRecoveryHook?: StartupRecoveryHook, projectionRuntime?: ProjectionRuntime): Promise<void> {
   await migrateWithRecoverySources(connection, {
     ...(projectionRuntime === undefined ? {} : {projectionRuntime}),
-    ...(paperAnalysisSource === undefined ? {} : {paperAnalysisSource}),
-    ...(candidateRecoverySource === undefined ? {} : {candidateRecoverySource}),
+    ...(startupRecoveryHook === undefined ? {} : {startupRecoveryHook}),
   });
 }
 export async function applyMigration(connection: Connection, version: number, statements: string): Promise<void> {

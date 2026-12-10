@@ -110,8 +110,5 @@ export function validateNative(native: NativeEntry, profile: NativeProfile): voi
 export function profileError(profile: NativeProfile): NativeHostError {
   return NativeHostError.forProfile(profile, 'plugin_host_profile_unsupported', profile === NativeProfile.Preview ? '原生试点包必须只提供 writing.import-preview v1，且无其他依赖或入口。'
     : profile === NativeProfile.ProjectFiles ? '写作工程入口仅支持 writing.project-files v1 的已知独立包或组合包，且无额外执行权限。'
-    : '文献原生入口仅支持 literature.note-trace-decision v1 的独立包或已知组合包，且无额外执行权限。');
+    : '原生入口仅支持受控独立包或已知组合包，且无额外执行权限。');
 }
-
-export {acceptContextMetadata} from './package/context-metadata.mts';
-export {acceptReadingEvidence, acceptHbsValidation, acceptEditableTemplate, acceptPaperContext} from './package/reading-evidence.mts';

@@ -8,9 +8,8 @@ import type {PaperPortraitSource} from '../agent/paper-portrait.mts';
 import type {ContextCatalogSource} from '../agent/context-catalog.mts';
 import type {GenerationPolicySource} from '../ai/generation-policy.mts';
 import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
-import type {PaperAnalysisSource} from '../ai/analysis-source.mts';
 import type {WritingWorkspaceSource} from '../agent/writing-workspace.mts';
-import type {NativeNoteTraceBinding, CandidateRecoverySource} from './migration-execution.mts';
+import type {StartupRecoveryHook} from './migration-execution.mts';
 import type {ProjectionRuntime} from '../notes/projection-functions.mts';
 import type {ConnectionFactory} from './connection.mts';
 import {RuntimeEvents} from '../runtime-events.mts';
@@ -18,6 +17,7 @@ import {EditorBarrier} from '../agent/text-tools/editor-barrier.mts';
 import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
 
 import type {PluginData} from '../plugin-data/declaration.mts';
+import type {PluginSystemDocument} from '../plugin-data/system-documents.mts';
 import type {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
 import type {SessionKindProviders} from '../agent/session-kinds.mts';
 import type {AiTaskProviders} from '../ai/task-providers.mts';
@@ -37,7 +37,6 @@ export interface AppStoreSources {
   readonly sqlConnectionFactory?: ConnectionFactory;
   /** Borrowed App owner; it must outlive every connection and projection callback. */
   readonly noteProjectionRuntime?: ProjectionRuntime;
-  nativeNoteTrace?: NativeNoteTraceBinding;
   writingContextSource?: WritingContextSource;
   writingResourceSource?: WritingResourceSource;
   paperMetadataSource?: PaperMetadataSource;
@@ -46,8 +45,7 @@ export interface AppStoreSources {
   contextCatalogSource: ContextCatalogSource;
   generationPolicySource?: GenerationPolicySource;
   paperReadingSource?: PaperReadingSource;
-  paperAnalysisSource?: PaperAnalysisSource;
-  candidateRecoverySource?: CandidateRecoverySource;
+  startupRecoveryHook?: StartupRecoveryHook;
   writingWorkspaceSource?: WritingWorkspaceSource;
   /** Readers for the kinds of context source the selected packages provide. */
   contextSourceProviders?: ContextSourceProviders;
@@ -58,6 +56,8 @@ export interface AppStoreSources {
   aiTasks?: AiTaskProviders;
   /** Agent tools declared by the packages selected for this run. */
   agentToolSource?: PluginToolSource;
+  /** System documents and bundled skills declared by selected packages. */
+  systemDocuments?: readonly PluginSystemDocument[];
   /** Data of the packages selected for this run, migrated after Core's schema. */
   readonly pluginData?: readonly PluginData[];
   /** Whether this run's selected package discovery and data decoding completed. */

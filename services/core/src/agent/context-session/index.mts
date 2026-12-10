@@ -50,9 +50,9 @@ export const agentSearchContextCatalog = (store: AppStore, query: string): Promi
 export async function searchCatalog(store: AppStore, query: string): Promise<sources.Selection[]> {
   try{
   const answered = await askCatalogSearch(store, query);
-  const note = answered?.primaryGroups !== undefined ? null : store.nativeNoteTrace(), writing = answered?.directoryGroups !== undefined ? null : store.nativeWritingContext(); if ((note !== null || writing !== null) && Buffer.byteLength(query) > 512) throw new Error('InvalidInput');
-  const papers = note === null ? null : await note.service.contextCatalogResources(note.packageKey), manuscripts = writing === null ? null : await writing.contextCatalogResources();
-  const guard = await store.connection(); try {const source = store.contextCatalogSource(); if (manuscripts !== null) return await catalog.searchWithReaders(guard.raw, query, papers ?? (source.searchPapers === null ? null : paperCatalogReader(source)), manuscripts, answered); return await (papers === null ? catalog.search(source, guard.raw, query, store.writingResourceSource(), answered) : catalog.searchWithPapers(source, guard.raw, query, store.writingResourceSource(), papers, answered));} finally {await guard.close();}
+  const writing = answered?.directoryGroups !== undefined ? null : store.nativeWritingContext(); if (writing !== null && Buffer.byteLength(query) > 512) throw new Error('InvalidInput');
+  const manuscripts = writing === null ? null : await writing.contextCatalogResources();
+  const guard = await store.connection(); try {const source = store.contextCatalogSource(); if (manuscripts !== null) return await catalog.searchWithReaders(guard.raw, query, source.searchPapers === null ? null : paperCatalogReader(source), manuscripts, answered); return await catalog.search(source, guard.raw, query, store.writingResourceSource(), answered);} finally {await guard.close();}
 
   }catch(cause){if(cause instanceof ContextCatalogReadError)throw Error.fromCatalog(cause);throw cause;}
 }

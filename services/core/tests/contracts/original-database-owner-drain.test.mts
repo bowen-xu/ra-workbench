@@ -4,7 +4,7 @@ import path from 'node:path';
 import {DataError} from '../../src/data-interface/error.mts';
 import {assertDatabaseOperationsReleased,closeFixtureDatabase,openFixtureDatabase} from '../original/database-fixture-owner.mts';
 import {TempDir} from '../original/runtime-plugins/general-original/fixture.mts';
-import {platform as tasks} from '../original/runtime-plugins/literature-trace/save-original-task-node.mts';
+import {platform as tasks} from './node-task-fixture.mts';
 import {typedScalar,typedRowValues,typedArrayRows} from '../original/sqlite-values.mts';
 
 async function fixture(t:TestContext){

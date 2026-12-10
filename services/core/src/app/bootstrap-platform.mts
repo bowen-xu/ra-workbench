@@ -51,7 +51,6 @@ export function createStartupApplication(options:NodeApplicationOptions,runtime:
   const pluginCache = new PluginCacheService({store: new PluginCacheStore({root: path.join(options.paths.cache, 'plugins')}), catalog: runtime.catalog});
   app.manage('RuntimePluginCatalog',runtime.catalog);
   app.manage('NativePreviewService',runtime.nativePreview);
-  app.manage('LiteratureTraceService',runtime.literatureTrace);
   app.manage('PluginDataService',runtime.pluginData);
   app.manage('PluginCacheService',pluginCache);
   return app;

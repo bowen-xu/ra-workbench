@@ -14,7 +14,6 @@ export {JsonCredentialStore, ProviderSecret} from './credential.mts';
 export {validateBaseUrl} from './llm-configuration.mts';
 export {CancellationSignal, ProviderError} from './provider/index.mts';
 export {AiRunManager} from './run-manager.mts';
-export {authorizedPages, freezeStructuredSources, frozenValue, restrictItems} from './structured-sources.mts';
 import type {Connection} from '../storage/connection.mts';
 import type {DatabaseGuard} from '../data-interface/index.mts';
 import {StoreError} from '@research-assistant/agent-core/conversation';

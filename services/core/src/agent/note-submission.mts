@@ -20,8 +20,6 @@ import {freezeGrants} from './skills/steering.mts';
 import {Resource, Selection, SourceReceipt, materializeContexts} from './note-submission/source.mts';
 import {observeNoteSessionTargetFromStore, type NoteSessionTargetObservation} from '../notes/reading-source-questions.mts';
 import * as profile from './note-submission/profile.mts';
-import * as nativeTrace from './note-submission/native-trace.mts';
-import {NativeDiagnostic} from './note-submission/native-diagnostic.mts';
 export * as source from './note-submission/source.mts';
 export * as recovery from './note-submission/recovery.mts';
 export interface SelectedRequest {conversationId: string; requestId: string; text: string; userInput: readonly UserInput[]; context: Selection; retrieval: RetrievalSelection | null; model: ModelSelection | null; sessionConfig: InstructionConfigPatch | null; turnConfig: InstructionConfigPatch | null}
@@ -31,40 +29,38 @@ export interface Receipt {conversationId: string; requestId: string; pageId: str
 export const ReceiptSerde = defineSerde<Receipt>({kind: 'struct', denyUnknown: true, fields: {conversationId: {shape: {kind: 'uuid'}}, requestId: {shape: {kind: 'uuid'}}, pageId: {shape: {kind: 'uuid'}}}});
 const MESSAGES = {InvalidInput: 'invalid note submission', Unbound: 'note conversation binding unavailable', Conflict: 'note submission changed; refresh the selected source', Budget: 'note submission source exceeds its budget', ModelUnavailable: 'note model configuration unavailable', ProfileUnavailable: 'note instruction profile configuration unavailable', Unavailable: 'note submission unavailable'} as const;
 export class Error extends globalThis.Error {
-  constructor(readonly kind: keyof typeof MESSAGES | 'Native', readonly diagnostic: NativeDiagnostic | null = null) {super(kind === 'Native' ? diagnostic!.toString() : MESSAGES[kind]); this.name = 'NoteSubmissionError';}
-  toJSON(): JsonValue {return this.kind === 'Native' ? this.diagnostic!.toJSON() : this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1);}
+  constructor(readonly kind: keyof typeof MESSAGES) {super(MESSAGES[kind]); this.name = 'NoteSubmissionError';}
+  toJSON(): JsonValue {return this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1);}
 }
 export const ErrorSerde = defineSerde<Error>({kind: 'custom', read() {throw new globalThis.Error('note submission error is serialize-only');}, write(value) {return (value as Error).toJSON();}});
 export const prepare = (store: AppStore, models: AgentModelResolver, request: PrepareRequest): Promise<SubmissionRecord> => prepareSelected(store, models, {conversationId: request.conversationId, requestId: request.requestId, text: request.text, userInput: request.userInput, context: Selection.Page(request.context), retrieval: request.retrieval, model: request.model, sessionConfig: request.sessionConfig === null ? null : intoPatch(request.sessionConfig), turnConfig: request.turnConfig === null ? null : intoPatch(request.turnConfig)});
-export async function prepareSelected(store: AppStore, models: AgentModelResolver, request: SelectedRequest): Promise<SubmissionRecord> {return prepareSelectedWithRoute(store, models, request, 'nativePage', async (tx, receipt, input) => {try {return await insertIn(tx, receipt.conversationId, receipt.requestId, input);} catch (cause) {throw submissionError(cause);}});}
+export async function prepareSelected(store: AppStore, models: AgentModelResolver, request: SelectedRequest): Promise<SubmissionRecord> {return prepareSelectedWith(store, models, request, async (tx, receipt, input) => {try {return await insertIn(tx, receipt.conversationId, receipt.requestId, input);} catch (cause) {throw submissionError(cause);}});}
 type Persist<T> = (tx: Connection, receipt: SourceReceipt, input: SubmissionInput) => Promise<T>;
-/** The UI cannot supply persistence; normal and queue owners use their original caller-owned contract. */
-export const prepareSelectedWith = <T,>(store: AppStore, models: AgentModelResolver, request: SelectedRequest, persist: Persist<T>): Promise<T> => prepareSelectedWithRoute(store, models, request, 'existing', persist);
 async function owned<T>(operation: () => Promise<T>): Promise<T> {const retention = new WorkerRetention(); let result: {ok: true; value: T} | {ok: false; error: unknown}; try {result = await retention.spawn(async () => {try {return {ok: true as const, value: await operation()};} catch (error) {return {ok: false as const, error};}});} catch {throw new Error('Unavailable');} finally {await retention[Symbol.asyncDispose]();} if (!result.ok) throw result.error; return result.value;}
 async function transaction<T>(store: AppStore, behavior: 'IMMEDIATE' | 'DEFERRED', commit: boolean, operation: (tx: Connection) => Promise<T>): Promise<T> {
   let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');} const db = guard.raw; let active = false;
   try {try {await db.exec('BEGIN ' + behavior); active = true;} catch {throw new Error('Unavailable');} const result = await operation(db); if (commit) try {await db.exec('COMMIT'); active = false;} catch {throw new Error('Unavailable');} return result;} finally {if (active) try {await db.exec('ROLLBACK');} catch {/* Original transaction drop cleanup. */} await guard.close();}
 }
-/** Used by the original preflight/capture phases; all guards end before a Native wait. */
 export const readTransaction = <T,>(store: AppStore, operation: (tx: Connection) => Promise<T>): Promise<T> => owned(() => transaction(store, 'DEFERRED', true, operation));
 async function observeNoteTarget(store: AppStore, resource: Resource): Promise<NoteSessionTargetObservation | undefined> {
   try {return await observeNoteSessionTargetFromStore(store, {kind: resource.kind, id: resource.id()});}
   catch {throw new Error('Unavailable');}
 }
-async function prepareSelectedWithRoute<T>(store: AppStore, models: AgentModelResolver, request: SelectedRequest, route: 'existing' | 'nativePage', persist: Persist<T>): Promise<T> {
+/** The UI cannot supply persistence; normal and queue owners use their original caller-owned contract. */
+export async function prepareSelectedWith<T>(store: AppStore, models: AgentModelResolver, request: SelectedRequest, persist: Persist<T>): Promise<T> {
   const receipt: SourceReceipt = {conversationId: request.conversationId, requestId: request.requestId, resource: request.context.resource()}; SourceReceipt.validate(receipt);
   try {request.context.validate();} catch (cause) {throw contextError(cause);} if (rustTrim(request.text) === '' || Buffer.byteLength(request.text) > 1_048_576) throw new Error('InvalidInput');
   const observed = await observeNoteTarget(store, receipt.resource);
   await owned(async () => {let guard; try {guard = await store.connection();} catch {throw new Error('Unavailable');} try {await SourceReceipt.checkBinding(receipt, guard.raw, observed);} finally {await guard.close();}});
   let model; try {model = await models.prepare('Notes', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');}
   const identity = model.identity(), reasoningEffort = model.reasoningEffort(), serviceTier = model.serviceTier();
-  const preparedTrace = route === 'existing' ? null : await nativeTrace.prepare(store, request, receipt);
   return owned(() => transaction(store, 'IMMEDIATE', true, async tx => {
     await SourceReceipt.checkBinding(receipt, tx, observed); const contexts = await materializeContexts(tx, request.context, request.userInput, observed);
     if (request.retrieval !== null) {
+      const source = store.retrievalTraceSource(); if (source === null) throw new Error('Unavailable');
       let retrieved;
-      if (preparedTrace !== null) {try {request.retrieval.validate();} catch {throw new Error('InvalidInput');} retrieved = await preparedTrace.consumeIn(tx);}
-      else {const source = store.retrievalTraceSource(); if (source === null) throw new Error('Unavailable'); try {retrieved = await consumeIn(source, tx, request.retrieval, RetrievalScope.Note(receipt.resource.id(), receipt.resource.anchorKey()));} catch (cause) {if (!(cause instanceof RetrievalContextError)) throw cause; throw new Error(cause.kind === 'Invalid' ? 'InvalidInput' : 'Conflict');}}
+      try {retrieved = await consumeIn(source, tx, request.retrieval, RetrievalScope.Note(receipt.resource.id(), receipt.resource.anchorKey()));}
+      catch (cause) {if (!(cause instanceof RetrievalContextError)) throw cause; throw new Error(cause.kind === 'Invalid' ? 'InvalidInput' : 'Conflict');}
       contexts.push(retrieved);
     }
     try {assembleContextText(ContextIdentity.new('notes', receipt.resource.id(), contexts[0]!.revision), request.requestId, contexts);} catch {throw new Error('InvalidInput');}

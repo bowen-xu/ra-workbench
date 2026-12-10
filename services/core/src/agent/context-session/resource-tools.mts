@@ -26,11 +26,10 @@ import * as file from './resource-tools/file-handle.mts';
 import * as links from './resource-tools/source-link.mts';
 import * as preparation from './resource-tools/preparation.mts';
 import * as evidence from './resource-tools/evidence.mts';
-import * as metadataRuntime from './resource-tools/metadata-runtime.mts';
 import * as structuredRuntime from './resource-tools/structured-runtime.mts';
 import * as providedSources from './resource-tools/provided-sources.mts';
 export {type FrozenReadingEvidence, frozenSourceSnapshotWith, frozenViewWith} from './resource-tools/evidence.mts';
-export * as metadataRuntime from './resource-tools/metadata-runtime.mts'; export * as structuredRuntime from './resource-tools/structured-runtime.mts'; export * as sourceLink from './resource-tools/source-link.mts';
+export * as structuredRuntime from './resource-tools/structured-runtime.mts'; export * as sourceLink from './resource-tools/source-link.mts';
 export interface Entry {identity: ContextText; resource: Resource | null; owner: string | null}
 export interface Read {sourceId: string | null; fileId: string | null; startChar: bigint; maxChars: bigint; view: string | null}
 export interface Search extends discovery.Filters {query: string; sourceId: string | null; fileId: string | null; offset: bigint}
@@ -135,10 +134,10 @@ export class ResourceTools extends ToolExecutor {
     checkModelSignal(signal);
     this.validate(call); const tools = this.clone(); tools.scope = await nativeScopeForContext(tools.store, tools.record);checkModelSignal(signal);
     try {await tools.prepareContent(call,signal);} catch (cause) {if (cause instanceof Error) return contextOutput({ok: false, error: cause}); throw cause;}
-    checkModelSignal(signal);const structured = await tools.runtimeStructuredRead(call);checkModelSignal(signal); if (structured !== null) return structured; const metadata = await tools.runtimeMetadataRead(call,signal);checkModelSignal(signal); if (metadata !== null) return metadata; const provided = await tools.runtimeSourceRead(call,signal);checkModelSignal(signal); if (provided !== null) return provided;
+    checkModelSignal(signal);const structured = await tools.runtimeStructuredRead(call,signal);checkModelSignal(signal); if (structured !== null) return structured; const provided = await tools.runtimeSourceRead(call,signal);checkModelSignal(signal); if (provided !== null) return provided;
     try {return contextOutput({ok: true, value: await tools.evaluate(call,signal)});} catch (cause) {checkModelSignal(signal); if (cause instanceof Error) return contextOutput({ok: false, error: cause}); throw new RunError('ToolUnavailable');}
   }
-  entries = directory.entries; append = directory.append; selectedEntries = preparation.selectedEntries; prepareContent = preparation.prepareContent; structuredPdfSource = evidence.structuredPdfSource; runtimeMetadataRead = metadataRuntime.runtimeMetadataRead; runtimeStructuredRead = structuredRuntime.runtimeStructuredRead;
+  entries = directory.entries; append = directory.append; selectedEntries = preparation.selectedEntries; prepareContent = preparation.prepareContent; structuredPdfSource = evidence.structuredPdfSource; runtimeStructuredRead = structuredRuntime.runtimeStructuredRead;
   runtimeSourceRead = providedSources.runtimeSourceRead;
 }
 export function withoutVersions(value:Record<string,JsonValue>):Record<string,JsonValue>;

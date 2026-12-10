@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {platform as tasks} from '../original/runtime-plugins/literature-trace/save-original-task-node.mts';
+import {platform as tasks} from './node-task-fixture.mts';
 
 test('cancel before original closure dispatch prevents acceptance',async()=>{
   let entered=false;const task=tasks.spawn(async()=>{entered=true;return 1;});task.abort();

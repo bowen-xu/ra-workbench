@@ -33,6 +33,8 @@ export interface PluginContextSource {
   readonly descriptorCapability?: string;
   readonly ownerNotes?: string;
   readonly ownerNotesCapability?: string;
+  readonly structuredView?: string;
+  readonly structuredViewCapability?: string;
 }
 
 const object = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -49,10 +51,10 @@ export function decodeContextSources(value: unknown, operations: readonly Plugin
   const kinds = new Set<string>();
   return value.map((item, index) => {
     const field = `agent.contextSources[${index}]`;
-    if (!object(item) || !exact(item, ['kind', 'operation', 'directory', 'search', 'label', 'inventory', 'memberOwner', 'noteOwners', 'descriptor', 'ownerNotes'])) return fail(field);
+    if (!object(item) || !exact(item, ['kind', 'operation', 'directory', 'search', 'label', 'inventory', 'memberOwner', 'noteOwners', 'descriptor', 'ownerNotes', 'structuredView'])) return fail(field);
     if (typeof item.kind !== 'string' || !RESOURCE_KINDS.includes(item.kind as ResourceKind) || kinds.has(item.kind)) return fail(`${field}.kind`);
     // The content read or a question must be present: a bare kind answers nothing.
-    if (item.operation === undefined && item.directory === undefined && item.search === undefined && item.label === undefined && item.inventory === undefined && item.memberOwner === undefined && item.noteOwners === undefined && item.descriptor === undefined && item.ownerNotes === undefined) return fail(`${field}.operation`);
+    if (item.operation === undefined && item.directory === undefined && item.search === undefined && item.label === undefined && item.inventory === undefined && item.memberOwner === undefined && item.noteOwners === undefined && item.descriptor === undefined && item.ownerNotes === undefined && item.structuredView === undefined) return fail(`${field}.operation`);
     kinds.add(item.kind);
     // An operation the package does not declare, or a write one, cannot read.
     const named = (value: unknown): {name: string; capability: string} | undefined => {
@@ -61,7 +63,7 @@ export function decodeContextSources(value: unknown, operations: readonly Plugin
       if (operation === undefined || operation.access !== 'read') return undefined;
       return {name: operation.name, capability: operation.capability};
     };
-    const content = named(item.operation), directory = named(item.directory), search = named(item.search), label = named(item.label), inventory = named(item.inventory), memberOwner = named(item.memberOwner), noteOwners = named(item.noteOwners), descriptor = named(item.descriptor), ownerNotes = named(item.ownerNotes);
+    const content = named(item.operation), directory = named(item.directory), search = named(item.search), label = named(item.label), inventory = named(item.inventory), memberOwner = named(item.memberOwner), noteOwners = named(item.noteOwners), descriptor = named(item.descriptor), ownerNotes = named(item.ownerNotes), structuredView = named(item.structuredView);
     if (item.operation !== undefined && content === undefined) return fail(`${field}.operation`);
     if (item.directory !== undefined && directory === undefined) return fail(`${field}.directory`);
     if (item.search !== undefined && search === undefined) return fail(`${field}.search`);
@@ -71,6 +73,7 @@ export function decodeContextSources(value: unknown, operations: readonly Plugin
     if (item.noteOwners !== undefined && noteOwners === undefined) return fail(`${field}.noteOwners`);
     if (item.descriptor !== undefined && descriptor === undefined) return fail(`${field}.descriptor`);
     if (item.ownerNotes !== undefined && ownerNotes === undefined) return fail(`${field}.ownerNotes`);
+    if (item.structuredView !== undefined && structuredView === undefined) return fail(`${field}.structuredView`);
     return {kind: item.kind as ResourceKind, ...(content === undefined ? {} : {operation: content.name, capability: content.capability}),
       ...(directory === undefined ? {} : {directory: directory.name, directoryCapability: directory.capability}),
       ...(search === undefined ? {} : {search: search.name, searchCapability: search.capability}),
@@ -79,6 +82,7 @@ export function decodeContextSources(value: unknown, operations: readonly Plugin
       ...(memberOwner === undefined ? {} : {memberOwner: memberOwner.name, memberOwnerCapability: memberOwner.capability}),
       ...(noteOwners === undefined ? {} : {noteOwners: noteOwners.name, noteOwnersCapability: noteOwners.capability}),
       ...(descriptor === undefined ? {} : {descriptor: descriptor.name, descriptorCapability: descriptor.capability}),
-      ...(ownerNotes === undefined ? {} : {ownerNotes: ownerNotes.name, ownerNotesCapability: ownerNotes.capability})};
+      ...(ownerNotes === undefined ? {} : {ownerNotes: ownerNotes.name, ownerNotesCapability: ownerNotes.capability}),
+      ...(structuredView === undefined ? {} : {structuredView: structuredView.name, structuredViewCapability: structuredView.capability})};
   });
 }

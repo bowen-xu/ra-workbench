@@ -2,7 +2,6 @@
 import type {PluginDataError} from '../../data-interface/plugin-resources.mts';
 import {SafeDatabaseError} from '../../runtime-plugins/native/safe-database-error.mts';
 import {AiError} from '../error.mts';
-import type {KnowledgeError} from '../knowledge-contracts.mts';
 export interface DecisionOrigin {readonly packageKey: string; readonly instanceId: string; readonly nativeRequestId: string}
 export type FailureCause = {readonly kind: 'original' | 'sourceReadUnavailable'}
   | {readonly kind: 'nativeRejection'; readonly origin: DecisionOrigin}
@@ -37,9 +36,8 @@ export class Flow<E, P = never> extends Error {
   }
   intoStatic(this: Flow<E, never>): E {if (this.value.kind === 'need') throw new Error('infallible validation cannot pause'); return this.value.failure.error;}
   static fromAiError<P = never>(error: AiError): Flow<AiError, P> {
-    const sql = error.kind === 'Database' ? error.databaseError : error.kind === 'Knowledge' && error.knowledgeError?.kind === 'Database' ? error.knowledgeError.databaseError : undefined;
+    const sql = error.kind === 'Database' ? error.databaseError : undefined;
     return Flow.fail(new Failure(error, sql === undefined ? FailureCause.Original : FailureCause.SourceDatabase(SafeDatabaseError.sql('execution', sql))));
   }
   static fromSql<P = never>(error: Error): Flow<AiError, P> {return Flow.fromAiError(AiError.fromDatabase(error));}
-  static fromKnowledge<P = never>(error: KnowledgeError): Flow<AiError, P> {return Flow.fromAiError(AiError.fromKnowledge(error));}
 }

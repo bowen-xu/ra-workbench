@@ -18,7 +18,7 @@ async function entries(directory: string, prefix = ''): Promise<string[]> {
 }
 const files = await entries(directory);
 if (JSON.stringify(files) !== JSON.stringify(['locking.test.mjs', 'models-install.test.mjs', 'overlay-large.test.mjs',
-  'parse-input/input.test.mjs', 'preparation/preparation.test.mjs'])) throw new Error('CORE_DOCLING_ORIGINAL_INVENTORY_MISMATCH');
+  'preparation/preparation.test.mjs'])) throw new Error('CORE_DOCLING_ORIGINAL_INVENTORY_MISMATCH');
 execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--test-concurrency=1', '--test-timeout=45000',
   ...files.map(file => path.join(directory, file)), path.join(root, 'services/core/lib/tests/contracts/docling-typed-columns.test.mjs')],
 {cwd: root, stdio: 'inherit', env: {...process.env, RA_CORE_TEST_SQL_ADAPTER: 'worker'}});

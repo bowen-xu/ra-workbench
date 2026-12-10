@@ -53,14 +53,14 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   try {await validateRequiredEngine();} catch (cause) {throw String(cause);}
   startupMark('semantic-engine-validated');
   let store: AppStore;
-  try {store = await resources.openStore(app, await runtimePlugins.attachPluginData(runtime, await runtimePlugins.attachNoteTrace(runtime, sources())));} catch (cause) {throw String(cause);}
+  try {store = await resources.openStore(app, await runtimePlugins.attachPluginData(runtime, sources()));} catch (cause) {throw String(cause);}
   runtime.pluginData.attach(store);
   startupMark('store-opened');
   store = await runtimePlugins.attachWritingContext(runtime, store);
   startupMark('writing-context-attached');
   app.manage('BrowserConnector', await startBrowserCapture(app, store.clone(), runtime.pluginData));
   startupMark('browser-capture-started');
-  try {await installDefaults(store.agentConfigurationDirectory());} catch (cause) {throw `无法初始化应用内置技能：${cause}`;}
+  try {await installDefaults(store.agentConfigurationDirectory(), store.systemDocuments());} catch (cause) {throw `无法初始化应用内置技能：${cause}`;}
   startupMark('defaults-installed');
   try {await SqliteSteeringStore.reconcileStartup(store);} catch (cause) {throw `Agent steering startup reconciliation failed: ${cause}`;}
   startupMark('steering-reconciled');

@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import {test as runTest, type TestFn} from 'node:test';
-import path from 'node:path';
 import {AsyncMutex, AsyncRwLock} from '../../src/storage/synchronization.mts';
-import {LiteratureTraceService} from '../../src/runtime-plugins/literature-trace/service.mts';
-import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
-import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
 
 function test(name: string, action: TestFn) {return runTest(name, {timeout: 3000}, action);}
 async function rejected(action: () => Promise<unknown>): Promise<unknown> {try {await action();} catch (cause) {return cause;} return assert.fail('expected failure');}
@@ -144,52 +140,4 @@ test('RwLock write disposal releases waiting readers on an original failure', as
   const lock = new AsyncRwLock(), cause = Symbol('original writer unwind');
   assert.equal(await rejected(async () => {await using held = await lock.write(); await Promise.resolve(); throw cause;}), cause);
   using reading = await lock.read(); assert.equal(reading.value, undefined);
-});
-
-test('the actual LiteratureTraceService exposes this same host mutex and its shared busy state', async t => {
-  const catalog = new RuntimePluginCatalog(path.resolve('.tmp/unused-host-lock-catalog'));
-  t.after(() => catalog[Symbol.asyncDispose]());
-  const owner = new LiteratureTraceService(catalog); assert.ok(owner.hostMutex instanceof AsyncMutex);
-  const held = owner.hostMutex.tryAcquire(); assert.ok(held); assert.equal(owner.hostMutex.tryAcquire(), null);
-  const pending = owner.hostMutex.acquire(); held.release(); assert.equal(owner.hostMutex.tryAcquire(), null);
-  using next = await pending; assert.equal(next.value, undefined); assert.equal(owner.host, null);
-});
-
-test('the actual service stopping error releases a borrowed host lease without poisoning the mutex', async t => {
-  const catalog = new RuntimePluginCatalog(path.resolve('.tmp/unused-stopped-host-lock-catalog'));
-  t.after(() => catalog[Symbol.asyncDispose]()); const owner = new LiteratureTraceService(catalog); owner.stopping = true;
-  const cause = await rejected(() => owner.hostMutex.run(async () => owner.available()));
-  assert.ok(cause instanceof NativeHostError); assert.equal(cause.code, 'plugin_host_stopping');
-  using free = owner.hostMutex.tryAcquire(); assert.ok(free); assert.equal(owner.host, null);
-});
-
-for (const queued of [false, true]) test(`actual decide rejects immediately when another host operation is ${queued ? 'queued' : 'held'}`, async t => {
-  const catalog = new RuntimePluginCatalog(path.resolve('.tmp/unused-decide-lock-catalog'));
-  t.after(() => catalog[Symbol.asyncDispose]()); const owner = new LiteratureTraceService(catalog);
-  const held = await owner.hostMutex.acquire(), waiting = queued ? owner.hostMutex.acquire() : null;
-  let hostCalls = 0, observed: unknown;
-  const unexpected = LiteratureTraceService.error('synthetic_unexpected_host', 'host must not start while busy');
-  t.mock.method(owner, 'ensureHost', async () => {hostCalls++; throw unexpected;});
-  if (queued) held.release();
-  const pending = owner.decide('original-package', {query: 'original query', row: null}).catch(cause => {observed = cause;});
-  try {
-    await Promise.resolve();
-    assert.ok(observed instanceof NativeHostError, 'busy result must arrive before the existing owner releases');
-    assert.equal(observed.code, 'plugin_host_busy'); assert.equal(observed.packageKey, 'original-package');
-    assert.equal(hostCalls, 0); assert.equal(owner.host, null);
-  } finally {held.release(); if (waiting) (await waiting).release(); await pending;}
-  assert.equal(hostCalls, 0); using free = owner.hostMutex.tryAcquire(); assert.ok(free);
-});
-
-test('actual decide releases its host guard after a typed host failure and accepts the next request', async t => {
-  const catalog = new RuntimePluginCatalog(path.resolve('.tmp/unused-decide-failure-catalog'));
-  t.after(() => catalog[Symbol.asyncDispose]()); const owner = new LiteratureTraceService(catalog);
-  const cause = LiteratureTraceService.error('synthetic_host_failure', 'synthetic host preparation failed'); let calls = 0;
-  t.mock.method(owner, 'ensureHost', async () => {calls++; throw cause;});
-  for (let i = 0; i < 2; i++) {
-    assert.equal(await rejected(() => owner.decide('same-package', {query: 'original query', row: null})), cause);
-    assert.equal(cause.packageKey, 'same-package'); assert.equal(owner.host, null);
-    using free = owner.hostMutex.tryAcquire(); assert.ok(free);
-  }
-  assert.equal(calls, 2);
 });

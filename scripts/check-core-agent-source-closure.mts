@@ -13,7 +13,6 @@ const helperPaths = [
   'services/core/tests/original/agent/writing-submission-original/execution-original-concurrency-node.mts',
   'services/core/tests/original/runtime-plugins/project-role/sqlite-fixture-backup-node.mts',
   'services/core/tests/original/runtime-plugins/native/staging-platform-node.mts',
-  'services/core/tests/original/runtime-plugins/literature-trace/save-original-platform-node.mts',
 ] as const;
 for (const relative of helperPaths) await access(path.join(root, relative));
 const physicalBindingContract = 'services/core/tests/original/agent/execution-original/original-arc-contract.mts';

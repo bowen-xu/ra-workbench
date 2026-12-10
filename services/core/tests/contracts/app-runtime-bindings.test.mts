@@ -3,7 +3,7 @@ import {test, type TestContext} from 'node:test';
 import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {configure, attachNoteTrace, attachWritingContext, DIRECTORY_VARIABLE, type RuntimePluginPlatform, type CoreAsset} from '../../src/app/runtime-plugins.mts';
+import {configure, attachWritingContext, DIRECTORY_VARIABLE, type RuntimePluginPlatform, type CoreAsset} from '../../src/app/runtime-plugins.mts';
 import {RuntimePluginError} from '../../src/runtime-plugins/index.mts';
 import {Binding} from '../../src/runtime-plugins/project-files/context.mts';
 import {sources} from '../../src/app/core-sources.mts';
@@ -31,7 +31,7 @@ function harness(t: TestContext) {
     configuredHeaders: {'x-synthetic-core': 'present'}, report(message) {reports.push(message);},
   };
   const app = configure(platform);
-  t.after(async () => {await app.literatureTrace.shutdown(); await app.nativePreview.shutdown(); await app.catalog[Symbol.asyncDispose]();});
+  t.after(async () => {await app.nativePreview.shutdown(); await app.catalog[Symbol.asyncDispose]();});
   return {app, reports, resolutions, shared, async request(url: string, method = 'GET', headers?: HeadersInit) {
     assert.ok(handler); const init: RequestInit = {method}; if (headers !== undefined) init.headers = headers; return handler(new Request(url, init));
   }};
@@ -67,13 +67,14 @@ test('production package handler preserves known resource status and identity an
 });
 
 test('optional startup binding reports known catalog errors and leaves foreign failures intact', async t => {
-  const h = harness(t), selected = sources(), known = RuntimePluginError.new('runtime_plugin_root_invalid', 'safe catalog cause');
+  const h = harness(t), known = RuntimePluginError.new('runtime_plugin_root_invalid', 'safe catalog cause');
+  const fakeStore = {} as AppStore;
   const discover = t.mock.method(h.app.catalog, 'discover', async () => {throw known;});
-  assert.equal(await attachNoteTrace(h.app, selected), selected);
+  assert.equal(await attachWritingContext(h.app, fakeStore), fakeStore);
   assert.match(h.reports[0] ?? '', /runtime_plugin_root_invalid.*safe catalog cause/u);
   discover.mock.restore(); const unknown = new Error('unexpected discovery invariant');
   t.mock.method(h.app.catalog, 'discover', async () => {throw unknown;});
-  await assert.rejects(attachNoteTrace(h.app, selected), cause => cause === unknown);
+  await assert.rejects(attachWritingContext(h.app, fakeStore), cause => cause === unknown);
 });
 
 test('App composition installs the original writing Binding', async t => {

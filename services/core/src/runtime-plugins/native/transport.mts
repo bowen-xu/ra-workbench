@@ -7,7 +7,7 @@ import * as projects from '@research-assistant/workbench-backend-sdk/project-fil
 import type {Input as ProjectInput, Output as ProjectOutput} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {CatalogInput, CatalogOutput, CatalogOperation} from '@research-assistant/workbench-backend-sdk/catalog';
 import {OutputStream, PipeProcess, type PipeInput, type ProcessError, type ProcessSpec} from '../../agent/process.mts';
-import {InputCleanup, type InputLease} from '../literature-trace/input.mts';
+import {InputCleanup, type InputLease} from './input.mts';
 import {NativeHostError, NativeTerminationDiagnostic} from './diagnostics.mts';
 import {NativeProfile} from './profile.mts';
 import type {StagedHost} from './package.mts';
