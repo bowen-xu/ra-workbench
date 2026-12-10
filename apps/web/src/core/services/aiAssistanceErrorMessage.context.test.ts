@@ -32,12 +32,12 @@ describe("ordinary context preparation provenance", () => {
 
   it("keeps SQL uncertainty classification together with consumed catalog diagnostics", () => {
     const value = failure({kind: "nativeFailure", error: {
-      pluginId: "project_fixture", code: "writing_file_kind_policy_invalid", message: "固定路径规则读取失败。",
-      packageKey: "b".repeat(64), dataError: {code: "writing_scope_source_unavailable", resourceId: "project.sources.file-kinds",
+      pluginId: "project_fixture", code: "workspace_file_kind_policy_invalid", message: "固定路径规则读取失败。",
+      packageKey: "b".repeat(64), dataError: {code: "workspace_scope_source_unavailable", resourceId: "project.sources.file-kinds",
         resourceVersion: 1, phase: "resource", safeCause: "resource_hash_mismatch", sqliteCode: "AuthorizationForStatementDenied", sqliteExtendedCode: 23},
     }}, "DATA_SQL_RECOVERY_REQUIRED");
     const message = aiAssistanceErrorMessage(value);
-    for (const part of ["DATA_SQL_RECOVERY_REQUIRED", "writing_file_kind_policy_invalid", "writing_scope_source_unavailable",
+    for (const part of ["DATA_SQL_RECOVERY_REQUIRED", "workspace_file_kind_policy_invalid", "workspace_scope_source_unavailable",
       "project.sources.file-kinds", "resourceVersion=1", "resource_hash_mismatch", "sqliteExtendedCode=23"]) {
       expect(message).toContain(part);
     }

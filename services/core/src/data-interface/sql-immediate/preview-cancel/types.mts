@@ -14,7 +14,7 @@ export function identity(command: CancelPreviewIntent): ReceiptIdentity {
     || command.expectedQueueRevision >= 9007199254740991n) throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(command.requestId, undefined, 'validate', 'invalid_queue_cancel_identity'));
   let bytes;
   try {bytes = encodeJsonValue({kind: CANCEL_PREVIEW_KIND, version: 1n, operation: command.requestId, conversation: command.conversationId,
-    manuscript: command.manuscriptId, input: command.inputId, preview: command.previewRequestId, queue_revision: command.expectedQueueRevision});}
+    workspaceResource: command.manuscriptId, input: command.inputId, preview: command.previewRequestId, queue_revision: command.expectedQueueRevision});}
   catch {throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(command.requestId, undefined, 'validate', 'queue_cancel_encoding_failed'));}
   return {operationId: command.requestId, kind: CANCEL_PREVIEW_KIND, version: 1, fingerprint: createHash('sha256').update(bytes).digest()};
 }

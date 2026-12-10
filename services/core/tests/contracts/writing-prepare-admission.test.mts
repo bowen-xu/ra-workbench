@@ -17,11 +17,11 @@ import {WorkspaceStorageError, WorkspaceSubmissionError} from '../../src/agent/w
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.mts';
 import {Flow} from '../../src/ai/structured-resource-validation/flow.mts';
 import type {Connection} from '../../src/storage/connection.mts';
-const operation = '10000000-0000-4000-8000-000000000001', conversation = '10000000-0000-4000-8000-000000000002', manuscript = '10000000-0000-4000-8000-000000000003';
+const operation = '10000000-0000-4000-8000-000000000001', conversation = '10000000-0000-4000-8000-000000000002', workspaceResource = '10000000-0000-4000-8000-000000000003';
 const fence = {epoch: '10000000-0000-4000-8000-000000000004', position: 0n};
 const digest = (value: string): string => createHash('sha256').update(value).digest('hex');
 function intent(text = ' Explain🙂 ', revision: bigint | null = null): WorkspacePrepareIntent {
-  return new WorkspacePrepareIntent({conversationId: conversation, requestId: operation, text, context: {manuscriptId: manuscript, files: []},
+  return new WorkspacePrepareIntent({conversationId: conversation, requestId: operation, text, context: {manuscriptId: workspaceResource, files: []},
     userInput: [], resources: [], retrieval: null, model: null, sessionConfig: null, turnConfig: null}, revision);
 }
 function failed(cause: unknown, kind: string, reason: string): boolean {
@@ -43,7 +43,7 @@ class SelectedSource extends WorkspaceContextReader {
 test('writing intent retains original canonical Value bytes for regular and compact purpose', () => {
   for (const [text, revision] of [[' Explain🙂 ', null], ['/compact', 0n]] as const) {
     const command = intent(text, revision), purpose = revision === null ? '{"type":"regular"}' : '{"expectedRevision":0,"type":"compact"}';
-    const value = `{"purpose":${purpose},"request":{"context":{"files":[],"manuscriptId":"${manuscript}"},"conversationId":"${conversation}","model":null,"requestId":"${operation}","resources":[],"retrieval":null,"sessionConfig":null,"text":${JSON.stringify(text)},"turnConfig":null,"userInput":[]},"schemaVersion":1}`;
+    const value = `{"purpose":${purpose},"request":{"context":{"files":[],"manuscriptId":"${workspaceResource}"},"conversationId":"${conversation}","model":null,"requestId":"${operation}","resources":[],"retrieval":null,"sessionConfig":null,"text":${JSON.stringify(text)},"turnConfig":null,"userInput":[]},"schemaVersion":1}`;
     assert.equal(identity(command).fingerprint.toString('hex'), digest('agent.writing.submission.prepare:1:' + value));
   }
   assert.throws(() => identity(intent('/compact', 9007199254740992n)), cause => cause instanceof SqlImmediateFailure && cause.reason instanceof CatalogError);
@@ -54,9 +54,9 @@ test('storage errors retain exact SQL failure while SDK context and submission e
   const command = intent(), inner = new SqlImmediateFailure('Conflict', SqlImmediateDiagnostic.forOperation(operation, fence, 'original', 'synthetic'));
   assert.equal(materializationError(command, fence, new WorkspaceSubmissionError('Storage', new WorkspaceStorageError(inner))), inner);
   const context = materializationError(command, fence, new WorkspaceSubmissionError('Context', 'budget'));
-  assert.equal(context.kind, 'Invalid'); assert.equal(context.diagnostic()?.safeCause, 'writing_context_budget_exceeded');
+  assert.equal(context.kind, 'Invalid'); assert.equal(context.diagnostic()?.safeCause, 'workspace_context_budget_exceeded');
   const input = materializationError(command, fence, new WorkspaceSubmissionError('Input', new SubmissionError('Corrupt')));
-  assert.equal(input.kind, 'Corrupt'); assert.equal(input.diagnostic()?.safeCause, 'writing_input_corrupt');
+  assert.equal(input.kind, 'Corrupt'); assert.equal(input.diagnostic()?.safeCause, 'workspace_input_corrupt');
   const unknown = new Error('synthetic unexpected payload');
   assert.throws(() => materializationError(command, fence, unknown), cause => cause === unknown);
 });
@@ -94,7 +94,7 @@ test('original Waiting reader releases a context need only after original transa
 test('context budget rejection remains invalid input and leaves the owner usable without a proof', async t => {
   const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
   class Budget extends SelectedSource {override async selected(): Promise<readonly ContextText[]> {throw Flow.original('budget');}}
-  await assert.rejects(f.db.prepareWorkspaceContext(f.intent, f.source(), new Budget()), cause => failed(cause, 'Invalid', 'writing_context_budget_exceeded'));
+  await assert.rejects(f.db.prepareWorkspaceContext(f.intent, f.source(), new Budget()), cause => failed(cause, 'Invalid', 'workspace_context_budget_exceeded'));
   assert.equal(f.sql.inTransaction, false); assert.equal(await f.count('data_sql_operation_receipts'), 0);
   await f.db.withGuard(async () => {});
 });
@@ -111,7 +111,7 @@ test('source and intent mismatch is refused before materialization or publicatio
 test('missing selected domain source stays explicit and never fabricates preparation or consumes trace', async t => {
   const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
   await assert.rejects(f.prepare(), cause => cause instanceof SqlImmediateFailure && cause.kind === 'Unavailable'
-    && cause.diagnostic()?.safeCause === 'writing_context_source_unavailable');
+    && cause.diagnostic()?.safeCause === 'workspace_context_source_unavailable');
   assert.equal(await f.trace(), 'previewed'); assert.equal(await f.count('agent_submissions'), 0);
   assert.equal(await f.count('data_sql_operation_receipts'), 0); await f.db.withGuard(async () => {});
 });
@@ -144,7 +144,7 @@ test('writing preparation status keeps original poison classification and makes 
   const before = await f.db.owner!.inspect(), cause = new MutexUnwind('synthetic SQL unwind');
   await assert.rejects(f.db.raw.run(async () => {throw cause;}), error => error === cause);
   await assert.rejects(f.db.workspacePrepareStatus(f.intent), error => error instanceof SqlImmediateFailure && error.kind === 'Corrupt'
-    && error.diagnostic()?.phase === 'writing-prepare-status' && error.diagnostic()?.safeCause === 'sql_mutex_poisoned');
+    && error.diagnostic()?.phase === 'workspace-prepare-status' && error.diagnostic()?.safeCause === 'sql_mutex_poisoned');
   assert.deepEqual(await f.db.owner!.inspect(), before); assert.equal(f.sql.inTransaction, false);
 });
 
@@ -158,7 +158,7 @@ test('writing replay blocks its owner when the SQL mutex poisons after admission
       return action(guard);
     }));
   try {await assert.rejects(f.db.replayWorkspacePrepare(f.intent), error => error instanceof SqlImmediateFailure && error.kind === 'Corrupt'
-    && error.diagnostic()?.phase === 'writing-prepare-replay' && error.diagnostic()?.safeCause === 'sql_mutex_poisoned');}
+    && error.diagnostic()?.phase === 'workspace-prepare-replay' && error.diagnostic()?.safeCause === 'sql_mutex_poisoned');}
   finally {hook.mock.restore();}
   assert.equal((await owner.inspect()).blocked, true); assert.equal(f.sql.inTransaction, false);
   assert.equal((await f.sql.get('select count(*) as count from data_sql_operation_receipts'))?.count, 0);

@@ -25,26 +25,26 @@ import type {WorkspacePrepareIntent, WorkspacePrepareSource} from './types.mts';
 export function materializationError(command: WorkspacePrepareIntent, fence: ReadFence | undefined, cause: unknown): SqlImmediateFailure {
   if (!(cause instanceof workspaceSubmission.WorkspaceSubmissionError)) throw cause;
   if (cause.kind === 'Storage') {if (!(cause.original instanceof workspaceSubmission.WorkspaceStorageError)) throw cause.original; return cause.original.intoInner();}
-  if (cause.kind === 'Sql') return receipts.storage(command.operation(), fence, 'writing-prepare-materialize', cause.original);
-  let classification: SqlFailureKind = 'Unavailable'; let reason = 'writing_preparation_unavailable';
-  if (cause.kind === 'Unbound') {classification = 'Invalid'; reason = 'writing_binding_unavailable';}
+  if (cause.kind === 'Sql') return receipts.storage(command.operation(), fence, 'workspace-prepare-materialize', cause.original);
+  let classification: SqlFailureKind = 'Unavailable'; let reason = 'workspace_preparation_unavailable';
+  if (cause.kind === 'Unbound') {classification = 'Invalid'; reason = 'workspace_binding_unavailable';}
   else if (cause.kind === 'Context') {
     if (!isWorkspaceContextError(cause.original)) throw cause.original;
-    const values: Record<WorkspaceContextError, readonly [SqlFailureKind, string]> = {conflict: ['Conflict','writing_context_changed'], invalidInput: ['Invalid','writing_context_invalid'],
-      budget: ['Invalid','writing_context_budget_exceeded'], unavailable: ['Unavailable','writing_context_source_unavailable']};
+    const values: Record<WorkspaceContextError, readonly [SqlFailureKind, string]> = {conflict: ['Conflict','workspace_context_changed'], invalidInput: ['Invalid','workspace_context_invalid'],
+      budget: ['Invalid','workspace_context_budget_exceeded'], unavailable: ['Unavailable','workspace_context_source_unavailable']};
     [classification, reason] = values[cause.original];
   } else if (cause.kind === 'Input') {
     if (!(cause.original instanceof SubmissionError)) throw cause.original;
-    const values: Partial<Record<SubmissionError['code'], readonly [SqlFailureKind, string]>> = {Conflict: ['Conflict','writing_input_changed'], InvalidInput: ['Invalid','writing_input_invalid'], Corrupt: ['Corrupt','writing_input_corrupt']};
+    const values: Partial<Record<SubmissionError['code'], readonly [SqlFailureKind, string]>> = {Conflict: ['Conflict','workspace_input_changed'], InvalidInput: ['Invalid','workspace_input_invalid'], Corrupt: ['Corrupt','workspace_input_corrupt']};
     const selected = values[cause.original.code]; if (selected) [classification, reason] = selected;
   } else if (cause.kind === 'Instructions') {
     if (!(cause.original instanceof InstructionReadError)) throw cause.original;
-    const values: Partial<Record<InstructionReadError['kind'], readonly [SqlFailureKind, string]>> = {Unauthorized: ['Conflict','writing_instructions_unauthorized'], InvalidScope: ['Invalid','writing_instructions_scope_invalid'],
-      Budget: ['Invalid','writing_instructions_budget_exceeded'], Encoding: ['Invalid','writing_instructions_encoding_invalid']};
+    const values: Partial<Record<InstructionReadError['kind'], readonly [SqlFailureKind, string]>> = {Unauthorized: ['Conflict','workspace_instructions_unauthorized'], InvalidScope: ['Invalid','workspace_instructions_scope_invalid'],
+      Budget: ['Invalid','workspace_instructions_budget_exceeded'], Encoding: ['Invalid','workspace_instructions_encoding_invalid']};
     const selected = values[cause.original.kind]; if (selected) [classification, reason] = selected;
-    else reason = 'writing_instructions_unavailable';
+    else reason = 'workspace_instructions_unavailable';
   }
-  return new SqlImmediateFailure(classification, diagnostic(command.operation(), fence, 'writing-prepare-materialize', reason));
+  return new SqlImmediateFailure(classification, diagnostic(command.operation(), fence, 'workspace-prepare-materialize', reason));
 }
 export async function prepareIn(transaction: Connection, command: WorkspacePrepareIntent, source: WorkspacePrepareSource,
   fence: ReadFence, writing?: WorkspaceContextReader): Promise<SubmissionRecord> {
@@ -64,16 +64,16 @@ export async function prepareIn(transaction: Connection, command: WorkspacePrepa
     try {record = await submissions.insertInSql(transaction, command.conversation(), command.operation(), input);}
     catch (cause) {
       if (!(cause instanceof SqlRepositoryError)) throw cause;
-      if (cause.kind === 'Sql') throw receipts.storage(command.operation(), fence, 'writing-prepare-record', cause.original);
+      if (cause.kind === 'Sql') throw receipts.storage(command.operation(), fence, 'workspace-prepare-record', cause.original);
       throw materializationError(command, fence, new workspaceSubmission.WorkspaceSubmissionError('Input', cause.original));
     }
-    try {workspaceSubmission.validateScope(record, command.manuscript());}
-    catch (cause) {if (!(cause instanceof workspaceSubmission.WorkspaceSubmissionError)) throw cause; throw new SqlImmediateFailure('Invalid', diagnostic(command.operation(), fence, 'writing-prepare-scope', 'writing_context_scope_invalid'));}
+    try {workspaceSubmission.validateScope(record, command.workspaceResource());}
+    catch (cause) {if (!(cause instanceof workspaceSubmission.WorkspaceSubmissionError)) throw cause; throw new SqlImmediateFailure('Invalid', diagnostic(command.operation(), fence, 'workspace-prepare-scope', 'workspace_context_scope_invalid'));}
     try {await freezeGrantsSql(transaction, source.store, record);}
     catch (cause) {
       if (!(cause instanceof SqlRepositoryError)) throw cause;
-      if (cause.kind === 'Sql') throw receipts.storage(command.operation(), fence, 'writing-prepare-grants', cause.original);
-      throw new SqlImmediateFailure('Unavailable', diagnostic(command.operation(), fence, 'writing-prepare-grants', 'writing_grants_unavailable'));
+      if (cause.kind === 'Sql') throw receipts.storage(command.operation(), fence, 'workspace-prepare-grants', cause.original);
+      throw new SqlImmediateFailure('Unavailable', diagnostic(command.operation(), fence, 'workspace-prepare-grants', 'workspace_grants_unavailable'));
     }
     try {await workspaceSubmission.freezeCompactionIn(transaction, record, command.compactRevision);}
     catch (cause) {throw materializationError(command, fence, cause);}

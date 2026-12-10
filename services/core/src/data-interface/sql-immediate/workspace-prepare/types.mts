@@ -15,7 +15,7 @@ export class WorkspacePrepareIntent {
   constructor(readonly request: PrepareRequest, readonly compactRevision: bigint | null) {}
   operation(): string {return this.request.requestId;}
   conversation(): string {return this.request.conversationId;}
-  manuscript(): string {return this.request.context.manuscriptId;}
+  workspaceResource(): string {return this.request.context.manuscriptId;}
 }
 export class WorkspacePrepareSource {
   constructor(readonly store: AppStore, readonly request: WorkspaceSubmissionRequest, readonly model: FrozenWorkspaceModel, readonly confirmed: ConfirmedWorkspace) {}
@@ -24,7 +24,7 @@ export type WorkspacePrepareStatus = {readonly kind: 'committed'; readonly recor
   | {readonly kind: 'notFound'} | {readonly kind: 'unconfirmed'; readonly detail: SqlImmediateDiagnostic};
 export function identity(command: WorkspacePrepareIntent): ReceiptIdentity {
   const nil = '00000000-0000-0000-0000-000000000000';
-  if ([command.operation(), command.conversation(), command.manuscript()].includes(nil)
+  if ([command.operation(), command.conversation(), command.workspaceResource()].includes(nil)
     || (command.compactRevision !== null && (command.compactRevision < 0n || command.compactRevision > 9007199254740991n))
     || !rustTrim(command.request.text) || Buffer.byteLength(command.request.text) > 1048576
     || (command.compactRevision !== null && rustTrim(command.request.text) !== '/compact')) throw new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));

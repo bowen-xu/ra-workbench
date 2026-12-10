@@ -12,9 +12,9 @@ import {executeEdit, readEditStatus} from '../../src/agent/queue-contract/operat
 import {WorkerRetention} from '../../src/agent/repository/catalog/worker-retention.mts';
 import {integer} from '../../src/agent/repository/journal.mts';
 import {JournalCommand} from '../../src/data-interface/journal/command.mts';
-const manuscript = '10000000-0000-4000-8000-000000000009';
+const workspaceResource = '10000000-0000-4000-8000-000000000009';
 const model = {providerId: 'fixture', modelId: 'synthetic', revision: null};
-function input(): SubmissionInput {return {text: 'frozen', userInput: [], skillInstructions: [], model, reasoningEffort: null, serviceTier: null, remoteCompactionV2: null, context: [{sourceId: 'manuscript', kind: 'manuscript', resourceId: manuscript, revision: 'synthetic:1', anchor: JSON.stringify({manuscriptId: manuscript}), text: 'synthetic manuscript'}], instructions: [], instructionConfigs: [], skills: []};}
+function input(): SubmissionInput {return {text: 'frozen', userInput: [], skillInstructions: [], model, reasoningEffort: null, serviceTier: null, remoteCompactionV2: null, context: [{sourceId: 'manuscript', kind: 'manuscript', resourceId: workspaceResource, revision: 'synthetic:1', anchor: JSON.stringify({manuscriptId: workspaceResource}), text: 'synthetic manuscript'}], instructions: [], instructionConfigs: [], skills: []};}
 async function stored(t: TestContext, queued = false) {
   const f = await fixture(t), id = randomUUID(); let record: SubmissionRecord;
   record = await f.database.withGuard(async guard => {
@@ -29,7 +29,7 @@ async function stored(t: TestContext, queued = false) {
       await guard.raw.exec('COMMIT'); return saved;
     } finally {if (guard.raw.inTransaction) await guard.raw.exec('ROLLBACK');}
   });
-  return {f, record, writing: {conversationId: conversation, manuscriptId: manuscript, requestId: operation, contextSnapshotId: record.context_snapshot_id, model, compactRevision: null}, queued: {conversationId: conversation, manuscriptId: manuscript, inputId: id, requestId: operation, expectedRevision: 2n, contextSnapshotId: record.context_snapshot_id, model, mode: 'deepSeekNonThinking' as const}};
+  return {f, record, writing: {conversationId: conversation, manuscriptId: workspaceResource, requestId: operation, contextSnapshotId: record.context_snapshot_id, model, compactRevision: null}, queued: {conversationId: conversation, manuscriptId: workspaceResource, inputId: id, requestId: operation, expectedRevision: 2n, contextSnapshotId: record.context_snapshot_id, model, mode: 'deepSeekNonThinking' as const}};
 }
 async function pending(f: Awaited<ReturnType<typeof fixture>>) {
   const count = integer((await f.sql.get('select durable_count from agent_conversations where id=?1', conversation))?.durable_count);
@@ -46,7 +46,7 @@ test('public queue edit and status use the same retained owner and frozen result
 });
 test('writing preparation remains historical and pending history is not drained by inspection', async t => {
   const {f, writing} = await stored(t); let status = await f.database.inspectWorkspaceStart(writing); assert.equal(status.kind, 'confirmed'); if (status.kind === 'confirmed') assert.equal(status.fact.kind, 'Prepared');
-  await pending(f); status = await f.database.inspectWorkspaceStart(writing); assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'writing_start_pending_history_unconfirmed');
+  await pending(f); status = await f.database.inspectWorkspaceStart(writing); assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'workspace_start_pending_history_unconfirmed');
   assert.equal((await f.sql.get('select durable_count from agent_conversations where id=?1', conversation))?.durable_count, 0);
 });
 test('writing start preserves its original terminal outcome even with a later accepted suffix', async t => {
@@ -63,12 +63,12 @@ test('writing and queued identity failures retain the canonical safe cause and r
 });
 test('a blocked owner cannot report a missing writing or queued start as confirmed absence', async t => {
   const f = await fixture(t); f.expectRecovery(); const owner = f.database.owner; assert.ok(owner); await owner.materializeGuard(async guard => {guard.block();});
-  const common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: manuscript, model};
+  const common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: workspaceResource, model};
   for (const status of [await f.database.inspectWorkspaceStart({...common, compactRevision: null}), await f.database.inspectQueueStart({...common, inputId: randomUUID(), expectedRevision: 0n, mode: 'deepSeekNonThinking'})]) {assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'owner_blocked_receipt_unconfirmed');}
 });
 test('a closed owner retains uncertainty about a missing writing or queued start', async t => {
   const f = await fixture(t); await f.database.shutdown();
-  const common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: manuscript, model};
+  const common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: workspaceResource, model};
   for (const status of [await f.database.inspectWorkspaceStart({...common, compactRevision: null}), await f.database.inspectQueueStart({...common, inputId: randomUUID(), expectedRevision: 0n, mode: 'deepSeekNonThinking'})]) {assert.equal(status.kind, 'unconfirmed'); if (status.kind === 'unconfirmed') assert.equal(status.detail.safeCause, 'owner_closed_receipt_unconfirmed');}
 });
 test('a submission start observes missing, running and terminal history through Core\'s own record, with no scope row of any package', async t => {
@@ -81,7 +81,7 @@ test('a submission start observes missing, running and terminal history through 
   status = await f.database.inspectSubmissionStart(request); assert.equal(status.kind, 'started'); if (status.kind === 'started') assert.equal(status.outcome, 'completed');
 });
 test('all start observers preserve unexpected SQL-lock exceptions', async t => {
-  const f = await fixture(t), original = Symbol('lock unwind'), common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: manuscript, model};
+  const f = await fixture(t), original = Symbol('lock unwind'), common = {conversationId: conversation, requestId: operation, contextSnapshotId: randomUUID(), manuscriptId: workspaceResource, model};
   const mocked = t.mock.method(f.database.raw, 'acquire', () => {throw original;});
   try {
     await assert.rejects(f.database.inspectWorkspaceStart({...common, compactRevision: null}), cause => cause === original);

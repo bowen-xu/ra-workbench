@@ -12,9 +12,9 @@ import {cancelQueuePreview} from '../../src/data-interface/sql-immediate/preview
 import {queuePreviewCancelStatus} from '../../src/data-interface/sql-immediate/preview-cancel/status.mts';
 import {checkPrepareProof} from '../../src/data-interface/sql-immediate/preview-cancel/compact.mts';
 import {readRetirementIn} from '../../src/data-interface/sql-immediate/preview-cancel/retirement.mts';
-import {fixture, writingFixture, rejected, command, state, record, conversation, manuscript, input, operation} from './queue-writing-boundaries-fixture.mts';
+import {fixture, writingFixture, rejected, command, state, record, conversation, workspaceResource, input, operation} from './queue-writing-boundaries-fixture.mts';
 const fence = {epoch: '10000000-0000-4000-8000-000000000010', position: 9007199254740993n};
-const read = {conversationId: conversation, manuscriptId: manuscript, inputId: input, requestId: command.previewRequestId};
+const read = {conversationId: conversation, manuscriptId: workspaceResource, inputId: input, requestId: command.previewRequestId};
 const encoded = (revision: bigint | string = 2n, version = 1n) => Buffer.from(encodeJsonValue([version, revision, ['cancelPreview', input, command.previewRequestId]])).toString();
 function recovery(cause: unknown): boolean {return cause instanceof DataError && cause.cause instanceof DataRuntimeError && cause.cause.code === 'data_recovery_required';}
 

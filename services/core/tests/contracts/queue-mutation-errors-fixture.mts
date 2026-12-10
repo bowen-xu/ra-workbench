@@ -10,10 +10,10 @@ import type {CancelPreviewIntent} from '../../src/data-interface/sql-immediate/p
 
 export const operation = '10000000-0000-4000-8000-000000000001';
 export const conversation = '10000000-0000-4000-8000-000000000002';
-export const manuscript = '10000000-0000-4000-8000-000000000003';
+export const workspaceResource = '10000000-0000-4000-8000-000000000003';
 export const input = '10000000-0000-4000-8000-000000000004';
-export const cancel: CancelPreviewIntent = {conversationId: conversation, manuscriptId: manuscript, requestId: operation, expectedQueueRevision: 1n, inputId: input, previewRequestId: '10000000-0000-4000-8000-000000000005'};
-export const prepare: QueuePreviewPrepareIntent = {conversationId: conversation, manuscriptId: manuscript, requestId: operation, inputId: input, expectedQueueRevision: 1n, requestJson: {synthetic: true}};
+export const cancel: CancelPreviewIntent = {conversationId: conversation, manuscriptId: workspaceResource, requestId: operation, expectedQueueRevision: 1n, inputId: input, previewRequestId: '10000000-0000-4000-8000-000000000005'};
+export const prepare: QueuePreviewPrepareIntent = {conversationId: conversation, manuscriptId: workspaceResource, requestId: operation, inputId: input, expectedQueueRevision: 1n, requestJson: {synthetic: true}};
 export const compact: PrepareIntent = {...prepare, expectedRevision: 0n, previousRequestId: null};
 export async function rejected(action: () => Promise<unknown>): Promise<unknown> {try {await action();} catch (cause) {return cause;} return assert.fail('expected rejection');}
 
@@ -32,8 +32,8 @@ CREATE TABLE data_operation_receipts(operation_id TEXT); CREATE TABLE data_journ
 CREATE TABLE agent_conversations(id TEXT,archived INTEGER); CREATE TABLE manuscripts(id TEXT,status TEXT);
 CREATE TABLE agent_conversation_bindings(conversation_id TEXT,resource_kind TEXT,resource_id TEXT);
 CREATE TABLE agent_input_queue_receipts(request_id TEXT,conversation_id TEXT,command_json TEXT,result_json TEXT);`);
-  await sql.run('INSERT INTO agent_conversations VALUES(?,0)', [conversation]); await sql.run("INSERT INTO manuscripts VALUES(?,'active')", [manuscript]);
-  await sql.run("INSERT INTO agent_conversation_bindings VALUES(?,'manuscript',?)", [conversation, manuscript]);
+  await sql.run('INSERT INTO agent_conversations VALUES(?,0)', [conversation]); await sql.run("INSERT INTO manuscripts VALUES(?,'active')", [workspaceResource]);
+  await sql.run("INSERT INTO agent_conversation_bindings VALUES(?,'manuscript',?)", [conversation, workspaceResource]);
   database = await Database.open(sql, log);
   return {get sql() {return sql;}, get database() {return database;},
     async reopen() {await database.owner?.close(false); await sql.close(); sql = await sqlite3.open(filename); sql.configure('integerMode', 'mixed'); database = await Database.open(sql, log);},

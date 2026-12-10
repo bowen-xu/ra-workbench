@@ -291,35 +291,35 @@ export class AppStore {
   executionWorkspaceSource() {return this.ports.executionWorkspaceSource ?? null;}
   workspaceCheckpointSource() {return this.ports.executionWorkspaceSource?.readCheckpoint ?? null;}
   snapshotExecutionWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: ExecutionWorkspaceRequest,
-    authorize: (scope: WorkspaceIdentity, manuscript: string) => void) {
+    authorize: (scope: WorkspaceIdentity, workspaceResource: string) => void) {
     authorize(scope, request.manuscriptId);
     const source = this.ports.executionWorkspaceSource;
     if (!source) throw 'unavailable' satisfies WorkspaceContextError;
     return source.snapshot(database, root, scope, request);
   }
-  checkAbsentWorkspaceFile(root: string, manuscript: string, filename: string) {return checkAbsent(root, manuscript, filename);}
-  checkUnregisteredWorkspaceFileIn(database: Connection, manuscript: string, filename: string) {
+  checkAbsentWorkspaceFile(root: string, workspaceResource: string, filename: string) {return checkAbsent(root, workspaceResource, filename);}
+  checkUnregisteredWorkspaceFileIn(database: Connection, workspaceResource: string, filename: string) {
     const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
-    return source.checkUnregistered(database, manuscript, filename);
+    return source.checkUnregistered(database, workspaceResource, filename);
   }
-  checkRegisteredWorkspaceFileIn(database: Connection, manuscript: string, filename: string, before: FileVersion) {
+  checkRegisteredWorkspaceFileIn(database: Connection, workspaceResource: string, filename: string, before: FileVersion) {
     const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
-    return source.checkRegistered(database, manuscript, filename, before);
+    return source.checkRegistered(database, workspaceResource, filename, before);
   }
-  registerCreatedWorkspaceFileIn(database: Connection, manuscript: string, filename: string, version: FileVersion) {
+  registerCreatedWorkspaceFileIn(database: Connection, workspaceResource: string, filename: string, version: FileVersion) {
     const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
-    return source.registerCreated(database, manuscript, filename, version);
+    return source.registerCreated(database, workspaceResource, filename, version);
   }
-  updateRegisteredWorkspaceFileIn(database: Connection, manuscript: string, filename: string, before: FileVersion, after: FileVersion | null) {
+  updateRegisteredWorkspaceFileIn(database: Connection, workspaceResource: string, filename: string, before: FileVersion, after: FileVersion | null) {
     const source = this.ports.executionWorkspaceSource; if (!source) throw 'unavailable' satisfies WorkspaceContextError;
-    return source.updateRegistered(database, manuscript, filename, before, after);
+    return source.updateRegistered(database, workspaceResource, filename, before, after);
   }
   materializeWorkspaceContextIn(database: Connection, request: WorkspaceContextRequest) {
     if (!this.ports.workspaceContextSource) throw 'unavailable' satisfies WorkspaceContextError;
     return this.ports.workspaceContextSource.selected(database, this.workspaceResourceDirectory(), request);
   }
-  materializeCurrentWorkspaceFileIn(database: Connection, manuscript: string, filename: string) {
+  materializeCurrentWorkspaceFileIn(database: Connection, workspaceResource: string, filename: string) {
     if (!this.ports.workspaceContextSource) throw 'unavailable' satisfies WorkspaceContextError;
-    return this.ports.workspaceContextSource.currentFile(database, this.workspaceResourceDirectory(), manuscript, filename);
+    return this.ports.workspaceContextSource.currentFile(database, this.workspaceResourceDirectory(), workspaceResource, filename);
   }
 }

@@ -24,9 +24,9 @@ export function source(): WorkspaceResourceSource {
 /** Static Core-owned context source used by the original test fixture. */
 export function contextSource(): WorkspaceContextSource {
   return {selected: (connection, root, request) => readSelected(connection, root, request),
-    currentFile: async (connection, root, manuscript, path) => readSelected(connection, root, {
-      manuscriptId: manuscript,
-      files: [{relativePath: path, expectedDiskSha256: await registeredHash(connection, manuscript, path), buffer: null, selection: null}],
+    currentFile: async (connection, root, workspaceResource, path) => readSelected(connection, root, {
+      manuscriptId: workspaceResource,
+      files: [{relativePath: path, expectedDiskSha256: await registeredHash(connection, workspaceResource, path), buffer: null, selection: null}],
     })};
 }
 
@@ -36,21 +36,21 @@ export function workspaceSource(): ExecutionWorkspaceSource {
       const files = await registeredFiles(connection, request.manuscriptId);
       return fromFiles(root, scope, request, files);
     },
-    checkUnregistered: async (connection, manuscript, path) => {
-      if (await registeredRow(connection, manuscript, path) !== undefined) throw 'conflict';
+    checkUnregistered: async (connection, workspaceResource, path) => {
+      if (await registeredRow(connection, workspaceResource, path) !== undefined) throw 'conflict';
     },
-    checkRegistered: async (connection, manuscript, path, before) => {
-      const row = await registeredRow(connection, manuscript, path);
+    checkRegistered: async (connection, workspaceResource, path, before) => {
+      const row = await registeredRow(connection, workspaceResource, path);
       if (row === undefined || row.sha256 !== before.sha256 || BigInt(row.byte_size) !== before.byte_size) throw 'conflict';
     },
-    registerCreated: async (connection, manuscript, path, actual) => {
-      await connection.run('insert into manuscript_files(manuscript_id,relative_path,file_kind,byte_size,sha256,modified_at) values(?1,?2,?3,?4,?5,\'now\')', [manuscript, path, fileKindPolicyIsTextPath(fileKinds(), path) ? 'tex' : 'other', actual.byte_size, actual.sha256]);
+    registerCreated: async (connection, workspaceResource, path, actual) => {
+      await connection.run('insert into manuscript_files(manuscript_id,relative_path,file_kind,byte_size,sha256,modified_at) values(?1,?2,?3,?4,?5,\'now\')', [workspaceResource, path, fileKindPolicyIsTextPath(fileKinds(), path) ? 'tex' : 'other', actual.byte_size, actual.sha256]);
     },
-    updateRegistered: async (connection, manuscript, path, before, actual) => {
-      const row = await registeredRow(connection, manuscript, path);
+    updateRegistered: async (connection, workspaceResource, path, before, actual) => {
+      const row = await registeredRow(connection, workspaceResource, path);
       if (row === undefined || row.sha256 !== before.sha256 || row.byte_size !== before.byte_size) throw 'conflict';
-      if (actual === null) await connection.run('delete from manuscript_files where manuscript_id=?1 and relative_path=?2', [manuscript, path]);
-      else await connection.run('update manuscript_files set byte_size=?3,sha256=?4,modified_at=\'now\' where manuscript_id=?1 and relative_path=?2', [manuscript, path, actual.byte_size, actual.sha256]);
+      if (actual === null) await connection.run('delete from manuscript_files where manuscript_id=?1 and relative_path=?2', [workspaceResource, path]);
+      else await connection.run('update manuscript_files set byte_size=?3,sha256=?4,modified_at=\'now\' where manuscript_id=?1 and relative_path=?2', [workspaceResource, path, actual.byte_size, actual.sha256]);
     },
     readCheckpoint: async () => null};
 }
@@ -81,27 +81,27 @@ async function readSelected(connection: Connection, root: string, request: Works
   return output;
 }
 
-async function registeredHash(connection: Connection, manuscript: string, path: string): Promise<string> {
+async function registeredHash(connection: Connection, workspaceResource: string, path: string): Promise<string> {
   try {
-    const row = await connection.get('select sha256 from manuscript_files where manuscript_id=?1 and relative_path=?2 and file_kind in (\'tex\',\'bib\',\'style\')', [manuscript, path]);
+    const row = await connection.get('select sha256 from manuscript_files where manuscript_id=?1 and relative_path=?2 and file_kind in (\'tex\',\'bib\',\'style\')', [workspaceResource, path]);
     if (typeof row?.sha256 !== 'string') throw new Error('missing');
     return row.sha256;
   } catch {throw 'unavailable';}
 }
 
 type RegisteredFile = {readonly relative_path: string; readonly kind: string; readonly byte_size: bigint; readonly sha256: string; readonly modified_at: string};
-async function registeredFiles(connection: Connection, manuscript: string): Promise<readonly {manuscriptId: string; relativePath: string; kind: string; sizeBytes: bigint; sha256: string; modifiedAt: string}[]> {
-  const rows = await connection.all('select relative_path,file_kind as kind,byte_size,sha256,modified_at from manuscript_files where manuscript_id=?1 order by relative_path', [manuscript]) as readonly RegisteredFile[];
-  return rows.map(row => ({manuscriptId: manuscript, relativePath: row.relative_path, kind: row.kind, sizeBytes: BigInt(row.byte_size), sha256: row.sha256, modifiedAt: row.modified_at}));
+async function registeredFiles(connection: Connection, workspaceResource: string): Promise<readonly {manuscriptId: string; relativePath: string; kind: string; sizeBytes: bigint; sha256: string; modifiedAt: string}[]> {
+  const rows = await connection.all('select relative_path,file_kind as kind,byte_size,sha256,modified_at from manuscript_files where manuscript_id=?1 order by relative_path', [workspaceResource]) as readonly RegisteredFile[];
+  return rows.map(row => ({manuscriptId: workspaceResource, relativePath: row.relative_path, kind: row.kind, sizeBytes: BigInt(row.byte_size), sha256: row.sha256, modifiedAt: row.modified_at}));
 }
-async function registeredRow(connection: Connection, manuscript: string, path: string): Promise<RegisteredFile | undefined> {
-  return await connection.get('select relative_path,file_kind as kind,byte_size,sha256,modified_at from manuscript_files where manuscript_id=?1 and relative_path=?2', [manuscript, path]) as RegisteredFile | undefined;
+async function registeredRow(connection: Connection, workspaceResource: string, path: string): Promise<RegisteredFile | undefined> {
+  return await connection.get('select relative_path,file_kind as kind,byte_size,sha256,modified_at from manuscript_files where manuscript_id=?1 and relative_path=?2', [workspaceResource, path]) as RegisteredFile | undefined;
 }
-async function listHostFiles(connection: Connection, manuscript: string): Promise<readonly WorkspaceResourceFile[]> {
+async function listHostFiles(connection: Connection, workspaceResource: string): Promise<readonly WorkspaceResourceFile[]> {
   try {
     const statement = await connection.prepare(readFileSync(fixture('project-files.v1.sql'), 'utf8'));
     try {
-      const rows = await allArrays(statement,[manuscript]);
+      const rows = await allArrays(statement,[workspaceResource]);
       return rows.map(row => {
         const relativePath = row[1], kind = row[2], sha256 = row[4];
         if (typeof relativePath !== 'string' || typeof kind !== 'string' || typeof sha256 !== 'string') throw 'unavailable';
@@ -110,11 +110,11 @@ async function listHostFiles(connection: Connection, manuscript: string): Promis
     } finally {await statement.finalize();}
   } catch {throw 'unavailable';}
 }
-async function listTextPaths(connection: Connection, manuscript: string): Promise<readonly string[]> {
+async function listTextPaths(connection: Connection, workspaceResource: string): Promise<readonly string[]> {
   try {
     const statement = await connection.prepare(readFileSync(fixture('project-context-text-paths.v1.sql'), 'utf8'));
     try {
-      const rows = await allArrays(statement,[manuscript]);
+      const rows = await allArrays(statement,[workspaceResource]);
       return rows.map(row => {const path = row[0]; if (typeof path !== 'string') throw 'unavailable'; return path;});
     } finally {await statement.finalize();}
   } catch {throw 'unavailable';}

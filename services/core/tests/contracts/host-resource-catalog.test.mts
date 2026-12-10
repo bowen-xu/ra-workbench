@@ -45,12 +45,12 @@ test('resource request keeps original camelCase wire fields and rejects unknown 
 });
 
 test('existing conversations retain exact binding while new drafts may select each original host kind', async t => {
-  const f = await fixture(t), noteId = randomUUID(), paper = randomUUID(), manuscript = randomUUID(), readingId = randomUUID();
+  const f = await fixture(t), noteId = randomUUID(), paper = randomUUID(), workspaceResource = randomUUID(), readingId = randomUUID();
   await note(f.sql, noteId); await insertReadingFixture(f.sql, readingId, 'Synthetic reading body');
   await f.sql.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values(?1,'journalArticle','Synthetic','now','now')", paper);
   await f.sql.run("insert into research_projects(id,title,summary,created_at) values('synthetic','Synthetic','','now')");
-  await f.sql.run("insert into manuscripts(id,project_id,title,root_path,created_at,updated_at) values(?1,'synthetic','Synthetic','main.tex','now','now')", manuscript);
-  for (const [kind, resourceId] of [['note', noteId], ['paper', paper], ['manuscript', manuscript], ['readingNote', readingId]]) {
+  await f.sql.run("insert into manuscripts(id,project_id,title,root_path,created_at,updated_at) values(?1,'synthetic','Synthetic','main.tex','now','now')", workspaceResource);
+  for (const [kind, resourceId] of [['note', noteId], ['paper', paper], ['manuscript', workspaceResource], ['readingNote', readingId]]) {
     await f.sql.run('delete from agent_conversation_bindings where conversation_id=?1', conversation);
     await f.sql.run('insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,?2,?3)', conversation, kind!, resourceId!);
     await authorize(withScope(f.store), {conversationId: conversation, kind: kind!, resourceId: resourceId!});
@@ -80,17 +80,17 @@ test('ordinary note selection keeps exact SQL revision and original context mate
 });
 
 test('manuscript callback preserves original pending input, file limit and text-only identities', async t => {
-  const f = await fixture(t), manuscript = randomUUID();
+  const f = await fixture(t), workspaceResource = randomUUID();
   // The resource is one the package has, or the scope of the conversation is not confirmed.
   await f.sql.run("insert into research_projects(id,title,summary,created_at) values('synthetic','Synthetic','','now') on conflict(id) do nothing");
-  await f.sql.run("insert into manuscripts(id,project_id,title,root_path,created_at,updated_at) values(?1,'synthetic','Synthetic','main.tex','now','now')", manuscript);
-  await f.sql.run("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,'manuscript',?2)", conversation, manuscript);
-  const request = {conversationId: conversation, kind: 'manuscript', resourceId: manuscript}, input = {kind: 'hostFiles' as const, manuscriptId: manuscript, rows: {columns: [], rows: []}};
+  await f.sql.run("insert into manuscripts(id,project_id,title,root_path,created_at,updated_at) values(?1,'synthetic','Synthetic','main.tex','now','now')", workspaceResource);
+  await f.sql.run("insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,'manuscript',?2)", conversation, workspaceResource);
+  const request = {conversationId: conversation, kind: 'manuscript', resourceId: workspaceResource}, input = {kind: 'hostFiles' as const, manuscriptId: workspaceResource, rows: {columns: [], rows: []}};
   assert.deepEqual(await listWithFiles(f.store, request, async () => ({kind: 'Need', input})), {kind: 'Need', input});
   const row = {relativePath: '目录/main.tex', kind: 'tex', sha256: 'a'.repeat(64)};
   const result = await listWithFiles(f.store, request, async () => ({kind: 'Ready', value: [row, {...row, kind: 'image'}]}));
   assert.equal(result.kind, 'Ready'); if (result.kind === 'Ready') {assert.equal(result.value.length, 1); assert.equal(result.value[0]?.input.type, 'mention');
-    if (result.value[0]?.input.type === 'mention' && result.value[0].input.target.kind === 'file') assert.equal(result.value[0].input.target.sourceId, 'writing:' + createHash('sha256').update(manuscript + '/目录/main.tex').digest('hex'));}
+    if (result.value[0]?.input.type === 'mention' && result.value[0].input.target.kind === 'file') assert.equal(result.value[0].input.target.sourceId, 'writing:' + createHash('sha256').update(workspaceResource + '/目录/main.tex').digest('hex'));}
   await assert.rejects(listWithFiles(f.store, request, async () => ({kind: 'Ready', value: Array.from({length: 257}, () => row)})), isError('Invalid'));
   await f.database.withGuard(async () => {});
 });

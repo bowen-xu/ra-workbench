@@ -3,16 +3,16 @@ import type {WorkspaceSubmissionService} from '../../workspace-submission.mts';
 import type {CancelPreviewIntent} from '../../../data-interface/sql-immediate/preview-cancel.mts';
 import {SqlImmediateDiagnostic, SqlImmediateFailure} from '../../../data-interface/sql-immediate/types.mts';
 import {confirmScope, queueRefusal} from '../scope.mts';
-export async function cancelQueuePreview(self: WorkspaceSubmissionService, manuscript: string, conversation: string, request: string,
+export async function cancelQueuePreview(self: WorkspaceSubmissionService, workspaceResource: string, conversation: string, request: string,
   revision: bigint, input: string, previewRequest: string) {
-  const intent: CancelPreviewIntent = {manuscriptId: manuscript, conversationId: conversation, requestId: request,
+  const intent: CancelPreviewIntent = {manuscriptId: workspaceResource, conversationId: conversation, requestId: request,
     expectedQueueRevision: revision, inputId: input, previewRequestId: previewRequest};
   const database = self.store.sharedAgentConnection();
   try {
     await using retention = self.workerRetention();
     return (await retention.spawn(async () => {
       // The package that provides the conversation's kind confirms the scope before Core takes its connection; the transaction then checks the binding alone.
-      try {await confirmScope(self, conversation, manuscript);} catch (cause) {throw queueRefusal(cause);}
+      try {await confirmScope(self, conversation, workspaceResource);} catch (cause) {throw queueRefusal(cause);}
       return database.cancelQueuePreview(intent);
     }))[0];
   } catch (cause) {if (cause instanceof SqlImmediateFailure) throw cause; throw workerFailure(request, true);}

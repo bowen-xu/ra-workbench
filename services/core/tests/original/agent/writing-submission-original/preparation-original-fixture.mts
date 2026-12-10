@@ -6,7 +6,7 @@ import {WorkspaceSubmissionService, WorkspaceSubmissionError, WorkspaceStorageEr
 export {fixture, managedFixture, managedFixtureAt, legacyFixture, fixtureAt, request, fs, join, v4, digest, rows, scalar, sqlCount, WorkspaceSubmissionService, WorkspaceSubmissionError, WorkspaceStorageError, SqliteSubmissionStore, insertIn, JsonCredentialStore, AgentModelResolver, AgentModelPreparationError, AgentHost, wireRequest, decodeJsonValue, encodeCanonicalJsonValue}; export type {Fixture, Connection, JsonValue};
 export async function db<T>(f: Fixture, body: (connection: Connection) => Promise<T>): Promise<T> {const guard = await f.store.connection(); try {return await body(guard.raw);} finally {await guard[Symbol.asyncDispose]();}}
 export async function count(f: Fixture): Promise<bigint> {return db(f, connection => sqlCount(connection, sql('submission', 10)));}
-export function sourceRoot(f: Fixture): string {return join(f.store.workspaceResourceDirectory(), f.manuscript, 'source');}
+export function sourceRoot(f: Fixture): string {return join(f.store.workspaceResourceDirectory(), f.workspaceResource, 'source');}
 export function wire<T>(serde: Serde<T>, value: T): JsonValue {return decodeJsonValue(serde.encode(value));}
 export function string(value: JsonValue): string {return Buffer.from(encodeCanonicalJsonValue(value)).toString();}
 export async function failed<T>(body: () => T | Promise<T>): Promise<unknown> {try {await body();} catch (cause) {return cause;} assert.fail('original operation must reject');}

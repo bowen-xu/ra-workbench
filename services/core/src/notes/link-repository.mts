@@ -18,7 +18,7 @@ async function targetExists(connection: Connection, kind: string, id: string, ob
     reading_note: 'select exists(select 1 from reading_note_sources where block_id = ?1 or page_id = ?1) as value',
     paper: 'select exists(select 1 from bibliographic_items where id = ?1) as value',
     claim: 'select exists(select 1 from claims where id = ?1) as value',
-    manuscript: 'select exists(select 1 from manuscripts where id = ?1) as value',
+    workspaceResource: 'select exists(select 1 from manuscripts where id = ?1) as value',
   };
   const sql = Object.hasOwn(queries, kind) ? queries[kind] : undefined; return sql === undefined ? false : readBoolean(await requiredRow(connection, sql, [id]), 'value');
 }

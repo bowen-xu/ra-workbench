@@ -14,22 +14,22 @@ export async function workspacePrepareStatus(database: Database, command: Worksp
   const inspected = await owner.inspectionGuard(async snapshot => {
    try {return {kind: 'value' as const, value: await database.raw.run<WorkspacePrepareStatus>(async connection => {
     let fence = {epoch: snapshot.accepted.epoch, position: snapshot.materialized};
-    const uncertain = (cause: string): WorkspacePrepareStatus => ({kind: 'unconfirmed', detail: diagnostic(command.operation(), fence, 'writing-prepare-status', cause)});
+    const uncertain = (cause: string): WorkspacePrepareStatus => ({kind: 'unconfirmed', detail: diagnostic(command.operation(), fence, 'workspace-prepare-status', cause)});
     if (connection.inTransaction) return uncertain('sql_transaction_open');
     fence = await receipts.statusFence(connection, command.operation(), fence, snapshot.accepted.position);
-    await receipts.checkCrossKind(connection, command.operation(), fence, 'writing-prepare-status');
-    const receipt = await receipts.lookup(connection, intent, fence, 'writing-prepare-status');
+    await receipts.checkCrossKind(connection, command.operation(), fence, 'workspace-prepare-status');
+    const receipt = await receipts.lookup(connection, intent, fence, 'workspace-prepare-status');
     if (receipt) {
       const fact = await committedIn(connection, command, fence);
       if (fact.kind === 'present') return {kind: 'committed', record: fact.record, receipt};
-      return {kind: 'unconfirmed', detail: diagnostic(command.operation(), receipt.sqlFence, 'writing-prepare-status', 'writing_prepare_result_deleted')};
+      return {kind: 'unconfirmed', detail: diagnostic(command.operation(), receipt.sqlFence, 'workspace-prepare-status', 'workspace_prepare_result_deleted')};
     }
-    if (snapshot.accepted.position > fence.position) return uncertain('writing_prepare_pending_prefix_unconfirmed');
+    if (snapshot.accepted.position > fence.position) return uncertain('workspace_prepare_pending_prefix_unconfirmed');
     if (snapshot.blocked) return uncertain('owner_blocked_receipt_unconfirmed');
     if (snapshot.closed) return uncertain('owner_closed_receipt_unconfirmed');
     if (await recordIn(connection, command, fence)) return uncertain('legacy_prepare_without_intent_proof');
     return {kind: 'notFound'};
-   }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; throw failure(command, {epoch: snapshot.accepted.epoch, position: snapshot.materialized}, 'writing-prepare-status', 'sql_mutex_poisoned');})};}
+   }).catch(cause => {if (!(cause instanceof MutexPoisonedError)) throw cause; throw failure(command, {epoch: snapshot.accepted.epoch, position: snapshot.materialized}, 'workspace-prepare-status', 'sql_mutex_poisoned');})};}
    catch (cause) {if (cause instanceof SqlImmediateFailure && cause.kind === 'Conflict') {deferredConflict = cause; return {kind: 'conflict' as const};} throw cause;}
   });
   if (deferredConflict) throw deferredConflict;

@@ -61,16 +61,16 @@ function ownFailure(intent:WorkspacePrepareIntent,cause:unknown):WorkspaceSubmis
  * around the operation is `Unknown` when its outcome is not known and `Unavailable`
  * otherwise; anything else is `Unknown`, as a worker that failed while writing was. */
 export function packageFailure(operation:string,cause:unknown):SqlImmediateFailure{
-  const own=(kind:SqlFailureKind,reason:string)=>new SqlImmediateFailure(kind,SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-materialize',reason));
+  const own=(kind:SqlFailureKind,reason:string)=>new SqlImmediateFailure(kind,SqlImmediateDiagnostic.forOperation(operation,undefined,'workspace-prepare-materialize',reason));
   if(cause instanceof PluginDeclaredError){
-    if(cause.code==='unbound')return own('Invalid','writing_binding_unavailable');
-    if(cause.code==='invalid_input')return own('Invalid','writing_input_invalid');
+    if(cause.code==='unbound')return own('Invalid','workspace_binding_unavailable');
+    if(cause.code==='invalid_input')return own('Invalid','workspace_input_invalid');
     const details=isJsonObject(cause.details)?cause.details:{};
     const text=(field:string):string|undefined=>typeof details[field]==='string'?details[field] as string:undefined;
     const epoch=text('epoch'),fence=text('sqlFence');
     const kind=cause.code==='corrupt'?'Corrupt':cause.code==='conflict'?'Conflict':cause.code==='invalid'?'Invalid':'Unavailable';
     const detail=new SqlImmediateDiagnostic(operation,epoch!==undefined&&UUID.test(epoch)?epoch:null,fence!==undefined&&/^[0-9]+$/u.test(fence)?fence:null,
-      text('phase')??'writing-prepare-materialize',text('safeCause')??'writing_preparation_unavailable');
+      text('phase')??'workspace-prepare-materialize',text('safeCause')??'workspace_preparation_unavailable');
     const sqliteCode=text('sqliteCode');
     if(sqliteCode!==undefined&&/^(?:[A-Z][A-Za-z]*|SQLITE_[A-Z_]+)$/u.test(sqliteCode))detail.sqliteCode=sqliteCode;
     const extended=details.sqliteExtendedCode;
@@ -78,7 +78,7 @@ export function packageFailure(operation:string,cause:unknown):SqlImmediateFailu
     return new SqlImmediateFailure(kind,detail);
   }
   const unknown=!(cause instanceof PluginDataError)||cause.outcome==='unknown';
-  return new SqlImmediateFailure(unknown?'Unknown':'Unavailable',SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-package',
+  return new SqlImmediateFailure(unknown?'Unknown':'Unavailable',SqlImmediateDiagnostic.forOperation(operation,undefined,'workspace-prepare-package',
     unknown?'plugin_operation_outcome_unknown':'plugin_operation_unavailable'));
 }
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -99,9 +99,9 @@ async function preparedRecord(self:WorkspaceSubmissionService,intent:WorkspacePr
     let saved:Awaited<ReturnType<typeof readSubmissionRecord>>;
     try{saved=await readSubmissionRecord(guard.raw,intent.conversation(),operation);}
     catch(cause){throw ownFailure(intent,cause instanceof SubmissionError?new WorkspaceSubmissionError('Input',cause):new WorkspaceSubmissionError('Unavailable'));}
-    if(saved===null)throw WorkspaceSubmissionError.fromSqlImmediate(new SqlImmediateFailure('Corrupt',SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-record','submission_record_missing')));
-    try{validateScope(saved as SubmissionRecord,intent.manuscript());}
-    catch{throw WorkspaceSubmissionError.fromSqlImmediate(new SqlImmediateFailure('Invalid',SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-scope','writing_context_scope_invalid')));}
+    if(saved===null)throw WorkspaceSubmissionError.fromSqlImmediate(new SqlImmediateFailure('Corrupt',SqlImmediateDiagnostic.forOperation(operation,undefined,'workspace-prepare-record','submission_record_missing')));
+    try{validateScope(saved as SubmissionRecord,intent.workspaceResource());}
+    catch{throw WorkspaceSubmissionError.fromSqlImmediate(new SqlImmediateFailure('Invalid',SqlImmediateDiagnostic.forOperation(operation,undefined,'workspace-prepare-scope','workspace_context_scope_invalid')));}
     return saved as SubmissionRecord;
   }finally{await guard.close();}
 }
@@ -152,7 +152,7 @@ export async function preparePackage(self:Service,stated:Stated,host:unknown,pro
   const ownership=await observeOwnership(self.store,external,extraNoteIds);
   return kinds.prepare(provider.kind,{...stated,host} as never,{resourceId:request.context.manuscriptId,selections:request.resources.map(labelIdentity),labels,inventories,origins:new Map(),ownership});
 }
-export function workerFailure(operation:string,writing:boolean){const detail=SqlImmediateDiagnostic.forOperation(operation,undefined,'writing-prepare-worker','worker_join_failed');return new SqlImmediateFailure(writing?'Unknown':'Unavailable',detail);}
+export function workerFailure(operation:string,writing:boolean){const detail=SqlImmediateDiagnostic.forOperation(operation,undefined,'workspace-prepare-worker','worker_join_failed');return new SqlImmediateFailure(writing?'Unknown':'Unavailable',detail);}
 function modelMatches(model:PreparedAgentModel,record:SubmissionRecord){return Buffer.from(ModelIdentitySerde.encode(model.identity())).equals(Buffer.from(ModelIdentitySerde.encode(record.input.model)))&&model.reasoningEffort()===record.input.reasoningEffort&&model.serviceTier()===record.input.serviceTier;}
 export async function prepareOwned(self:WorkspaceSubmissionService,models:AgentModelResolver,request:WorkspaceSubmissionRequest,compactRevision:bigint|null):Promise<[SubmissionRecord,PreparedAgentModel|null]>{if(request.retrieval!==null)try{request.retrieval.validate();}catch{throw new WorkspaceSubmissionError('Input',new SubmissionError('InvalidInput'));}const intent=new WorkspacePrepareIntent(wireRequest(request),compactRevision),operation=intent.operation(),database=self.store.sharedAgentConnection();let replay;try{replay=await self.workerRetention().spawn(()=>database.replayWorkspacePrepare(intent));}catch(cause){throw WorkspaceSubmissionError.fromSqlImmediate(cause instanceof SqlImmediateFailure?cause:workerFailure(operation,false));}if(replay!==null&&replay!==undefined)return[replay,null];
 let model:PreparedAgentModel;try{model=await models.prepareRetained('Writing',request.model,self.workerRetention());}catch(cause){throw new WorkspaceSubmissionError('Model',cause);}

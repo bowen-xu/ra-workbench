@@ -73,7 +73,7 @@ export function workspaceContextErrorMessage(value:WorkspaceContextError):string
 }
 
 export type SelectedWritingContext = (db: Connection, root: string, request: WorkspaceContextRequest) => Promise<readonly ContextText[]>;
-export type CurrentWritingFile = (db: Connection, root: string, manuscript: string, path: string) => Promise<readonly ContextText[]>;
+export type CurrentWritingFile = (db: Connection, root: string, workspaceResource: string, path: string) => Promise<readonly ContextText[]>;
 export interface WorkspaceContextSource {selected: SelectedWritingContext; currentFile: CurrentWritingFile}
 export type ContextNeed = unknown;
 /** Suspensions throw the unique Flow<WorkspaceContextError,ContextNeed>; owners settle SQL before awaiting. */
@@ -81,7 +81,7 @@ export type ContextRead<T> = Promise<T>;
 export abstract class WorkspaceContextReader {
   resourceScope(): WorkspaceScope | null {return null;}
   abstract selected(db: Connection, root: string, request: WorkspaceContextRequest): ContextRead<readonly ContextText[]>;
-  abstract currentFile(db: Connection, root: string, manuscript: string, path: string): ContextRead<readonly ContextText[]>;
+  abstract currentFile(db: Connection, root: string, workspaceResource: string, path: string): ContextRead<readonly ContextText[]>;
 }
 
 /** Node thrown-value boundary for the original SDK-owned finite enum. */

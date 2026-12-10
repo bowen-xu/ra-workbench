@@ -7,23 +7,23 @@ describe("SQL operation diagnostics", () => {
     const id = fixture.reason.reason.operationId;
     const message = aiAssistanceErrorMessage({code: "storage", reason: {
       conversationId: id, manuscriptId: id, requestId: id,
-      code: "DATA_SQL_OPERATION_CONFLICT", reason: {operationId: id, phase: "writing-prepare-materialize", safeCause: "writing_context_changed"},
+      code: "DATA_SQL_OPERATION_CONFLICT", reason: {operationId: id, phase: "workspace-prepare-materialize", safeCause: "workspace_context_changed"},
       source: {kind: "native", packageKey: "a".repeat(64), instanceId: id, requestId: id,
         body: "private manuscript", authorization: "private credential"},
     }});
-    for (const part of ["writing_context_changed", `conversationId=${id}`, `manuscriptId=${id}`, `requestId=${id}`,
+    for (const part of ["workspace_context_changed", `conversationId=${id}`, `manuscriptId=${id}`, `requestId=${id}`,
       `packageKey=${"a".repeat(64)}`, `instanceId=${id}`, `nativeRequestId=${id}`]) expect(message).toContain(part);
     expect(message).not.toMatch(/private|authorization/u);
   });
 
   it("keeps the original Core data resource failure and filters unrelated payloads", () => {
     const message = aiAssistanceErrorMessage({code: "storage", reason: {
-      code: "DATA_SQL_UNAVAILABLE", reason: {phase: "writing-prepare-materialize", safeCause: "writing_context_source_unavailable"},
+      code: "DATA_SQL_UNAVAILABLE", reason: {phase: "workspace-prepare-materialize", safeCause: "workspace_context_source_unavailable"},
       source: {kind: "data", error: {code: "plugin_data_statement_failed", resourceId: "project.sources.context-current-file",
         phase: "read", safeCause: "sqlite_read_failed", sqliteCode: "AuthorizationForStatementDenied", sqliteExtendedCode: 23,
         sql: "private SQL", authorization: "private credential"}},
     }});
-    for (const token of ["writing_context_source_unavailable", "plugin_data_statement_failed", "project.sources.context-current-file", "sqlite_read_failed", "23"]) expect(message).toContain(token);
+    for (const token of ["workspace_context_source_unavailable", "plugin_data_statement_failed", "project.sources.context-current-file", "sqlite_read_failed", "23"]) expect(message).toContain(token);
     expect(message).not.toMatch(/private|authorization/u);
   });
 
@@ -114,9 +114,9 @@ describe("queued writing source diagnostics", () => {
 
   it("retains original SQL diagnostics together with queued input provenance", () => {
     const message = aiAssistanceErrorMessage({code: "storage", reason: {
-      code: "DATA_SQL_OPERATION_CONFLICT", reason: {operationId, phase: "queue-prepare-context", safeCause: "writing_context_changed"},
+      code: "DATA_SQL_OPERATION_CONFLICT", reason: {operationId, phase: "queue-prepare-context", safeCause: "workspace_context_changed"},
     }, writingSource: {...scope, source: {kind: "native", instanceId: inputId, requestId, rejection: "conflict"}}});
-    for (const token of ["DATA_SQL_OPERATION_CONFLICT", "queue-prepare-context", "writing_context_changed",
+    for (const token of ["DATA_SQL_OPERATION_CONFLICT", "queue-prepare-context", "workspace_context_changed",
       `operationId=${operationId}`, `inputId=${inputId}`, `nativeRequestId=${requestId}`]) expect(message).toContain(token);
   });
 

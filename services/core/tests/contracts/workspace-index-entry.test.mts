@@ -135,15 +135,15 @@ test('checkpoint proof decoder retains strict original camelCase u64 fields', ()
 });
 
 test('registered capture retains mutable construction, byte ordering, exact stat modes and source hashes', async t => {
-  const root = await directory(t), manuscript = randomUUID(), source = join(root, manuscript, 'source'); await mkdir(source, {recursive: true});
+  const root = await directory(t), workspaceResource = randomUUID(), source = join(root, workspaceResource, 'source'); await mkdir(source, {recursive: true});
   await writeFile(join(source, 'z.tex'), 'disk'); await writeFile(join(source, 'a.tex'), 'first'); await chmod(join(source, 'z.tex'), 0o700);
   await using file = new NativeFile(openSync(join(source, 'z.tex'), 'r'));
   const ordinary = await file.stat(), exact = await file.stat({bigint: true});
   const size: bigint = exact.size; assert.equal(size, 4n); assert.equal(typeof ordinary.size, 'number'); assert.equal(exact.mode & 0o111n, 0o100n);
   const identity: WorkspaceIdentity = {lease_id: randomUUID(), conversation_id: randomUUID(), turn_id: randomUUID(), environment_id: randomUUID()};
-  const snapshot = await fromFiles(root, identity, {manuscriptId: manuscript, buffers: []}, [
-    {manuscriptId: manuscript, relativePath: 'z.tex', kind: 'tex', sizeBytes: 4n, sha256: hash('disk'), modifiedAt: 'fixture'},
-    {manuscriptId: manuscript, relativePath: 'a.tex', kind: 'tex', sizeBytes: 5n, sha256: hash('first'), modifiedAt: 'fixture'},
+  const snapshot = await fromFiles(root, identity, {manuscriptId: workspaceResource, buffers: []}, [
+    {manuscriptId: workspaceResource, relativePath: 'z.tex', kind: 'tex', sizeBytes: 4n, sha256: hash('disk'), modifiedAt: 'fixture'},
+    {manuscriptId: workspaceResource, relativePath: 'a.tex', kind: 'tex', sizeBytes: 5n, sha256: hash('first'), modifiedAt: 'fixture'},
   ]);
   assert.deepEqual(snapshot.manifest.files.map(file => file.file.path), ['a.tex', 'z.tex']);
   assert.equal(snapshot.manifest.files[1]?.file.version.executable, true);

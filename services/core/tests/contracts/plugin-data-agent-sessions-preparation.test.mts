@@ -232,7 +232,7 @@ test('a package settles the submission, its grants and the receipt of a preparat
     /** The failure keeps its class and the cause the participant names. */
     const conflict = (run: Promise<unknown>) => assert.rejects(run, (cause: unknown) => {
       const value = json((cause as {details?: JsonValue}).details);
-      assert.equal((cause as {code: string}).code, 'conflict'); assert.equal(value.safeCause, 'writing_input_changed');
+      assert.equal((cause as {code: string}).code, 'conflict'); assert.equal(value.safeCause, 'workspace_input_changed');
       assert.equal(value.phase, 'sample-prepare-materialize'); return true;
     });
     await conflict(writes(app)('insertSubmission', submission({compaction: {expectedRevision: '7'}, text: '/compact'}), randomUUID()));

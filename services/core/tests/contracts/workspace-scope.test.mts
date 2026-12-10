@@ -57,7 +57,7 @@ async function over<T>(store: Setup['f']['store'], read: (connection: Connection
   try {return await read(guard.raw);} finally {await guard.close();}
 }
 /** The resource's own state changes, by the statement the original workspace tests archive it with. */
-const archive = (f: Setup['f']) => over(f.store, connection => connection.run(sql('input', 0), [f.manuscript]));
+const archive = (f: Setup['f']) => over(f.store, connection => connection.run(sql('input', 0), [f.workspaceResource]));
 /** The same kind, provided by a package that confirms no scope at all: the answer the stand-in gives once the resource is no longer usable. */
 const confirmingNothing = (store: Setup['f']['store']) => store.withSessionKinds(kindsWith(async () => {throw new PluginDeclaredError('unbound', 'the resource is no longer usable', {});}));
 
@@ -107,7 +107,7 @@ function watched(f: Setup['f']): {store: Setup['f']['store']; asks: unknown[]; c
   store.connection = async () => {connections++; return connect();};
   return {store, asks, connections: () => connections};
 }
-const resourceOf = (f: Setup['f']): string => f.manuscript;
+const resourceOf = (f: Setup['f']): string => f.workspaceResource;
 /** A change set with an application begun for it, over a store that records every scope check Core asks of the stand-in. */
 async function begun(t: TestContext) {
   const f = await fixtureWithObjects(t), original = await existing(f, false), resource = resourceOf(f), {store, asks} = watched(f);
@@ -135,9 +135,9 @@ const trustUnavailable = (cause: unknown) => cause instanceof trust.TrustCommand
 test('work already admitted continues once its conversation is archived and unbound; a new admission is refused by Core\'s records', async t => {
   const {f, asks, original, resource, service, request} = await begun(t);
   await detach(f); asks.length = 0;
-  const found = await service.findProposalApplication(original.conversation, original.manuscript, original.proposal);
+  const found = await service.findProposalApplication(original.conversation, original.workspaceResource, original.proposal);
   assert.equal(found?.status, 'applying');
-  assert.deepEqual(await service.readProposalApplication(original.conversation, original.manuscript, original.proposal, original.operation), found);
+  assert.deepEqual(await service.readProposalApplication(original.conversation, original.workspaceResource, original.proposal, original.operation), found);
   await service.resumeProposalApplication(original, request);
   // Each entry asked once, about the resource and no conversation.
   assert.deepEqual(asks, [1, 2, 3].map(() => admitted(resource)), 'an entry did not ask the package exactly once, about the resource alone');
@@ -145,15 +145,15 @@ test('work already admitted continues once its conversation is archived and unbo
   for (const admission of [() => service.beginProposalApplication(original.conversation, original.proposal, randomUUID(), request),
     () => service.preflightProposal(original.conversation, original.proposal, request)]) await assert.rejects(admission(), unconfirmed);
   assert.deepEqual(asks.slice(3), [admitted(resource), admitted(resource)], 'a refused admission did not ask the package exactly once');
-  assert.equal((await service.findProposalApplication(original.conversation, original.manuscript, original.proposal))?.status, 'applying');
+  assert.equal((await service.findProposalApplication(original.conversation, original.workspaceResource, original.proposal))?.status, 'applying');
 });
 
 test('an archived resource refuses every entry before its transaction, by the package\'s answer; given an earlier answer, the transaction reads Core\'s records alone', async t => {
   const {f, store, asks, original, resource, service, request} = await begun(t);
   const earlier = await confirmAdmitted({store}, KIND, resource);
   await archive(f); asks.length = 0;
-  const entries = [() => service.findProposalApplication(original.conversation, original.manuscript, original.proposal),
-    () => service.readProposalApplication(original.conversation, original.manuscript, original.proposal, original.operation),
+  const entries = [() => service.findProposalApplication(original.conversation, original.workspaceResource, original.proposal),
+    () => service.readProposalApplication(original.conversation, original.workspaceResource, original.proposal, original.operation),
     () => service.beginProposalApplication(original.conversation, original.proposal, randomUUID(), request),
     () => service.preflightProposal(original.conversation, original.proposal, request)];
   for (const entry of entries) await assert.rejects(entry(), unconfirmed);
@@ -165,9 +165,9 @@ test('an archived resource refuses every entry before its transaction, by the pa
   const other = {resource: randomUUID()};
   await over(f.store, async connection => {
     assert.equal((await applications.readIn(connection, original, earlier)).status, 'applying');
-    assert.equal(typeof (await changeSets.readFileOperationIn(connection, original.conversation, original.manuscript, original.proposal, earlier)).id, 'string');
-    assert.equal(typeof (await changeSets.readIn(connection, original.conversation, original.manuscript, original.proposal, earlier)).id, 'string');
-    await assert.rejects(changeSets.readFileOperationIn(connection, original.conversation, original.manuscript, original.proposal, other), denied);
+    assert.equal(typeof (await changeSets.readFileOperationIn(connection, original.conversation, original.workspaceResource, original.proposal, earlier)).id, 'string');
+    assert.equal(typeof (await changeSets.readIn(connection, original.conversation, original.workspaceResource, original.proposal, earlier)).id, 'string');
+    await assert.rejects(changeSets.readFileOperationIn(connection, original.conversation, original.workspaceResource, original.proposal, other), denied);
   });
 });
 
@@ -285,17 +285,17 @@ test('the context directory asks the manuscript package its declared question; a
   async read => {asked.push(read.question); const question = (read.question as {question?: string} | undefined)?.question;
     if (question === 'list') return {manuscripts: [{id: other, title: marker}]};
     const id = (read.question as {id?: string}).id;
-    return id === f.manuscript || id === other ? {manuscripts: [{id, title: marker}]} : {manuscripts: []};});
+    return id === f.workspaceResource || id === other ? {manuscripts: [{id, title: marker}]} : {manuscripts: []};});
   const store = f.store.withContextSourceProviders(providers!);
   // The ask replaces the read: the package's list is all Core serves, and the bound
   // manuscript's title is the package's answer, not the joined row.
   assert.deepEqual((await listDirectories(store)).map(row => [row.manuscriptId, row.title]), [[other, marker]]);
   const bound = await readDirectory(store, f.conversation);
-  assert.equal(bound?.manuscriptId, f.manuscript); assert.equal(bound?.title, marker);
+  assert.equal(bound?.manuscriptId, f.workspaceResource); assert.equal(bound?.title, marker);
   // A change asks before the transaction: present, it swaps and returns the ask's title.
   const guard = await f.store.connection();
   try {const watermark = BigInt((await guard.raw.get('select durable_count from agent_conversations where id=?1', [f.conversation]) as {durable_count: bigint | number}).durable_count);
-    const change = await changeIn(guard.raw, {conversationId: f.conversation, expectedDirectoryId: f.manuscript, directoryId: other}, watermark, f.root, question => providers!.question('manuscript', 'directory', question));
+    const change = await changeIn(guard.raw, {conversationId: f.conversation, expectedDirectoryId: f.workspaceResource, directoryId: other}, watermark, f.root, question => providers!.question('manuscript', 'directory', question));
     assert.equal(change?.manuscriptId, other); assert.equal(change?.title, marker);
     const bindings = await guard.raw.all("select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind='manuscript'", [f.conversation]);
     assert.deepEqual(bindings.map(row => String(row.resource_id)), [other]);
@@ -309,11 +309,11 @@ test('the context directory asks the manuscript package its declared question; a
   assert.deepEqual(asked.map(question => (question as {question?: string}).question), ['list', 'title', 'title', 'title', 'title']);
   // Without a provider the kind reads as before: Core's own active rows.
   const plain = await listDirectories(f.store);
-  assert.deepEqual(plain.map(row => row.manuscriptId), [f.manuscript]);
+  assert.deepEqual(plain.map(row => row.manuscriptId), [f.workspaceResource]);
   // A kind whose provider declares no question still reads as before.
   const silent = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64),
     contextSources: [{kind: 'manuscriptFile', operation: 'read_context_source', capability: 'writing.project-files'}]}], async () => null).providers;
-  assert.deepEqual((await listDirectories(f.store.withContextSourceProviders(silent!))).map(row => row.manuscriptId), [f.manuscript]);
+  assert.deepEqual((await listDirectories(f.store.withContextSourceProviders(silent!))).map(row => row.manuscriptId), [f.workspaceResource]);
 });
 
 const uuidOf = (digit: string) => `${digit.repeat(8)}-0000-4000-8000-${digit.repeat(12)}`;
@@ -337,12 +337,12 @@ async function searchedRows(store: Setup['f']['store']): Promise<void> {
     for (let index = 0; index < 62; index += 1) {const n = String(index).padStart(2, '0'); await item(`item-many-${n}`, `Platypus ${n}`, '2026-12-01T00:00:00.000Z'); await attachment(`att-many-${n}`, `item-many-${n}`, 'many.pdf');}
     await db.run("insert into note_pages(id,title,created_at,updated_at) values(?1,'Quokka notes',?2,?2)", [uuidOf('a'), at]);
     await db.run("insert into note_pages(id,title,status,created_at,updated_at) values(?1,'Quokka archived','archived',?2,?2)", [uuidOf('c'), at]);
-    const manuscript = (id: string, title: string, status: string) => db.run("insert into manuscripts(id,project_id,title,status,created_at,updated_at) values(?1,?2,?3,?4,?5,?5)", [id, uuidOf('4'), title, status, at]);
-    const file = (manuscript: string, path: string, kind: string) => db.run("insert into manuscript_files(manuscript_id,relative_path,file_kind,byte_size,sha256,modified_at) values(?1,?2,?3,8,?4,?5)", [manuscript, path, kind, sha, at]);
+    const workspaceResource = (id: string, title: string, status: string) => db.run("insert into manuscripts(id,project_id,title,status,created_at,updated_at) values(?1,?2,?3,?4,?5,?5)", [id, uuidOf('4'), title, status, at]);
+    const file = (workspaceResource: string, path: string, kind: string) => db.run("insert into manuscript_files(manuscript_id,relative_path,file_kind,byte_size,sha256,modified_at) values(?1,?2,?3,8,?4,?5)", [workspaceResource, path, kind, sha, at]);
     // Files: the search reads text, bibliography and style files of an active manuscript, by path.
-    await manuscript(uuidOf('b'), 'Quokka manuscript', 'active');
+    await workspaceResource(uuidOf('b'), 'Quokka manuscript', 'active');
     for (const [path, kind] of [['refs.bib', 'bib'], ['main.tex', 'tex'], ['notes.md', 'other'], ['chapters/quokka.tex', 'tex'], ['logo.png', 'image']] as const) await file(uuidOf('b'), path, kind);
-    await manuscript(uuidOf('e'), 'Quokka draft', 'archived'); await file(uuidOf('e'), 'main.tex', 'tex');
+    await workspaceResource(uuidOf('e'), 'Quokka draft', 'archived'); await file(uuidOf('e'), 'main.tex', 'tex');
   });
 }
 const SEARCHED: contextSources.Selection[] = [

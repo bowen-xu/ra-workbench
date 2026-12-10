@@ -3,16 +3,16 @@ import {InputQueue} from '@research-assistant/agent-core/input-queue';
 import {SubmissionInputSerde, type SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {QueuedCompactionState} from '../../src/agent/repository/input-queue/queued-compaction.mts';
 import {Snapshot} from '../../src/agent/repository/input-queue.mts';
-import {fixture, conversation, manuscript, input, cancel} from './queue-mutation-errors-fixture.mts';
-export {fixture, rejected, conversation, manuscript, input, operation, prepare} from './queue-mutation-errors-fixture.mts';
+import {fixture, conversation, workspaceResource, input, cancel} from './queue-mutation-errors-fixture.mts';
+export {fixture, rejected, conversation, workspaceResource, input, operation, prepare} from './queue-mutation-errors-fixture.mts';
 
 export const command = {...cancel, expectedQueueRevision: 2n};
 export function record(): SubmissionRecord {
   return {conversation_id: conversation, request_id: command.previewRequestId,
     turn_id: '10000000-0000-4000-8000-000000000011', context_snapshot_id: '10000000-0000-4000-8000-000000000012',
     input: {text: 'frozen', userInput: [], skillInstructions: [], model: {providerId: 'fixture', modelId: 'test', revision: null}, reasoningEffort: null,
-      serviceTier: null, remoteCompactionV2: null, context: [{sourceId: 'manuscript:fixture', kind: 'manuscript', resourceId: manuscript,
-        revision: '1', anchor: JSON.stringify({manuscriptId: manuscript}), text: 'synthetic context'}], instructions: [], instructionConfigs: [], skills: []}};
+      serviceTier: null, remoteCompactionV2: null, context: [{sourceId: 'manuscript:fixture', kind: 'manuscript', resourceId: workspaceResource,
+        revision: '1', anchor: JSON.stringify({manuscriptId: workspaceResource}), text: 'synthetic context'}], instructions: [], instructionConfigs: [], skills: []}};
 }
 export function state(): QueuedCompactionState {
   return {record: record(), queue: InputQueue.new(conversation), claimRevision: 0n, expectedRevision: 0n, outcome: null, current: false, retirement: null};

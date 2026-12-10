@@ -20,17 +20,17 @@ function check(error: SqlImmediateFailure, kind: string, phase: string, reason: 
   assert.equal(error.diagnostic()?.operationId, operation); assert.equal(error.diagnostic()?.epoch, fence.epoch); assert.equal(error.diagnostic()?.sqlFence, fence.position.toString());
 }
 for (const [context, kind, reason] of [
-  ['conflict', 'Conflict', 'writing_context_changed'], ['invalidInput', 'Invalid', 'writing_context_invalid'],
-  ['budget', 'Invalid', 'writing_context_budget_exceeded'], ['unavailable', 'Unavailable', 'writing_context_source_unavailable'],
+  ['conflict', 'Conflict', 'workspace_context_changed'], ['invalidInput', 'Invalid', 'workspace_context_invalid'],
+  ['budget', 'Invalid', 'workspace_context_budget_exceeded'], ['unavailable', 'Unavailable', 'workspace_context_source_unavailable'],
 ] as const) test(`preparation retains original context ${context}`, () => check(convert(new WorkspaceSubmissionError('Context', context)), kind, 'queue-prepare-context', reason));
 for (const [instruction, kind, reason] of [
   ['Unauthorized', 'Conflict', 'unauthorized'], ['InvalidScope', 'Invalid', 'scope_invalid'], ['Budget', 'Invalid', 'budget_exceeded'],
   ['Encoding', 'Invalid', 'encoding_invalid'], ['UnsupportedPlatform', 'Unavailable', 'platform_unsupported'], ['Unavailable', 'Unavailable', 'unavailable'],
-] as const) test(`preparation retains original instruction ${instruction}`, () => check(convert(new WorkspaceSubmissionError('Instructions', new InstructionReadError(instruction))), kind, 'queue-prepare-instructions', 'writing_instructions_' + reason));
+] as const) test(`preparation retains original instruction ${instruction}`, () => check(convert(new WorkspaceSubmissionError('Instructions', new InstructionReadError(instruction))), kind, 'queue-prepare-instructions', 'workspace_instructions_' + reason));
 for (const [input, kind, reason] of [
   ['Conflict', 'Conflict', 'changed'], ['InvalidInput', 'Invalid', 'invalid'], ['Corrupt', 'Corrupt', 'corrupt'],
   ['NotFound', 'Unavailable', 'unavailable'], ['Unavailable', 'Unavailable', 'unavailable'],
-] as const) test(`preparation retains original submission ${input}`, () => check(convert(new WorkspaceSubmissionError('Input', new SubmissionError(input))), kind, 'queue-prepare-input', 'writing_input_' + reason));
+] as const) test(`preparation retains original submission ${input}`, () => check(convert(new WorkspaceSubmissionError('Input', new SubmissionError(input))), kind, 'queue-prepare-input', 'workspace_input_' + reason));
 
 test('preparation unwraps the original SQL failure from its owned writing wrapper', () => {
   const original = new SqlImmediateFailure('RecoveryRequired', diagnostic(operation, fence, 'original', 'unconfirmed'));
@@ -38,12 +38,12 @@ test('preparation unwraps the original SQL failure from its owned writing wrappe
 });
 test('preparation retains mutation, grants, unbound, SQL and model classifications', () => {
   check(materializationError(prepare, fence, new PrepareError('Mutation', new SqlMutationError('Domain', new CatalogError('Corrupt')))), 'Corrupt', 'queue-prepare', 'queue_prepare_state_corrupt');
-  check(materializationError(prepare, fence, new PrepareError('Grants')), 'Unavailable', 'queue-prepare-grants', 'writing_grants_unavailable');
+  check(materializationError(prepare, fence, new PrepareError('Grants')), 'Unavailable', 'queue-prepare-grants', 'workspace_grants_unavailable');
   const unbound = convert(new WorkspaceSubmissionError('Unbound')); assert.equal(unbound.kind, 'Domain'); assert.ok(unbound.reason instanceof CatalogError); assert.equal(unbound.reason.code, 'NotFound');
   const sql = convert(new WorkspaceSubmissionError('Sql', {code: 'SQLITE_CONSTRAINT', errno: 2067, message: 'PRIVATE_SYNTHETIC_SQL'}));
   check(sql, 'Unavailable', 'queue-prepare-materialize', 'sql_registration_failed'); assert.equal(sql.diagnostic()?.sqliteExtendedCode, 2067); assert.equal(JSON.stringify(sql).includes('PRIVATE_SYNTHETIC_SQL'), false);
-  check(convert(new WorkspaceSubmissionError('Model', new Error('synthetic model'))), 'Unavailable', 'queue-prepare-model', 'writing_model_preparation_unavailable');
-  for (const kind of ['Native', 'Unavailable'] as const) check(convert(new WorkspaceSubmissionError(kind)), 'Unavailable', 'queue-prepare-materialize', 'writing_preparation_unavailable');
+  check(convert(new WorkspaceSubmissionError('Model', new Error('synthetic model'))), 'Unavailable', 'queue-prepare-model', 'workspace_model_preparation_unavailable');
+  for (const kind of ['Native', 'Unavailable'] as const) check(convert(new WorkspaceSubmissionError(kind)), 'Unavailable', 'queue-prepare-materialize', 'workspace_preparation_unavailable');
 });
 test('preparation retains unexpected value and invalid nested-payload identity', () => {
   for (const value of [undefined, null, Symbol('unwind'), new Error('unwind'), {kind: 'Grants'}]) assert.throws(() => materializationError(prepare, fence, value), cause => cause === value);

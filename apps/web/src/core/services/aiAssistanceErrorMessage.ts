@@ -30,6 +30,10 @@ function position(value: unknown): value is string {
     && (value.length < 20 || value <= "18446744073709551615");
 }
 
+function pluginIdToken(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z][a-z0-9_.-]{0,127}$/u.test(value);
+}
+
 /** Finite Core preparation diagnostics, never a raw child/provider payload. */
 function nativePreparationMessage(
   reason: unknown,
@@ -37,10 +41,11 @@ function nativePreparationMessage(
 ): string | undefined {
   const outer = record(reason);
   const value = outer?.code === "preparation" ? record(outer.reason) : outer;
-  const workspace = value?.pluginId === "native.project";
+  if (!value || !pluginIdToken(value.pluginId)) return undefined;
+  const isSourcePage = context === undefined && uuid(value.pageId) && uuid(value.requestId) && !uuid(value.operationId);
+  const workspace = !isSourcePage;
   const independent = workspace && context !== undefined;
-  if (!value || !(workspace || value.pluginId === "native.source")
-    || typeof value.code !== "string" || !(workspace ? /^(?:(?:plugin_|runtime_plugin_)[a-z_]+|storage_error|writing_(?:file_kind_policy|context_catalog|scope)_[a-z_]+)$/u : /^(?:plugin_host_|plugin_data_|runtime_plugin_)[a-z_]+$/u).test(value.code)
+  if (typeof value.code !== "string" || !(workspace ? /^(?:(?:plugin_|runtime_plugin_)[a-z_]+|storage_error|workspace_(?:file_kind_policy|context_catalog|scope)_[a-z_]+)$/u : /^(?:plugin_host_|plugin_data_|runtime_plugin_)[a-z_]+$/u).test(value.code)
     || typeof value.message !== "string"
     || !(independent ? uuid(context?.conversationId) && uuid(context?.requestId)
       : uuid(value.conversationId) && (workspace ? uuid(value.manuscriptId) && uuid(value.operationId) : uuid(value.requestId) && uuid(value.pageId)))) return undefined;
@@ -164,7 +169,7 @@ export function workspacePreparationSourceMessage(reason: unknown): string | und
   const queued = queuedWorkspaceMessage(reason);
   if (queued !== undefined) return queued;
   const outer = record(reason);
-  if (outer?.pluginId === "native.project") return nativePreparationMessage(outer);
+  if (pluginIdToken(outer?.pluginId) && uuid(outer?.operationId)) return nativePreparationMessage(outer);
   const failure = outer?.code === "storage" ? record(outer.reason) : undefined;
   if (failure && record(failure.source) && uuid(failure.conversationId)
     && uuid(failure.manuscriptId) && uuid(failure.requestId)) return sqlMessage(outer);

@@ -9,14 +9,14 @@ import type {Connection} from '../../storage/connection.mts';
 import {intoQueue, QueueEditFailure, type QueueEditIntent} from '../../data-interface/sql-immediate/queue-edit/types.mts';
 import {workerFailure} from '../queue-contract.mts';
 
-export async function readInputQueue(self: WorkspaceSubmissionService, manuscript: string, conversation: string) {
+export async function readInputQueue(self: WorkspaceSubmissionService, workspaceResource: string, conversation: string) {
   const store = self.store.clone();
   try {
     await using retention = self.workerRetention();
     return await retention.spawn(async () => {
       // The package that provides the conversation's kind confirms the scope before Core takes its connection; the transaction then checks the binding alone.
       let scope: ConfirmedScope;
-      try {scope = await confirmScope(self, conversation, manuscript);} catch (cause) {throw new inputQueue.Error(unbound(cause) ? 'Closed' : 'Storage');}
+      try {scope = await confirmScope(self, conversation, workspaceResource);} catch (cause) {throw new inputQueue.Error(unbound(cause) ? 'Closed' : 'Storage');}
       const db = await store.connection().catch(() => {throw new inputQueue.Error('Storage');});
       try {return await inputQueue.readChecked(db.raw, conversation, db => binding(db, scope));}
       finally {await db.close();}

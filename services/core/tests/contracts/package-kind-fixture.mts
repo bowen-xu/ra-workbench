@@ -101,13 +101,13 @@ interface Stated {
 }
 
 /** The record's step, as the package names it to Core's participant; the participant names its own steps after it. */
-const RECORD = 'writing-prepare';
+const RECORD = 'workspace-prepare';
 const RECORD_CLASSES = new Set(['invalid', 'conflict', 'corrupt', 'unavailable']);
 /** The names the writing preparation gives a refusal of its record's content where Core's
  * participant reports names of its own: the class stays, and the refusal is the
  * materialization's, with the cause the host's own materialization named for it. */
-const RECORD_REFUSALS = new Map([['submission_input_invalid', 'writing_input_invalid'], ['submission_context_invalid', 'writing_input_invalid'], ['submission_mentions_invalid', 'writing_input_invalid'],
-  ['submission_empty', 'writing_context_invalid'], ['submission_mentions_conflict', 'writing_input_changed'], ['submission_conflict', 'writing_input_changed']]);
+const RECORD_REFUSALS = new Map([['submission_input_invalid', 'workspace_input_invalid'], ['submission_context_invalid', 'workspace_input_invalid'], ['submission_mentions_invalid', 'workspace_input_invalid'],
+  ['submission_empty', 'workspace_context_invalid'], ['submission_mentions_conflict', 'workspace_input_changed'], ['submission_conflict', 'workspace_input_changed']]);
 /** A failure of the host's SQL layer as the package reports it back, in the participant's own
  * shape: the class is the declared code, with the fields the host's SQL operations report. */
 function declared(failure: SqlImmediateFailure): PluginDeclaredError {
@@ -135,7 +135,7 @@ function refusal(cause: unknown, fence: {readonly epoch: string; readonly positi
   }
   if (cause.code === 'invalid_input') return own(cause.code, details);
   if (cause.code === 'not_found' || cause.code === 'plugin_participant_scope_denied') return new PluginDeclaredError('unbound', 'the conversation is not this manuscript\'s', {});
-  return new PluginDeclaredError('unavailable', 'the records could not be settled', {phase: RECORD, safeCause: 'writing_preparation_unavailable',
+  return new PluginDeclaredError('unavailable', 'the records could not be settled', {phase: RECORD, safeCause: 'workspace_preparation_unavailable',
     ...(fence === undefined ? {} : {epoch: fence.epoch, sqlFence: fence.position.toString()})} as never);
 }
 
@@ -146,39 +146,39 @@ function refusal(cause: unknown, fence: {readonly epoch: string; readonly positi
  * the writing package declares them: the class, the phase and the cause the host's own
  * materialization reported for the same refusal. */
 async function prepareWorkspaceSubmission(db: Connection, context: ParticipantContext, store: AppStore, participants: PluginParticipantRegistry, stated: Stated): Promise<{readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean}> {
-  const request = stated.request, manuscript = request.context.manuscriptId;
+  const request = stated.request, workspaceResource = request.context.manuscriptId;
   // Nothing is prepared again: the receipt of the request, then the record it settled.
   const settled = await participants.invoke(context, PARTICIPANT, 'lookupPreparation', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint,
-    conversationId: stated.conversationId, requestId: stated.requestId, expectedEpoch: stated.expectedEpoch, text: request.text, userInput: request.text === undefined ? [] : (stated.request as {userInput?: readonly unknown[]}).userInput ?? [], phase: 'writing-prepare-replay', records: true} as never) as {readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean; readonly record?: boolean; readonly orphaned?: boolean};
+    conversationId: stated.conversationId, requestId: stated.requestId, expectedEpoch: stated.expectedEpoch, text: request.text, userInput: request.text === undefined ? [] : (stated.request as {userInput?: readonly unknown[]}).userInput ?? [], phase: 'workspace-prepare-replay', records: true} as never) as {readonly epoch: string; readonly sqlFence: string; readonly receipt: boolean; readonly record?: boolean; readonly orphaned?: boolean};
   const saved = await participants.invoke(context, PARTICIPANT, 'readSubmission', {conversationId: stated.conversationId, requestId: stated.requestId}) as {readonly turnId: string; readonly sources: readonly unknown[]; readonly images: readonly unknown[]} | null;
   if (settled.receipt === true) {
-    if (saved === null || saved.sources.length === 0 && saved.images.length === 0) throw new PluginDeclaredError('corrupt', 'the record is gone', {safeCause: 'writing_prepare_record_missing'});
+    if (saved === null || saved.sources.length === 0 && saved.images.length === 0) throw new PluginDeclaredError('corrupt', 'the record is gone', {safeCause: 'workspace_prepare_record_missing'});
     for (const source of saved.sources as readonly {anchor: unknown}[]) {
       const anchor = source.anchor;
-      if (!isObject(anchor) || anchor.manuscriptId !== manuscript) throw new PluginDeclaredError('corrupt', 'the record is not this manuscript\'s', {safeCause: 'writing_prepare_result_invalid'});
+      if (!isObject(anchor) || anchor.manuscriptId !== workspaceResource) throw new PluginDeclaredError('corrupt', 'the record is not this manuscript\'s', {safeCause: 'workspace_prepare_result_invalid'});
     }
     return {...settled, receipt: true};
   }
-  if (saved !== null || settled.record === true || settled.orphaned === true) throw new PluginDeclaredError('corrupt', 'the records hold a submission without its receipt', {safeCause: 'writing_prepare_orphaned_data'});
+  if (saved !== null || settled.record === true || settled.orphaned === true) throw new PluginDeclaredError('corrupt', 'the records hold a submission without its receipt', {safeCause: 'workspace_prepare_orphaned_data'});
   // The host's frozen facts, the model among them, and the old materialization over the
   // real store and manuscript — the record parts the host carried before the routing.
   const host = stated.host === undefined || stated.host === null ? null : isObject(stated.host) ? stated.host : null;
-  if (host === null) throw new PluginDeclaredError('unavailable', 'the preparation has no host facts', {safeCause: 'writing_preparation_unavailable'});
+  if (host === null) throw new PluginDeclaredError('unavailable', 'the preparation has no host facts', {safeCause: 'workspace_preparation_unavailable'});
   const model = host.model as {providerId: string; modelId: string; revision: string | null} | undefined;
-  if (model === undefined) throw new PluginDeclaredError('unavailable', 'the preparation has no model', {safeCause: 'writing_preparation_unavailable'});
+  if (model === undefined) throw new PluginDeclaredError('unavailable', 'the preparation has no model', {safeCause: 'workspace_preparation_unavailable'});
   const payloadRetrieval = request.retrieval;
   const retrieval = payloadRetrieval === null || payloadRetrieval === undefined ? null : new RetrievalSelection(payloadRetrieval.traceId, payloadRetrieval.query);
   const writingRequest = {...request, model: null, userInput: (request as {userInput?: readonly unknown[]}).userInput ?? [], resources: request.resources ?? [], retrieval} as unknown as WorkspaceSubmissionRequest;
   const frozen: FrozenWorkspaceModel = {identity: {...model}, reasoningEffort: (host as {reasoningEffort?: string | null}).reasoningEffort ?? null, serviceTier: (host as {serviceTier?: string | null}).serviceTier ?? null};
   let input;
-  try {input = await materializeSubmissionWithContext(db, store, writingRequest, frozen, null, {resource: manuscript});}
+  try {input = await materializeSubmissionWithContext(db, store, writingRequest, frozen, null, {resource: workspaceResource});}
   catch (cause) {
     // The refusal as the host's own materialization classified it — the class, the materialization's phase and its cause, at this transaction's fence. Anything it did not classify is not the preparation's to declare.
     const refused = cause instanceof Flow && cause.kind === 'fail' ? cause.failure.error : cause;
     const command = {operation: () => stated.requestId} as unknown as WorkspacePrepareIntent;
     throw declared(materializationError(command, context.fence, refused));
   }
-  if (input.context.length === 0) throw new PluginDeclaredError('invalid', 'the context is empty', {safeCause: 'writing_context_invalid', phase: 'writing-prepare-materialize'});
+  if (input.context.length === 0) throw new PluginDeclaredError('invalid', 'the context is empty', {safeCause: 'workspace_context_invalid', phase: 'workspace-prepare-materialize'});
   const hostJson = JSON.parse(JSON.stringify({remoteCompactionV2: null, userInput: writingRequest.userInput, skillInstructions: [], text: writingRequest.text,
     model: frozen.identity, reasoningEffort: frozen.reasoningEffort, serviceTier: frozen.serviceTier, context: [], instructions: [], instructionConfigs: [], skills: []}));
   // The stated purpose, as the writing package relays it: the revision of a manual compaction, or the queue's part of a preparation of one of the queue's families — the family with the identity of the receipt Core computed, Core's frozen command of the request, the input it claims and the revisions it expects. The participant admits the queue's request before the record and books its records after it, as the host's own flow did around its materialization.
@@ -188,11 +188,11 @@ async function prepareWorkspaceSubmission(db: Connection, context: ParticipantCo
     : {family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint, queue};
   const inserted = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'insertSubmission', {conversationId: stated.conversationId, requestId: stated.requestId, host: hostJson,
     context: JSON.parse(JSON.stringify(input.context)), images: [],
-    identity: {scope: 'writing', resourceId: manuscript, revision: contextIdentityRevision(input.context)}, phase: RECORD,
+    identity: {scope: 'writing', resourceId: workspaceResource, revision: contextIdentityRevision(input.context)}, phase: RECORD,
     instructions: JSON.parse(JSON.stringify(input.instructions)), instructionConfigs: JSON.parse(JSON.stringify(input.instructionConfigs)),
     skills: JSON.parse(JSON.stringify(input.skills)), skillInstructions: JSON.parse(JSON.stringify(input.skillInstructions)), ...purpose} as never) as {readonly turnId: string};
   void inserted;
-  const receipt = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'recordReceipt', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint, phase: 'writing-prepare'}) as {readonly epoch: string; readonly sqlFence: string};
+  const receipt = await participants.invoke({...context, operationAccess: 'write'}, PARTICIPANT, 'recordReceipt', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint, phase: 'workspace-prepare'}) as {readonly epoch: string; readonly sqlFence: string};
   return {...receipt, receipt: true};
 }
 
@@ -226,7 +226,7 @@ function preparationRunner(store: AppStore, read: <T>(operation: (db: Connection
       if (call.operation === LOOKUP) {
         await db.exec('BEGIN DEFERRED');
         try {asked(call.payload); return await participants.invoke(context, PARTICIPANT, 'lookupPreparation', {operationId: stated.requestId, family: stated.receipt.kind, version: stated.receipt.version, fingerprint: stated.receipt.fingerprint,
-          conversationId: stated.conversationId, requestId: stated.requestId, expectedEpoch: stated.expectedEpoch, text: stated.request.text, userInput: (stated.request as {userInput?: readonly unknown[]}).userInput ?? [], phase: 'writing-prepare-status', records: true} as never);}
+          conversationId: stated.conversationId, requestId: stated.requestId, expectedEpoch: stated.expectedEpoch, text: stated.request.text, userInput: (stated.request as {userInput?: readonly unknown[]}).userInput ?? [], phase: 'workspace-prepare-status', records: true} as never);}
         catch (cause) {throw refusal(cause, context.fence);} finally {await db.exec('ROLLBACK').catch(() => undefined);}
       }
       await db.exec('BEGIN IMMEDIATE');
@@ -249,5 +249,5 @@ export function preparationKinds(store: AppStore, asked: (payload: unknown) => v
 export const withPreparation = (store: AppStore): AppStore => store.withSessionKinds(preparationKinds(store));
 
 /** The scope a test supplies directly where it holds the connection itself and so cannot ask before a transaction: the resource, a binding or a receipt naming it, or the scope of an application as its repository states it. Core's transaction checks its own records, and that the scope names the binding's resource. */
-type Named = Bound | {readonly manuscript: string};
-export const confirmedScope = (of: string | Named): ConfirmedWorkspace => ({resource: typeof of === 'string' ? of : 'manuscript' in of ? of.manuscript : of.resource_id});
+type Named = Bound | {readonly workspaceResource: string};
+export const confirmedScope = (of: string | Named): ConfirmedWorkspace => ({resource: typeof of === 'string' ? of : 'workspaceResource' in of ? of.workspaceResource : of.resource_id});

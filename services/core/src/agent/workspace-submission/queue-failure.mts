@@ -29,16 +29,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const corruptCause = (family: QueueFamily): string => family === 'preview' ? 'queue_prepare_state_corrupt' : 'queued_compaction_state_corrupt';
 /** The step of the queue preview's own materialization that gave a refusal with this cause. */
 const previewPhase = (cause: string): string => cause.startsWith('writing_context_') ? 'queue-prepare-context' : cause.startsWith('writing_instructions_') ? 'queue-prepare-instructions'
-  : cause.startsWith('writing_input_') ? 'queue-prepare-input' : cause === 'writing_model_preparation_unavailable' ? 'queue-prepare-model'
-  : cause === 'writing_grants_unavailable' || cause === 'submission_grants_unavailable' ? 'queue-prepare-grants' : 'queue-prepare-materialize';
+  : cause.startsWith('writing_input_') ? 'queue-prepare-input' : cause === 'workspace_model_preparation_unavailable' ? 'queue-prepare-model'
+  : cause === 'workspace_grants_unavailable' || cause === 'submission_grants_unavailable' ? 'queue-prepare-grants' : 'queue-prepare-materialize';
 
 /** The queue preview's statement of a refusal of the record's content that Core's participant
  * reports with its neutral names: what the preview's own materialization stated for the same
  * refusal while Core materialized the submission itself. */
 const PREVIEW_RECORD: Readonly<Record<string, readonly [SqlFailureKind, string, string]>> = {
-  submission_empty: ['Conflict', 'queue-prepare-context', 'writing_context_changed'],
-  submission_context_invalid: ['Unavailable', 'queue-prepare-materialize', 'writing_preparation_unavailable'],
-  submission_grants_unavailable: ['Unavailable', 'queue-prepare-grants', 'writing_grants_unavailable'],
+  submission_empty: ['Conflict', 'queue-prepare-context', 'workspace_context_changed'],
+  submission_context_invalid: ['Unavailable', 'queue-prepare-materialize', 'workspace_preparation_unavailable'],
+  submission_grants_unavailable: ['Unavailable', 'queue-prepare-grants', 'workspace_grants_unavailable'],
 };
 
 /** The failure of a queue family's preparation that a package performed. A refusal the
@@ -68,8 +68,8 @@ export function queueFailure(family: QueueFamily, operation: string, cause: unkn
   if (cause.code === 'unbound') return new SqlImmediateFailure('Domain', new CatalogError('NotFound'));
   if (cause.code === 'invalid_input') return new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));
   const kind = KINDS[cause.code];
-  if (kind === undefined) return new SqlImmediateFailure('Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined, 'queue-prepare', 'writing_preparation_unavailable'));
-  const safeCause = text('safeCause') ?? 'writing_preparation_unavailable', reported = text('phase');
+  if (kind === undefined) return new SqlImmediateFailure('Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined, 'queue-prepare', 'workspace_preparation_unavailable'));
+  const safeCause = text('safeCause') ?? 'workspace_preparation_unavailable', reported = text('phase');
   const epoch = text('epoch'), fence = text('sqlFence'), sqliteCode = text('sqliteCode'), extended = details.sqliteExtendedCode;
   const code = typeof sqliteCode === 'string' && /^(?:[A-Z][A-Za-z]*|SQLITE_[A-Z_]+)$/u.test(sqliteCode) ? sqliteCode : undefined;
   const extendedCode = typeof extended === 'number' && Number.isInteger(extended) && extended >= -2147483648 && extended <= 2147483647 ? extended : undefined;
@@ -79,7 +79,7 @@ export function queueFailure(family: QueueFamily, operation: string, cause: unkn
   if (family === 'compaction' && !queueStep && !sql) {
     // The queued compaction's own transaction stated a refusal of the materialization as the domain's answer, a changed or invalid input apart.
     if (kind === 'Corrupt') return new SqlImmediateFailure('Corrupt', SqlImmediateDiagnostic.forOperation(operation, undefined, 'queue-prepare', corruptCause(family)));
-    const domain = kind === 'Conflict' && safeCause === 'writing_input_changed' ? 'Conflict' : kind === 'Invalid' && safeCause === 'writing_input_invalid' ? 'InvalidInput' : 'Unavailable';
+    const domain = kind === 'Conflict' && safeCause === 'workspace_input_changed' ? 'Conflict' : kind === 'Invalid' && safeCause === 'workspace_input_invalid' ? 'InvalidInput' : 'Unavailable';
     return new SqlImmediateFailure('Domain', new CatalogError(domain));
   }
   // The preview states a refusal of the record's content as its own materialization stated the same refusal: the participant's neutral names by its table, a package's own names at the step each cause belongs to.

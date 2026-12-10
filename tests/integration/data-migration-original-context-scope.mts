@@ -24,7 +24,7 @@ import {upgradeFilename} from './data-migration-original-upgrade-fixture.mts';
 import {count} from './data-migration-original-fixture.mts';
 class Reader implements WorkspaceScopeReader,WorkspaceContextReader {
  constructor(readonly scopeError:boolean){}
- scopeFailure(){return new ContextCatalogReadError('Native',{code:'writing_scope_source_unavailable',message:'Fixed scope unavailable',packageKey:'a'.repeat(64),phase:'read',safeCause:'sqlite_read_failed',resourceId:'writing.projects.context-text-paths',resourceVersion:1,sqliteCode:'AuthorizationForStatementDenied',sqliteExtendedCode:23});}
+ scopeFailure(){return new ContextCatalogReadError('Native',{code:'workspace_scope_source_unavailable',message:'Fixed scope unavailable',packageKey:'a'.repeat(64),phase:'read',safeCause:'sqlite_read_failed',resourceId:'writing.projects.context-text-paths',resourceVersion:1,sqliteCode:'AuthorizationForStatementDenied',sqliteExtendedCode:23});}
  available(){if(this.scopeError)throw this.scopeFailure();}
  isTextPath(_path:string):boolean{throw this.scopeFailure();}
  async listTextPaths(_db:Connection,_manuscript:string):Promise<readonly string[]>{throw this.scopeFailure();}

@@ -19,7 +19,7 @@ export function writing(error: unknown): SqlMutationError {
   }
   return refusal('Unavailable');
 }
-export async function authorize(db: Connection, conversation: string, manuscript: string): Promise<void> {try {await workspaceSubmission.checkBinding(db, conversation, manuscript);} catch (cause) {throw writing(cause);}}
+export async function authorize(db: Connection, conversation: string, workspaceResource: string): Promise<void> {try {await workspaceSubmission.checkBinding(db, conversation, workspaceResource);} catch (cause) {throw writing(cause);}}
 export async function queue(db: Connection, conversation: string): Promise<InputQueue> {try {return await load(db, conversation);} catch (cause) {if (cause instanceof QueueStorageError) throw domain(cause); throw cause;}}
 export async function saved(db: Connection, conversation: string, request: string): Promise<SubmissionRecord> {let result; try {result = await submissions.read(db, conversation, request);} catch (cause) {throw domain(submissionError(cause));} if (result === null) throw refusal('Corrupt'); return result;}
 export async function saveQueue(db: Connection, value: InputQueue): Promise<string> {
@@ -29,14 +29,14 @@ export async function saveQueue(db: Connection, value: InputQueue): Promise<stri
 export async function currentRequest(db: Connection, conversation: string, input: string): Promise<string | null> {
   try {const row = await db.get('select conversation_id,request_id from agent_input_queue_previews where input_id=?1', [input]); if (row === undefined) return null; if (row.conversation_id !== conversation) throw refusal('Conflict'); if (typeof row.request_id !== 'string') throw refusal('Corrupt'); return row.request_id;} catch (cause) {throw asSql(cause);}
 }
-export async function frozenScopeIn(db: Connection, conversation: string, manuscript: string, input: string, request: string): Promise<boolean> {
+export async function frozenScopeIn(db: Connection, conversation: string, workspaceResource: string, input: string, request: string): Promise<boolean> {
   const preparation = await read.preparation(db, conversation, input, request); if (preparation === null) return false; const claim = preparation[0], record = await saved(db, conversation, request);
-  let expected; try {await workspaceSubmission.validateScope(record, manuscript); expected = await workspaceSubmission.readCompactionRevisionIn(db, conversation, request);} catch (cause) {throw writing(cause);}
-  if (claim.manuscript_id !== manuscript || expected !== claim.expected_revision || rustTrim(record.input.text) !== '/compact') throw refusal('Corrupt');
+  let expected; try {await workspaceSubmission.validateScope(record, workspaceResource); expected = await workspaceSubmission.readCompactionRevisionIn(db, conversation, request);} catch (cause) {throw writing(cause);}
+  if (claim.manuscript_id !== workspaceResource || expected !== claim.expected_revision || rustTrim(record.input.text) !== '/compact') throw refusal('Corrupt');
   try {return (await db.get('select input_id from agent_queue_submission_origins where conversation_id=?1 and request_id=?2', [conversation, request]))?.input_id === input;} catch (cause) {throw asSql(cause);}
 }
-export async function cancelUnstartedIn(db: Connection, conversation: string, manuscript: string, request: string, revision: bigint, input: string, preview: string): Promise<InputQueue> {
-  try {await requireOpen(db, conversation);} catch (cause) {throw domain(cause);} await read.requireStartableIn(db, conversation, preview); const record = await saved(db, conversation, preview); await authorize(db, conversation, manuscript);
+export async function cancelUnstartedIn(db: Connection, conversation: string, workspaceResource: string, request: string, revision: bigint, input: string, preview: string): Promise<InputQueue> {
+  try {await requireOpen(db, conversation);} catch (cause) {throw domain(cause);} await read.requireStartableIn(db, conversation, preview); const record = await saved(db, conversation, preview); await authorize(db, conversation, workspaceResource);
   if (await read.terminal(db, record) !== null) throw refusal('Conflict'); let observed;
   try {observed = await observation.observe(db, record, 'compact');} catch (cause) {if (cause instanceof observation.ObservationError && cause.kind === 'Unavailable') throw new SqlMutationError('Sql', cause.original); throw refusal('Corrupt');}
   if (observed !== null) throw refusal('Conflict'); return releasePreviewIn(db, conversation, request, revision, input, preview);

@@ -39,7 +39,7 @@ export class ContextCatalogReadError extends Error {
 /** A directory lookup neither authorizes a manuscript nor freezes files for later tools. */
 export interface WorkspaceCatalogReader {
   searchWorkspaceResources(db: Connection, query: string): Promise<ContextCatalogEntries>;
-  listTextPaths(db: Connection, manuscript: string): Promise<readonly string[]>;
+  listTextPaths(db: Connection, workspaceResource: string): Promise<readonly string[]>;
 }
 export class StaticWorkspaceCatalog implements WorkspaceCatalogReader {
   constructor(readonly catalog: ContextCatalogSource, readonly resources: WorkspaceResourceSource | null) {}
@@ -47,8 +47,8 @@ export class StaticWorkspaceCatalog implements WorkspaceCatalogReader {
     const read = this.catalog.searchWorkspaceResources; if (read === null) throw new ContextCatalogReadError('Unavailable');
     try {return await read(db, query);} catch {throw new ContextCatalogReadError('Unavailable');}
   }
-  async listTextPaths(db: Connection, manuscript: string): Promise<readonly string[]> {
+  async listTextPaths(db: Connection, workspaceResource: string): Promise<readonly string[]> {
     if (this.resources === null) throw new ContextCatalogReadError('Unavailable');
-    try {return await this.resources.listTextPaths(db, manuscript);} catch {throw new ContextCatalogReadError('Unavailable');}
+    try {return await this.resources.listTextPaths(db, workspaceResource);} catch {throw new ContextCatalogReadError('Unavailable');}
   }
 }

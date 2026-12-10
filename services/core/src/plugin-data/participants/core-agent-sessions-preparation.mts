@@ -124,7 +124,7 @@ function fromCompaction(context: ParticipantContext, requestId: string, phase: s
   const step = phase + '-materialize';
   if (cause.kind === 'Sql') return storage(context, requestId, step, original);
   return failure(code === 'Conflict' ? 'conflict' : code === 'InvalidInput' ? 'invalid' : 'unavailable', context, requestId, step,
-    code === 'Conflict' ? 'writing_input_changed' : code === 'InvalidInput' ? 'writing_input_invalid' : 'writing_preparation_unavailable');
+    code === 'Conflict' ? 'workspace_input_changed' : code === 'InvalidInput' ? 'workspace_input_invalid' : 'workspace_preparation_unavailable');
 }
 /** The selections of a preparation that are outside the calling package's own kind, as
  * the shared engine of the context session materializes them (their registry is the
