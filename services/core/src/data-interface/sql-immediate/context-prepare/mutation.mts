@@ -7,7 +7,7 @@ import type {WritingContextError} from '../../../agent/writing-context.mts';
 import type {WritingContextReader} from '../../../agent/writing-context.mts';
 import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {Flow} from '../../../ai/structured-resource-validation.mts';
+import {Flow} from '../../../ai/structured-resource-validation/flow.mts';
 import type {SqlImmediateReceipt} from '../types.mts';
 import {SqlImmediateFailure, diagnostic} from '../types.mts';
 import {executeSql} from '../kernel.mts';

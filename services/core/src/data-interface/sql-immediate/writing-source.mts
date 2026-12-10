@@ -1,6 +1,6 @@
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {ContextNeed} from '../../agent/writing-context.mts';
-import {Flow, FailureCause} from '../../ai/structured-resource-validation.mts';
+import {Flow, FailureCause} from '../../ai/structured-resource-validation/flow.mts';
 import {SqlImmediateFailure, diagnostic} from './types.mts';
 /** Only an exact private marker after confirmed rollback can release source input. */
 export class SourcePause<Need = ContextNeed> {

@@ -10,7 +10,7 @@ import {AgentSessionService} from '../agent/service.mts';
 import * as bindings from '../agent/repository/legacy-ai-runs.mts';
 import type {JsonCredentialStore} from './credential.mts';
 import type {AiProviderSettings, AiProviderTestResult, AiRun} from './model.mts';
-import type {SequenceCounter} from './generation-policy.mts';
+import type {SequenceCounter} from './task-registry.mts';
 import {AiError} from './error.mts';
 import {CancellationSignal, FixtureGenerationProvider, QwenEmbeddingProvider, SharedResponsesGenerationProvider} from './provider/index.mts';
 import {ProviderError, ProviderErrorKind, type GenerationRequest, type GenerationResponse, type ProviderUsage} from './provider/model.mts';

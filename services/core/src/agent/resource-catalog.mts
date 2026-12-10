@@ -14,8 +14,6 @@ import {object} from '@research-assistant/agent-core/text-patch/address';
 import type {Input} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
-import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
-import {materializeSubmissionContext} from '../ai/paper-context/agent-preview.mts';
 import * as noteContext from '../notes/agent-context.mts';
 import * as readingNoteContext from '../notes/reading-agent-context.mts';
 import {findNoteOwnersKind, observeReadingNoteRecord, type ObservedReadingRecord} from '../notes/reading-source-questions.mts';
@@ -110,8 +108,7 @@ export async function list(store: AppStore, request: Request): Promise<Resource[
   let observedContexts: readonly ContextText[] | null = null;
   if (!ofResourceKind(store, request) && request.kind !== 'note' && request.kind !== 'readingNote'
     && providers !== null && provider != null && provider.descriptor !== undefined) {
-    let hasFallbackSource = false;
-    try {store.requirePaperReadingSource(); hasFallbackSource = true;} catch {hasFallbackSource = false;}
+    const hasFallbackSource = false;
     if (!hasFallbackSource) {
       await authorize(store, request);
       try {
@@ -162,8 +159,8 @@ export async function listWithFiles(store: AppStore, request: Request, files: (d
     return {kind: 'Ready', value: resources};
   } finally {await guard.close();}
 }
-async function contexts(store: AppStore, db: Connection, request: Request, observedReading?: {readonly record: ObservedReadingRecord | null}): Promise<ContextText[]> {
-  if (request.kind === SOURCE_HOST) {let source: PaperReadingSource; try {source = store.requirePaperReadingSource();} catch {throw new Error('Unavailable');} let snapshot; try {snapshot = await source.latest(db, request.resourceId);} catch {throw new Error('Unavailable');} if (snapshot === null) return []; try {return await materializeSubmissionContext(source, db, request.resourceId, snapshot[0], snapshot[1]);} catch {throw new Error('Unavailable');}}
+async function contexts(_store: AppStore, db: Connection, request: Request, observedReading?: {readonly record: ObservedReadingRecord | null}): Promise<ContextText[]> {
+  if (request.kind === SOURCE_HOST) throw new Error('Unavailable');
   if (request.kind !== 'note' && request.kind !== 'readingNote') throw new Error('Invalid');
   let id: string; try {id = parseUuid(request.resourceId);} catch {throw new Error('Invalid');}
   const table = request.kind === 'note' ? 'note_pages' : 'note_blocks'; let revision: bigint;

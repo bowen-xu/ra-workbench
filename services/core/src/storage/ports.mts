@@ -2,12 +2,8 @@ import type {AppStoreApplication} from './application.mts';
 import type {ModelTransformSource} from '../plugin-data/model-transforms.mts';
 import type {WritingContextSource} from '../agent/writing-context.mts';
 import type {WritingResourceSource} from '../agent/writing-resources.mts';
-import type {PaperMetadataSource} from '../agent/paper-metadata.mts';
 import type {RetrievalTraceSource} from '../agent/retrieval-context.mts';
-import type {PaperPortraitSource} from '../agent/paper-portrait.mts';
 import type {ContextCatalogSource} from '../agent/context-catalog.mts';
-import type {GenerationPolicySource} from '../ai/generation-policy.mts';
-import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
 import type {WritingWorkspaceSource} from '../agent/writing-workspace.mts';
 import type {StartupRecoveryHook} from './migration-execution.mts';
 import type {ProjectionRuntime} from '../notes/projection-functions.mts';
@@ -18,6 +14,7 @@ import {DeliveryTools} from '../agent/writing-delivery-tool.mts';
 
 import type {PluginData} from '../plugin-data/declaration.mts';
 import type {PluginSystemDocument} from '../plugin-data/system-documents.mts';
+import type {TextResourceProviders} from '../plugin-data/text-resources.mts';
 import type {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
 import type {SessionKindProviders} from '../agent/session-kinds.mts';
 import type {AiTaskProviders} from '../ai/task-providers.mts';
@@ -39,12 +36,8 @@ export interface AppStoreSources {
   readonly noteProjectionRuntime?: ProjectionRuntime;
   writingContextSource?: WritingContextSource;
   writingResourceSource?: WritingResourceSource;
-  paperMetadataSource?: PaperMetadataSource;
   retrievalTraceSource?: RetrievalTraceSource;
-  paperPortraitSource?: PaperPortraitSource;
   contextCatalogSource: ContextCatalogSource;
-  generationPolicySource?: GenerationPolicySource;
-  paperReadingSource?: PaperReadingSource;
   startupRecoveryHook?: StartupRecoveryHook;
   writingWorkspaceSource?: WritingWorkspaceSource;
   /** Readers for the kinds of context source the selected packages provide. */
@@ -58,6 +51,8 @@ export interface AppStoreSources {
   agentToolSource?: PluginToolSource;
   /** System documents and bundled skills declared by selected packages. */
   systemDocuments?: readonly PluginSystemDocument[];
+  /** Editable text resources declared by selected packages. */
+  textResources?: TextResourceProviders;
   /** Data of the packages selected for this run, migrated after Core's schema. */
   readonly pluginData?: readonly PluginData[];
   /** Whether this run's selected package discovery and data decoding completed. */

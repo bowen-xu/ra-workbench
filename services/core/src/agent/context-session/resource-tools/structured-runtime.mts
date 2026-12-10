@@ -35,7 +35,7 @@ function errorOutput(record: SubmissionRecord, call: ToolCall, message: string):
 }
 
 export async function runtimeStructuredRead(this: ResourceTools, call: ToolCall, signal?: AbortSignal): Promise<ToolOutput | null> {
-  if (call.name !== 'research_read_source' || !isJsonObject(call.arguments) || call.arguments.view !== 'structured' || this.store.paperReadingSource() !== null) return null;
+  if (call.name !== 'research_read_source' || !isJsonObject(call.arguments) || call.arguments.view !== 'structured') return null;
   const providers = this.store.contextSourceProviders();
   const kind = providers?.findByQuestion('structuredView') ?? null;
   if (providers === null || kind === null) return errorOutput(this.record, call, '当前会话未安装提供结构化来源视图的插件。');

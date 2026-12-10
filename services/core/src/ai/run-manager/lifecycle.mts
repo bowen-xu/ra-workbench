@@ -10,7 +10,7 @@ import {AiError, AiCommandError, type AiFailureDetails} from '../error.mts';
 import {GenerationStorageUnknown} from '../generation-storage-failure.mts';
 import {executeRun, emitProgress, providerError, elapsedMs} from '../run-manager.mts';
 import {finishRunGuarded, failStage as failStageIn} from '../run-state-repository.mts';
-import type {SequenceCounter} from '../generation-policy.mts';
+import type {SequenceCounter} from '../task-registry.mts';
 class AtomicSequence implements SequenceCounter {
   private readonly value = new BigUint64Array(new SharedArrayBuffer(8));
   load(): bigint {return Atomics.load(this.value, 0);}

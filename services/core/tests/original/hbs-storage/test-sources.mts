@@ -1,49 +1,11 @@
-// Original core/hbs_storage/test_sources.rs accepted/rejected Core policy fixtures, c54f796.
-import assert from 'node:assert/strict'; import {readFileSync} from 'node:fs';
+// Core HBS test helpers for note/text commit and preservation.
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
-import type {SnapshotEvidenceRow} from '../../../src/ai/paper-reading-contracts.mts';
-import type {AiEvidenceBundle} from '../../../src/ai/candidate-contracts.mts';
-import {AiError} from '../../../src/ai/error.mts';
-import {SourceReadFailure, type StructuredPolicy, type ValidationSources, type ReadingValidationEvidence} from '../../../src/ai/structured-resource-validation.mts';
-import {Flow, Failure} from '../../../src/ai/structured-resource-validation/flow.mts';
-import {BoundaryError, type HbsSources} from '../../../src/hbs-storage/boundary.mts';
-import {commitCore, type Commit, field} from '../../../src/hbs-storage/index.mts';
+import {Flow} from '../../../src/ai/structured-resource-validation/flow.mts';
+import {BoundaryError} from '../../../src/hbs-storage/boundary.mts';
+import {commitCore, type Commit} from '../../../src/hbs-storage/index.mts';
 import * as preservation from '../../../src/hbs-storage/preservation.mts';
-import * as structured from '../../../src/structured-resources/index.mts';
-import {at, type Connection} from './fixture.mts';
-const fixtureRoot = new URL(import.meta.url.endsWith('.mts') ? '../../../../../tests/fixtures/' : '../../../../../../tests/fixtures/', import.meta.url);
-const fixture = (file: string): string => readFileSync(new URL(file, fixtureRoot), 'utf8');
-export function acceptedResponse(value: JsonValue): JsonValue {return value;}
-export class Policy implements StructuredPolicy<never> {
-  constructor(readonly rejectedValue: readonly [JsonValue, string, string] | null = null) {}
-  validateEditableTemplate(value: JsonValue): JsonValue {return value;}
-  validate(_kind: string, value: JsonValue, _evidence: AiEvidenceBundle): JsonValue {
-    if (this.rejectedValue !== null) {const [rejected, path, message] = this.rejectedValue; const kind = field(rejected, 'kind'); if (kind !== undefined) assert.deepEqual(field(value, 'kind') ?? null, kind); throw Flow.original(new AiError('Validation', {path, message}));}
-    return acceptedResponse(value);
-  }
-}
-export class ReadingEvidence implements ReadingValidationEvidence {
-  async snapshotHash(db: Connection, snapshot: string, paper: string): Promise<string | null> {
-    try {const row = await db.get(fixture('native-resources-v1/literature/reading-evidence-snapshot-hash.v1.sql'), [snapshot, paper]) as Record<string, unknown> | undefined; if (row === undefined) return null; const hash = Object.values(row)[0]; assert.equal(typeof hash, 'string'); return hash as string;} catch {throw SourceReadFailure.static();}
-  }
-  async snapshotEvidenceRows(db: Connection, snapshot: string): Promise<SnapshotEvidenceRow[]> {
-    try {const rows = await db.all(fixture('native-resources-v1/literature/reading-evidence-snapshot-rows.v1.sql'), [snapshot]) as Record<string, unknown>[];
-      return rows.map(row => {const [item, attachment, hash, page, content, attachmentHash] = Object.values(row); assert.equal(typeof item, 'string'); assert.equal(typeof attachment, 'string'); assert.equal(typeof hash, 'string'); assert.ok(typeof page === 'number' || typeof page === 'bigint'); assert.equal(typeof content, 'string'); assert.equal(typeof attachmentHash, 'string'); return [item, attachment, hash, toI64(page), content, attachmentHash] as SnapshotEvidenceRow;});
-    } catch {throw SourceReadFailure.static();}
-  }
-  async validationLatestSnapshot(db: Connection, paper: string): Promise<string | null> {
-    try {const row = await db.get(fixture('native-resources-v1/literature/reading-evidence-validation-latest.v1.sql'), [paper]) as Record<string, unknown> | undefined; if (row === undefined) return null; const snapshot = Object.values(row)[0]; assert.equal(typeof snapshot, 'string'); return snapshot as string;} catch {throw SourceReadFailure.static();}
-  }
-}
-export class Sources implements HbsSources<never, Policy> {
-  readonly reading = new ReadingEvidence();
-  constructor(readonly policy = new Policy()) {}
-  static rejecting(value: JsonValue): Sources {return Sources.rejectingAt(value, '$', 'synthetic structured domain rejection');}
-  static rejectingAt(value: JsonValue, path: string, message: string): Sources {return new Sources(new Policy([value, path, message]));}
-  policyOnly(): Policy {return this.policy;} require(): ValidationSources<never, Policy> {return {policy: this.policy, reading: this.reading};}
-  eagerValidationSources(): boolean {return false;} explicitSettlement(): boolean {return true;}
-}
+import type {Connection} from './fixture.mts';
+
 const staticError = (value: unknown): value is string | Error => typeof value === 'string' || value instanceof Error;
 function rethrowStatic(cause: string | Error): never {throw typeof cause === 'string' ? new Error(cause) : cause;}
 async function staticBoundary<T>(operation: () => Promise<T>): Promise<T> {
@@ -56,5 +18,3 @@ async function staticBoundary<T>(operation: () => Promise<T>): Promise<T> {
 export function commit(db: Connection, kind: string, id: string, request: Commit): Promise<JsonValue> {return staticBoundary(() => commitCore(db, kind, id, request, true));}
 export function preservationRead(db: Connection, kind: string, id: string): Promise<JsonValue> {return staticBoundary(() => preservation.readCore(db, kind, id));}
 export function preservationSave(db: Connection, kind: string, id: string, checkpoint: JsonValue): Promise<JsonValue> {return staticBoundary(() => preservation.saveCore(db, kind, id, checkpoint, true));}
-export const write = (db: Connection, input: structured.WriteDraft): Promise<structured.WriteResult> => staticBoundary(() => structured.writeWith(new Sources(), db, input));
-export const patch = (db: Connection, input: structured.PatchDraft): Promise<structured.WriteResult> => staticBoundary(() => structured.patchWith(new Sources(), db, input));

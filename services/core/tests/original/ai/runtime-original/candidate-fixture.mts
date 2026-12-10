@@ -10,10 +10,9 @@ import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@resear
 import {JsonCredentialStore} from '../../../../src/ai/credential.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import type {Connection} from '../../../../src/storage/connection.mts';
-import type {AiTaskSpecDraft, AiEvidenceBundle} from '../../../../src/ai/model.mts';
+import type {AiTaskSpecDraft} from '../../../../src/ai/model.mts';
 export interface PreparedCandidate {readonly kind: string; readonly canonicalJson: string}
-import {getRun, resolveTaskScope, scopeHash, validateTaskBeforePolicy, validateFixedTaskScope} from '../../../../src/ai/run-repository.mts';
-import {loadBundle} from '../../../../src/ai/evidence-repository.mts';
+import {resolveTaskScope, scopeHash, validateTaskBeforePolicy, validateFixedTaskScope} from '../../../../src/ai/run-repository.mts';
 import {json} from '../provider-original/fixture.mts';
 export {json};
 export async function insertSelectionSource(connection: Connection): Promise<readonly [string, string]> {
@@ -28,22 +27,6 @@ export function selectionPayload(firstStatement: string): JsonValue {
   return {kind: 'selection_explanation_v1', schemaVersion: 1n, statements: [
     {id: 's1', text: firstStatement, epistemicRole: 'source_paraphrase', evidenceItemIds: ['ev-quote']},
     {id: 's2', text: '上下文提供额外限定。', epistemicRole: 'synthesis', evidenceItemIds: ['ev-quote', 'ev-context']}], uncertainties: ['局部选区可能遗漏全文限定。']};
-}
-export async function seed(connection: Connection, anchor: string) {
-  const run = randomUUID(), bundle = randomUUID(), frozenHash = 'b'.repeat(64), row = await connection.get('select provider_id from ai_provider_settings order by provider_id limit 1'); assert.ok(row);
-  const provider = Object.values(row)[0]; assert.equal(typeof provider, 'string');
-  await connection.run("insert into ai_runs(id, task_kind, status, provider_id, model_id, pipeline_version,\n         prompt_version, output_schema_version, scope_hash, max_input_tokens,\n         max_output_tokens, timeout_ms, created_at, updated_at)\n         values(?1, 'selection_explanation', 'generating', ?2, 'fixture-model', 'v1', 'v1',\n                1, ?3, 4096, 1024, 5000, 'now', 'now')", [run, provider, frozenHash]);
-  await connection.run("insert into ai_evidence_bundles(id,run_id,scope_hash,retrieval_config_version,\n         validation_status,created_at) values(?1,?2,?3,'v1','valid','now')", [bundle, run, frozenHash]);
-  for (const [ordinal, key, relation] of [[0n, 'ev-quote', 'direct_quote'], [1n, 'ev-context', 'context']] as const) {
-    await connection.run("insert into ai_evidence_items(id,bundle_id,citation_key,ordinal,anchor_id,\n             paper_id,paper_title,attachment_id,content_sha256,page_index,page_label,\n             quote_exact,quote_prefix,quote_suffix,context_text,relation_kind,\n             validation_status,created_at)\n             select ?1,?2,?3,?4,s.id,s.item_id,'Grounded Paper',s.attachment_id,\n                    s.content_sha256,s.page_index,s.page_label,s.quote_exact,s.quote_prefix,\n                    s.quote_suffix,s.quote_prefix||s.quote_exact||s.quote_suffix,?5,'valid','now'\n             from source_anchors s where s.id=?6", [randomUUID(), bundle, key, ordinal, relation, anchor]);
-  }
-  return [await getRun(connection, run), await loadBundle(connection, bundle)] as const;
-}
-export function prepare(bundle: AiEvidenceBundle, content: string): PreparedCandidate {
-  const payload = decodeJsonValue(Buffer.from(content)) as {kind?: unknown; schemaVersion?: unknown; statements?: {evidenceItemIds?: string[]}[]};
-  assert.equal(payload.kind, 'selection_explanation_v1'); assert.equal(payload.schemaVersion, 1n);
-  for (const statement of payload.statements ?? []) for (const reference of statement.evidenceItemIds ?? []) assert.ok(bundle.items.some(item => item.citationKey === reference));
-  return {kind: 'selection_explanation_v1', canonicalJson: new TextDecoder().decode(encodeCanonicalJsonValue(payload as unknown as JsonValue))};
 }
 export class TestDirectory implements AsyncDisposable {
   private constructor(readonly path: string) {}

@@ -7,7 +7,7 @@ import {CatalogError} from '@research-assistant/agent-core/conversation';
 import * as submissions from '../../agent/repository/submissions.mts';
 import * as writingSubmission from '../../agent/writing-submission.mts';
 import type {WritingContextReader} from '../../agent/writing-context.mts';
-import {Flow} from '../../ai/structured-resource-validation.mts';
+import {Flow} from '../../ai/structured-resource-validation/flow.mts';
 import type {Connection} from '../../storage/connection.mts';
 import type {Database} from '../database.mts';
 import {SqlImmediateFailure, diagnostic} from './types.mts';

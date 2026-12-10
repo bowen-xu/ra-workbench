@@ -14,7 +14,6 @@ import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../src/storage/ports.mts';
 import {RuntimeEvents} from '../../src/runtime-events.mts';
 import {sources} from '../../src/app/core-sources.mts';
-import {createTemplate, Error as ResourceError} from '../../src/structured-resources/index.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 
 const sqlCode = (code: string) => (cause: unknown): boolean => code === 'SQLITE_CONSTRAINT_FOREIGNKEY'
@@ -132,26 +131,4 @@ test('SQLite rollback denial cannot be reported as a confirmed validation pause'
   assert.throws(() => confirmWith(db, settled, true, String), cause => cause instanceof BoundaryError && cause.kind === 'failure' && cause.failure.needsRecovery());
   await tx[Symbol.asyncDispose](); assert.equal(db.inTransaction, true);
   await observeSql(db, null); await db.exec('ROLLBACK'); assert.deepEqual(await db.all('select value from fixture'), []);
-});
-
-test('real template creation retains request ownership, atomic rollback and retry identity', async t => {
-  await application(t, async db => {
-    const first = await createTemplate(db, '  Synthetic template  ', 'create-fixture', null);
-    assert.equal(first.title, 'Synthetic template'); assert.equal(first.revision, 0n);
-    assert.equal(first.sourceUri, `source://agents/skills/edit-structured-resources/assets/reading/${first.id}.json`);
-    const same = await createTemplate(db, 'Another title', 'create-fixture', null); assert.equal(same.id, first.id); assert.equal(same.title, first.title);
-    await assert.rejects(createTemplate(db, 'Another title', 'create-fixture', randomUUID()), cause => cause instanceof ResourceError && cause.kind === 'Invalid');
-    await db.exec("create trigger fixture_creation_failure before insert on structured_resource_creations when new.request_id='create-retry' begin select raise(abort,'synthetic receipt failure'); end");
-    await assert.rejects(createTemplate(db, 'Retry template', 'create-retry', null));
-    assert.equal(db.inTransaction, false); assert.equal((await db.get('select count(*) as n from structured_resources'))?.n, 1);
-    assert.equal(await db.get("select resource_id from structured_resource_creations where request_id='create-retry'"), undefined);
-    await db.exec('drop trigger fixture_creation_failure');
-    const retry = await createTemplate(db, 'Retry template', 'create-retry', null);
-    assert.notEqual(retry.id, first.id); assert.equal((await createTemplate(db, 'Retry template', 'create-retry', null)).id, retry.id);
-    assert.equal((await db.get('select count(*) as n from structured_resources'))?.n, 2);
-    for (const [title, request] of [[' ', 'invalid'], ['🧪'.repeat(121), 'invalid'], ['Valid', ' '], ['Valid', '🧪'.repeat(51)]]) {
-      assert.ok(title !== undefined && request !== undefined);
-      await assert.rejects(createTemplate(db, title, request, null), cause => cause instanceof ResourceError && cause.kind === 'Invalid');
-    }
-  });
 });

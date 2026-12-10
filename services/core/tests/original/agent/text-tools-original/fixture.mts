@@ -20,8 +20,6 @@ import * as notes from '../../../../src/notes/index.mts';
 import * as decisions from '../../../../src/agent/text-tools/decisions.mts';
 import {source} from '../../writing-resources/test-sources.mts';
 import {TempDir} from '../../runtime-plugins/general-original/fixture.mts';
-import type {GenerationPolicySource} from '../../../../src/ai/generation-policy.mts';
-import type {PaperReadingSource} from '../../../../src/ai/paper-reading-source.mts';
 export {notes, decisions, TempDir};
 export {json} from '../../ai/provider-original/fixture.mts';
 import {scalar as sqlScalar,rowValues as sqlRowValues,sqlInteger} from '../../sqlite-values.mts';
@@ -29,17 +27,6 @@ function originalSqlValue(value:unknown):unknown{return typeof value==='number'&
 export async function scalar(...args:Parameters<typeof sqlScalar>):Promise<unknown>{return originalSqlValue(await sqlScalar(...args));}
 export async function rowValues(...args:Parameters<typeof sqlRowValues>):Promise<readonly unknown[]>{return(await sqlRowValues(...args)).map(originalSqlValue);}
 export interface Fixture {root:TempDir;tools:TextTools;page:string;parent:string}
-const unavailable=(..._args:any[]):never=>{throw new Error('synthetic text-tools source callback must not be invoked');};
-const textToolsGenerationSource:GenerationPolicySource={
-  structured:(_kind,value)=>value,
-  editableTemplate:value=>value,
-};
-const textToolsReadingSource:PaperReadingSource={
-  attachmentPath:unavailable,prepare:unavailable,snapshotReady:unavailable,build:unavailable,persist:unavailable,
-  load:unavailable,recanonicalize:unavailable,preview:unavailable,latest:unavailable,snapshotHash:async()=>null,
-  validationLatestSnapshot:async()=>null,snapshotEvidenceRows:async()=>[],itemGeometry:unavailable,
-  frozenEvidenceBelongs:unavailable,saveImages:unavailable,validateImages:unavailable,
-};
 export function object(value:JsonValue|undefined):Record<string,JsonValue>{assert.ok(isJsonObject(value));return value;}
 export function array(value:JsonValue|undefined):JsonValue[]{assert.ok(Array.isArray(value));return value;}
 export function string(value:JsonValue|undefined):string{assert.equal(typeof value,'string');assert.ok(typeof value==='string');return value;}
@@ -58,7 +45,7 @@ export async function fixtureWithStore(t:TestContext,write:boolean,open:(root:st
  const context=await resourceGrants.grants(db.raw,resources,source());await db.raw.exec('BEGIN');
  let record;try{record=await submissions.insertIn(db.raw,conversation,randomUUID(),{remoteCompactionV2:null,text:'Edit note',userInput:[],skillInstructions:[],model:{providerId:'fixture',modelId:'fixture',revision:null},reasoningEffort:null,serviceTier:null,context,instructions:[],instructionConfigs:[],skills:[]});await db.raw.exec('COMMIT');}catch(error){await db.raw.exec('ROLLBACK');throw error;}
  await db.raw.run('insert into agent_text_tool_contracts(conversation_id,request_id,version) values(?1,?2,2)',[record.conversation_id,record.request_id]);
- const testStore=store.withTestGenerationPolicySource(textToolsGenerationSource).withTestPaperReadingSource(textToolsReadingSource);
+ const testStore=store;
  return{root,tools:new TextTools(testStore,record,new RejectingToolExecutor(),new Set(),new Map(),null),page:pageId,parent};
  }finally{await db.close();}
 }

@@ -25,10 +25,8 @@ import * as discovery from './resource-tools/discovery.mts';
 import * as file from './resource-tools/file-handle.mts';
 import * as links from './resource-tools/source-link.mts';
 import * as preparation from './resource-tools/preparation.mts';
-import * as evidence from './resource-tools/evidence.mts';
 import * as structuredRuntime from './resource-tools/structured-runtime.mts';
 import * as providedSources from './resource-tools/provided-sources.mts';
-export {type FrozenReadingEvidence, frozenSourceSnapshotWith, frozenViewWith} from './resource-tools/evidence.mts';
 export * as structuredRuntime from './resource-tools/structured-runtime.mts'; export * as sourceLink from './resource-tools/source-link.mts';
 export interface Entry {identity: ContextText; resource: Resource | null; owner: string | null}
 export interface Read {sourceId: string | null; fileId: string | null; startChar: bigint; maxChars: bigint; view: string | null}
@@ -71,7 +69,7 @@ export class ResourceTools extends ToolExecutor {
     definitions.push(discovery.definition(true)); return definitions;
   }
   async read(db: Connection, entry: Entry, inventories?: InventoryAnswers, descriptors?: DescriptorAnswers, labels?: LabelAnswers, ownership?: OwnershipAnswers): Promise<ContextText> {
-    if (entry.resource?.kind === 'structuredObject') {let snapshot; try {snapshot = await textTools.readStructuredView(this.store, this.record, db, entry.resource.resourceId, inventories, labels, ownership);} catch {throw new Error('SourceUnavailable');} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
+    if (entry.resource?.kind === 'structuredObject') throw new Error('SourceUnavailable');
     if (await textTools.currentContract(db, this.record) && entry.resource?.kind === 'note') {let snapshot; try {snapshot = await textTools.readNoteView(this.store, this.record, db, entry.resource.resourceId, this.scope, inventories, labels, ownership);} catch (cause) {throw noteReadError(String(cause), entry.resource.resourceId, this.record.request_id);} return {...entry.identity, text: snapshot.text, revision: snapshot.version};}
     if (entry.resource !== null) {const sources = await materialize(db, this.store, [entry.resource], descriptors, ownership); if (sources.length !== 1) throw new Error('SourceUnavailable'); return {...sources[0]!, sourceId: entry.identity.sourceId};} return {...entry.identity};
   }
@@ -119,7 +117,7 @@ export class ResourceTools extends ToolExecutor {
   async evaluateWith(db: Connection, call: ToolCall, read: (db: Connection, entry: Entry) => Promise<ContextText>, labels?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<JsonValue> {
     const entries = await this.selectedEntries(db, call, labels, inventories, ownership);
     if (call.name === 'research_list_sources' || call.name === 'research_find_sources') return discovery.evaluate(this, db, entries, call);
-    if (call.name === 'research_read_source') {let args; try {args = ReadSerde.decode(encodeCanonicalJsonValue(call.arguments));} catch {throw new Error('InvalidInput');} const entry = file.find(entries, args.sourceId, args.fileId), source = args.view === 'structured' ? await this.structuredPdfSource(db, entry, inventories, labels, ownership) : await read(db, entry), record = {...this.record, input: {...this.record.input, context: [source]}}, request = {...call, arguments: {sourceId: entry.identity.sourceId, startChar: args.startChar, maxChars: args.maxChars}}; let result; try {result = withoutVersions(sourceTools.evaluate(record, request));} catch {throw new Error('InvalidInput');} result.name = discovery.name(entry); const address = links.address(entry), id = file.id(entry); if (address !== null) result.sourceUrl = address; if (id !== null) result.fileId = id; return result;}
+    if (call.name === 'research_read_source') {let args; try {args = ReadSerde.decode(encodeCanonicalJsonValue(call.arguments));} catch {throw new Error('InvalidInput');} if (args.view === 'structured') throw new Error('SourceUnavailable'); const entry = file.find(entries, args.sourceId, args.fileId), source = await read(db, entry), record = {...this.record, input: {...this.record.input, context: [source]}}, request = {...call, arguments: {sourceId: entry.identity.sourceId, startChar: args.startChar, maxChars: args.maxChars}}; let result; try {result = withoutVersions(sourceTools.evaluate(record, request));} catch {throw new Error('InvalidInput');} result.name = discovery.name(entry); const address = links.address(entry), id = file.id(entry); if (address !== null) result.sourceUrl = address; if (id !== null) result.fileId = id; return result;}
     if (call.name === 'research_search_sources') {let args; try {args = SearchSerde.decode(encodeCanonicalJsonValue(call.arguments));} catch {throw new Error('InvalidInput');} if (args.query === '' || Buffer.byteLength(args.query) > 512) throw new Error('InvalidInput'); const sourceId = args.sourceId !== null || args.fileId !== null ? entries[0]?.identity.sourceId : null; if (sourceId === undefined) throw new Error('SourceUnavailable'); const context: ContextText[] = []; let bytes = 0; for (const entry of entries) {const source = await read(db, entry); bytes += Buffer.byteLength(source.text); if (bytes > 8 * 1024 * 1024) throw new Error('Budget'); context.push(source);} if (sourceId !== null && context.length === 0) throw new Error('SourceUnavailable'); const entry = sourceId === null ? undefined : entries[0], scope = entry === undefined ? null : {name: discovery.name(entry), sourceUrl: links.address(entry)}; let result; try {result = withoutVersions(sourceTools.evaluate({...this.record, input: {...this.record.input, context}}, {...call, arguments: {query: args.query, sourceId, offset: args.offset}}));} catch {throw new Error('InvalidInput');} if (scope !== null) result.scope = scope; if(Array.isArray(result.matches))result.matches=result.matches.map(match=>{if(!isJsonObject(match))return match;const entry=entries.find(entry=>match.sourceId===entry.identity.sourceId);if(entry===undefined)return match;const address=links.address(entry);return address===null?match:{...match,sourceUrl:address};}); return discovery.boundMatches(result, args.offset);}
     throw new Error('InvalidInput');
   }
@@ -137,7 +135,7 @@ export class ResourceTools extends ToolExecutor {
     checkModelSignal(signal);const structured = await tools.runtimeStructuredRead(call,signal);checkModelSignal(signal); if (structured !== null) return structured; const provided = await tools.runtimeSourceRead(call,signal);checkModelSignal(signal); if (provided !== null) return provided;
     try {return contextOutput({ok: true, value: await tools.evaluate(call,signal)});} catch (cause) {checkModelSignal(signal); if (cause instanceof Error) return contextOutput({ok: false, error: cause}); throw new RunError('ToolUnavailable');}
   }
-  entries = directory.entries; append = directory.append; selectedEntries = preparation.selectedEntries; prepareContent = preparation.prepareContent; structuredPdfSource = evidence.structuredPdfSource; runtimeStructuredRead = structuredRuntime.runtimeStructuredRead;
+  entries = directory.entries; append = directory.append; selectedEntries = preparation.selectedEntries; prepareContent = preparation.prepareContent; runtimeStructuredRead = structuredRuntime.runtimeStructuredRead;
   runtimeSourceRead = providedSources.runtimeSourceRead;
 }
 export function withoutVersions(value:Record<string,JsonValue>):Record<string,JsonValue>;

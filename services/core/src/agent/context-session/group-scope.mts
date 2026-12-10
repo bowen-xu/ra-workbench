@@ -4,12 +4,10 @@ import {validatePath} from '@research-assistant/agent-core/workspace';
 import type {Connection} from '../../storage/connection.mts';
 import type {WritingResourceSource} from '../writing-resources.mts';
 import {WritingScope} from '../writing-resources.mts';
-import {getHeader} from '../../structured-resources.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Resource, type Part, type Access} from './sources.mts';
 import * as catalog from './catalog.mts';
 import {labelWithScope} from './resource-grants.mts';
-import {paperParts} from './structured.mts';
 import {labelIdentity, type LabelAnswers} from './label-questions.mts';
 import type {InventoryAnswers} from './inventory-questions.mts';
 import {memberOwnerKey, noteOwnerKey, type OwnershipAnswers} from './ownership-questions.mts';
@@ -26,7 +24,7 @@ export async function partsWithScope(db: Connection, resource: Resource, source:
       else if (groupLabel instanceof Error) throw groupLabel;
       else if (groupLabel === null) throw new Error('SourceUnavailable');
       current.push(member({kind: 'paperMetadata', resourceId: id}, '元数据', access)); let rows; const observed = inventories?.get(labelIdentity(resource)); if (observed instanceof Error) throw observed; if (observed !== undefined) rows = observed.map(row => ({id: row.id, display_name: row.label})); else try {rows = await db.all("select id,display_name from attachments where item_id=?1 and attachment_kind='pdf' order by created_at,id", [id]);} catch {throw new Error('Unavailable');}
-      for (const row of rows) current.push(member({kind: 'paper', resourceId: id, attachmentId: String(row.id), pageIndex: null}, String(row.display_name), 'readOnly')); current.push(member({kind: 'paperNotes', resourceId: id, excludedNoteIds: []}, '阅读笔记', access)); current.push(...(await paperParts(db, id)).map(part => ({...part, access})));
+      for (const row of rows) current.push(member({kind: 'paper', resourceId: id, attachmentId: String(row.id), pageIndex: null}, String(row.display_name), 'readOnly')); current.push(member({kind: 'paperNotes', resourceId: id, excludedNoteIds: []}, '阅读笔记', access));
       for (const part of saved.filter(part => part.resource.kind === 'note')) {try {await labelWithScope(db, part.resource, source); current.push(structuredClone(part));} catch {/* Original legacy leaves whose source disappeared are omitted. */}} break;
     }
     case 'manuscript': {
@@ -53,7 +51,6 @@ export async function partsWithScope(db: Connection, resource: Resource, source:
   }
   for (const part of current) {
     const previous = saved.find(value => key(value.resource) === key(part.resource)); if (previous !== undefined) {part.selected = previous.selected; part.access = previous.access; part.resource = structuredClone(previous.resource);}
-    else if (part.resource.kind === 'structuredObject') {let portrait = false; try {portrait = (await getHeader(db, part.resource.resourceId)).kind === 'portrait';} catch {} if (portrait) {const previous = saved.find(previous => previous.resource.kind === 'paperPortrait' && previous.resource.resourceId === id); if (previous !== undefined) {part.selected = previous.selected; part.access = previous.access;}}}
   }
   applyCeiling(resource, current); return current;
 }

@@ -2,7 +2,7 @@ import type {AppHandle} from '../runtime/app-handle.mts';
 import type {AppStore} from '../storage/app-store.mts';
 import type {JsonCredentialStore} from './credential.mts';
 import {AiError} from './error.mts';
-import type {SequenceCounter} from './generation-policy.mts';
+export interface SequenceCounter {load?(): bigint; fetchAdd(delta: bigint): bigint;}
 import type {AiRun} from './model.mts';
 import type {CancellationSignal} from './provider/cancellation.mts';
 

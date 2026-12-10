@@ -2,7 +2,6 @@
 export * as commands from './commands.mts';
 export * as credential from './credential.mts';
 export * as embedding from './embedding.mts';
-export * as paper_reading_source from './paper-reading-source.mts';
 export * as error from './error.mts';
 export * as model from './model.mts';
 export * as provider from './provider/index.mts';

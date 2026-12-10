@@ -16,6 +16,7 @@ import {DataError} from '../data-interface/error.mts';
 import {ScopedTextFiles} from '../scoped-text-files.mts';
 import {Approvals} from '../system-documents/approvals.mts';
 import {EMPTY_DEFINITIONS, registerDefinitionsForRoot, type Definition as SystemDocumentDefinition} from '../system-documents/registry.mts';
+import type {TextResourceProviders} from '../plugin-data/text-resources.mts';
 import type {Binding as NativeWritingContext} from '../runtime-plugins/project-files/context.mts';
 import type {DoclingPreparation} from '../docling/preparation.mts';
 import {AiError} from '../ai/error.mts';
@@ -169,10 +170,6 @@ export class AppStore {
   }
   private testContentDirectory: string | undefined;
   setTestWritingDeliveryTools(tools: DeliveryTools): void {this.ports.writingDeliveryTools = tools;}
-  withTestPaperMetadataSource(source: NonNullable<AppStoreSources['paperMetadataSource']>): AppStore {const copy = this.clone(); copy.ports.paperMetadataSource = source; return copy;}
-  withTestPaperPortraitSource(source: NonNullable<AppStoreSources['paperPortraitSource']>): AppStore {const copy = this.clone(); copy.ports.paperPortraitSource = source; return copy;}
-  withTestPaperReadingSource(source: NonNullable<AppStoreSources['paperReadingSource']>): AppStore {const copy = this.clone(); copy.ports.paperReadingSource = source; return copy;}
-  withTestGenerationPolicySource(source: NonNullable<AppStoreSources['generationPolicySource']>): AppStore {const copy = this.clone(); copy.ports.generationPolicySource = source; return copy;}
   withTestContextCatalogSource(source: NonNullable<AppStoreSources['contextCatalogSource']>): AppStore {const copy = this.clone(); copy.ports.contextCatalogSource = source; return copy;}
   withoutStaticWritingContextSources(): AppStore {
     const copy = this.clone(); copy.nativeWritingContextBinding = undefined;
@@ -289,17 +286,13 @@ export class AppStore {
     registerDefinitionsForRoot(this.paths.agentConfigurationDirectory, definitions ?? EMPTY_DEFINITIONS);
     return store;
   }
+  textResources(): TextResourceProviders | null {return this.ports.textResources ?? null;}
+  withTextResources(providers: TextResourceProviders | undefined): AppStore {const store = this.clone(); if (providers === undefined) delete store.ports.textResources; else store.ports.textResources = providers; return store;}
   withRetrievalTraceSource(source: AppStorePorts['retrievalTraceSource']): AppStore {const store = this.clone(); if (source === undefined) delete store.ports.retrievalTraceSource; else store.ports.retrievalTraceSource = source; return store;}
   retrievalTraceSource() {return this.ports.retrievalTraceSource ?? null;}
-  paperPortraitSource() {return this.ports.paperPortraitSource ?? null;}
   contextCatalogSource() {return this.ports.contextCatalogSource;}
-  generationPolicySource() {return this.ports.generationPolicySource ?? null;}
-  paperReadingSource() {return this.ports.paperReadingSource ?? null;}
-  paperMetadataSource() {return this.ports.paperMetadataSource ?? null;}
   writingResourceSource() {return this.ports.writingResourceSource ?? null;}
   writingSourceDirectory() {return this.nativeWritingContextBinding ? sourceDirectory : this.ports.writingResourceSource?.sourceDirectory ?? null;}
-  requireGenerationPolicySource() {if (!this.ports.generationPolicySource) throw new AiError('CapabilityUnavailable', 'native.source.generation_policy_source'); return this.ports.generationPolicySource;}
-  requirePaperReadingSource() {if (!this.ports.paperReadingSource) throw new AiError('CapabilityUnavailable', 'native.source.paper_reading_source'); return this.ports.paperReadingSource;}
   writingWorkspaceSource() {return this.ports.writingWorkspaceSource ?? null;}
   writingCheckpointSource() {return this.ports.writingWorkspaceSource?.readCheckpoint ?? null;}
   snapshotWritingWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: WritingWorkspaceRequest,

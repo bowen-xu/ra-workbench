@@ -4,7 +4,7 @@ import type {ReadFence} from '@research-assistant/data-runtime';
 import type {Database} from '../database.mts';
 import * as queue from '../../agent/repository/input-queue/queued-compaction.mts';
 import type {WritingContextReader} from '../../agent/writing-context.mts';
-import {Flow} from '../../ai/structured-resource-validation.mts';
+import {Flow} from '../../ai/structured-resource-validation/flow.mts';
 import {SqlImmediateFailure, SqlMutationError, diagnostic} from './types.mts';
 import type {ReceiptIdentity} from './types.mts';
 import {admissionError, executeSql, unmanaged} from './kernel.mts';

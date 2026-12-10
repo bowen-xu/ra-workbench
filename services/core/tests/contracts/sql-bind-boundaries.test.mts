@@ -3,7 +3,6 @@ import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
 import {requiredRow as aiRow} from '../../src/ai/sql-values.mts';
 import {requiredRow as noteRow, readValue} from '../../src/notes/sql-values.mts';
-import {query as structuredQuery, execute as structuredExecute} from '../../src/structured-resources/sql-values.mts';
 import {reconcile, read} from '../../src/agent/repository/mcp-approvals.mts';
 import {hasReferences, ensureBackfillComplete} from '../../src/content/references.mts';
 import {migratedConnection} from '../original/notes/document-save-fixture.mts';
@@ -24,19 +23,6 @@ test('Core row readers bind frozen parameters without losing wide integers, NUL 
   }
   assert.deepEqual(values, [9007199254740993n, text, blob, 1.25, null, true]);
   for (const value of [undefined, {}, [], new Date(0), true]) assert.throws(() => readValue({value}, 'value'), /expected SQLite value/);
-});
-
-for (const mode of ['number', 'mixed', 'bigint'] as const) test(`structured SQL restores ${mode} mode after reads and decoder failure`, async t => {
-  const db = await open(t); db.configure('integerMode', mode);
-  const parameters = Object.freeze([9007199254740993n, true, Buffer.from([255])]);
-  assert.deepEqual(await structuredQuery(db, 'select ?1,?2,?3', parameters, row => [...row]), [[9007199254740993n, 1n, Buffer.from([255])]]);
-  assert.equal(db.integerMode, mode);
-  const failure = new Error('synthetic decoder failure');
-  await assert.rejects(structuredQuery(db, 'select ?1', parameters.slice(0, 1), () => {throw failure;}));
-  assert.equal(db.integerMode, mode);
-  await db.exec('create table fixture(value integer)');
-  assert.equal(await structuredExecute(db, 'insert into fixture values(?1)', Object.freeze([true])), 1n);
-  assert.equal(db.inTransaction, false);
 });
 
 test('approval reconciliation and content references use the same migrated physical connection', async t => {

@@ -4,7 +4,7 @@ import type {Database} from '../database.mts';
 import type {Connection} from '../../storage/connection.mts';
 import * as queue from '../../agent/repository/input-queue/preview-prepare.mts';
 import type {WritingContextReader} from '../../agent/writing-context.mts';
-import {Flow} from '../../ai/structured-resource-validation.mts';
+import {Flow} from '../../ai/structured-resource-validation/flow.mts';
 import {SqlImmediateFailure, SqlMutationError, diagnostic} from './types.mts';
 import type {ReceiptIdentity, SqlImmediateReceipt, SqlImmediateDiagnostic} from './types.mts';
 import {executeSql, unmanaged} from './kernel.mts';

@@ -4,7 +4,6 @@ import path from 'node:path';
 import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
 import type {Input, Decision, HostResourceFile} from '@research-assistant/workbench-backend-sdk/writing-project';
-import type {PaperReadingSource} from '../../src/ai/paper-reading-source.mts';
 import {fixture as base, hash, fileStatements as statements} from './writing-project-lifecycle-fixture.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {Binding} from '../../src/runtime-plugins/project-files/context.mts';
@@ -148,13 +147,9 @@ test('shutdown waits for the original project operation while its Native decisio
   assert.equal((await pending).length, 1); await stopping; assert.equal(stopped, true); assert.equal(f.held, 0);
 });
 
-test('original immediate Ready branch returns its resources without requesting a Native decision', async t => {
+test('non-manuscript resource fails unavailable without requesting a Native decision', async t => {
   const f = await fixture(t), paper = randomUUID();
   await f.db.run("update agent_conversation_bindings set resource_kind='paper',resource_id=?1", paper);
-  function unused(): never {throw new Error('unexpected source callback');}
-  const source: PaperReadingSource = {attachmentPath: unused, prepare: unused, snapshotReady: unused, build: unused, persist: unused, load: unused,
-    recanonicalize: unused, preview: unused, latest: async () => null, snapshotHash: unused, validationLatestSnapshot: unused, snapshotEvidenceRows: unused,
-    itemGeometry: unused, frozenEvidenceBelongs: unused, saveImages: unused, validateImages: unused};
-  assert.deepEqual(await list(f.binding, f.store.withTestPaperReadingSource(source), {...f.request, kind: 'paper', resourceId: paper}), []);
+  await assert.rejects(list(f.binding, f.store, {...f.request, kind: 'paper', resourceId: paper}), cause => cause instanceof CatalogError && cause.kind === 'Unavailable');
   assert.equal(f.inputs.length, 0); assert.equal(f.held, 0); await f.service.shutdown();
 });

@@ -3,7 +3,7 @@ import type {AppHandle} from '../runtime/app-handle.mts';
 import type {AppStore} from '../storage/app-store.mts';
 import type {JsonCredentialStore} from './credential.mts';
 import type {AiProviderSettings, AiRun} from './model.mts';
-import type {SequenceCounter} from './generation-policy.mts';
+import type {SequenceCounter} from './task-registry.mts';
 import type {CancellationSignal} from './provider/cancellation.mts';
 import type {GenerationMessage, GenerationRequest, GenerationResponse} from './provider/model.mts';
 import type {AiTaskProviders, ResolvedAiTaskProvider} from './task-providers.mts';

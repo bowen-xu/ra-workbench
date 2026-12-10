@@ -2,7 +2,9 @@
 import {createHash, randomUUID} from 'node:crypto';
 import type {Connection} from '../../storage/connection.mts';
 import type {JsonCredentialStore} from '../credential.mts';
-import type {AiScopeItem, AiScopeItemDraft, AiTaskPreview, AiTaskSpecDraft, AiOverviewRetryContext, AiOverviewProfileContext, AiMatrixSynthesisContext, AiEvidencePreview} from '../model.mts';
+import type {AiOverviewProfileContext} from '@research-assistant/workbench-backend-sdk/candidate-contracts';
+import type {AiMatrixSynthesisContext} from '@research-assistant/workbench-backend-sdk/generation';
+import type {AiScopeItem, AiScopeItemDraft, AiTaskPreview, AiTaskSpecDraft, AiOverviewRetryContext, AiEvidencePreview} from '../model.mts';
 import {ScopeIdentitySerde, TaskScopeFingerprintSerde} from './preview.wire.mts';
 import * as llm from '../llm-configuration.mts';
 import {getProviderSettings} from '../settings-repository.mts';

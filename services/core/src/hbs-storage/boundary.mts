@@ -1,32 +1,7 @@
 // Original core/hbs_storage/boundary.rs, Workbench c54f796: suspension only after confirmed settlement.
-import type {EditableTemplateInputV1} from '@research-assistant/workbench-backend-sdk/editable-template';
-import type {StructuredValidationInputV1} from '@research-assistant/workbench-backend-sdk/structured-validation';
 import type {Connection} from '../storage/connection.mts';
-import type {GenerationPolicySource} from '../ai/generation-policy.mts';
-import type {PaperReadingSource} from '../ai/paper-reading-source.mts';
-import {policySource, readingEvidenceSource, type StructuredPolicy, type StaticStructuredPolicy, type ReadingValidationEvidence, type ValidationSources} from '../ai/structured-resource-validation.mts';
 import {Failure, Flow} from '../ai/structured-resource-validation/flow.mts';
 import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.mts';
-export interface HbsSources<P, Policy extends StructuredPolicy<P> = StructuredPolicy<P>> {
-  policyOnly(): Policy; require(): ValidationSources<P, Policy>;
-  eagerValidationSources(): boolean; explicitSettlement(): boolean;
-}
-/** Original blanket HbsSources implementation for ValidationSources. */
-export class ValidationHbsSources<P, Policy extends StructuredPolicy<P>> implements HbsSources<P, Policy> {
-  constructor(readonly sources: ValidationSources<P, Policy>) {}
-  policyOnly(): Policy {return this.sources.policy;}
-  require(): ValidationSources<P, Policy> {return {policy: this.sources.policy, reading: this.sources.reading};}
-  eagerValidationSources(): boolean {return false;} explicitSettlement(): boolean {return true;}
-}
-export class StaticHbsSources implements HbsSources<never, StaticStructuredPolicy> {
-  readonly #policy: StaticStructuredPolicy | null; readonly #reading: ReadingValidationEvidence | null;
-  constructor(readonly policy: GenerationPolicySource | null, readonly reading: PaperReadingSource | null) {this.#policy = policy === null ? null : policySource(policy); this.#reading = reading === null ? null : readingEvidenceSource(reading);}
-  policyOnly(): StaticStructuredPolicy {if (this.#policy === null) throw Flow.original('CAPABILITY_UNAVAILABLE: native.source.generation_policy_source'); return this.#policy;}
-  require(): ValidationSources<never, StaticStructuredPolicy> {const policy = this.policyOnly(); if (this.#reading === null) throw Flow.original('CAPABILITY_UNAVAILABLE: native.source.paper_reading_source'); return {policy, reading: this.#reading};}
-  eagerValidationSources(): boolean {return true;} explicitSettlement(): boolean {return false;}
-}
-export type HbsNeed = {readonly kind: 'sources'} | {readonly kind: 'editableTemplate'; readonly slot: bigint; readonly input: EditableTemplateInputV1}
-  | {readonly kind: 'structured'; readonly slot: bigint; readonly input: StructuredValidationInputV1};
 export type HbsOutcome = 'notStarted' | 'rolledBack' | 'committed' | 'unknown';
 export const HbsOutcome = {NotStarted: 'notStarted', RolledBack: 'rolledBack', Committed: 'committed', Unknown: 'unknown'} as const;
 export class BoundaryFailure<E = string> {

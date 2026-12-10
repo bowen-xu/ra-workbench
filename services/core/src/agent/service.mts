@@ -65,7 +65,7 @@ export class AgentSessionService {
   static new(store: ConversationStore<AgentEvent>): AgentSessionService {return new AgentSessionService(store);}
   static newWithCompactionDb(store: ConversationStore<AgentEvent>, db: Database | null): AgentSessionService {return new AgentSessionService(store, db);}
   static async fromAppStore(store: AppStore): Promise<AgentSessionService> {
-    const guard = await store.connection(); try {try {await inputQueue.pauseOnStartup(guard.raw); await proposalApplications.recoverOnStartup(guard.raw); await proposalUndos.recoverOnStartup(guard.raw); if (store.generationPolicySource() !== null) await reconcileLegacyRunsOnStartup(guard);} catch (cause) {if (cause instanceof StoreError) throw cause; throw new StoreError('Unavailable');}} finally {await guard.close();}
+    const guard = await store.connection(); try {try {await inputQueue.pauseOnStartup(guard.raw); await proposalApplications.recoverOnStartup(guard.raw); await proposalUndos.recoverOnStartup(guard.raw);} catch (cause) {if (cause instanceof StoreError) throw cause; throw new StoreError('Unavailable');}} finally {await guard.close();}
     const database = store.sharedAgentConnection(), service = new AgentSessionService(new SqliteConversationStore(database, '新对话'), database), catalog = SqliteConversationCatalog.fromAppStore(store);
     void Promise.resolve().then(() => catalog.collectDeletedWorkspaces()).catch(cause => console.error(`agent deleted-workspace cleanup deferred: ${String(cause)}`)); service.installAppNotifications(store); return service;
   }

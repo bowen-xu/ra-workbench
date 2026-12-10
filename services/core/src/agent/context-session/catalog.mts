@@ -8,11 +8,8 @@ import {validatePath} from '@research-assistant/agent-core/workspace';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
-import {listHeaders} from '../../structured-resources.mts';
 import {StaticManuscriptCatalog, paperCatalogReader, type ContextCatalogSource, type PaperCatalogReader, type ManuscriptCatalogReader} from '../context-catalog.mts';
 import type {WritingResourceSource, WritingScope} from '../writing-resources.mts';
-import {PaperMetadataError, type PaperMetadataSource} from '../paper-metadata.mts';
-import {PaperPortraitError, type PaperPortraitSource} from '../paper-portrait.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Part, type Resource, type Selection, materialize} from './sources.mts';
 import * as group from './group-scope.mts';
@@ -57,18 +54,17 @@ export async function searchWithReaders(db: Connection, query: string, papers: P
       if (!('parts' in candidate.resource)) throw new Error('Unavailable');
       const id = candidate.resource.resourceId, parts = [...candidate.resource.parts];
       for (const [page, label] of await paperNotePages(db, id, answered.ownership, answered.primaryKind)) {let identity; try {identity = normalizeUuid(page);} catch {throw new Error('Unavailable');} parts.push({...part({kind: 'note', resourceId: identity}, label), selected: false});}
-      parts.push(...await structured.paperParts(db, id));
       rows.push({label: candidate.label, resource: {...candidate.resource, parts}});
     }
   } else if (papers !== null) for (const [id, title] of await papers.searchPapers(db, query)) {
     const parts = [part({kind: 'paperMetadata', resourceId: id}, '元数据')]; for (const [attachment, name] of await papers.listPdfAttachments(db, id)) parts.push(part({kind: 'paper', resourceId: id, attachmentId: attachment, pageIndex: null}, name)); parts.push(part({kind: 'paperNotes', resourceId: id, excludedNoteIds: []}, '阅读笔记'));
-    for (const [page, label] of await paperNotePages(db, id)) {let identity; try {identity = normalizeUuid(page);} catch {throw new Error('Unavailable');} parts.push({...part({kind: 'note', resourceId: identity}, label), selected: false});} parts.push(...await structured.paperParts(db, id)); rows.push({label: title, resource: {kind: 'paperGroup', resourceId: id, parts, newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});
+    for (const [page, label] of await paperNotePages(db, id)) {let identity; try {identity = normalizeUuid(page);} catch {throw new Error('Unavailable');} parts.push({...part({kind: 'note', resourceId: identity}, label), selected: false});} rows.push({label: title, resource: {kind: 'paperGroup', resourceId: id, parts, newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});
   }
   const noteRows = answered?.independentNotes ?? await pairs(db, "select id,title from note_pages n where status='active' and not exists(select 1 from reading_note_sources s where s.page_id=n.id) and instr(lower(title),lower(?1))>0 order by updated_at desc,id limit 60", [query]);
   for (const [id, title] of noteRows) {let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} rows.push({label: `笔记 · ${title}`, resource: {kind: 'noteGroup', resourceId: id, parts: [part({kind: 'note', resourceId: identity}, '正文')], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});}
   if (answered?.directoryGroups !== undefined) rows.push(...answered.directoryGroups);
   else if (manuscripts !== null) for (const [id, title] of await manuscripts.searchManuscripts(db, query)) {const parts: Part[] = []; for (const path of await manuscripts.listTextPaths(db, id)) {let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} parts.push(part({kind: 'manuscriptFile', resourceId: identity, path}, path));} rows.push({label: title, resource: {kind: 'manuscript', resourceId: id, parts, newMemberAccess: 'readWrite', groupAccess: 'readWrite'}});}
-  if (answered?.primaryGroups !== undefined || papers !== null) {const label = '全局阅读模板（新建草稿）'; if (query === '' || label.includes(query)) rows.push({label, resource: {kind: 'templateCatalog', resourceId: structured.TEMPLATE_CATALOG_ID, access: 'readOnly'}}); let headers; try {headers = await listHeaders(db, null);} catch {throw new Error('Unavailable');} for (const template of headers.filter(resource => resource.kind === 'readingTemplate' && resource.paperId === null && resource.revision > 0n && resource.title.toLowerCase().includes(query.toLowerCase()))) rows.push({label: template.title, resource: {kind: 'structuredObject', resourceId: template.id, access: 'readOnly'}});}
+  if (answered?.primaryGroups !== undefined || papers !== null) {const label = '全局阅读模板（新建草稿）'; if (query === '' || label.includes(query)) rows.push({label, resource: {kind: 'templateCatalog', resourceId: structured.TEMPLATE_CATALOG_ID, access: 'readOnly'}});}
   return rows;
 }
 export async function validatePartsWithScope(db: Connection, owner: Resource, id: string, parts: readonly Part[], writing: WritingScope | null, ownership?: OwnershipAnswers): Promise<void> {
@@ -80,7 +76,7 @@ export async function validatePartsWithScope(db: Connection, owner: Resource, id
       if (resource.kind === 'paper' && resource.attachmentId !== null && resource.pageIndex === null) valid = resource.resourceId === id && part.access === 'readOnly' && await group.attachmentOverride(db, id, resource.attachmentId, ownership, owner.kind);
       else if (resource.kind === 'paperNotes') valid = resource.resourceId === id && await validExclusions(db, id, resource.excludedNoteIds, ownership, owner.kind);
       else if (resource.kind === 'paperMetadata' || resource.kind === 'paperPortrait') valid = resource.resourceId === id;
-      else if (resource.kind === 'structuredObject') valid = await structured.belongs(db, resource.resourceId, id);
+      else if (resource.kind === 'structuredObject') valid = await structured.belongs();
       else if (resource.kind === 'note') {
         const observed = ownership?.noteOwners?.get(noteOwnerKey(owner.kind, resource.resourceId));
         if (observed instanceof Error) throw observed;
@@ -106,8 +102,6 @@ export async function validatePartsWithScope(db: Connection, owner: Resource, id
   }
 }
 export function source(id: string, role: string, text: string): ContextText {return {sourceId: `paper:${id}:${role}`, kind: 'paper', resourceId: id, revision: 'sha256:' + createHash('sha256').update(text).digest('hex'), anchor: Buffer.from(encodeCanonicalJsonValue({content: role})).toString(), text};}
-export async function metadata(db: Connection, id: string, producer: PaperMetadataSource): Promise<ContextText> {try {return source(id, 'metadata', await producer(db, id));} catch (cause) {if (!(cause instanceof PaperMetadataError)) throw cause; throw new Error(cause.kind === 'SourceUnavailable' ? 'SourceUnavailable' : 'Unavailable');}}
-export async function portrait(db: Connection, id: string, metadataSource: PaperMetadataSource, producer: PaperPortraitSource): Promise<ContextText> {await metadata(db, id, metadataSource); try {return source(id, 'portrait', await producer(db, id));} catch (cause) {if (!(cause instanceof PaperPortraitError)) throw cause; throw new Error(cause.kind === 'SourceUnavailable' ? 'SourceUnavailable' : 'Unavailable');}}
 export async function validExclusions(db: Connection, ownerId: string, ids: readonly string[], ownership?: OwnershipAnswers, ownerKind?: string): Promise<boolean> {if (ids.length > 256 || new Set(ids).size !== ids.length) return false; for (const id of ids) try {normalizeUuid(id);} catch {return false;}
   const otherLink = "not exists(select 1 from note_links where source_page_id=?1 and source_block_id is null and target_kind='paper' and target_id<>?2 and relation_type='derived_from')";
   const lookupNoteOwners = (id: string) => {
@@ -127,4 +121,4 @@ export async function validExclusions(db: Connection, ownerId: string, ids: read
     }
   } return true;
 }
-export async function readingNotes(db: Connection, store: AppStore, ownerId: string, excluded: readonly string[], ownership?: OwnershipAnswers): Promise<ContextText[]> {const producer = store.paperMetadataSource(); if (producer === null) throw new Error('SourceUnavailable'); await metadata(db, ownerId, producer); if (!await validExclusions(db, ownerId, excluded, ownership)) throw new Error('InvalidInput'); const result: ContextText[] = []; for (const [id] of await paperNotePages(db, ownerId, ownership)) {if (excluded.includes(id)) continue; let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} result.push(...await materialize(db, store, [{kind: 'note', resourceId: identity}])); if (result.length > 256 || result.reduce((sum, source) => sum + Buffer.byteLength(source.text), 0) > 8 * 1024 * 1024) throw new Error('Budget');} return result;}
+export async function readingNotes(db: Connection, store: AppStore, ownerId: string, excluded: readonly string[], ownership?: OwnershipAnswers): Promise<ContextText[]> {if (!await validExclusions(db, ownerId, excluded, ownership)) throw new Error('InvalidInput'); const result: ContextText[] = []; for (const [id] of await paperNotePages(db, ownerId, ownership)) {if (excluded.includes(id)) continue; let identity; try {identity = normalizeUuid(id);} catch {throw new Error('Unavailable');} result.push(...await materialize(db, store, [{kind: 'note', resourceId: identity}])); if (result.length > 256 || result.reduce((sum, source) => sum + Buffer.byteLength(source.text), 0) > 8 * 1024 * 1024) throw new Error('Budget');} return result;}

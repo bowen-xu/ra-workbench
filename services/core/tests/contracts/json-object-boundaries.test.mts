@@ -3,7 +3,6 @@ import {test} from 'node:test';
 import {decodeJsonValue, encodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {attachmentMetadata, type Headers} from '../../src/browser-connector/protocol.mts';
 import {EntriesSerde, type Entries} from '../../src/notes/metadata-entry-history.mts';
-import {fields, pending} from '../../src/structured-resources/content.mts';
 
 function headers(value: JsonValue): Headers {return [['content-type', 'application/pdf'], ['x-metadata', Buffer.from(encodeJsonValue(value)).toString()]];}
 
@@ -20,15 +19,4 @@ test('recursive note entrance history retains nested identities and exact versio
   const bytes = EntriesSerde.encode(value), decoded = EntriesSerde.decode(bytes);
   assert.deepEqual(decoded, value);
   assert.deepEqual(decodeJsonValue(EntriesSerde.encode(decoded)), decodeJsonValue(bytes));
-});
-
-test('structured field identity preserves retained data, metadata and array fallback', () => {
-  const value = {fields: [{field: 'title', text: 'synthetic'}], retainedFields: [{id: 'future', exact: 18446744073709551615n}], version: 1n};
-  const before = structuredClone(value), result = fields({some: value});
-  assert.deepEqual(value, before);
-  assert.deepEqual(result.get('$retained:future'), value.retainedFields[0]);
-  assert.deepEqual(result.get('$metadata'), {version: 1n});
-  assert.deepEqual(result.get('$order'), ['title']);
-  assert.deepEqual(pending({some: value}, {some: {...value, version: 2n}}), ['$metadata']);
-  assert.deepEqual([...fields({some: []})], [['content', []]]);
 });

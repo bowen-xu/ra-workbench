@@ -134,7 +134,7 @@ for (const [kind, classification, reason] of [
 });
 
 for (const [writing, expected] of [['invalidInput', 'Invalid'], ['conflict', 'Conflict'], ['unavailable', 'Unavailable'], ['budget', 'Invalid']] as const) test(`writing materialization ${writing} retains the original context failure through SQL rollback`, async t => {
-  const f = await fixture(t), {MaterializationError} = await import('../../src/agent/context-session/sources.mts'), {Flow} = await import('../../src/ai/structured-resource-validation.mts');
+  const f = await fixture(t), {MaterializationError} = await import('../../src/agent/context-session/sources.mts'), {Flow} = await import('../../src/ai/structured-resource-validation/flow.mts');
   t.mock.method(f.store, 'writingResourceSource', () => {throw new MaterializationError('Writing', Flow.original(writing));});
   await assert.rejects(prepareContextOwned(f.database, intent(), f.source), cause => cause instanceof SqlImmediateFailure && cause.kind === expected);
   assert.equal(f.sql.inTransaction, false); await f.database.withGuard(async () => {});

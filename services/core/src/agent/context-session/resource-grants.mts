@@ -4,7 +4,6 @@ import {createHash} from 'node:crypto';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../../storage/connection.mts';
-import {getHeader} from '../../structured-resources.mts';
 import {WritingScope, type WritingResourceSource} from '../writing-resources.mts';
 import {Error} from './error.mts';
 import * as catalog from './catalog.mts';
@@ -30,7 +29,6 @@ export async function grantsWithScope(db: Connection, resources: readonly Resour
       switch (compact.kind) {case 'note': case 'noteGroup': kind = 'note'; id = compact.resourceId; break; case 'manuscriptFile': kind = 'manuscript'; id = compact.path; break; case 'manuscript': kind = 'manuscript'; id = compact.resourceId; break; default: kind = 'paper'; id = compact.resourceId;}
       let access = (compact.kind === 'paperGroup' || compact.kind === 'manuscript' || compact.kind === 'noteGroup') ? compact.newMemberAccess ?? 'readOnly' : compact.kind === 'structuredObject' || compact.kind === 'templateCatalog' ? compact.access ?? 'readOnly' : 'readOnly'; if (group.groupAccess(compact) === 'readOnly') access = 'readOnly';
       const anchor: Record<string, JsonValue> = {content: 'resourceGrant', resource: decodeJsonValue(encoded), contextAccess: access};
-      if (compact.kind === 'structuredObject') {let header; try {header = await getHeader(db, compact.resourceId);} catch {throw new Error('SourceUnavailable');} anchor.sourceUrl = header.sourceUri; anchor.resourceKind = header.kind;}
       if (compact.kind === 'templateCatalog') anchor.sourceUrl = 'source://agents/skills/edit-structured-resources/assets/reading';
       if (compact.kind === 'manuscript' || compact.kind === 'manuscriptFile') anchor.manuscriptId = compact.resourceId; if (compact.kind === 'manuscriptFile') anchor.path = compact.path;
       const sourceId = 'resource:' + hash;
@@ -43,7 +41,7 @@ export async function grantsWithScope(db: Connection, resources: readonly Resour
 }
 export function label(db: Connection, selected: Resource, source: WritingResourceSource | null, answers?: LabelAnswers): Promise<string> {return labelWithScope(db, selected, source === null ? null : WritingScope.Static(source), answers);}
 export async function labelWithScope(db: Connection, selected: Resource, source: WritingScope | null, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<string> {
-  if (selected.kind === 'structuredObject') return structured.label(db, selected.resourceId); if (selected.kind === 'templateCatalog') {if (selected.resourceId !== structured.TEMPLATE_CATALOG_ID) throw new Error('InvalidInput'); return '全局阅读模板（新建草稿）';}
+  if (selected.kind === 'structuredObject') {const observedLabel = answers?.get(labelIdentity(selected)); if (typeof observedLabel === 'string') return observedLabel; return structured.label();} if (selected.kind === 'templateCatalog') {if (selected.resourceId !== structured.TEMPLATE_CATALOG_ID) throw new Error('InvalidInput'); return '全局阅读模板（新建草稿）';}
   if ('path' in selected && (selected.path.startsWith('/') || selected.path.includes('\\') || selected.path.split('/').some(part => part === '' || part === '.' || part === '..'))) throw new Error('InvalidInput');
   let row: Record<string, unknown> | undefined, observationFailure: Error | undefined;
   const observed = answers?.has(labelIdentity(selected)) ?? false;

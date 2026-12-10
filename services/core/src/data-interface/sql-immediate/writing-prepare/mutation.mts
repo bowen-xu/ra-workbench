@@ -14,7 +14,7 @@ import {isWritingContextError, type WritingContextError} from '../../../agent/wr
 import * as submissions from '../../../agent/repository/submissions.mts';
 import {freezeGrantsSql} from '../../../agent/skills/steering.mts';
 import {PrepareRequestSerde} from '../../../agent/writing-commands.mts';
-import {Flow} from '../../../ai/structured-resource-validation.mts';
+import {Flow} from '../../../ai/structured-resource-validation/flow.mts';
 import {SqlImmediateFailure, diagnostic} from '../types.mts';
 import type {SqlFailureKind} from '../types.mts';
 import * as receipts from '../receipts.mts';
