@@ -3,7 +3,6 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {AiError, AiCommandError} from '../../../../src/ai/error.mts';
 import {NativeHostError} from '../../../../src/runtime-plugins/native/diagnostics.mts';
-import {NativeProfile} from '../../../../src/runtime-plugins/native/profile.mts';
 import {object} from './fixture.mts';
 
 test('provider_failures_have_actionable_sanitized_messages', () => {
@@ -21,7 +20,7 @@ test('analysis_workflow_command_keeps_the_original_bounded_error_envelope', () =
 });
 test('original_command_wire_keeps_two_fields_and_native_fault_keeps_actual_identity', () => {
   assert.deepEqual(AiCommandError.from(new AiError('InvalidInput', 'original')).toJSON(), {code: 'invalid_input', message: 'original'});
-  const failure = NativeHostError.forProfile(NativeProfile.ProjectFiles, 'plugin_host_source_changed', 'Source changed').package('synthetic-package');
+  const failure = NativeHostError.forPlugin('native.project', 'plugin_host_source_changed', 'Source changed').package('synthetic-package');
   failure.instanceId = 'synthetic-instance'; failure.requestId = 'synthetic-request';
   const error = AiCommandError.from(new AiError('NativeWorkflow', {code: 'native_workflow_failed', failure})); assert.equal(error.code(), 'plugin_host_source_changed');
   const wire = error.toJSON(), native = object(wire.nativeFailure); assert.equal(native.packageKey, 'synthetic-package');

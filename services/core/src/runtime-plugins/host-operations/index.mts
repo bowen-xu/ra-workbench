@@ -3,7 +3,11 @@ import type {CommandContext} from '../../app/command-context.mts';
 import type {CommandReply} from '../../app/command-protocol.mts';
 import {ApplicationHandleError} from '../../runtime/app-handle.mts';
 import {RuntimePluginError, type RuntimePluginPackage} from '../index.mts';
-import {hasCapability} from '../native/package.mts';
+function hasCapability(package_: RuntimePluginPackage, id: string, version: number | bigint | null): boolean {
+  const manifest = package_.manifest, provides = manifest !== null && typeof manifest === 'object' && !Array.isArray(manifest) && 'provides' in manifest ? manifest.provides : undefined;
+  return Array.isArray(provides) && provides.some(value => value !== null && typeof value === 'object' && !Array.isArray(value) && value.id === id
+    && (version === null || typeof value.version === 'bigint' && value.version === BigInt(version)));
+}
 import {PluginDataError} from '../../plugin-data/errors.mts';
 import {PluginCacheError} from '../cache/errors.mts';
 import {CORE_CACHE_CAPABILITY} from '../cache/service.mts';

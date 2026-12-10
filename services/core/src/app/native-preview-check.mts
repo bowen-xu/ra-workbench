@@ -1,9 +1,0 @@
-import {ImportPreviewSerde} from '@research-assistant/workbench-backend-sdk/protocol';
-import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
-import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
-// Original development Native acceptance entry over the same catalog and preview service.
-import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
-import {NativePreviewService} from '../runtime-plugins/native/index.mts';
-import {requireDevelopmentBuild} from './development-build.mts';
-export async function run(args=process.argv.slice(2),print=(value:string)=>process.stdout.write(value+'\n')){requireDevelopmentBuild();if(args.length!==2)throw new Error('usage: native-preview-check <controlled-package-directory> <source-directory-or-zip>');const catalog=new RuntimePluginCatalog(args[0]!).withNativeWritingPreview(true),listing=await catalog.discover();if(listing.packages.length!==1)throw new Error('native-preview-check requires exactly the one frozen B00 package');const key=listing.packages[0]!.packageKey,service=new NativePreviewService(catalog);let result;try{result={Ok:await service.preview(key,args[1]!)} as const;}catch(cause){result={Err:cause} as const;}let cleanup;try{await service.shutdown();cleanup={Ok:undefined} as const;}catch(cause){cleanup={Err:cause} as const;}if('Err'in result){if(result.Err instanceof NativeHostError)print(Buffer.from(encodeJsonValue(result.Err.toJSON())).toString('utf8'));throw result.Err;}print(Buffer.from(encodeJsonValue({status:'passed-native-preview-only',preview:writeShape(ImportPreviewSerde.shape,result.Ok),shutdown:'Ok'in cleanup?'passed':'failed'})).toString('utf8'));if('Err'in cleanup)throw cleanup.Err;}

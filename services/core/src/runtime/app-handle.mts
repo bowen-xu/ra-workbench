@@ -23,7 +23,6 @@ import type {NoteExportAssetReader,NoteTransferManager,NoteAssetManager} from '.
 import type {NoteExportJobs} from '../note-export/index.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import type {PluginDataService} from '../plugin-data/service.mts';
-import type {NativePreviewService} from '../runtime-plugins/native/index.mts';
 import type {BrowserConnector} from '../browser-connector/index.mts';
 import type {PluginCacheService} from '../runtime-plugins/cache/service.mts';
 
@@ -37,7 +36,7 @@ export interface ApplicationServices {
   ApplicationUpdate:ApplicationUpdate;AiRunManager:AiRunManager;
   ContentGcManager:ContentGcManager;NoteExportAssetReader:NoteExportAssetReader;
   NoteTransferManager:NoteTransferManager;NoteAssetManager:NoteAssetManager;NoteExportJobs:NoteExportJobs;
-  RuntimePluginCatalog:RuntimePluginCatalog;PluginDataService:PluginDataService;NativePreviewService:NativePreviewService;PluginCacheService:PluginCacheService;BrowserConnector:BrowserConnector;
+  RuntimePluginCatalog:RuntimePluginCatalog;PluginDataService:PluginDataService;PluginCacheService:PluginCacheService;BrowserConnector:BrowserConnector;
 }
 export interface AppHandle extends AppStoreApplication {
   appDataDirectory():string;appConfigurationDirectory():string;appConfigDirectory():string;appCacheDirectory():string;

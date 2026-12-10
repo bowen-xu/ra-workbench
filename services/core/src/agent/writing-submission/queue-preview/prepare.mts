@@ -44,10 +44,6 @@ export async function prepareQueuePreview(self: WritingSubmissionService, models
     if (saved !== null && saved !== undefined) return saved;
     throw new WritingQueuePreviewError('Storage', workerFailure(operation, true));
   }
-  if (self.runtimeContext !== null) {
-    try {return await self.runtimeContext.preview(database, intent, {...source, confirmed: await confirmed(self, intent)}, retention);}
-    catch (cause) {if (!(cause instanceof WritingSubmissionError)) throw cause; throw new WritingQueuePreviewError('Writing', cause);}
-  }
   try {return await retention.spawn(async () => database.prepareQueuePreview(intent, {...source, confirmed: await confirmed(self, intent)}));}
   catch (cause) {throw new WritingQueuePreviewError('Storage', cause instanceof SqlImmediateFailure ? cause : workerFailure(operation, true));}
 }

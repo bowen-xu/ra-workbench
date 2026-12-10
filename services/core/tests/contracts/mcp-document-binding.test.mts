@@ -7,7 +7,7 @@ import {rotateMcpRevisions} from '../../src/agent/config/mcp-document.mts';
 import {parse} from '../../src/agent/mcp-config.mts';
 import {saveMcp} from '../../src/agent/resource-management.mts';
 import {SkillImportError} from '../../src/agent/skills/import.mts';
-import {TempDir} from '../original/runtime-plugins/native/package-original-fixture.mts';
+import {TempDir} from './temp-dir-fixture.mts';
 
 const body = "environment_id='application'\ntransport='streamable_http'\nurl='https://example.test/mcp'\n";
 function hash(text: string): string {return createHash('sha256').update(text).digest('hex');}

@@ -2,8 +2,6 @@ import {toI64} from '@research-assistant/workbench-backend-sdk/integers';
 // Original context_session/sources/materialization.rs: explicit request-local writing reader.
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
-import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
-import {InputSerde} from '@research-assistant/workbench-backend-sdk/writing-project';
 import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {Connection} from '../../../storage/connection.mts';
 import type {AppStore} from '../../../storage/index.mts';
@@ -26,7 +24,7 @@ function writingFlow(value: unknown): value is Flow<WritingContextError, Context
   if (!(value instanceof Flow)) return false;
   const flow: Flow<unknown, unknown> = value;
   if (flow.value.kind === 'fail') return isWritingContextError(flow.value.failure.error);
-  try {writeShape(InputSerde.shape, flow.value.need); return true;} catch {return false;}
+  return flow.value.kind === 'need';
 }
 /** Classify the actual thrown Rust Result/Flow boundary without replacing its owner. */
 export function writingMaterializationError(cause: unknown): MaterializationError {if (!writingFlow(cause)) throw cause; return new MaterializationError('Writing', cause);}

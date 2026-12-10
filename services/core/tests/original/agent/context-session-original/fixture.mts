@@ -1,8 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
-import {NativePreviewService} from '../../../../src/runtime-plugins/native/index.mts';
-import {Binding} from '../../../../src/runtime-plugins/project-files/context.mts';
 import {testRepositoryRoot} from '../../../../src/runtime/test-repository.mts';
 import {decodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ContextCatalogReadError} from '../../../../src/agent/context-catalog.mts';
@@ -18,7 +16,7 @@ import {openDatabase} from '../../notes/document-save-fixture.mts';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 export {randomUUID as id} from 'node:crypto';
 export {AppStore} from '../../../../src/storage/app-store.mts';
-export {TempDir} from '../../runtime-plugins/native/package-original-fixture.mts';
+export {TempDir} from '../../../contracts/temp-dir-fixture.mts';
 export {source as writingSource} from '../../writing-resources/test-sources.mts';
 export {ResourceSerde, type Resource, type Part, type Selection} from '../../../../src/agent/context-session/sources.mts';
 export type {Connection};
@@ -35,4 +33,3 @@ export function catalogReadError(value:unknown):ContextCatalogReadError {assert.
 export async function failure(pending:Promise<unknown>):Promise<ContextError> {try{await pending;}catch(cause){assert.ok(cause instanceof ContextError);return cause;}return assert.fail('expected original catalog error');}
 export function wire(error:ContextError):JsonValue {return decodeJsonValue(encodeJsonValue(error.toWire() as JsonValue));}
 
-export async function binding(): Promise<Binding> {const selected = process.env.RESEARCH_ASSISTANT_TEST_WRITING_V2_PACKAGES; assert.ok(selected, 'actual independent writing package collection'); const root = await fs.realpath(selected), temporary = path.join(testRepositoryRoot(), '.tmp'); assert.ok(root === temporary || root.startsWith(temporary + path.sep)); const catalog = new RuntimePluginCatalog(root), packages = await catalog.discover(); assert.equal(packages.packages.length, 1); return new Binding(new NativePreviewService(catalog), catalog, packages.packages[0]!.packageKey);}

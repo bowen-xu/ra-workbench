@@ -9,7 +9,6 @@ import {DEVELOPMENT_IDENTIFIER} from '../../src/storage/environment.mts';
 import {createStartupApplication} from '../../src/app/bootstrap-platform.mts';
 import {handleRunEvent,type QuitPlatform} from '../../src/app/desktop-lifecycle.mts';
 import type {RuntimeComposition} from '../../src/app/runtime-plugins.mts';
-import {NativePreviewService} from '../../src/runtime-plugins/native/index.mts';
 import {CodexAppServerManager} from '../../src/ai/codex-app-server.mts';
 import {AgentModelResolver} from '../../src/agent/model.mts';
 import {AgentChatGptAuthentication} from '../../src/agent/authentication/index.mts';
@@ -56,9 +55,9 @@ test('Docling consumes the same synchronous application paths without starting i
   const f=await node(t),manager=await DoclingServiceManager.fromApp(f.app);assert.equal(manager.serviceDirectory,path.join(f.app.homeDirectory(),'.research-assistant/services/docling-rs-v2'));assert.equal(manager.daemonScriptPath,f.app.resolveResource(process.platform === 'win32' ? 'docling/research-docling-daemon.exe' : 'docling/research-docling-daemon'));assert.equal(manager.state.state,'disconnected');assert.equal(manager.session,null);assert.ok(DoclingPreparation.new(manager) instanceof DoclingPreparation);
 });
 test('startup application binds existing runtime services and delegates the original quit gate through its event owner',async t=>{
-  const f=await databaseFixture(t),catalog=new RuntimePluginCatalog(f.directory);t.after(()=>catalog[Symbol.asyncDispose]());const nativePreview=new NativePreviewService(catalog);t.after(()=>nativePreview.shutdown());const runtime:RuntimeComposition={catalog,nativePreview,pluginData:new PluginDataService(catalog),platform:{protocol:{handle:()=>{}},resourceDirectory:async()=>f.directory,appDataDirectory:async()=>f.directory,resolveAsset:async()=>null,configuredHeaders:undefined,report:()=>{}}};
+  const f=await databaseFixture(t),catalog=new RuntimePluginCatalog(f.directory);t.after(()=>catalog[Symbol.asyncDispose]());const runtime:RuntimeComposition={catalog,pluginData:new PluginDataService(catalog),platform:{protocol:{handle:()=>{}},resourceDirectory:async()=>f.directory,appDataDirectory:async()=>f.directory,resolveAsset:async()=>null,configuredHeaders:undefined,report:()=>{}}};
   let exit:number|undefined,report:string|undefined,prevented=0;const window={emit:async()=>{},show:()=>{},focus:()=>{}},events:{name:string;payload:JsonValue}[]=[],platform:QuitPlatform={emit:()=>assert.fail('the bound event transport owns delivery'),mainWindow:()=>window,exit:code=>{exit=code;},report:message=>{report=message;}};
-  const app=createStartupApplication(options(f.directory,(name,payload)=>{events.push({name,payload});}),runtime,platform);assert.equal(app.runtime,runtime);assert.equal(app.state('RuntimePluginCatalog'),catalog);assert.equal(app.state('NativePreviewService'),nativePreview);assert.equal(app.mainWindow(),window);app.report('synthetic report');assert.equal(report,'synthetic report');await handleRunEvent(app,{kind:'ExitRequested',code:null,preventExit:()=>{prevented++;}});assert.equal(prevented,1);assert.equal(exit,undefined);assert.deepEqual(events,[{name:'app-quit-request',payload:null}]);app.exit(0);assert.equal(exit,0);
+  const app=createStartupApplication(options(f.directory,(name,payload)=>{events.push({name,payload});}),runtime,platform);assert.equal(app.runtime,runtime);assert.equal(app.state('RuntimePluginCatalog'),catalog);assert.equal(app.mainWindow(),window);app.report('synthetic report');assert.equal(report,'synthetic report');await handleRunEvent(app,{kind:'ExitRequested',code:null,preventExit:()=>{prevented++;}});assert.equal(prevented,1);assert.equal(exit,undefined);assert.deepEqual(events,[{name:'app-quit-request',payload:null}]);app.exit(0);assert.equal(exit,0);
 });
 
 /** Compile-only boundary cases: the registry cannot guess an arbitrary service's type. */

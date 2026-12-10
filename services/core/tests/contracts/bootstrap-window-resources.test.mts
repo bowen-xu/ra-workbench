@@ -61,6 +61,6 @@ test('registered production destruction callback cancels only the actual window 
     assert.deepEqual(plugins, ['process', 'dialog', 'clipboard-manager', 'opener']);
   } finally {
     const runtime = state.runtime;
-    if (runtime !== undefined) {await runtime.nativePreview.shutdown(); await runtime.catalog[Symbol.asyncDispose]();}
+    if (runtime !== undefined) {await runtime.catalog[Symbol.asyncDispose]();}
   }
 });

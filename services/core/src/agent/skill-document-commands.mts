@@ -17,10 +17,7 @@ export const ErrorSerde = defineSerde<Error>({kind: 'custom', read() {throw new 
 export const agentReadSkillDocument = (store: AppStore, identity: SkillIdentity, scope: catalog.Request | null): Promise<string> => readCurrent(store, identity, scope);
 function catalogFailure(error: unknown): Error {if (!(error instanceof catalog.Error)) throw error; return error.kind === 'Native' ? new Error('Native', error.original) : new Error('InvalidSelection');}
 export async function readCurrent(store: AppStore, identity: SkillIdentity, scope: catalog.Request | null): Promise<string> {
-  if (identity.environment_id === 'application' || store.nativeWritingContext() === null) return commandWorker(() => read(store, identity, scope), () => new Error('Unavailable'));
-  if (scope === null || scope.kind !== 'manuscript') throw new Error('InvalidSelection');
-  let resources; try {resources = await catalog.listCurrent(store, scope);} catch (cause) {throw catalogFailure(cause);}
-  return commandWorker(() => readUsing(store, identity, scope, async request => {try {await catalog.authorize(store, request);} catch (cause) {throw catalogFailure(cause);} return resources;}), () => new Error('Unavailable'));
+  return commandWorker(() => read(store, identity, scope), () => new Error('Unavailable'));
 }
 export async function read(store: AppStore, identity: SkillIdentity, scope: catalog.Request | null): Promise<string> {return readUsing(store, identity, scope, async request => {try {return await catalog.list(store, request);} catch {throw new Error('InvalidSelection');}});}
 async function readUsing(store: AppStore, identity: SkillIdentity, scope: catalog.Request | null, getCatalog: (request: catalog.Request) => Promise<catalog.Resource[]>): Promise<string> {

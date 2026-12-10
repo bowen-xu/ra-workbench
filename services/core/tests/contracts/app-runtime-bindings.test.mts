@@ -1,20 +1,10 @@
 import assert from 'node:assert/strict';
 import {test, type TestContext} from 'node:test';
-import {mkdir, mkdtemp, rm} from 'node:fs/promises';
-import {fileURLToPath} from 'node:url';
-import path from 'node:path';
-import {configure, attachWritingContext, DIRECTORY_VARIABLE, type RuntimePluginPlatform, type CoreAsset} from '../../src/app/runtime-plugins.mts';
+import {configure, DIRECTORY_VARIABLE, type RuntimePluginPlatform, type CoreAsset} from '../../src/app/runtime-plugins.mts';
 import {RuntimePluginError} from '../../src/runtime-plugins/index.mts';
-import {Binding} from '../../src/runtime-plugins/project-files/context.mts';
-import {sources} from '../../src/app/core-sources.mts';
-import {AppStore} from '../../src/storage/app-store.mts';
-import {PRODUCTION_IDENTIFIER} from '../../src/storage/environment.mts';
-import {RuntimeEvents} from '../../src/runtime-events.mts';
-import {openNoteProjectionRuntime} from '../../src/notes/catalog/node-runtime.mts';
 
-const writingKeyVariable = 'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY';
 function harness(t: TestContext) {
-  for (const name of [DIRECTORY_VARIABLE, writingKeyVariable, 'RESEARCH_ASSISTANT_NATIVE_NOTE_TRACE_PACKAGE_KEY']) {
+  for (const name of [DIRECTORY_VARIABLE]) {
     const prior = process.env[name]; delete process.env[name];
     t.after(() => {if (prior === undefined) delete process.env[name]; else process.env[name] = prior;});
   }
@@ -31,7 +21,7 @@ function harness(t: TestContext) {
     configuredHeaders: {'x-synthetic-core': 'present'}, report(message) {reports.push(message);},
   };
   const app = configure(platform);
-  t.after(async () => {await app.nativePreview.shutdown(); await app.catalog[Symbol.asyncDispose]();});
+  t.after(async () => {await app.catalog[Symbol.asyncDispose]();});
   return {app, reports, resolutions, shared, async request(url: string, method = 'GET', headers?: HeadersInit) {
     assert.ok(handler); const init: RequestInit = {method}; if (headers !== undefined) init.headers = headers; return handler(new Request(url, init));
   }};
@@ -64,34 +54,4 @@ test('production package handler preserves known resource status and identity an
   resource.mock.restore(); const unexpected = Symbol('unexpected resource failure');
   t.mock.method(h.app.catalog, 'resource', async () => {throw unexpected;});
   await assert.rejects(h.request(`ra-workbench-core://localhost/plugins/${key}/entry.js`), error => error === unexpected);
-});
-
-test('optional startup binding reports known catalog errors and leaves foreign failures intact', async t => {
-  const h = harness(t), known = RuntimePluginError.new('runtime_plugin_root_invalid', 'safe catalog cause');
-  const fakeStore = {} as AppStore;
-  const discover = t.mock.method(h.app.catalog, 'discover', async () => {throw known;});
-  assert.equal(await attachWritingContext(h.app, fakeStore), fakeStore);
-  assert.match(h.reports[0] ?? '', /runtime_plugin_root_invalid.*safe catalog cause/u);
-  discover.mock.restore(); const unknown = new Error('unexpected discovery invariant');
-  t.mock.method(h.app.catalog, 'discover', async () => {throw unknown;});
-  await assert.rejects(attachWritingContext(h.app, fakeStore), cause => cause === unknown);
-});
-
-test('App composition installs the original writing Binding', async t => {
-  const h = harness(t), parent = fileURLToPath(new URL('../../../../.tmp/tests/app-runtime-bindings/', import.meta.url));
-  await mkdir(parent, {recursive: true}); const directory = await mkdtemp(path.join(parent, 'case-'));
-  using projection = await openNoteProjectionRuntime();
-  let store: AppStore | undefined;
-  try {
-    store = await AppStore.open({identifier: PRODUCTION_IDENTIFIER, isDebugBuild: false, usesDevelopmentData: false,
-      appDataDirectory: () => path.join(directory, 'data'), appConfigurationDirectory: () => path.join(directory, 'configuration'),
-      runtimeEvents: new RuntimeEvents(() => {}),
-    }, {...sources(), noteProjectionRuntime: projection});
-    const key = 'b'.repeat(64); process.env[writingKeyVariable] = key;
-    const selected = await attachWritingContext(h.app, store), binding = selected.nativeWritingContext();
-    assert.ok(binding instanceof Binding); assert.equal(binding.packageKey, key);
-    assert.equal(binding.catalog, h.app.catalog); assert.equal(binding.service, h.app.nativePreview);
-    assert.equal(binding.clone(), binding); assert.equal(typeof binding.prepareWorkspace, 'function');
-    assert.equal(selected.clone().nativeWritingContext(), binding); assert.equal(store.nativeWritingContext(), null);
-  } finally {try {await store?.sharedAgentConnection().close();} finally {await rm(directory, {recursive: true, force: true});}}
 });

@@ -1,20 +1,17 @@
 // Original agent/writing_resources.rs, c54f796: fixed locator and finite queries borrow caller-owned SQL.
-import type {HostResourceFile} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
 import {scopedSourceDirectory} from '../scoped-text-files/legacy.mts';
 import type {WritingContextReader} from './writing-context.mts';
 import {ContextCatalogReadError} from './context-catalog.mts';
-import {writingScope} from './context-session/permissions.mts';
-import {resource} from './context-session/resource-grants.mts';
-export type WritingResourceFile = HostResourceFile;
+export interface WritingResourceFile {readonly relativePath: string; readonly kind: string; readonly sha256: string}
 export type SourceDirectory = (root: string, manuscript: string) => string;
 export function sourceDirectory(root: string, manuscript: string): string {try {return scopedSourceDirectory(root, manuscript);} catch (cause) {throw String(cause);}}
 export interface WritingResourceSource {sourceDirectory: SourceDirectory; isTextPath(path: string): boolean; listHostFiles(db: Connection, manuscript: string): Promise<readonly WritingResourceFile[]>; listTextPaths(db: Connection, manuscript: string): Promise<readonly string[]>}
 export interface WritingScopeReader {available(): void; isTextPath(path: string): boolean; listTextPaths(db: Connection, manuscript: string): Promise<readonly string[]>}
 export type OwnedWritingScope = WritingScopeReader;
-export async function nativeScopeForContext(store: AppStore, record: SubmissionRecord): Promise<OwnedWritingScope | null> {const needed = writingScope(record) !== null || record.input.context.some(source => resource(source)?.kind === 'manuscript'); if (!needed) return null; const binding = store.nativeWritingContext(); if (binding === null || binding === undefined) return null; const {ScopeResourceResult} = await import('../runtime-plugins/project-files/context/scope.mts'); try {return new ScopeResourceResult({ok: true, value: await binding.scopeResources()});} catch (cause) {if (!(cause instanceof ContextCatalogReadError)) throw cause; return new ScopeResourceResult({ok: false, error: cause});}}
+export async function nativeScopeForContext(_store: AppStore, _record: SubmissionRecord): Promise<OwnedWritingScope | null> {return null;}
 export class WritingScope {
   private constructor(readonly kind: 'static' | 'native', readonly source: WritingResourceSource | WritingScopeReader) {}
   static Static(source: WritingResourceSource): WritingScope {return new WritingScope('static', source);}

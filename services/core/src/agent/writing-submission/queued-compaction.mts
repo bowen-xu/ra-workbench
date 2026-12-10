@@ -56,10 +56,6 @@ export async function prepareQueuedCompaction(self: WritingSubmissionService, mo
     if (saved !== null && saved !== undefined) return saved;
     throw workerFailure(conversation, operation, operation, true, 'queued-compact-prepare');
   }
-  if (self.runtimeContext !== null) {
-    try {return await self.runtimeContext.compact(database, structuredClone(intent), {...source, confirmed: await confirmed(self, intent, conversation, operation, operation)}, retention);}
-    catch (cause) {if (!(cause instanceof WritingSubmissionError)) throw cause; throw E.source(cause, intent);}
-  }
   try {return await retention.spawn(async () => database.prepareQueuedCompaction(intent, {...source, confirmed: await confirmed(self, intent, conversation, operation, operation)}));}
   catch (cause) {throw cause instanceof SqlImmediateFailure ? E.data(cause, conversation, operation, operation) : workerFailure(conversation, operation, operation, true, 'queued-compact-prepare');}
 }

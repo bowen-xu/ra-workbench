@@ -7,7 +7,6 @@ import {commandArgumentCodecs} from '../../src/app/commands/arguments.mts';
 import {CommandError, ProjectError} from '../../src/project.mts';
 import {NotesCommandError, NotesError} from '../../src/notes/error.mts';
 import {NativeHostError, NativeHostErrorSerde} from '../../src/runtime-plugins/native/diagnostics.mts';
-import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {AiError, AiCommandError, AiCommandErrorSerde} from '../../src/ai/error.mts';
 import {SqlImmediateFailure, SqlImmediateDiagnostic} from '../../src/data-interface/sql-immediate/types.mts';
 import {ContextConfigurationFailure} from '../../src/data-interface/sql-immediate/context-configuration.mts';
@@ -43,7 +42,7 @@ test('primitive strings and owned error projection retain distinct original cont
 });
 
 test('native AI failures compose the original native serializer without numeric widening', () => {
-  const native = NativeHostError.forProfile(NativeProfile.ProjectFiles, 'native_failed', 'safe failure').package('synthetic-package');
+  const native = NativeHostError.forPlugin('native.project', 'native_failed', 'safe failure').package('synthetic-package');
   native.requestId = 'request'; native.operationId = 'operation'; native.exitCode = -1; native.signal = 9;
   native.currentRevision = 9007199254740993n;
   const ai = AiCommandError.from(new AiError('NativeWorkflow', {failure: native}));

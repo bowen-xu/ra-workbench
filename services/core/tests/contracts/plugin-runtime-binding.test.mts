@@ -8,7 +8,7 @@ import {bufferDirectory} from '../../src/runtime/buffer-directory.mts';
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
 import {ManagedPluginListingSerde} from '../../src/runtime-plugins/management.mts';
 import {StagingSession} from '../../src/runtime-plugins/native/staging.mts';
-import {TempDir} from '../original/runtime-plugins/native/package-original-fixture.mts';
+import {TempDir} from './temp-dir-fixture.mts';
 
 async function packageDirectory(parent: string): Promise<string> {
   const directory = join(parent, 'source');

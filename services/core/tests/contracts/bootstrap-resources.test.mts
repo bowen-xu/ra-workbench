@@ -88,14 +88,14 @@ test('the original Core entry initializes real service owners and executes save-
         assert.ok(setup);const app=createStartupApplication({identifier:applicationPaths.identifier,version:'0.8.0',isDebugBuild:false,usesDevelopmentData:false,runtimeEvents:new RuntimeEvents((name,payload)=>{events.push({name,payload});}),paths:{data,configuration,cache:join(root,'cache'),home:join(root,'home'),resources:join(root,'resources'),development:root}},runtime,{emit(){},mainWindow:()=>null,exit:code=>{exit=code;},report:message=>reports.push(message)});started=app;await setup(app);
         return {async run(){
           const store=app.state('AppStore'),db=await store.connection();try{projection=projectionRuntimeFor(db.raw);assert.equal(projection.text.fold('CORE'),'core');await createConversation(db.raw,conversation,'original bootstrap');assert.equal((await db.raw.get('select enabled from docling_settings where id=1'))?.enabled,0);}finally{await db.close();}
-          assert.equal(app.state('RuntimePluginCatalog'),runtime.catalog);assert.equal(app.state('NativePreviewService'),runtime.nativePreview);
+          assert.equal(app.state('RuntimePluginCatalog'),runtime.catalog);
           for(const owner of ['AgentModelResolver','DoclingServiceManager','JsonCredentialStore','ContentGcManager','WritingSubmissionService','NoteTransferManager'] as const)assert.ok(app.state(owner));
           assert.equal((await runtime.catalog.discover()).packages.length,0);
           const resources=app.state('BootstrapResources'),stop=resources.stopBackground.bind(resources);let stopped=false;
           t.mock.method(resources,'stopBackground',async()=>{await stop();stopped=true;});
           const database=store.sharedAgentConnection(),close=database.close.bind(database);
           t.mock.method(database,'close',async()=>{assert.ok(stopped,'quit must drain background work before physical SQL close');await close();});
-          const owners={sessions:app.state('AgentSessionService'),nativePreview:runtime.nativePreview,browserConnector:app.state('BrowserConnector'),store};
+          const owners={sessions:app.state('AgentSessionService'),browserConnector:app.state('BrowserConnector'),store};
           const failure=new Error('synthetic background drain failure'),prepare=t.mock.method(resources,'stopBackground',async()=>{throw failure;});
           try{await assert.rejects(confirmAppQuit(app,owners),cause=>cause===failure);assert.equal(exit,undefined);const stillOpen=await store.connection();try{assert.equal((await stillOpen.raw.get('select 1 as alive'))?.alive,1);}finally{await stillOpen.close();}}
           finally{prepare.mock.restore();}

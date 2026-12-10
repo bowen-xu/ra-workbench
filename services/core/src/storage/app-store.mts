@@ -17,11 +17,9 @@ import {ScopedTextFiles} from '../scoped-text-files.mts';
 import {Approvals} from '../system-documents/approvals.mts';
 import {EMPTY_DEFINITIONS, registerDefinitionsForRoot, type Definition as SystemDocumentDefinition} from '../system-documents/registry.mts';
 import type {TextResourceProviders} from '../plugin-data/text-resources.mts';
-import type {Binding as NativeWritingContext} from '../runtime-plugins/project-files/context.mts';
 import type {DoclingPreparation} from '../docling/preparation.mts';
 import {AiError} from '../ai/error.mts';
 import type {WritingContextError} from '../agent/writing-context.mts';
-import {sourceDirectory} from '../agent/writing-resources.mts';
 import type {WritingContextRequest} from '../agent/writing-context.mts';
 import {backupBeforePendingMigrationsLocked, backupBeforePluginMigrationsLocked} from './backup.mts';
 import {migrateWithRecoverySources} from './migration-execution.mts';
@@ -61,14 +59,13 @@ interface SharedStoreState {
 
 /** Original AppStore factory and shared owners; plugin source selection remains App-owned. */
 export class AppStore {
-  private nativeWritingContextBinding: NativeWritingContext | undefined;
   private constructor(private readonly paths: AppStorePaths, private readonly ports: StorePorts,
     private readonly shared: SharedStoreState) {
     if (ports.systemDocuments !== undefined) registerDefinitionsForRoot(paths.agentConfigurationDirectory, ports.systemDocuments);
   }
   clone(): AppStore {
     const store = new AppStore(this.paths, {...this.ports}, this.shared);
-    store.nativeWritingContextBinding = this.nativeWritingContextBinding; store.testContentDirectory = this.testContentDirectory; return store;
+    store.testContentDirectory = this.testContentDirectory; return store;
   }
   static async open(app: AppStoreApplication, sources: AppStoreSources): Promise<AppStore> {
     validateDataEnvironment(app.identifier, app.isDebugBuild, app.usesDevelopmentData);
@@ -172,11 +169,11 @@ export class AppStore {
   setTestWritingDeliveryTools(tools: DeliveryTools): void {this.ports.writingDeliveryTools = tools;}
   withTestContextCatalogSource(source: NonNullable<AppStoreSources['contextCatalogSource']>): AppStore {const copy = this.clone(); copy.ports.contextCatalogSource = source; return copy;}
   withoutStaticWritingContextSources(): AppStore {
-    const copy = this.clone(); copy.nativeWritingContextBinding = undefined;
+    const copy = this.clone();
     delete copy.ports.writingContextSource; delete copy.ports.writingResourceSource;
     copy.ports.contextCatalogSource = {...copy.ports.contextCatalogSource, searchManuscripts: null}; return copy;
   }
-  withoutStaticWritingWorkspaceSource(): AppStore {const copy = this.clone(); copy.nativeWritingContextBinding = undefined; delete copy.ports.writingWorkspaceSource; return copy;}
+  withoutStaticWritingWorkspaceSource(): AppStore {const copy = this.clone(); delete copy.ports.writingWorkspaceSource; return copy;}
   async connection(): Promise<DatabaseGuard> {
     try {return await this.shared.connection.lock();}
     catch (cause) {if (!(cause instanceof DataError)) throw cause; throw new StorageError('DataInterface', '', cause);}
@@ -263,8 +260,6 @@ export class AppStore {
   invalidateBibliographyPublication(id: string): void {this.shared.proofs.invalidate(id);}
   recordBibliographyPublication(id: string, fingerprint: Uint8Array): void {this.shared.proofs.record(id, fingerprint);}
   publicationProofs(): PublicationProofs {return new PublicationProofs(this.shared.proofs);}
-  withNativeWritingContext(binding: NativeWritingContext): AppStore {const store = this.clone(); store.nativeWritingContextBinding = binding; return store;}
-  nativeWritingContext(): NativeWritingContext | null {return this.nativeWritingContextBinding ?? null;}
   contextSourceProviders(): ContextSourceProviders | null {return this.ports.contextSourceProviders ?? null;}
   withContextSourceProviders(providers: ContextSourceProviders | undefined): AppStore {const store = this.clone(); if (providers === undefined) delete store.ports.contextSourceProviders; else store.ports.contextSourceProviders = providers; return store;}
   sessionKinds(): SessionKindProviders | null {return this.ports.sessionKinds ?? null;}
@@ -292,7 +287,7 @@ export class AppStore {
   retrievalTraceSource() {return this.ports.retrievalTraceSource ?? null;}
   contextCatalogSource() {return this.ports.contextCatalogSource;}
   writingResourceSource() {return this.ports.writingResourceSource ?? null;}
-  writingSourceDirectory() {return this.nativeWritingContextBinding ? sourceDirectory : this.ports.writingResourceSource?.sourceDirectory ?? null;}
+  writingSourceDirectory() {return this.ports.writingResourceSource?.sourceDirectory ?? null;}
   writingWorkspaceSource() {return this.ports.writingWorkspaceSource ?? null;}
   writingCheckpointSource() {return this.ports.writingWorkspaceSource?.readCheckpoint ?? null;}
   snapshotWritingWorkspaceIn(database: Connection, root: string, scope: WorkspaceIdentity, request: WritingWorkspaceRequest,

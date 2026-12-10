@@ -7,7 +7,6 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import type {ProcessError} from '../../agent/process.mts';
 import {ProcessIoOperation} from '../../agent/process.mts';
 import type {HbsOutcome} from '../../hbs-storage/boundary.mts';
-import {NativeProfile} from './profile.mts';
 import type {NativeHostError as WireHostError, SaveOutcome as WireSaveOutcome} from './diagnostics.wire.mts';
 import type {SafeDatabaseError} from './safe-database-error.mts';
 export type SaveOutcome = WireSaveOutcome;
@@ -45,8 +44,8 @@ export class NativeHostError extends Error {
   private constructor(public code: string, message: string, public pluginId: string) {
     super(message); this.name = 'NativeHostError'; Object.assign(this, Object.fromEntries(OPTIONAL_FIELDS.map(key => [key, null])));
   }
-  static new(code: string, message: string): NativeHostError {return NativeHostError.forProfile(NativeProfile.Preview, code, message);}
-  static forProfile(profile: NativeProfile, code: string, message: string): NativeHostError {return new NativeHostError(code, message, NativeProfile.pluginId(profile));}
+  static new(code: string, message: string): NativeHostError {return NativeHostError.forPlugin('native.preview', code, message);}
+  static forProfile(profile: string, code: string, message: string): NativeHostError {return new NativeHostError(code, message, `native.${profile}`);}
   static forPlugin(pluginId: string, code: string, message: string): NativeHostError {return new NativeHostError(code, message, pluginId);}
   package(key: string): this {this.packageKey = key; return this;}
   addCleanup(cause: string): void {this.cleanupError = this.cleanupError === null ? cause : this.cleanupError + '; ' + cause;}

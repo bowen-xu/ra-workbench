@@ -27,7 +27,7 @@ import {consumeInSql,RetrievalContextError} from '../retrieval-context.mts';
 import {SqlRepositoryError} from '../repository/sql-error.mts';
 import {Error as SourcesError} from '../context-session/index.mts';
 import {ContextCatalogFailure} from '../context-catalog.mts';
-import {intoWritingSubmissionError} from '../../runtime-plugins/project-files/context/scope.mts';
+import {intoWritingSubmissionError} from '../writing-submission.mts';
 import {freezeRemoteCompaction} from '../config.mts';
 export interface FrozenWritingModel{identity:ModelIdentity;reasoningEffort:string|null;serviceTier:string|null}
 export type PreparationFlow<T>=Promise<T>;

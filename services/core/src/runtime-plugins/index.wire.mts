@@ -29,10 +29,8 @@ export const RuntimePluginPackageSerde = defineSerde<RuntimePluginPackage>({kind
 
 export interface RuntimePluginListing {
   readonly "packages": readonly (RuntimePluginPackage)[];
-  readonly "nativeWritingPreview": boolean;
 }
 
 export const RuntimePluginListingSerde = defineSerde<RuntimePluginListing>({kind:'struct',denyUnknown:false,fields:{
-  "packages": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => RuntimePluginPackageSerde.shape}}},
-  "nativeWritingPreview": {shape: {kind: 'bool'}}
+  "packages": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => RuntimePluginPackageSerde.shape}}}
 }});

@@ -14,7 +14,6 @@ import {WorkspaceError as BindingError} from '../../src/agent/repository/executi
 import {LeaseError} from '../../src/agent/workspace.mts';
 import {WritingSubmissionError, WritingNativeError} from '../../src/agent/writing-submission.mts';
 import {NativeHostError} from '../../src/runtime-plugins/native/diagnostics.mts';
-import {NativeProfile} from '../../src/runtime-plugins/native/profile.mts';
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
 
 const ai = (value: unknown): value is AiError => value instanceof AiError;
@@ -94,7 +93,7 @@ test('writing command errors retain every original binding and recovery classifi
 });
 
 test('writing source errors retain the original Native owner and both request scopes', () => {
-  const native = NativeHostError.forProfile(NativeProfile.ProjectFiles, 'fixture_native', 'safe writing source').package('a'.repeat(64));
+  const native = NativeHostError.forPlugin('native.project', 'fixture_native', 'safe writing source').package('a'.repeat(64));
   native.instanceId = 'instance'; native.requestId = 'native-request';
   const submission = WritingSubmissionError.fromNative(native); assert.ok(submission.original instanceof WritingNativeError);
   const cause = new WorkspaceError('Submission', submission), error = sourceError(cause, 'conversation', 'manuscript', 'operation', workspaceCommandError);

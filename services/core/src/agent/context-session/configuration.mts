@@ -10,8 +10,6 @@ import {SqlImmediateFailure, SqlImmediateDiagnostic, type SqlImmediateReceipt, t
 import {ContextConfigurationFailure, type ContextConfigurationIntent, type ContextConfigurationSeedIntent, type ContextConfigurationEnvironmentRequest} from '../../data-interface/sql-immediate/context-configuration.mts';
 import {CatalogMutationProofDto} from '../catalog-commands.mts';
 import {WritingScope, type WritingResourceSource} from '../writing-resources.mts';
-import {ScopeResourceResult} from '../../runtime-plugins/project-files/context/scope.mts';
-import {ContextCatalogReadError} from '../context-catalog.mts';
 import {Error} from './error.mts';
 import {ResourceSerde, type Resource} from './sources.mts';
 import {grantsWithScope, label} from './resource-grants.mts';
@@ -50,11 +48,7 @@ export async function saveConfigurationProven(store: AppStore, request: ContextC
   const answers: LabelAnswers = validIntent ? await observeConfigurationLabels(store, request.state) : new Map();
   const inventories = validIntent ? await observeConfigurationInventory(store, request.state) : undefined;
   const ownership = validIntent ? await observeConfigurationOwnership(store, request.state) : undefined;
-  const state = request.state; const needsWriting = isJsonObject(state) && ['persistent', 'temporary'].some(key => jsonArray(state[key])?.some(selection => isJsonObject(selection) && selection.resource !== undefined && isJsonObject(selection.resource) && selection.resource.kind === 'manuscript')), binding = store.nativeWritingContext();
-  // Preserve a failed Native admission until original SQL validation actually needs that reader.
-  let native: ScopeResourceResult | null = null;
-  if (binding !== null && needsWriting) try {native = new ScopeResourceResult({ok: true, value: await binding.scopeResources()});} catch (cause) {if (!(cause instanceof ContextCatalogReadError)) throw cause; native = new ScopeResourceResult({ok: false, error: cause});}
-  let receipt; try {receipt = native === null ? await store.sharedAgentConnection().saveContextConfiguration(request, store.writingResourceSource(), answers, inventories, ownership) : await store.sharedAgentConnection().saveContextConfigurationWithScope(request, WritingScope.Native(native), answers, inventories, ownership);} catch (cause) {if (cause instanceof ContextConfigurationFailure) throw cause; throw new ContextConfigurationFailure('Storage', workerError(request.operationId, 'context-configuration-save', true));} return saveProof(request.conversationId, receipt);
+  let receipt; try {receipt = await store.sharedAgentConnection().saveContextConfiguration(request, store.writingResourceSource(), answers, inventories, ownership);} catch (cause) {if (cause instanceof ContextConfigurationFailure) throw cause; throw new ContextConfigurationFailure('Storage', workerError(request.operationId, 'context-configuration-save', true));} return saveProof(request.conversationId, receipt);
 }
 export const agentReadContextConfigurationSaveStatus = (store: AppStore, request: ContextConfigurationIntent) => readConfigurationSaveStatus(store, request);
 export async function readConfigurationSaveStatus(store: AppStore, request: ContextConfigurationIntent): Promise<SaveStatus> {let status; try {status = await store.sharedAgentConnection().contextConfigurationStatus(request);} catch (cause) {throw cause instanceof SqlImmediateFailure ? cause : workerError(request.operationId, 'context-configuration-status', false);} return statusDto(request.conversationId, status, saveProof);}

@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import {dirname,isAbsolute,join} from 'node:path';
 import type {Writable} from 'node:stream';
 import {FrameDecoder,RequestSerde} from '@research-assistant/agent-core/mcp';
-import {MAX_FRAME_BYTES} from '@research-assistant/workbench-backend-sdk/protocol';
+const MAX_FRAME_BYTES = 64 * 1024 * 1024;
 import {encodeCanonicalJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {AsyncMutex} from '../storage/synchronization.mts';
 import {uuidV5} from '../data-interface/operation-identity.mts';

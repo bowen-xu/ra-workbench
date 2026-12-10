@@ -78,7 +78,7 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
     };
   }
   private confirmQuit(app: StartupApplication): Promise<void> {
-    const quit = this.confirming ??= confirmAppQuit(app, {sessions: app.state('AgentSessionService'), nativePreview: app.runtime.nativePreview,
+    const quit = this.confirming ??= confirmAppQuit(app, {sessions: app.state('AgentSessionService'),
       pluginData: app.runtime.pluginData, browserConnector: app.state('BrowserConnector'), store: app.state('AppStore')});
     void quit.catch(() => {if (this.confirming === quit) this.confirming = undefined;});
     return quit;

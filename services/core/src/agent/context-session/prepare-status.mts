@@ -32,13 +32,10 @@ export async function prepare(store: AppStore, models: AgentModelResolver, reque
   try {replay = await database.replayContextPrepare(command);} catch (cause) {if (cause instanceof SqlImmediateFailure) throw new Error('Storage', cause); throw workerFailure(operation, false);}
   if (replay !== null) return committed(request, expectedEpoch, replay[0], replay[1]); let model;
   try {model = await models.prepare('General', request.model === null ? null : toAgentModelSelection(request.model));} catch {throw new Error('ModelUnavailable');} const selection = [model.identity(), model.reasoningEffort(), model.serviceTier()] as const;
-  const binding = store.nativeWritingContext();
-  const independentlyPrepared = binding !== null && request.resources.some(resource => resource.kind === 'manuscript' || resource.kind === 'manuscriptFile');
-  const labels = independentlyPrepared ? undefined : await observePreparationLabels(store, request.resources);
-  const inventories = captured && !independentlyPrepared ? await observePreparationInventory(store, request) : undefined;
-  const ownership = captured && !independentlyPrepared ? await observePreparationOwnership(store, request) : undefined;
+  const labels = await observePreparationLabels(store, request.resources);
+  const inventories = captured ? await observePreparationInventory(store, request) : undefined;
+  const ownership = captured ? await observePreparationOwnership(store, request) : undefined;
   const source: ContextPrepareSource = {store, model: selection, ...(labels === undefined ? {} : {labels}), ...(inventories === undefined ? {} : {inventories}), ...(ownership === undefined ? {} : {ownership})}; let preview, receipt;
-  if (binding !== null && independentlyPrepared) [preview, receipt] = await binding.prepareIndependent(database, command, source);
-  else try {[preview, receipt] = await database.prepareContextOwned(command, source);} catch (cause) {if (cause instanceof SqlImmediateFailure) throw new Error('Storage', cause); throw workerFailure(operation, true);}
+  try {[preview, receipt] = await database.prepareContextOwned(command, source);} catch (cause) {if (cause instanceof SqlImmediateFailure) throw new Error('Storage', cause); throw workerFailure(operation, true);}
   return committed(request, expectedEpoch, preview, receipt);
 }

@@ -11,13 +11,11 @@ import {isNilUuid, rustTrim} from '@research-assistant/agent-core/primitives';
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import {UserInputSerde, type UserInput} from '@research-assistant/agent-core/user-input';
 import {object} from '@research-assistant/agent-core/text-patch/address';
-import type {Input} from '@research-assistant/workbench-backend-sdk/writing-project';
 import type {AppStore} from '../storage/index.mts';
 import type {Connection} from '../storage/connection.mts';
 import * as noteContext from '../notes/agent-context.mts';
 import * as readingNoteContext from '../notes/reading-agent-context.mts';
 import {findNoteOwnersKind, observeReadingNoteRecord, type ObservedReadingRecord} from '../notes/reading-source-questions.mts';
-import {list as listNative} from '../runtime-plugins/project-files/host-resources.mts';
 import {NativeHostError} from '../runtime-plugins/native/diagnostics.mts';
 import {bindingTargetSql} from './repository/catalog.mts';
 import {confirmBindingTarget, SessionKindFailure} from './session-kinds.mts';
@@ -35,7 +33,7 @@ export class Error extends globalThis.Error {
   toJSON(): JsonValue {return this.kind === 'Native' ? this.original!.toJSON() : this.kind.slice(0, 1).toLowerCase() + this.kind.slice(1);}
 }
 export const ErrorSerde = defineSerde<Error>({kind: 'custom', read() {throw new globalThis.Error('resource catalog error is serialize-only');}, write(value) {return (value as Error).toJSON();}});
-export type CatalogRead<T> = {kind: 'Ready'; value: T} | {kind: 'Need'; input: Input};
+export type CatalogRead<T> = {kind: 'Ready'; value: T} | {kind: 'Need'; input: unknown};
 const uuid = defineSerde<string>({kind: 'uuid'});
 const parseUuid = (value: string): string => readShape(uuid.shape, value) as string;
 export const agentListHostResources = (store: AppStore, request: Request): Promise<Resource[]> => listCurrent(store, request);
@@ -44,7 +42,6 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 }
 const DIRECTORY_HOST = 'manuscript', SOURCE_HOST = 'paper';
 export async function listCurrent(store: AppStore, request: Request): Promise<Resource[]> {
-  const binding = store.nativeWritingContext(); if (request.kind === DIRECTORY_HOST && binding !== null) return [...await listNative(binding, store, request)];
   return commandWorker(() => list(store, request), () => new Error('Unavailable'));
 }
 function hostKind(store: AppStore, value: string): value is BindingKind {

@@ -1,6 +1,0 @@
-/** Original service_tests.rs pending_fixture and its real finite timeout. */
-import assert from'node:assert/strict';import type{TestContext}from'node:test';import{OriginalNativePreviewService as NativePreviewService}from'./service-original-node.mts';import{NativeHost}from'../../../../src/runtime-plugins/native/transport.mts';import{stage}from'../../../../src/runtime-plugins/native/package.mts';import{deadline,waitOwned}from'../../../../src/runtime-plugins/native/owned-task.mts';import{fixture}from'./package-original-fixture.mts';import{script}from'./transport-original-fixture.mts';
-export const WAIT=8000;
-export const timeout=<T,>(pending:Promise<T>):Promise<T>=>deadline(WAIT,signal=>waitOwned(pending,signal));
-export async function pollPending(pending:Promise<unknown>):Promise<boolean>{let settled=false;pending.then(()=>{settled=true;},()=>{settled=true;});await Promise.resolve();return!settled;}
-export async function pendingFixture(t:TestContext){const{root,catalog,key}=await fixture(t,script('IFS= read -r line\nIFS= read -r another\nexit 0')),staged=await stage(catalog,key),directory=staged.directory.path(),host=NativeHost.spawn(staged,key);await timeout(host.initialize());const service=new NativePreviewService(catalog);await service.installHostForTest(host);return{root,service,key,directory};}

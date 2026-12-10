@@ -1,4 +1,3 @@
-import {Binding as WritingContextBinding} from '../runtime-plugins/project-files/context.mts';
 import {isJsonObject} from '@research-assistant/workbench-backend-sdk/json-wire';
 // Original controlled catalog, explicit binding and local-origin protocol composition.
 import {access} from 'node:fs/promises';
@@ -17,15 +16,14 @@ import {TextResourceProviders} from '../plugin-data/text-resources.mts';
 import {ResourceSerde} from '../agent/context-session/sources/contracts.mts';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {declaresPluginData} from '../plugin-data/declaration.mts';
-import {NativePreviewService,NativeHostError,NativeProfile} from '../runtime-plugins/native/index.mts';
-import type {AppStore,AppStoreSources} from '../storage/index.mts';
+import type {AppStoreSources} from '../storage/index.mts';
 import {developmentDataDirectoryOverride} from '../storage/environment.mts';
 import {DEVELOPMENT_DATA} from './development-build.mts';
 export const DIRECTORY_VARIABLE='RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY';
 export interface CoreAsset{bytes:Uint8Array;mimeType:string;cspHeader:string|null}
 export interface RuntimePluginPlatform{protocol:Pick<Protocol,'handle'>;resourceDirectory():Promise<string>;appDataDirectory():Promise<string>;resolveAsset(path:string,https:boolean):Promise<CoreAsset|null>;configuredHeaders:HeadersInit|undefined;report(message:string):void}
-export interface RuntimeComposition{platform:RuntimePluginPlatform;catalog:RuntimePluginCatalog;nativePreview:NativePreviewService;pluginData:PluginDataService}
-export function configure(platform:RuntimePluginPlatform):RuntimeComposition{const catalog=new RuntimePluginCatalog(process.env[DIRECTORY_VARIABLE]??null).withNativeWritingPreview(process.env.RESEARCH_ASSISTANT_NATIVE_WRITING_PREVIEW==='1'),nativePreview=new NativePreviewService(catalog),pluginData=new PluginDataService(catalog,{backendEnvironment:async(pluginId,store)=>({'RESEARCH_ASSISTANT_PLUGIN_DATA':join(store.pluginWorkspacesDirectory(),pluginId)})}),composition={platform,catalog,nativePreview,pluginData};platform.protocol.handle('ra-workbench-core',request=>response(platform,catalog,request));return composition;}
+export interface RuntimeComposition{platform:RuntimePluginPlatform;catalog:RuntimePluginCatalog;pluginData:PluginDataService}
+export function configure(platform:RuntimePluginPlatform):RuntimeComposition{const catalog=new RuntimePluginCatalog(process.env[DIRECTORY_VARIABLE]??null),pluginData=new PluginDataService(catalog,{backendEnvironment:async(pluginId,store)=>({'RESEARCH_ASSISTANT_PLUGIN_DATA':join(store.pluginWorkspacesDirectory(),pluginId)})}),composition={platform,catalog,pluginData};platform.protocol.handle('ra-workbench-core',request=>response(platform,catalog,request));return composition;}
 export async function attachBundledPackages(app:RuntimeComposition){if(process.env[DIRECTORY_VARIABLE]===undefined){const directory=join(await app.platform.resourceDirectory(),'plugins');let exists=false;try{await access(directory);exists=true;}catch(cause){if(!(cause instanceof Error&&'code'in cause&&cause.code==='ENOENT'))app.catalog.markSelectionIncomplete();}if(exists)app.catalog.attachBundledRoot(directory);}const dataDirectory=DEVELOPMENT_DATA?developmentDataDirectoryOverride()??await app.platform.appDataDirectory():await app.platform.appDataDirectory();await app.catalog.attachManagedRoot(join(dataDirectory,'plugins'));}
 /** Data of the packages selected for this run. A package whose declaration is
  * invalid is reported and left without data; Core still starts. */
@@ -68,23 +66,6 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
   const textResources=TextResourceProviders.new(pluginData,run);
   if(textResources.conflicts.length>0)app.platform.report(`文本资源有多个提供方，这些资源没有提供方：${textResources.conflicts.join('、')}`);
   return {...sources,pluginData,pluginDataSelectionComplete:complete&&identitiesComplete,pluginDataSelectionConflicts:[...identityConflicts],modelTransforms,sessionKindInventory:Object.freeze({complete,conflicts:Object.freeze([...kinds.conflicts])}),agentToolSource:pluginToolSource(pluginData,run),...(systemDocs.documents.length===0?{}:{systemDocuments:systemDocs.documents}),...(textResources.providers===null?{}:{textResources:textResources.providers}),...(provided.providers===null?{}:{contextSourceProviders:provided.providers}),...(kinds.providers===null?{}:{sessionKinds:kinds.providers}),...(aiTasks.providers===null?{}:{aiTasks:aiTasks.providers})};
-}
-export async function attachWritingContext(app:RuntimeComposition,store:AppStore){const packageKey=await bindingPackageKey(app,'RESEARCH_ASSISTANT_NATIVE_WRITING_PACKAGE_KEY',NativeProfile.ProjectFiles);if(packageKey===null)return store;return store.withNativeWritingContext(new WritingContextBinding(app.nativePreview,app.catalog,packageKey));}
-async function bindingPackageKey(app:RuntimeComposition,variable:string,profile:NativeProfile):Promise<string|null>{const override=process.env[variable];if(override!==undefined)return Buffer.byteLength(override)===64&&/^[0-9a-f]{64}$/u.test(override)?override:'';try{let listing;try{listing=await app.catalog.discover();}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,diagnostic=NativeHostError.forProfile(profile,error.code,error.message);throw error.packageKey===null?diagnostic:diagnostic.package(error.packageKey);}return selectNativePackage(listing.packages,profile);}catch(cause){if(!(cause instanceof NativeHostError))throw cause;app.platform.report(`原生插件绑定不可用 [${cause.code}]：${cause.message}`);return null;}}
-export function selectNativePackage(packages:readonly RuntimePluginPackage[],profile:NativeProfile):string|null{
-  const capability = NativeProfile.capability(profile);
-  const providers = packages.filter(package_ => {
-    if (!isJsonObject(package_.manifest)) return false;
-    const native = isJsonObject(package_.manifest.native) ? package_.manifest.native : undefined;
-    if (native !== undefined && native.role !== undefined && native.role !== null && native.role !== profile) return false;
-    if (native !== undefined && native.role === profile) return true;
-    return Array.isArray(package_.manifest.provides)
-      && package_.manifest.provides.some(value => isJsonObject(value) && value.id === capability
-        && (value.version === 1n || value.version === 1));
-  });
-  if(providers.length===0)return null;
-  if(providers.length===1)return providers[0]!.packageKey;
-  throw NativeHostError.forProfile(profile,'plugin_host_package_ambiguous','受控目录存在同一能力的多个包，未选择提供者。');
 }
 async function response(platform:RuntimePluginPlatform,catalog:RuntimePluginCatalog,request:Request):Promise<Response>{const origin=localOrigin(request.url);if(origin===null)return errorResponse(403,'runtime_plugin_origin_invalid');if(request.method!=='GET'&&request.method!=='HEAD')return errorResponse(405,'runtime_plugin_method_invalid');const raw=request.url.match(/^[^:]+:\/\/[^/]+(.*)$/u)?.[1]??'',path=(raw.split(/[?#]/u,1)[0]??'')||'/';let asset:CoreAsset;
 if(path==='/plugins'||path.startsWith('/plugins/')){if(raw.includes('?'))return errorResponse(400,'runtime_plugin_resource_path_invalid');const route=packageResource(path);if(route===null)return errorResponse(400,'runtime_plugin_resource_path_invalid');try{const resource=await catalog.resource(route[0],route[1]);asset={bytes:resource.bytes,mimeType:resource.mimeType,cspHeader:null};}catch(cause){if(!(cause instanceof RuntimePluginError))throw cause;const error=cause,status=error.httpStatus(),validStatus=status>=100&&status<=599?status:500;let result=errorResponse(validStatus,error.code);try{result=new Response(new Uint8Array(encodeJsonValue(error.toJSON())),{status:validStatus,headers:result.headers});result.headers.set('content-type','application/json');}catch{}return result;}}
