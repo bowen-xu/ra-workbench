@@ -18,7 +18,7 @@ import type {Resource} from '../../../../src/agent/context-session/sources.mts';
 import * as submissions from '../../../../src/agent/repository/submissions.mts';
 import * as notes from '../../../../src/notes/index.mts';
 import * as decisions from '../../../../src/agent/text-tools/decisions.mts';
-import {source} from '../../writing-resources/test-sources.mts';
+import {source} from '../../workspace-resources/test-sources.mts';
 import {TempDir} from '../../runtime-plugins/general-original/fixture.mts';
 export {notes, decisions, TempDir};
 export {json} from '../../ai/provider-original/fixture.mts';

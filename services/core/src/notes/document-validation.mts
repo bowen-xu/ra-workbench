@@ -22,7 +22,7 @@ function text(record: JsonObject, key: string, label: string, maxBytes: bigint, 
 function validateCaption(value: JsonValue | undefined, label: string): void {
   if (typeof value !== 'string') invalid(`${label} 无效`); if (value.length > 4000) invalid(`${label} 过长`);
 }
-function validTargetKind(value: string): boolean {return ['note_page', 'reading_note', 'paper', 'claim', 'manuscript'].includes(value);}
+function validTargetKind(value: string): boolean {return /^[a-z][a-z0-9_]{0,63}$/u.test(value);}
 function validHref(value: string): boolean {
   if (value.startsWith('#')) return true;
   const split = value.indexOf(':'); if (split < 0) return false;

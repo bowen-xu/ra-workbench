@@ -8,9 +8,9 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const repositoryRoot = path.resolve(root, '..');
 const readJson = async (relative: string): Promise<JsonRecord> => JSON.parse(await readFile(path.join(repositoryRoot, relative), 'utf8')) as JsonRecord;
 const helperPaths = [
-  'services/core/tests/original/agent/writing-submission-original/prepare-model-retention-original-node.mts',
+  'services/core/tests/original/agent/workspace-submission-original/prepare-model-retention-original-node.mts',
   'services/core/tests/original/runtime-plugins/project-role/concurrency-original-node.mts',
-  'services/core/tests/original/agent/writing-submission-original/execution-original-concurrency-node.mts',
+  'services/core/tests/original/agent/workspace-submission-original/execution-original-concurrency-node.mts',
   'services/core/tests/original/runtime-plugins/project-role/sqlite-fixture-backup-node.mts',
   'services/core/tests/original/runtime-plugins/native/staging-platform-node.mts',
 ] as const;

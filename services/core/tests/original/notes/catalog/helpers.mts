@@ -11,10 +11,10 @@ import {randomUUID} from 'node:crypto';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 import {saveDocumentIn} from '../../../../src/notes/document-repository.mts';
 import {jsonParse, jsonString, readText, type SqlRow} from '../../../../src/notes/sql-values.mts';
-import {migratedConnection, openDatabase, insertPaperFixture} from '../document-save-fixture.mts';
+import {migratedConnection, openDatabase, insertSourceFixture} from '../document-save-fixture.mts';
 import {migrateThrough} from '../../storage-migration-fixture.mts';
 import type {PageCatalogQuery} from '../../../../src/notes/catalog/model.mts';
-export {assert, test, sqlite3, migrate, migrateThrough, migratedConnection, openDatabase, insertPaperFixture, jsonParse, jsonString, readText};
+export {assert, test, sqlite3, migrate, migrateThrough, migratedConnection, openDatabase, insertSourceFixture, jsonParse, jsonString, readText};
 export type {Connection, JsonValue, SqlRow, TestContext, PageCatalogQuery};
 export function query(): PageCatalogQuery {return {category: 'all', view: 'recent', limit: 20n, cursor: null, search: null, sort: null};}
 export async function seed(db: Connection, count: number): Promise<void> {

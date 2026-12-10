@@ -7,7 +7,7 @@ import {must} from '../model-contracts-original/fixture.mts';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {SubmissionInputSerde} from '@research-assistant/agent-core/submission';import {decodeJsonValue,encodeJsonValue,type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {ResourceSerde} from '../../../../src/agent/context-session/sources/contracts.mts';import {grants} from '../../../../src/agent/context-session/resource-grants.mts';
-import {source} from '../../writing-resources/test-sources.mts';
+import {source} from '../../workspace-resources/test-sources.mts';
 import {raw,setup,workspace,submissions,tx,id,kind,clone,type Connection} from './fixture.mts';
 const encode=(value:JsonValue)=>new TextDecoder().decode(encodeJsonValue(value));
 async function withGrant(){const db=await raw(),{request,workspaceResource,manifest,confirmed}=await setup(db),input=mutable((await submissions.read(db,manifest.identity.conversation_id,request))!.input),resource:Resource={kind:'manuscript',resourceId:workspaceResource,newMemberAccess:'readWrite',groupAccess:null,parts:[]},grant=mutable(must((await grants(db,[resource],source()))[0])),anchor=decodeJsonValue(Buffer.from(must(grant).anchor!));record(must(anchor)).contextOwner={kind:'manuscript',resourceId:workspaceResource};record(must(anchor)).contextScope=decodeJsonValue(ResourceSerde.encode(resource));record(must(anchor)).supplementalContext=false;must(grant).anchor=encode(anchor);input.context.push(grant);return{db,request,workspaceResource,manifest,input,confirmed};}

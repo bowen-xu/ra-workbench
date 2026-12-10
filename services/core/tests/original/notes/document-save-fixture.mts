@@ -1,4 +1,4 @@
-// Original notes/tests.rs migrated_connection/insert_paper_fixture, actual SQL only.
+// Original notes/tests.rs migrated_connection/insert_source_fixture, actual SQL only.
 import assert from 'node:assert/strict';
 import type {TestContext} from 'node:test';
 import {openFixtureConnection} from '../agent/sqlite-fixture-owner.mts';
@@ -14,7 +14,7 @@ export async function openDatabase(filename = ':memory:'): Promise<Connection> {
 export async function migratedConnection(context: TestContext): Promise<Connection> {
   const db = await openDatabase(); context.after(async () => {if (db.open) await db.close();}); await migrate(db); return db;
 }
-export async function insertPaperFixture(db: Connection): Promise<void> {
+export async function insertSourceFixture(db: Connection): Promise<void> {
   await db.run(`insert into bibliographic_items
          (id, item_type, title, created_at, updated_at)
          values ('paper-1', 'journalArticle', 'Traceable Notes', 'now', 'now')`, []);

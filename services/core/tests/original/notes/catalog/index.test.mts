@@ -1,5 +1,5 @@
 // Original catalog/tests.rs: all six regressions and exact statement counters.
-import {assert, test, query, seed, reading, insertPaperFixture, migratedConnection, openDatabase, migrate, migrateThrough, fileDatabase, text, integer, rollback, measure, plan, jsonString} from './helpers.mts';
+import {assert, test, query, seed, reading, insertSourceFixture, migratedConnection, openDatabase, migrate, migrateThrough, fileDatabase, text, integer, rollback, measure, plan, jsonString} from './helpers.mts';
 import {queryFrom, querySql} from '../../../../src/notes/catalog/index.mts';
 import {PageCatalogQuerySerde, PageCatalogPageSerde} from '../../../../src/notes/catalog/model.mts';
 import {NotesCommandError, NotesError} from '../../../../src/notes/error.mts';
@@ -7,7 +7,7 @@ import {jsonField} from '../../../../src/notes/sql-values.mts';
 import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import {utcMillis} from '../../../../src/notes/catalog/order-keys.mts';
 test('catalog_upgrade_from_192_preserves_bodies_and_reopens', async context => {
-  const file = await fileDatabase(context, 'note-catalog-upgrade-'); let db = file.db; await migrateThrough(db, 192); await seed(db, 30); await insertPaperFixture(db);
+  const file = await fileDatabase(context, 'note-catalog-upgrade-'); let db = file.db; await migrateThrough(db, 192); await seed(db, 30); await insertSourceFixture(db);
   const readingId = await reading(db, 'highlight', '原始摘录'), before = await text(db, "select group_concat(plain_text,'|') from note_blocks");
   await migrate(db); const result = await queryFrom(db, query()); assert.equal(result.items.length, 20);
   const header = await queryFrom(db, {...query(), category: 'dependent'}); assert.equal(header.items.length, 1); assert.equal(header.items[0]?.title, '第一行标题'); assert.equal(header.items[0]?.id, `page:${readingId}`);
@@ -27,7 +27,7 @@ test('catalog_recent_uses_an_index_and_reads_only_a_page_of_headers', async cont
   }
 });
 test('catalog_headers_track_metadata_sources_favorites_and_body_title_atomically', async context => {
-  const db = await migratedConnection(context); await seed(db, 2); await insertPaperFixture(db);
+  const db = await migratedConnection(context); await seed(db, 2); await insertSourceFixture(db);
   const dependent = await reading(db, 'annotation', '引用'), independent = await reading(db, 'page_note', ''); assert.equal((await queryFrom(db, query())).items.length, 4);
   assert.equal((await queryFrom(db, {...query(), category: 'independent'})).items.length, 3);
   await db.run('update note_pages set is_favorite=1 where id=?1', [independent]); const favorites = await queryFrom(db, {...query(), view: 'favorites'}); assert.equal(favorites.items.length, 1); assert.equal(favorites.items[0]?.id, `page:${independent}`);
@@ -47,7 +47,7 @@ test('catalog_tied_timestamp_seek_does_not_rescan_prior_pages', async context =>
   const sql = querySql(false, false), result = await measure(db, sql, ['active', utcMillis('2026-10-23T00:00:00Z'), 'page-02300', 21n]); assert.equal(result.rows.length, 21); assert.equal(Object.values(result.rows[0] ?? {})[0], 'page-02301'); assert.equal(result.fullscan, 0); assert.ok(result.steps < 1000);
 });
 test('catalog_wire_targets_and_conflicts_keep_identity_and_current_generation', async context => {
-  const db = await migratedConnection(context); await insertPaperFixture(db); const id = await reading(db, 'highlight', 'quote'); await seed(db, 25); await db.run("update note_pages set updated_at='2026-10-23T23:59:59Z' where id=?1", [id]); const first = await queryFrom(db, query());
+  const db = await migratedConnection(context); await insertSourceFixture(db); const id = await reading(db, 'highlight', 'quote'); await seed(db, 25); await db.run("update note_pages set updated_at='2026-10-23T23:59:59Z' where id=?1", [id]); const first = await queryFrom(db, query());
   const wire = writeShape(PageCatalogPageSerde.shape, first), items = jsonField(wire, 'items'); assert.ok(Array.isArray(items)); const item = items.find(item => jsonField(item, 'id') === `page:${id}`); assert.ok(item !== undefined);
   const target = jsonField(item, 'target'), owner = jsonField(item, 'owner'); assert.ok(target !== undefined && owner !== undefined); assert.equal(jsonField(target, 'kind'), 'reading'); assert.equal(jsonField(target, 'pageId'), id); assert.equal(jsonField(target, 'noteId'), jsonField(owner, 'id')); assert.equal(jsonField(item, 'document'), undefined);
   await db.run('update note_pages set revision=revision+1 where id=?1', [id]);

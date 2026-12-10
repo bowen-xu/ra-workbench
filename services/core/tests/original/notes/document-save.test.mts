@@ -9,15 +9,15 @@ import {loadDocumentFrom, saveDocumentFrom, saveDocumentIn} from '../../../src/n
 import {storeBaseline} from '../../../src/notes/hbs.mts';
 import {commit as commitHbs} from '../hbs-storage/test-sources.mts';
 import {jsonField, jsonParse, readText, type SqlRow} from '../../../src/notes/sql-values.mts';
-import {migratedConnection, insertPaperFixture, documentValue, count} from './document-save-fixture.mts';
+import {migratedConnection, insertSourceFixture, documentValue, count} from './document-save-fixture.mts';
 
 async function fixture(context: TestContext): Promise<readonly [Connection, NoteDocumentSaveRequest]> {
-  const db = await migratedConnection(context); await insertPaperFixture(db);
+  const db = await migratedConnection(context); await insertSourceFixture(db);
   const parent = await createPageFrom(db, {title: 'Atomic note', parentPageId: null, parentBlockPosition: null});
   await createPageFrom(db, {title: 'Child evidence', parentPageId: parent.page.id, parentBlockPosition: null});
   const before = await loadDocumentFrom(db, parent.page.id);
   const document: NoteDocument = {...before.document, blocks: [...before.document.blocks,
-    {id: 'paragraph', type: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: 'Original', styles: []}, {type: 'mention', targetKind: 'paper', targetId: 'paper-1', labelSnapshot: 'Evidence'}]}, children: []},
+    {id: 'paragraph', type: 'paragraph', props: {}, content: {kind: 'inline', items: [{type: 'text', text: 'Original', styles: []}, {type: 'mention', targetKind: 'claim', targetId: 'item-1', labelSnapshot: 'Evidence'}]}, children: []},
     {id: 'asset', type: 'image', props: {}, content: {kind: 'asset', assetId: 'a'.repeat(64), displayName: 'Evidence', mimeType: 'application/pdf', caption: 'Source'}, children: []},
   ]};
   const saved = await saveDocumentFrom(db, {document, expectedRevision: before.page.revision, saveReason: 'manual'});
@@ -75,12 +75,12 @@ test('stale_revision_refuses_composed_save_without_changing_the_note', async con
   assert.deepEqual(await state(db), original);
 });
 async function repeatedLinkFixture(context: TestContext, reference: boolean): Promise<readonly [Connection, NoteDocumentSnapshot]> {
-  const db = await migratedConnection(context); await insertPaperFixture(db);
+  const db = await migratedConnection(context); await insertSourceFixture(db);
   const page = await createPageFrom(db, {title: 'Repeated references', parentPageId: null, parentBlockPosition: null});
   const document: NoteDocument = {...page.document, blocks: ['remove-first', 'remove-second', 'keep-reference'].map(id => ({id,
     type: reference ? 'researchObjectReference' : 'paragraph', props: {}, children: [],
-    content: reference ? {kind: 'reference', targetKind: 'paper', targetId: 'paper-1', labelSnapshot: 'Paper', quoteSnapshot: 'Evidence'}
-      : {kind: 'inline', items: [{type: 'mention', targetKind: 'paper', targetId: 'paper-1', labelSnapshot: 'Paper'}]},
+    content: reference ? {kind: 'reference', targetKind: 'claim', targetId: 'item-1', labelSnapshot: 'Item', quoteSnapshot: 'Evidence'}
+      : {kind: 'inline', items: [{type: 'mention', targetKind: 'claim', targetId: 'item-1', labelSnapshot: 'Item'}]},
   }))};
   return [db, await saveDocumentFrom(db, {document, expectedRevision: page.page.revision, saveReason: 'manual'})];
 }
@@ -97,7 +97,7 @@ test('hbs_reset_removes_repeated_references_without_identity_collision', async c
 });
 test('removing_mentions_preserves_page_level_links_and_retained_link_metadata', async context => {
   const [db, saved] = await repeatedLinkFixture(context, false);
-  await db.run(`insert into note_links(id,source_page_id,target_kind,target_id,relation_type,target_snapshot_json,created_at) values('page-link',?1,'paper','paper-1','mention','{"labelSnapshot":"Page relationship","custom":true}','original-time')`, [saved.page.id]);
+  await db.run(`insert into note_links(id,source_page_id,target_kind,target_id,relation_type,target_snapshot_json,created_at) values('page-link',?1,'claim','item-1','mention','{"labelSnapshot":"Page relationship","custom":true}','original-time')`, [saved.page.id]);
   await db.run("update note_links set target_snapshot_json=json_set(target_snapshot_json,'$.custom',true) where source_block_id='keep-reference'", []);
   const document: NoteDocument = {...saved.document, blocks: saved.document.blocks.filter(block => block.id === 'keep-reference')};
   await saveDocumentFrom(db, {document, expectedRevision: saved.page.revision, saveReason: 'manual'});

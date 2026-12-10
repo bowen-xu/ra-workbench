@@ -1,6 +1,6 @@
 import {RunError,ToolOutcomeDiagnostic} from '@research-assistant/agent-core/runner';
 import {Notify} from '../original/agent/cancellation-source-child-original/notify.mts';
-import {selectNotifyOrCompletion} from '../original/agent/writing-submission-original/execution-original-concurrency-node.mts';
+import {selectNotifyOrCompletion} from '../original/agent/workspace-submission-original/execution-original-concurrency-node.mts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';

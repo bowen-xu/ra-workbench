@@ -6,7 +6,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {isJsonObject} from '@research-assistant/agent-core/primitives';
 import {migrate} from '../../../../src/storage/testing-migrations.mts';
 export {json, object} from '../provider-original/fixture.mts';
-export {source as writingSource} from '../../writing-resources/test-sources.mts';
+export {source as writingSource} from '../../workspace-resources/test-sources.mts';
 export function array(value: JsonValue | undefined): JsonValue[] {assert.ok(Array.isArray(value)); return value;}
 /** Unit tests own the mutable clone before editing saved configuration fields. */
 export function mutable(value: JsonValue | undefined): Record<string, JsonValue> {assert.ok(value !== undefined && isJsonObject(value)); return value;}

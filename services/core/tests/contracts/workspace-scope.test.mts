@@ -35,7 +35,7 @@ import {start as startTurn} from '../original/agent/command-tail-original/writin
 import {sqlText} from '../original/sqlite-values.mts';
 import {confirmAdmitted, confirmBoundWorkspace} from '../../src/agent/workspace-scope.mts';
 import {KIND, kindsWith, scopeKinds, confirmedScope} from './package-kind-fixture.mts';
-import {prepared, executionWorkspaces, WorkspaceError, fixtureWithObjects, existing, discovery, undoDiscovery, CommandError, sqlCount, Scope} from '../original/agent/writing-submission-original/workspace-original-fixture.mts';
+import {prepared, executionWorkspaces, WorkspaceError, fixtureWithObjects, existing, discovery, undoDiscovery, CommandError, sqlCount, Scope} from '../original/agent/workspace-submission-original/workspace-original-fixture.mts';
 import {ContextSourceProviders} from '../../src/agent/context-session/source-providers.mts';
 import {listDirectories, readDirectory, changeIn} from '../../src/agent/context-session/workspace.mts';
 import {CatalogCommandError} from '../../src/agent/catalog-commands.mts';

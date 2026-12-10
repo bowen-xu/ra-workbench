@@ -1,9 +1,9 @@
-import {assert, test, migratedConnection, insertPaperFixture, reading, openDatabase, migrateThrough, migrate, integer, text, fileDatabase, query, readText} from './helpers.mts';
+import {assert, test, migratedConnection, insertSourceFixture, reading, openDatabase, migrateThrough, migrate, integer, text, fileDatabase, query, readText} from './helpers.mts';
 import type {Connection, SqlRow} from './helpers.mts';
 import {queryFrom, queryWithPreparationBudget} from '../../../../src/notes/catalog/index.mts';
 import {NotesError} from '../../../../src/notes/error.mts';
 async function fixture(db: Connection): Promise<string> {
-  await insertPaperFixture(db); const page = await reading(db, 'highlight', 'source quote');
+  await insertSourceFixture(db); const page = await reading(db, 'highlight', 'source quote');
   await db.exec(`insert into tags(id,name) values('tag','oldtagtoken');
       insert into research_projects(id,title,summary,created_at) values('project','oldprojecttoken','','now');
       insert into creators(id,family_name,given_name) values('creator','Oldfamilytoken','Given');

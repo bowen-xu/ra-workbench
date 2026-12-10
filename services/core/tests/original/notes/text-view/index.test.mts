@@ -17,25 +17,25 @@ test('distinguishes_hyperlinks_and_object_references_and_preserves_styles', () =
   const before = document([block('paragraph', { kind: 'inline', items: [
     { type: 'text', text: '加粗 & 下划线', styles: ['bold', 'underline'], textColor: 'red' },
     { type: 'link', href: 'https://example.com?a=1&b=2', content: [{ type: 'text', text: '网页', styles: [] }] },
-    { type: 'mention', targetKind: 'paper', targetId: 'paper-id', labelSnapshot: '论文', content: [{ type: 'text', text: '论文', styles: ['italic'] }] }
+    { type: 'mention', targetKind: 'note_page', targetId: 'note-id', labelSnapshot: '论文', content: [{ type: 'text', text: '论文', styles: ['italic'] }] }
   ] })]);
   const source = render(before, '笔记'); equals(before, candidate(before, source)[1]);
-  assert.ok(source.includes('<reference')); assert.ok(source.includes('target="source://library/paper-id"')); assert.ok(source.includes('[网页]'));
+  assert.ok(source.includes('<reference')); assert.ok(source.includes('target="source://notes/note-id"')); assert.ok(source.includes('[网页]'));
 });
 test('all_object_references_and_links_use_source_addresses', () => {
   for (const [body, expectedId] of [
-    ['<reference kind="paper" target="source://library/paper-id">Paper</reference>', 'paper-id'],
-    ['<reference kind="paper" target="source://library/paper-id" display="block" label="Paper"><![CDATA[quote]]></reference>', 'paper-id'],
+    ['<reference kind="note_page" target="source://notes/note-id">Note</reference>', 'note-id'],
+    ['<reference kind="note_page" target="source://notes/note-id" display="block" label="Note"><![CDATA[quote]]></reference>', 'note-id'],
     ['<child-page target="source://notes/child-id" label="Child"/>', 'child-id'],
     ['<reference kind="note_page" target="source://notes/%E7%A0%94%E7%A9%B6%2Fnote">Note</reference>', '研究/note'],
-    ['[Paper](source://library/paper-id)', 'paper-id']
+    ['[Note](source://notes/note-id)', 'note-id']
   ]) {
     const [, parsed] = parse('page', `---\ntitle: Test\n---\n\n${body}\n`), rendered = render(parsed, 'Test'); assert.ok(rendered.includes('source://'), rendered);
     const first = parsed.blocks[0]; assert.ok(first); const content = first.content;
     let actual;
     if (get(content, 'kind') === 'reference') actual = get(content, 'targetId');
     else { const item = array(get(content, 'items'))[0];
-      if (get(item, 'type') === 'link') { assert.equal(get(item, 'href'), 'source://library/paper-id'); continue; }
+      if (get(item, 'type') === 'link') { assert.equal(get(item, 'href'), 'source://notes/note-id'); continue; }
       actual = get(item, 'targetId');
     }
     assert.equal(actual, expectedId); equals(parsed, candidate(parsed, rendered)[1]);
@@ -53,7 +53,7 @@ test('changes_text_without_replacing_unaffected_blocks_or_metadata', () => {
   assert.equal(get(array(get(after.blocks[0]?.content, 'items'))[0], 'text'), 'new'); assert.deepEqual(after.blocks[1], before.blocks[1]);
 });
 test('rejects_arbitrary_xml_and_invalid_nesting_without_losing_the_original', () => {
-  for (const body of ['<script>x</script>', '<file src="asset://a" onclick="x"/>', '<span color="invisible">x</span>', '<u>unclosed', '<table><td>x</td></table>', '<children>x</children>', '<reference kind="paper" target="source://library/paper-id/child-id">x</reference>']) {
+  for (const body of ['<script>x</script>', '<file src="asset://a" onclick="x"/>', '<span color="invisible">x</span>', '<u>unclosed', '<table><td>x</td></table>', '<children>x</children>', '<reference kind="note_page" target="source://notes/note-id/child-id">x</reference>']) {
     assert.throws(() => parse('p', `---\ntitle: test\n---\n\n${body}\n`), body);
   }
 });
@@ -76,7 +76,7 @@ test('patch_ranges_preserve_repeated_blocks_outside_a_split_and_do_not_guess_mov
 });
 test('ordinary_nested_lists_stay_markdown_and_code_math_keep_xml_literal', () => {
   const nested = block('bulletListItem', text('parent')); nested.children = [block('numberedListItem', text('child'))];
-  const before = document([nested, block('codeBlock', text('<reference kind="paper">literal & raw</reference>')), block('formulaBlock', { kind: 'formula', source: 'x < y' })]);
+  const before = document([nested, block('codeBlock', text('<reference kind="note_page">literal & raw</reference>')), block('formulaBlock', { kind: 'formula', source: 'x < y' })]);
   const source = render(before, 'Test'); assert.ok(!source.includes('<children>'));
   const [, parsed] = parse(before.pageId, source); assert.equal(render(parsed, 'Test'), source); equals(candidate(before, source)[1], before);
 });

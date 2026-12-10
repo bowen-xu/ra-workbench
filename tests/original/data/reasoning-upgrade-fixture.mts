@@ -2,7 +2,7 @@
 import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{readdir}from'node:fs/promises';import path from'node:path';import sqlite3 from'@appthreat/sqlite3';
 import type{AgentEvent}from'@research-assistant/agent-core/protocol';import{AppStore}from'../../../services/core/src/storage/app-store.mts';
 import{RuntimeEvents}from'../../../services/core/src/runtime-events.mts';import{EditorBarrier}from'../../../services/core/src/agent/text-tools/editor-barrier.mts';import{DeliveryTools}from'../../../services/core/src/agent/workspace-delivery-tool.mts';
-import{source as writingSource}from'../../../services/core/tests/original/writing-resources/test-sources.mts';import{source as contextSource}from'../../../services/core/src/app/context-catalog.mts';
+import{source as writingSource}from'../../../services/core/tests/original/workspace-resources/test-sources.mts';import{source as contextSource}from'../../../services/core/src/app/context-catalog.mts';
 import{backfillMigrationChecksums}from'../../../services/core/src/storage/integrity.mts';import type{Connection}from'../../../services/core/src/storage/connection.mts';import{openNoteProjectionRuntime}from'../../../services/core/src/notes/catalog/node-runtime.mts';
 import{Database}from'../../../services/core/src/data-interface/database.mts';import{registerProjectionFunctions}from'../../../services/core/src/notes/projection-functions.mts';import type{OriginalPhysicalBindings}from'./physical-types.mts';import{originalPhysicalBindings}from'./physical-bindings-node.mts';
 import{OLD_BODY,rootDir,write,rows,scalar}from'./reasoning-fixture.mts';import{migrateThrough}from'../../../services/core/tests/original/storage-migration-fixture.mts';

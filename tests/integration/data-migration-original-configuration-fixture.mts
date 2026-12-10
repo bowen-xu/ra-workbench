@@ -6,7 +6,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {Database} from '../../services/core/src/data-interface/database.mts';
 import {ContextConfigurationIntent,ContextConfigurationSeedIntent,seedContextConfigurationWith} from '../../services/core/src/data-interface/sql-immediate/context-configuration.mts';
 import * as configuration from '../../services/core/src/agent/context-session/configuration.mts';
-import {source} from '../../services/core/tests/original/writing-resources/test-sources.mts';
+import {source} from '../../services/core/tests/original/workspace-resources/test-sources.mts';
 // Original cfg(test) reexport of this same production producer.
 import {paperGrants as testPaperGrants} from '../../services/core/src/ai/structured-generation.mts';
 import {migrate} from '../../services/core/src/storage/testing-migrations.mts';

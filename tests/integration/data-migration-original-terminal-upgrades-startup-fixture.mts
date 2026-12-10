@@ -15,7 +15,7 @@ import {backfillMigrationChecksums} from '../../services/core/src/storage/integr
 import {AppStore} from '../../services/core/src/storage/app-store.mts';
 import {AppStorePorts} from '../../services/core/src/storage/ports.mts';
 import {RuntimeEvents} from '../../services/core/src/runtime-events.mts';
-import {source as workspaceResourceSource} from '../../services/core/tests/original/writing-resources/test-sources.mts';
+import {source as workspaceResourceSource} from '../../services/core/tests/original/workspace-resources/test-sources.mts';
 import {source as contextCatalogSource} from '../../services/core/src/app/context-catalog.mts';
 import {openNoteProjectionRuntime} from '../../services/core/src/notes/catalog/node-runtime.mts';
 import {registerProjectionFunctions} from '../../services/core/src/notes/projection-functions.mts';

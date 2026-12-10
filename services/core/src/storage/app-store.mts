@@ -152,7 +152,7 @@ export class AppStore {
   static async forTestDatabase(connection: SharedDatabase, contentDirectory: string): Promise<AppStore> {
     const {attach} = await import('./runtime-test-sources.mts');
     const {sources: coreSources} = await import('../app/core-sources.mts');
-    const {source: testWorkspaceResourceSource, contextSource: testWorkspaceContextSource, workspaceSource: testExecutionWorkspaceSource} = await import('../../tests/original/writing-resources/test-sources.mts');
+    const {source: testWorkspaceResourceSource, contextSource: testWorkspaceContextSource, workspaceSource: testExecutionWorkspaceSource} = await import('../../tests/original/workspace-resources/test-sources.mts');
     const dataDirectory = path.dirname(contentDirectory); const selected: AppStoreSources = {...coreSources()};
     const store = new AppStore({dataDirectory, agentConfigurationDirectory: path.join(dataDirectory, 'test-config')},
       {...selected, workspaceContextSource: testWorkspaceContextSource(), workspaceResourceSource: testWorkspaceResourceSource(), executionWorkspaceSource: testExecutionWorkspaceSource(),

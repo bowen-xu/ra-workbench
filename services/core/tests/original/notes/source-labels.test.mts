@@ -8,13 +8,13 @@ test('source_labels_project_only_selected_snapshots_without_other_tables',async 
   const connection=await openDatabase();t.after(async()=>{if(connection.open)await connection.close();});
   await connection.exec(`create table note_links(source_page_id text, target_kind text, target_snapshot_json text, created_at text);
              insert into note_links values
-             ('first','paper','{"labelSnapshot":"Later"}','02'),
-             ('first','manuscript','{"labelSnapshot":"Earlier"}','01'),
+             ('first','source_item','{"labelSnapshot":"Later"}','02'),
+             ('first','workspace','{"labelSnapshot":"Earlier"}','01'),
              ('first','note_page','{"labelSnapshot":"Ignored"}','00'),
-             ('second','paper','{"labelSnapshot":"Unselected"}','00'),
-             ('first','paper','{"labelSnapshot":""}','03'),
-             ('first','paper','{"labelSnapshot":42}','04'),
-             ('empty','paper','{}','00');`);
+             ('second','source_item','{"labelSnapshot":"Unselected"}','00'),
+             ('first','source_item','{"labelSnapshot":""}','03'),
+             ('first','source_item','{"labelSnapshot":42}','04'),
+             ('empty','source_item','{}','00');`);
   const result=await sourceLabelsFrom(connection,['missing','first','first','empty']);
   assert.deepEqual(result,[{pageId:'first',label:'Earlier · Later'}]);assert.deepEqual(await sourceLabelsFrom(connection,["first' OR 1=1 --"]),[]);
 });

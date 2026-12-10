@@ -9,7 +9,7 @@
 // (package-kind-fixture.mts) provides the kind: with one operation of the preparation refusing
 // as each case states, and — undeclared by any test — refusing the materialization the way the
 // writing package declares it. The original contract of the preparation
-// (`writing-submission-original/prepare-contract-original.test.mts`, five cases) runs through
+// (`workspace-submission-original/prepare-contract-original.test.mts`, five cases) runs through
 // the same stand-in. These contracts run no package: the real operation and its refusals run
 // in the writing plugin's `test:acceptance:session-scope`.
 //
@@ -30,7 +30,7 @@ import type {AppStore} from '../../src/storage/app-store.mts';
 import {SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PluginDataError, PluginDeclaredError} from '../../src/plugin-data/errors.mts';
-import {WorkspaceSubmissionError, WorkspaceSubmissionService, count, db, fixture, request, v4, wireRequest, type Fixture} from '../original/agent/writing-submission-original/preparation-original-fixture.mts';
+import {WorkspaceSubmissionError, WorkspaceSubmissionService, count, db, fixture, request, v4, wireRequest, type Fixture} from '../original/agent/workspace-submission-original/preparation-original-fixture.mts';
 import {borrowMutable, must} from '../original/agent/model-contracts-original/fixture.mts';
 import type {WorkspaceSubmissionRequest} from '../../src/agent/workspace-submission.mts';
 import {KIND, kindsWith, scopeKinds} from './package-kind-fixture.mts';

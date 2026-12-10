@@ -11,7 +11,7 @@ import {AppStore} from '../../services/core/src/storage/app-store.mts';
 import {AppStorePorts} from '../../services/core/src/storage/ports.mts';
 import {RuntimeEvents} from '../../services/core/src/runtime-events.mts';
 import {source as contextCatalogSource} from '../../services/core/src/app/context-catalog.mts';
-import {source as workspaceResourceSource} from '../../services/core/tests/original/writing-resources/test-sources.mts';
+import {source as workspaceResourceSource} from '../../services/core/tests/original/workspace-resources/test-sources.mts';
 import {prepare} from '../../services/core/src/storage/startup.mts';
 import {migrate} from '../../services/core/src/storage/testing-migrations.mts';
 import {MIGRATIONS} from '../../services/core/src/storage/migrations.mts';

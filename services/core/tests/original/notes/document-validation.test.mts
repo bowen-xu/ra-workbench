@@ -27,7 +27,7 @@ test('validates_table_header_counts_without_requiring_them_for_older_tables', ()
   }
 });
 test('validates_styled_reference_labels', () => {
-  const content: Block['content'] = {kind: 'inline', items: [{type: 'mention', targetKind: 'paper', targetId: 'paper', labelSnapshot: 'Title',
+  const content: Block['content'] = {kind: 'inline', items: [{type: 'mention', targetKind: 'claim', targetId: 'item-1', labelSnapshot: 'Title',
     content: [{type: 'text', text: 'Title', styles: ['bold', 'italic', 'underline'], textColor: 'blue', backgroundColor: 'yellow'}]}]};
   validateDocument(document(structuredClone(content)));
   const unsafeColor = structuredClone(content), mention = (unsafeColor.items as {[key: string]: JsonValue}[])[0]!;

@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Connection} from '../../../src/storage/connection.mts';
 import {jsonString} from '../../../src/notes/sql-values.mts';
-export {migratedConnection, insertPaperFixture} from './document-save-fixture.mts';
+export {migratedConnection, insertSourceFixture} from './document-save-fixture.mts';
 export async function insertReadingFixture(db: Connection, alias: string, body: string): Promise<string> {
   const pageId = randomUUID(); await db.run("insert into note_pages(id,title,created_at,updated_at) values(?1,'Retained paper','now','now')", [pageId]);
   await db.run('insert into reading_note_page_map(legacy_id,page_id) values(?1,?2)', [alias, pageId]);

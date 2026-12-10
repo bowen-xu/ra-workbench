@@ -18,7 +18,7 @@ async function prepared(context: TestContext) {
   const saved = await saveDocumentFrom(db, {document, expectedRevision: 0n, saveReason: 'manual'}); const request: NoteContextRequest = {pageId: saved.page.id, expectedRevision: 1n, blockId: null}; return {db, request};
 }
 const errorKind = (kind: NoteContextError['kind']) => (error: unknown): boolean => error instanceof NoteContextError && error.kind === kind;
-test('freezes_structure_and_selection_without_following_references_or_writing', async context => {
+test('freezes_structure_and_selection_without_following_references_or_mutating', async context => {
   const {db, request} = await prepared(context), changes = db.totalChanges, whole = await materializeIn(db, request); assert.equal(whole.kind, 'note');
   const document = jsonParse(whole.text), blocks = jsonField(document, 'blocks'); assert.ok(Array.isArray(blocks)); const children = jsonField(blocks[0] ?? null, 'children'); assert.ok(Array.isArray(children)); assert.equal(jsonField(children[0] ?? null, 'id'), 'nested'); assert.deepEqual(await materializeIn(db, request), whole);
   const selected = await materializeIn(db, {...request, blockId: 'root'}); assert.ok(selected.text.includes('Nested evidence')); assert.ok(!selected.text.includes('Not selected')); assert.notEqual(selected.sourceId, whole.sourceId); assert.equal(db.totalChanges, changes); assert.ok(selected.anchor !== null); assert.equal(jsonField(jsonParse(selected.anchor), 'blockId'), 'root');
@@ -36,7 +36,7 @@ test('bounds_full_page_even_when_a_small_block_is_selected', async context => {
   const {db, request} = await prepared(context); await db.run("update note_blocks set props_json=?1 where id='outside'", [`{"large":"${'x'.repeat(MAX_BYTES)}"}`]); await assert.rejects(materializeIn(db, {...request, blockId: 'nested'}), errorKind('Budget'));
 });
 test('preserves_reference_and_asset_identities_without_loading_their_targets', async context => {
-  const {db, request} = await prepared(context), content = {kind: 'reference', targetKind: 'paper', targetId: 'not-readable', labelSnapshot: 'Original label', quoteSnapshot: 'Quoted evidence'};
+  const {db, request} = await prepared(context), content = {kind: 'reference', targetKind: 'claim', targetId: 'not-readable', labelSnapshot: 'Original label', quoteSnapshot: 'Quoted evidence'};
   await db.run("update note_blocks set block_type='researchObjectReference',content_json=?1 where id='outside'", [jsonString(content)]); const result = await materializeIn(db, request); assert.ok(result.text.includes('not-readable'));
   await db.run("update note_blocks set block_type='image',content_json=?1 where id='outside'", [jsonString({kind: 'asset', assetId: 'a'.repeat(64), displayName: 'figure.png', mimeType: 'image/png', caption: 'Synthetic'})]); const next = await materializeIn(db, request); assert.ok(next.text.includes('a'.repeat(64))); assert.notEqual(next.revision, result.revision); assert.equal(next.sourceId, result.sourceId);
 });

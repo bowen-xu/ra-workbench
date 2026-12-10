@@ -49,7 +49,7 @@ async function nativePlugin(root: string, id = 'project_fixture', capabilities: 
 }
 /** Runtime operations are selected from the package's declared capability and
  * the generic command boundary; Core has no domain operation registry. */
-const load = {capability: 'source.catalog-read', operation: 'list_runtime_literature'};
+const load = {capability: 'source.catalog-read', operation: 'list_runtime_sources'};
 
 test('the generic boundary only accepts runtime commands', () => {
   for (const command of ['list_projects', 'install_managed_plugin', 'confirm_app_quit']) assert.ok(!command.includes('_runtime_'));
@@ -57,7 +57,7 @@ test('the generic boundary only accepts runtime commands', () => {
 
 test('requests route by capability and the package declaration, never by plugin id', async t => {
   const root = await isolated(t), ctx = context(root);
-  await plugin(root, 'renamed-literature', ['source.catalog-read']); await plugin(root, 'other-plugin', ['example.read']);
+  await plugin(root, 'renamed-catalog', ['source.catalog-read']); await plugin(root, 'other-plugin', ['example.read']);
   await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
   const listing = await catalog.discover();
   const key = (id: string): string => listing.packages.find(value => (value.manifest as {id?: JsonValue}).id === id)!.packageKey;
@@ -70,13 +70,13 @@ test('requests route by capability and the package declaration, never by plugin 
   const undeclared = (await request({...load, packageKey: key('other-plugin')})).error!;
   assert.equal(undeclared.code, 'plugin_capability_unavailable'); assert.equal(undeclared.capability, 'source.catalog-read'); assert.equal(undeclared.packageKey, key('other-plugin'));
   assert.equal((await request({...load, capability: 'example.read', packageKey: key('other-plugin')})).error!.code, 'plugin_operation_unavailable');
-  assert.equal((await request({...load, operation: 'list_projects', packageKey: key('renamed-literature')})).error!.code, 'plugin_operation_unavailable');
+  assert.equal((await request({...load, operation: 'list_projects', packageKey: key('renamed-catalog')})).error!.code, 'plugin_operation_unavailable');
   assert.equal((await request({...load, packageKey: '0'.repeat(64)})).error!.code, 'runtime_plugin_package_unknown');
   // The host identity cannot be replaced from inside a payload.
-  assert.equal((await request({...load, packageKey: key('renamed-literature'), payload: {packageKey: key('other-plugin')}})).error!.code, 'plugin_transport_payload_invalid');
-  assert.equal((await request({...load, packageKey: key('renamed-literature'), command: 'list_projects'})).error!.code, 'plugin_transport_payload_invalid');
+  assert.equal((await request({...load, packageKey: key('renamed-catalog'), payload: {packageKey: key('other-plugin')}})).error!.code, 'plugin_transport_payload_invalid');
+  assert.equal((await request({...load, packageKey: key('renamed-catalog'), command: 'list_projects'})).error!.code, 'plugin_transport_payload_invalid');
   assert.equal((await request({...load, packageKey: key('other-plugin'), preparationObservations: {resourceId: 'forged', selections: [], labels: {}}})).error!.code, 'plugin_transport_payload_invalid');
-  assert.equal((await request({...load, packageKey: key('renamed-literature'), payload: []})).error!.code, 'plugin_transport_payload_invalid');
+  assert.equal((await request({...load, packageKey: key('renamed-catalog'), payload: []})).error!.code, 'plugin_transport_payload_invalid');
 });
 
 test('native-only package operations are refused without legacy Core command fallback', async t => {

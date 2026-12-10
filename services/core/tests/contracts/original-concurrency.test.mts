@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {setImmediate} from 'node:timers/promises';
 import {createConcurrency} from '../original/runtime-plugins/project-role/concurrency-original-node.mts';
 import {Gate} from '../original/runtime-plugins/project-role/retained-file-original-fixture.mts';
-import {createPreparationConcurrency} from '../original/agent/writing-submission-original/prepare-model-retention-original-node.mts';
+import {createPreparationConcurrency} from '../original/agent/workspace-submission-original/prepare-model-retention-original-node.mts';
 import {WorkerConnection} from '../../src/storage/native-sqlite/worker-connection.mts';
 import {NativeSqliteError} from '../../src/storage/native-sqlite/types.mts';
 import {waitOwned} from '../../src/runtime-plugins/native/owned-task.mts';

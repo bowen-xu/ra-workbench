@@ -12,7 +12,7 @@ export async function sourceLabelsFrom(connection: Connection, pageIds: readonly
   let ids: string; try {ids = jsonString(pageIds);} catch (cause) {throw new NotesError('InvalidInput', cause instanceof Error ? cause.message : String(cause));}
   const rows = await connection.all(`select source_page_id, target_snapshot_json from note_links
          where source_page_id in (select value from json_each(?1))
-           and target_kind in ('paper', 'manuscript') order by created_at`, [ids]) as SqlRow[];
+           and target_kind not in ('note_page', 'reading_note', 'claim') order by created_at`, [ids]) as SqlRow[];
   const labels = new Map<string, string[]>();
   for (const row of rows) {
     const id = readText(row, 'source_page_id'), raw = readText(row, 'target_snapshot_json'); let label: string | undefined;

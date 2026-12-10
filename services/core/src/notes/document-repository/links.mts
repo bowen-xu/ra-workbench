@@ -41,7 +41,7 @@ export async function replaceSemanticLinks(transaction: Connection, pageId: stri
   };
   opaque(blocks);
   for (const link of links) {
-    if (!['note_page', 'reading_note', 'paper', 'claim', 'manuscript'].includes(link.targetKind)) throw new NotesError('InvalidInput', '笔记链接目标类型无效');
+    if (!/^[a-z][a-z0-9_]{0,63}$/u.test(link.targetKind)) throw new NotesError('InvalidInput', '笔记链接目标类型无效');
     const key = JSON.stringify([link.sourceBlockId, link.targetKind, link.targetId, link.relationType]); if (seen.has(key)) continue; seen.add(key);
     const prior = existing.get(key); existing.delete(key); const id = prior?.id ?? randomUUID();
     let snapshot: JsonValue; try {snapshot = jsonParse(prior?.raw ?? '{}');} catch (cause) {throw new NotesError('InvalidInput', cause instanceof Error ? cause.message : String(cause));}

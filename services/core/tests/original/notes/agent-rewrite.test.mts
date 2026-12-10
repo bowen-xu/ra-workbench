@@ -14,7 +14,7 @@ test('previews_nested_blocks_without_changing_evidence_structure_or_assets',()=>
   for(const id of['outside','asset','future'])assert.throws(()=>preview(evidence,[edit(id)]));
 });
 test('keeps_reference_multiplicity_but_allows_rewording_and_reordering',()=>{
-  const mention={type:'mention',targetKind:'paper',targetId:'paper-1',labelSnapshot:'Paper',content:[{type:'text',text:'Paper',styles:['bold','italic'],textColor:'blue'}]},link={type:'link',href:'https://example.org/evidence',content:[{type:'text',text:'Evidence',styles:[]}]};
+  const mention={type:'mention',targetKind:'claim',targetId:'item-1',labelSnapshot:'Item',content:[{type:'text',text:'Item',styles:['bold','italic'],textColor:'blue'}]},link={type:'link',href:'https://example.org/evidence',content:[{type:'text',text:'Evidence',styles:[]}]};
   const original=block('text');original.content.items=[mention,link,mention];const evidence=source([original],null),change=edit('text'),renamed=structuredClone(mention);renamed.labelSnapshot='Reworded title';
   object(change.content).items=[link,renamed,mention];assert.doesNotThrow(()=>preview(evidence,[change]));
   for(const items of[[mention,link],[mention,mention,mention,link],[mention,mention,{type:'link',href:'https://example.org/other',content:[]}]]){const invalid=edit('text');object(invalid.content).items=items;assert.throws(()=>preview(evidence,[invalid]));}
@@ -29,7 +29,7 @@ test('rejects_corrupted_identity_and_selection_even_if_the_body_hash_is_recomput
   const valid=source([block('text')],'text');let corrupt=copyDto(valid);corrupt.text+=' ';assert.throws(()=>preview(corrupt,[edit('text')]));
   corrupt=structuredClone(valid);corrupt.resourceId=randomUUID();assert.throws(()=>preview(corrupt,[edit('text')]));
   corrupt=structuredClone(valid);corrupt.sourceId+='0';assert.throws(()=>preview(corrupt,[edit('text')]));
-  corrupt=structuredClone(valid);corrupt.kind='manuscript';assert.throws(()=>preview(corrupt,[edit('text')]));
+  corrupt=structuredClone(valid);corrupt.kind='retrieval';assert.throws(()=>preview(corrupt,[edit('text')]));
   corrupt=structuredClone(valid);corrupt.anchor='{}';assert.throws(()=>preview(corrupt,[edit('text')]));
   assert.throws(()=>preview(source([block('text'),block('outside')],'text'),[edit('outside')]));assert.throws(()=>preview(source([block('text'),block('text')],null),[edit('text')]));
 });

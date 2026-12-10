@@ -1,8 +1,8 @@
 // Original catalog/worker_retention.rs tests. Node callbacks await explicit gates; the actual operation retains its original owner.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {WorkerRetention} from '../../../../src/agent/repository/catalog/worker-retention.mts';
-import {createPreparationConcurrency} from '../writing-submission-original/prepare-model-retention-original-node.mts';
-import {AtomicBoolean} from '../writing-submission-original/prepare-model-retention-original-contract.mts';
+import {createPreparationConcurrency} from '../workspace-submission-original/prepare-model-retention-original-node.mts';
+import {AtomicBoolean} from '../workspace-submission-original/prepare-model-retention-original-contract.mts';
 import type {Sender} from '../../runtime-plugins/project-role/concurrency-original-contract.mts';
 class Lease implements AsyncDisposable{constructor(readonly dropped:AtomicBoolean,private finished:Sender<void>|null){}async[Symbol.asyncDispose](){this.dropped.store(true);const sender=this.finished;assert.ok(sender);this.finished=null;sender.send(undefined);}}
 test('real_worker_retains_the_existing_lease_after_its_join_handle_is_dropped',async()=>{const runtime=createPreparationConcurrency(),dropped=new AtomicBoolean(),[finished,finishedWait]=runtime.channel<void>(),retention=new WorkerRetention(new Lease(dropped,finished)),[entered,started]=runtime.channel<void>(),[release,released]=runtime.channel<void>();const worker=retention.spawn(async()=>{entered.send(undefined);await released.recv();});await retention[Symbol.asyncDispose]();await runtime.spawnBlocking(()=>started.recv()).join();void worker;assert.equal(dropped.load(),false);release.send(undefined);await runtime.timeout(10_000,runtime.spawnBlocking(()=>finishedWait.recv()).join());assert.equal(dropped.load(),true);});

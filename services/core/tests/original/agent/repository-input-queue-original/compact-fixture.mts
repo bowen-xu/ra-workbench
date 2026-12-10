@@ -8,7 +8,7 @@ import {Database} from '../../../../src/data-interface/database.mts';
 import {JournalCommand} from '../../../../src/data-interface/journal/command.mts';
 import type {WorkspaceSubmissionRequest,FrozenWorkspaceModel} from '../../../../src/agent/workspace-submission.mts';
 import {freezeIn as freezeCompactionIn} from '../../../../src/agent/workspace-submission/compaction.mts';
-import {materializeSubmissionIn} from '../writing-submission-original/materialize-original-helper.mts';
+import {materializeSubmissionIn} from '../workspace-submission-original/materialize-original-helper.mts';
 import * as submissions from '../../../../src/agent/repository/submissions.mts';
 import type {PrepareIntent,PrepareSource} from '../../../../src/agent/repository/input-queue/queued-compaction.mts';
 import {id,open,temporary,migrate,apply,input as queuedInput,read,queue,authorize,type Connection} from './fixture.mts';
