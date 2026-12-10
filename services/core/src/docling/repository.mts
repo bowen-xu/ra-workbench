@@ -65,12 +65,6 @@ function validateSettings(draft: DoclingSettingsDraft): void {
   if (draft.fallbackStartPort > draft.fallbackEndPort) throw new DoclingError('InvalidSettings', 'fallback 起始端口不能大于结束端口');
   validatedUrl(draft.modelManifestUrl);
 }
-export async function contentSha256ForAttachment(connection: Connection, attachmentId: string): Promise<string> {
-  const row = await connection.get('select content_sha256, typeof(content_sha256) as hash_storage_type from attachments where id = ?1', [attachmentId]).catch(databaseError);
-  if (!row) throw new DoclingError('InvalidResponse', '找不到附件的内容哈希');
-  try {return columnText(row.content_sha256, 0, 'content_sha256', row.hash_storage_type);}
-  catch (cause) {return databaseError(cause);}
-}
 export async function saveParseResponse(connection: Connection, response: ParsedDoclingResponse): Promise<DoclingParseRunDetail> {
   const id = randomUUID();
   let rawResponse: string;

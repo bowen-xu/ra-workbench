@@ -47,12 +47,8 @@ export async function labelWithScope(db: Connection, selected: Resource, source:
   const observed = answers?.has(labelIdentity(selected)) ?? false;
   if (observed) {const value = answers!.get(labelIdentity(selected)); if (value instanceof Error) observationFailure = value; else row = value === null ? undefined : {label: value};}
   try {
-    if (!observed) switch (selected.kind) {
-      case 'paper': row = await db.get("select a.display_name as label from attachments a join bibliographic_items i on i.id=a.item_id where i.id=?1 and i.trashed_at is null and a.attachment_kind='pdf' and (?2 is null or a.id=?2) order by a.created_at,a.id limit 1", [selected.resourceId, selected.attachmentId]); break;
-      case 'paperGroup': case 'paperMetadata': case 'paperPortrait': case 'paperNotes': row = await db.get('select title as label from bibliographic_items where id=?1 and trashed_at is null', [selected.resourceId]); break;
-      case 'note': case 'noteGroup': row = await db.get("select title as label from note_pages where id=?1 and status='active'", [selected.resourceId]); break;
-      case 'manuscript': row = await db.get("select title as label from manuscripts where id=?1 and status='active'", [selected.resourceId]); break;
-      case 'manuscriptFile': row = await db.get("select f.relative_path as label from manuscript_files f join manuscripts m on m.id=f.manuscript_id where m.id=?1 and m.status='active' and f.relative_path=?2 and f.file_kind in ('tex','bib','style')", [selected.resourceId, selected.path]); break;
+    if (!observed && (selected.kind === 'note' || selected.kind === 'noteGroup')) {
+      row = await db.get("select title as label from note_pages where id=?1 and status='active'", [selected.resourceId]);
     }
   } catch (cause) {if (cause instanceof Error && cause.kind === 'InvalidInput') throw cause; row = undefined;}
   if (group.isDynamic(selected) && (selected.kind === 'paperGroup' || selected.kind === 'manuscript' || selected.kind === 'noteGroup')) await catalog.validatePartsWithScope(db, selected, selected.resourceId, selected.parts, source, ownership);

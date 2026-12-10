@@ -23,18 +23,15 @@ export async function partsWithScope(db: Connection, resource: Resource, source:
       if (groupLabel === undefined) await labelWithScope(db, {kind: 'paperMetadata', resourceId: id}, source, answers);
       else if (groupLabel instanceof Error) throw groupLabel;
       else if (groupLabel === null) throw new Error('SourceUnavailable');
-      current.push(member({kind: 'paperMetadata', resourceId: id}, '元数据', access)); let rows; const observed = inventories?.get(labelIdentity(resource)); if (observed instanceof Error) throw observed; if (observed !== undefined) rows = observed.map(row => ({id: row.id, display_name: row.label})); else try {rows = await db.all("select id,display_name from attachments where item_id=?1 and attachment_kind='pdf' order by created_at,id", [id]);} catch {throw new Error('Unavailable');}
+      current.push(member({kind: 'paperMetadata', resourceId: id}, '元数据', access)); const observed = inventories?.get(labelIdentity(resource)); if (observed instanceof Error) throw observed; const rows = observed === undefined ? [] : observed.map(row => ({id: row.id, display_name: row.label}));
       for (const row of rows) current.push(member({kind: 'paper', resourceId: id, attachmentId: String(row.id), pageIndex: null}, String(row.display_name), 'readOnly')); current.push(member({kind: 'paperNotes', resourceId: id, excludedNoteIds: []}, '阅读笔记', access));
       for (const part of saved.filter(part => part.resource.kind === 'note')) {try {await labelWithScope(db, part.resource, source); current.push(structuredClone(part));} catch {/* Original legacy leaves whose source disappeared are omitted. */}} break;
     }
     case 'manuscript': {
       const groupLabel = answers?.get(labelIdentity(resource));
-      if (groupLabel !== undefined) {
-        if (groupLabel instanceof Error) throw groupLabel;
-        if (groupLabel === null) throw new Error('SourceUnavailable');
-      } else {
-        let row; try {row = await db.get("select exists(select 1 from manuscripts where id=?1 and status='active') as active", [id]);} catch {throw new Error('Unavailable');} if (!Boolean(row?.active)) throw new Error('SourceUnavailable');
-      }
+      if (groupLabel instanceof Error) throw groupLabel;
+      if (groupLabel === null) throw new Error('SourceUnavailable');
+      if (groupLabel === undefined && source === null) throw new Error('SourceUnavailable');
       let owner; try {owner = normalizeUuid(id);} catch {throw new Error('InvalidInput');}
       const observed = inventories?.get(labelIdentity(resource));
       if (observed instanceof Error) throw observed;
@@ -75,13 +72,13 @@ export async function noteAccess(db: Connection, group: Resource, page: string, 
 }
 function member(resource: Resource, label: string, access: Access): Part {return {resource, label, access, selected: true};}
 function key(resource: Resource): string {switch (resource.kind) {case 'paperNotes': return 'notes:' + resource.resourceId; case 'structuredObject': return 'structured:' + resource.resourceId; case 'templateCatalog': return 'template-catalog:' + resource.resourceId; default: try {return Buffer.from(ResourceSerde.encode(resource)).toString();} catch {return '';}}}
-export async function attachmentOverride(db: Connection, id: string, attachment: string, ownership?: OwnershipAnswers, ownerKind?: string): Promise<boolean> {
+export async function attachmentOverride(_db: Connection, id: string, attachment: string, ownership?: OwnershipAnswers, ownerKind?: string): Promise<boolean> {
   if (ownerKind !== undefined) {
     const observed = ownership?.memberOwners?.get(memberOwnerKey(ownerKind, id, attachment));
     if (observed instanceof Error) throw observed;
     if (observed !== undefined) return observed;
   }
-  let row; try {row = await db.get('select item_id from attachments where id=?1', [attachment]);} catch {throw new Error('Unavailable');} return row === undefined || row.item_id === id;
+  return false;
 }
 export async function pathAccess(resource: Resource, path: string, write: boolean, source: WorkspaceResourceSource | null): Promise<boolean> {try {return await pathAccessWithScope(resource, path, write, source === null ? null : WorkspaceScope.Static(source));} catch {return false;}}
 export async function pathAccessWithScope(resource: Resource, path: string, write: boolean, source: WorkspaceScope | null): Promise<boolean> {if (write && groupAccess(resource) === 'readOnly' || resource.kind !== 'manuscript') return false; try {validatePath(path);} catch {return false;} const part = resource.parts.find(part => part.resource.kind === 'manuscriptFile' && part.resource.path === path); if (part) return part.selected && (!write || part.access === 'readWrite'); const supported = source === null ? false : await source.isTextPath(path); return supported && resource.newMemberAccess !== null && (!write || resource.newMemberAccess === 'readWrite');}

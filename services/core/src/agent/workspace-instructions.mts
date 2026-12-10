@@ -18,9 +18,9 @@ import type {SourceDirectory} from './workspace-resources.mts';
 export class TrustedContext {
   constructor(readonly instructions: readonly InstructionFragment[] = [], readonly instructionConfigs: readonly InstructionConfigSnapshot[] = [], readonly skills: readonly SubmissionSkill[] = []) {}
 }
-export interface InstructionEnvironment {manuscripts: string; userConfiguration: string; sourceDirectory: SourceDirectory | null}
+export interface InstructionEnvironment {workspaceDirectory: string; userConfiguration: string; sourceDirectory: SourceDirectory | null}
 interface Components {root: string; entries: string[]}
-/** The original lexical path operations retain '..'; they never resolve through manuscript/source links. */
+/** The original lexical path operations retain '..'; they never resolve through workspace/source links. */
 function components(value: string): Components {const root = path.parse(value).root, raw = value.slice(root.length).split(path.sep === '\\' ? /[\\/]/u : '/'); return {root, entries: raw.filter((part, index) => part !== '' && (part !== '.' || root === '' && index === 0))};}
 function format(value: Components): string {return value.root + value.entries.join(path.sep);}
 function normalized(value: string): string {return format(components(value));}
@@ -31,13 +31,13 @@ function joinLexical(base: string, tail: string): string {if (components(tail).r
 function comparePaths(left: string, right: string): number {const ranked = (value: string) => {const parsed = components(value); return [...(parsed.root === '' ? [] : [{rank: 1, value: parsed.root}]), ...parsed.entries.map(value => ({rank: value === '.' ? 2 : value === '..' ? 3 : 4, value}))];}; const a = ranked(left), b = ranked(right); for (let index = 0; index < Math.min(a.length, b.length); index++) {const result = a[index]!.rank - b[index]!.rank || compareRustStrings(a[index]!.value, b[index]!.value); if (result !== 0) return result;} return a.length - b.length;}
 function configError(cause: unknown): InstructionReadError {return cause instanceof ConfigReadError && cause.kind === 'Read' ? cause.original! : new InstructionReadError('InvalidScope');}
 export async function materializeIn(db: Connection, environment: InstructionEnvironment, workspaceResource: string, sources: readonly ContextText[], userText: string, overrides: readonly [InstructionConfigPatch | null, InstructionConfigPatch | null], confirmed: ConfirmedWorkspace): Promise<TrustedContext> {
-  const {manuscripts, userConfiguration, sourceDirectory} = environment, overrideLayers: ConfigLayer[] = [];
+  const {workspaceDirectory, userConfiguration, sourceDirectory} = environment, overrideLayers: ConfigLayer[] = [];
   const tiers = ['session', 'turn'] as const;
   for (const [index, patch] of overrides.entries()) if (patch !== null) {let encoded; try {encoded = InstructionConfigPatchSerde.encode(patch);} catch {throw new InstructionReadError('InvalidScope');} const tier = tiers[index]!; overrideLayers.push({origin: {tier, source_id: tier === 'session' ? 'submission:session' : 'submission:turn', revision: createHash('sha256').update(encoded).digest('hex')}, instructions: patch});}
   try {resolveInstructionConfig(overrideLayers);} catch {throw new InstructionReadError('InvalidScope');}
   let trust; try {trust = await readTrust(db, workspaceResource, confirmed);} catch {throw new InstructionReadError('Unavailable');} if (trust === null || !trust.granted) {if (overrideLayers.length !== 0) throw new InstructionReadError('Unauthorized'); return new TrustedContext();}
-  if (sourceDirectory === null) throw new InstructionReadError('Unavailable'); let located; try {located = sourceDirectory(manuscripts, workspaceResource);} catch {throw new InstructionReadError('InvalidScope');}
-  let container; try {container = await realpath(manuscripts);} catch {throw new InstructionReadError('Unavailable');} const root = joinLexical(container, stripPrefix(located, manuscripts));
+  if (sourceDirectory === null) throw new InstructionReadError('Unavailable'); let located; try {located = sourceDirectory(workspaceDirectory, workspaceResource);} catch {throw new InstructionReadError('InvalidScope');}
+  let container; try {container = await realpath(workspaceDirectory);} catch {throw new InstructionReadError('Unavailable');} const root = joinLexical(container, stripPrefix(located, workspaceDirectory));
   const scopes = [...new Set(sources.map(source => normalized(parent(source.resourceId))))].sort(comparePaths);
   const authorize: InstructionAuthorization = async identity => {let trusted; try {trusted = await isTrusted(db, workspaceResource, identity, confirmed);} catch {throw new InstructionReadError('Unavailable');} if (!trusted) throw new InstructionReadError('Unauthorized');};
   const directories = ['']; for (const scope of scopes) {const parsed = components(scope); let current = parsed.root; for (const component of parsed.entries) {current = joinLexical(current, component); directories.push(current);}}

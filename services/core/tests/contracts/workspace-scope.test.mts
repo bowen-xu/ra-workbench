@@ -277,18 +277,18 @@ test('instruction trust asks once about the resource alone; archived, it is unav
   await assert.rejects(trust.read(f.store.withSessionKinds(undefined), resource), trustUnavailable);
 });
 
-test('the context directory asks the manuscript package its declared question; a kind no package declares reads as before', async t => {
+test('the context directory asks the declared directory provider and returns empty without one', async t => {
   const f = await fixtureWithObjects(t), other = randomUUID(), marker = 'Served by the package';
   const asked: unknown[] = [];
   const {providers} = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64),
-    contextSources: [{kind: 'manuscript', directory: 'list_context_manuscripts', directoryCapability: 'writing.project-files'}]}],
+    contextSources: [{kind: 'manuscript', directory: 'list_context_directories', directoryCapability: 'sample.directories'}]}],
   async read => {asked.push(read.question); const question = (read.question as {question?: string} | undefined)?.question;
-    if (question === 'list') return {manuscripts: [{id: other, title: marker}]};
+    if (question === 'list') return {directories: [{id: other, title: marker}]};
     const id = (read.question as {id?: string}).id;
-    return id === f.workspaceResource || id === other ? {manuscripts: [{id, title: marker}]} : {manuscripts: []};});
+    return id === f.workspaceResource || id === other ? {directories: [{id, title: marker}]} : {directories: []};});
   const store = f.store.withContextSourceProviders(providers!);
   // The ask replaces the read: the package's list is all Core serves, and the bound
-  // manuscript's title is the package's answer, not the joined row.
+  // resource's title is the package's answer, not a joined plugin table row.
   assert.deepEqual((await listDirectories(store)).map(row => [row.manuscriptId, row.title]), [[other, marker]]);
   const bound = await readDirectory(store, f.conversation);
   assert.equal(bound?.manuscriptId, f.workspaceResource); assert.equal(bound?.title, marker);
@@ -307,65 +307,46 @@ test('the context directory asks the manuscript package its declared question; a
   // The questions were exactly the directory ones: the list, the bound read,
   // the change's pre-transaction check and its result, and the refused change.
   assert.deepEqual(asked.map(question => (question as {question?: string}).question), ['list', 'title', 'title', 'title', 'title']);
-  // Without a provider the kind reads as before: Core's own active rows.
-  const plain = await listDirectories(f.store);
-  assert.deepEqual(plain.map(row => row.manuscriptId), [f.workspaceResource]);
-  // A kind whose provider declares no question still reads as before.
+  // Without a directory provider Core never queries plugin tables.
+  assert.deepEqual(await listDirectories(f.store), []);
+  assert.equal(await readDirectory(f.store, f.conversation), null);
   const silent = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64),
-    contextSources: [{kind: 'manuscriptFile', operation: 'read_context_source', capability: 'writing.project-files'}]}], async () => null).providers;
-  assert.deepEqual((await listDirectories(f.store.withContextSourceProviders(silent!))).map(row => row.manuscriptId), [f.workspaceResource]);
+    contextSources: [{kind: 'manuscriptFile', operation: 'read_context_source', capability: 'sample.files'}]}], async () => null).providers;
+  assert.deepEqual(await listDirectories(f.store.withContextSourceProviders(silent!)), []);
 });
 
 const uuidOf = (digit: string) => `${digit.repeat(8)}-0000-4000-8000-${digit.repeat(12)}`;
-/** The rows of the three kinds the resource search reads, each of a state the
- * search keeps out beside it. Every title carries the word the query names. */
+/** Core's own note rows for resource search; plugin kinds come exclusively from providers. */
 async function searchedRows(store: Setup['f']['store']): Promise<void> {
-  const at = '2026-12-01T00:00:00.000Z', sha = 'a'.repeat(64);
+  const at = '2026-12-01T00:00:00.000Z';
   await over(store, async db => {
-    await db.run("insert into research_projects(id,title,summary,created_at) values(?1,'Search','synthetic',?2)", [uuidOf('4'), at]);
-    await db.run("insert into content_objects(sha256,relative_path,mime_type,byte_size,created_at) values(?1,?2,'application/pdf',8,?3)", [sha, `aa/${sha}`, at]);
-    const item = (id: string, title: string, updated: string, trashed = false) => db.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at,trashed_at) values(?1,'journalArticle',?2,?3,?3,?4)",
-      [id, title, updated, trashed ? updated : null]);
-    const attachment = (id: string, item_: string, name: string, kind = 'pdf') => db.run("insert into attachments(id,item_id,content_sha256,display_name,attachment_kind,created_at) values(?1,?2,?3,?4,?5,?6)",
-      [id, item_, sha, name, kind, at]);
-    // Papers: the newer item first, its attachments by identity; the trash and an item without a PDF are left out.
-    await item('item-cliffs', 'Quokka cliffs', '2026-12-03T00:00:00.000Z'); await attachment('att-cliffs-b', 'item-cliffs', 'cliffs (2).pdf'); await attachment('att-cliffs-a', 'item-cliffs', 'cliffs.pdf');
-    await item('item-sea', 'QUOKKA at sea', '2026-12-02T00:00:00.000Z'); await attachment('att-sea', 'item-sea', 'sea.pdf');
-    await item('item-bin', 'Quokka in the bin', '2026-12-04T00:00:00.000Z', true); await attachment('att-bin', 'item-bin', 'bin.pdf');
-    await item('item-nopdf', 'Quokka without a PDF', '2026-12-04T00:00:00.000Z'); await attachment('att-nopdf', 'item-nopdf', 'page.html', 'html');
-    // Sixty-two more: the search keeps sixty of a kind, the newer first and by attachment identity (text order) among equals.
-    for (let index = 0; index < 62; index += 1) {const n = String(index).padStart(2, '0'); await item(`item-many-${n}`, `Platypus ${n}`, '2026-12-01T00:00:00.000Z'); await attachment(`att-many-${n}`, `item-many-${n}`, 'many.pdf');}
     await db.run("insert into note_pages(id,title,created_at,updated_at) values(?1,'Quokka notes',?2,?2)", [uuidOf('a'), at]);
     await db.run("insert into note_pages(id,title,status,created_at,updated_at) values(?1,'Quokka archived','archived',?2,?2)", [uuidOf('c'), at]);
-    const workspaceResource = (id: string, title: string, status: string) => db.run("insert into manuscripts(id,project_id,title,status,created_at,updated_at) values(?1,?2,?3,?4,?5,?5)", [id, uuidOf('4'), title, status, at]);
-    const file = (workspaceResource: string, path: string, kind: string) => db.run("insert into manuscript_files(manuscript_id,relative_path,file_kind,byte_size,sha256,modified_at) values(?1,?2,?3,8,?4,?5)", [workspaceResource, path, kind, sha, at]);
-    // Files: the search reads text, bibliography and style files of an active manuscript, by path.
-    await workspaceResource(uuidOf('b'), 'Quokka manuscript', 'active');
-    for (const [path, kind] of [['refs.bib', 'bib'], ['main.tex', 'tex'], ['notes.md', 'other'], ['chapters/quokka.tex', 'tex'], ['logo.png', 'image']] as const) await file(uuidOf('b'), path, kind);
-    await workspaceResource(uuidOf('e'), 'Quokka draft', 'archived'); await file(uuidOf('e'), 'main.tex', 'tex');
+    for (let index = 0; index < 62; index += 1) {
+      const hex = index.toString(16).padStart(12, '0');
+      const sec = String(index % 60).padStart(2, '0');
+      const min = String(Math.floor(index / 60)).padStart(2, '0');
+      await db.run('insert into note_pages(id,title,created_at,updated_at) values(?1,?2,?3,?3)', [`10000000-0000-4000-8000-${hex}`, `Platypus ${String(index).padStart(2, '0')}`, `2026-12-01T00:${min}:${sec}.000Z`]);
+    }
   });
 }
-const SEARCHED: contextSources.Selection[] = [
-  {resource: {kind: 'paper', resourceId: 'item-cliffs', attachmentId: 'att-cliffs-a', pageIndex: null}, label: 'Quokka cliffs · cliffs.pdf'},
-  {resource: {kind: 'paper', resourceId: 'item-cliffs', attachmentId: 'att-cliffs-b', pageIndex: null}, label: 'Quokka cliffs · cliffs (2).pdf'},
-  {resource: {kind: 'paper', resourceId: 'item-sea', attachmentId: 'att-sea', pageIndex: null}, label: 'QUOKKA at sea · sea.pdf'},
+const NOTE_SEARCHED: contextSources.Selection[] = [
   {resource: {kind: 'note', resourceId: uuidOf('a')}, label: '笔记 · Quokka notes'},
-  {resource: {kind: 'manuscriptFile', resourceId: uuidOf('b'), path: 'chapters/quokka.tex'}, label: 'Quokka manuscript · chapters/quokka.tex'},
-  {resource: {kind: 'manuscriptFile', resourceId: uuidOf('b'), path: 'main.tex'}, label: 'Quokka manuscript · main.tex'},
-  {resource: {kind: 'manuscriptFile', resourceId: uuidOf('b'), path: 'refs.bib'}, label: 'Quokka manuscript · refs.bib'},
 ];
 const searchRefused = (kind: string) => (cause: unknown) => {assert.ok(cause instanceof ContextSessionError, String(cause)); assert.equal(cause.kind, kind); assert.equal(cause.toWire(), kind.slice(0, 1).toLowerCase() + kind.slice(1)); return true;};
 
-test("the resource search keeps Core's own rows: three kinds in one order, sixty of a kind, and the bound of the query", async t => {
+test("the resource search reads only Core notes without providers, enforces 60-row cap and query bounds", async t => {
   const f = await fixtureWithObjects(t);
   await searchedRows(f.store);
-  // Kinds in the order papers, notes, files; the query's case is not its own; rows their state keeps out are absent.
-  assert.deepEqual(await searchResources(f.store, 'quokka'), SEARCHED);
-  assert.deepEqual(await searchResources(f.store, 'QUOKKA'), SEARCHED);
-  // An empty query names every row, sixty of a kind.
+  // Without providers, only Core's active note rows are returned; case-insensitive.
+  assert.deepEqual(await searchResources(f.store, 'quokka'), NOTE_SEARCHED);
+  assert.deepEqual(await searchResources(f.store, 'QUOKKA'), NOTE_SEARCHED);
+  // Caps at sixty rows per kind, newest first.
   const many = await searchResources(f.store, 'platypus');
-  assert.deepEqual(many.map(row => row.resource.kind), Array.from({length: 60}, () => 'paper'));
-  assert.deepEqual(many.map(row => row.resource.resourceId), Array.from({length: 60}, (_unused, index) => `item-many-${String(index).padStart(2, '0')}`));
+  assert.equal(many.length, 60);
+  assert.ok(many.every(row => row.resource.kind === 'note'));
+  assert.equal(many[0]?.label, '笔记 · Platypus 61');
+  assert.equal(many[59]?.label, '笔记 · Platypus 02');
   // The query is bounded in bytes, before anything is read.
   await assert.rejects(searchResources(f.store, 'x'.repeat(513)), searchRefused('InvalidInput'));
   assert.deepEqual(await searchResources(f.store, 'x'.repeat(512)), []);
@@ -374,7 +355,7 @@ test("the resource search keeps Core's own rows: three kinds in one order, sixty
   await assert.rejects(contextSources.search(failing, 'quokka'), searchRefused('Unavailable'));
 });
 
-test("the resource search asks the packages for the kinds they declare a search for, before the connection; the other kinds read as Core always read them", async t => {
+test("the resource search asks packages for declared search kinds before connecting and merges with Core notes", async t => {
   const f = await fixtureWithObjects(t);
   await searchedRows(f.store);
   const log: string[] = [];
@@ -396,14 +377,14 @@ test("the resource search asks the packages for the kinds they declare a search 
   assert.deepEqual(conflicts, []);
   const store = f.store.withContextSourceProviders(providers!), connect = store.connection.bind(store);
   store.connection = async () => {log.push('connect'); return connect();};
-  // Papers, the notes Core reads, files: an asked kind carries the package's candidates and labels, in the order Core kept.
+  // Package results merge with Core's own notes in stable order.
   const merged = await searchResources(store, 'quokka');
   assert.deepEqual(merged.map(row => [row.resource.kind, row.label]), [['paper', 'synthetic-shelves 0'], ['note', '笔记 · Quokka notes'], ['manuscriptFile', 'synthetic-drafts 0']]);
-  assert.deepEqual(merged.map(row => row.resource), [served('paper'), SEARCHED[3]!.resource, served('manuscriptFile')]);
+  assert.deepEqual(merged.map(row => row.resource), [served('paper'), NOTE_SEARCHED[0]!.resource, served('manuscriptFile')]);
   // Each ask is one question naming its kind, under the operation declared for the search — not the kind's content read — and before the connection.
   assert.deepEqual(log.splice(0), ['ask synthetic-shelves search_shelves shelves.search {"question":"search","kind":"paper","query":"quokka"}',
     'ask synthetic-drafts search_drafts drafts.search {"question":"search","kind":"manuscriptFile","query":"quokka"}', 'connect']);
-  // An empty answer is the package's: Core's own rows of that kind are not read behind it.
+  // An empty answer is the package's: Core returns only its own notes.
   assert.deepEqual((await searchResources(store, 'QUOKKA')).map(row => row.label), ['笔记 · Quokka notes']);
   // A failed ask — the package's refusal or the machinery's — and an answer that is not the kind's candidates are the search's storage failure.
   for (const query of ['fails', 'crashed', 'misshapen', 'otherkind']) await assert.rejects(searchResources(store, query), searchRefused('Unavailable'));
@@ -414,9 +395,9 @@ test("the resource search asks the packages for the kinds they declare a search 
   const asked = log.length;
   await assert.rejects(searchResources(store, 'x'.repeat(513)), searchRefused('InvalidInput'));
   assert.equal(log.length, asked);
-  // A provider that declares no search for the kind leaves it to Core's rows, content read or not.
+  // A provider that declares no search for the kind is not queried and Core does not fall back to plugin tables.
   const contentOnly = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64), contextSources: [{kind: 'paper', operation: 'read_shelf', capability: 'shelves.read'}]}],
     async () => assert.fail('no question is asked here')).providers;
-  assert.deepEqual(await searchResources(f.store.withContextSourceProviders(contentOnly!), 'quokka'), SEARCHED);
-  assert.deepEqual(await searchResources(f.store, 'quokka'), SEARCHED);
+  assert.deepEqual(await searchResources(f.store.withContextSourceProviders(contentOnly!), 'quokka'), NOTE_SEARCHED);
+  assert.deepEqual(await searchResources(f.store, 'quokka'), NOTE_SEARCHED);
 });

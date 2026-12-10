@@ -5,7 +5,7 @@ import type {NoteLink, NoteLinkDraft} from './model.mts';
 import {NotesError} from './error.mts';
 import {jsonParse, jsonString, jsonText, readText, readOptionalText, readBoolean, requiredRow, type SqlRow} from './sql-values.mts';
 
-export function validLinkTarget(kind: string): boolean {return ['note_page', 'reading_note', 'paper', 'claim', 'manuscript'].includes(kind);}
+export function validLinkTarget(kind: string): boolean {return /^[a-z][a-z0-9_]{0,63}$/u.test(kind);}
 function validRelation(relation: string): boolean {return ['reference', 'mention', 'derived_from'].includes(relation);}
 async function databaseResult<T>(operation: () => Promise<T>): Promise<T> {
   try {return await operation();} catch (cause) {if (cause instanceof NotesError) throw cause; throw NotesError.fromDatabase(cause instanceof Error ? cause : new Error(String(cause)));}
@@ -13,14 +13,8 @@ async function databaseResult<T>(operation: () => Promise<T>): Promise<T> {
 async function targetExists(connection: Connection, kind: string, id: string, observedTargets?: ReadonlyMap<string, boolean>): Promise<boolean> {
   const observed = observedTargets?.get(`${kind}:${id}`);
   if (observed !== undefined) return observed;
-  const queries: Record<string, string> = {
-    note_page: 'select exists(select 1 from note_pages where id = ?1) as value',
-    reading_note: 'select exists(select 1 from reading_note_sources where block_id = ?1 or page_id = ?1) as value',
-    paper: 'select exists(select 1 from bibliographic_items where id = ?1) as value',
-    claim: 'select exists(select 1 from claims where id = ?1) as value',
-    workspaceResource: 'select exists(select 1 from manuscripts where id = ?1) as value',
-  };
-  const sql = Object.hasOwn(queries, kind) ? queries[kind] : undefined; return sql === undefined ? false : readBoolean(await requiredRow(connection, sql, [id]), 'value');
+  if (kind !== 'note_page') return false;
+  return readBoolean(await requiredRow(connection, 'select exists(select 1 from note_pages where id = ?1) as value', [id]), 'value');
 }
 async function linkFrom(connection: Connection, id: string, observedTargets?: ReadonlyMap<string, boolean>): Promise<NoteLink> {
   const row = await connection.get(`select id, source_page_id, source_block_id, target_kind, target_id,

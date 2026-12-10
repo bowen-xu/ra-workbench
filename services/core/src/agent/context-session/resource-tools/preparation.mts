@@ -29,22 +29,13 @@ export async function prepareContent(this: ResourceTools, call: ToolCall,signal?
   const targets = selectedEntriesList.flatMap(entry => entry.resource?.kind === DOCLING_KIND ? [entry.resource] : []);
   if (targets.length === 0) return;
   const descriptors = await observeDescriptors(this.store, targets, signal);
-  if (descriptors !== undefined) {
-    for (const selected of targets) {
-      const key = descriptorKey(selected.kind, selected.resourceId, selected.attachmentId);
-      const observed = descriptors.get(key);
-      if (observed instanceof Error) throw observed;
-      if (observed == null) throw new Error('SourceUnavailable');
-      if (!pdfs.some(([id, file]) => id === selected.resourceId && file === observed.memberId)) pdfs.push([selected.resourceId, observed.memberId]);
-    }
-  } else {
-    const fallbackGuard = await this.store.connection();
-    try {
-      for (const selected of targets) {
-        let row; try {row = await fallbackGuard.raw.get("select a.id from attachments a join bibliographic_items i on i.id=a.item_id where i.id=?1 and i.trashed_at is null and a.attachment_kind='pdf' and (?2 is null or a.id=?2) order by a.created_at,a.id limit 1", [selected.resourceId, selected.attachmentId]); if (row === undefined || typeof row.id !== 'string') throw new Error('SourceUnavailable');} catch {throw new Error('SourceUnavailable');}
-        if (!pdfs.some(([id, file]) => id === selected.resourceId && file === row.id)) pdfs.push([selected.resourceId, row.id]);
-      }
-    } finally {await fallbackGuard.close();}
+  if (descriptors === undefined) throw new Error('SourceUnavailable');
+  for (const selected of targets) {
+    const key = descriptorKey(selected.kind, selected.resourceId, selected.attachmentId);
+    const observed = descriptors.get(key);
+    if (observed instanceof Error) throw observed;
+    if (observed == null) throw new Error('SourceUnavailable');
+    if (!pdfs.some(([id, file]) => id === selected.resourceId && file === observed.memberId)) pdfs.push([selected.resourceId, observed.memberId]);
   }
   for (const [item, attachment] of pdfs) {
     checkModelSignal(signal);
