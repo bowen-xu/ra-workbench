@@ -4,7 +4,7 @@ import {InputQueue} from '@research-assistant/agent-core/input-queue';
 import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {state, queueStateWire} from '../../src/agent/queue-contract.mts';
 import {ResponseSerde as NoteQueueSerde} from '../../src/agent/note-queue.mts';
-import {QueueResponseSerde as WritingQueueSerde} from '../../src/agent/workspace-queue.mts';
+import {QueueResponseSerde as WorkspaceQueueSerde} from '../../src/agent/workspace-queue.mts';
 import {CreationFailure, CreationIntent} from '../../src/agent/child-creation.mts';
 import {ArchiveFailure} from '../../src/agent/child-archive.mts';
 import {SubmissionFailure} from '../../src/agent/child-submission.mts';
@@ -35,16 +35,16 @@ test('all queue host responses retain the original flat wire, optional fields an
   assert.deepEqual(queueStateWire(queue), expected);
   const before = structuredClone(queue), scope = {kind: 'readingNote', resourceId: conversation} as const;
   assert.deepEqual(decodeJsonValue(NoteQueueSerde.encode({scope, queue})), {scope, ...expected});
-  assert.deepEqual(decodeJsonValue(WritingQueueSerde.encode({resourceId: conversation, queue})), {resourceId: conversation, ...expected});
+  assert.deepEqual(decodeJsonValue(WorkspaceQueueSerde.encode({resourceId: conversation, queue})), {resourceId: conversation, ...expected});
   assert.deepEqual(queue, before);
 });
 
 test('child failures retain their original nested reasons and flattened public identities', () => {
   const reason = new CatalogMutationCommandError('Domain', new CatalogCommandError('Conflict'));
-  const creation = new CreationFailure(new CreationIntent(operation, conversation, {kind: 'paper', resourceId: 'raw 中文 paper'}), reason);
+  const creation = new CreationFailure(new CreationIntent(operation, conversation, {kind: 'sourceItem', resourceId: 'raw 中文 source'}), reason);
   const archived = new ArchiveFailure(request, {operationId: operation, id: conversation, archived: true, expectedWatermark: 9007199254740993n}, reason);
   const submission = new SubmissionFailure(conversation, request, operation, reason);
-  const creationWire = {creation: {operationId: operation, id: conversation, binding: {kind: 'paper', resourceId: 'raw 中文 paper'}}, reason: 'conflict'};
+  const creationWire = {creation: {operationId: operation, id: conversation, binding: {kind: 'sourceItem', resourceId: 'raw 中文 source'}}, reason: 'conflict'};
   const archiveWire = {requestId: request, archive: {operationId: operation, id: conversation, archived: true, expectedWatermark: 9007199254740993n}, reason: 'conflict'};
   assert.deepEqual(creation.toJSON(), creationWire);
   assert.deepEqual(archived.toJSON(), archiveWire);

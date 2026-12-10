@@ -28,7 +28,7 @@ test('semantic link refresh retains opaque wide values, own prototype key and id
   const db = await migratedConnection(context);
   const page = await createPageFrom(db, {title: 'Synthetic links', parentPageId: null, parentBlockPosition: null});
   const blocks = [{id: 'block', type: 'paragraph', props: {}, children: [], content: {kind: 'inline', items: [
-    {type: 'mention', targetKind: 'paper', targetId: 'paper', labelSnapshot: 'updated'},
+    {type: 'mention', targetKind: 'source', targetId: 'source', labelSnapshot: 'updated'},
   ]}}];
   await saveDocumentFrom(db, {document: {...page.document, blocks}, expectedRevision: page.page.revision, saveReason: 'manual'});
   const prior = await db.get('select id,created_at from note_links where source_page_id=?1', [page.page.id]);

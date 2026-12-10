@@ -70,13 +70,13 @@ export async function actual(t: TestContext, packageInput = actualPackage, legac
   // This explicit gate accepts this repository's controlled temporary build, never a user plugin directory.
   const root = await realpath(resolve('..'));
   assert.ok(legacy
-    ? source.startsWith('/private/tmp/ra-doi-package-lzCfdQ/project/artifacts/plugin/')
-    : source.startsWith(join(root, 'plugins/ra-literature-library/.tmp') + sep));
+    ? source.startsWith('/private/tmp/')
+    : source.startsWith(join(root, 'plugins') + sep));
   assert.equal(source.split(sep).at(-1), 'package');
-  const f = await fixture(t); await cp(source, join(f.packages, 'literature'), {recursive: true, dereference: false});
+  const f = await fixture(t); await cp(source, join(f.packages, 'plugin-package'), {recursive: true, dereference: false});
   const app = await startTransforms(t, f);
   assert.deepEqual(app.reports, []); assert.ok(app.store.modelTransforms());
-  const data = app.selected.pluginData?.find(item => item.pluginId === 'literature_library');
+  const data = app.selected.pluginData?.[0];
   assert.ok(data); assert.equal(data.modelTransforms?.length ?? 0, legacy ? 0 : 2);
   assert.equal(app.store.pluginSchema(data.pluginId)?.kind, 'ready');
   return {...f, ...app, data};

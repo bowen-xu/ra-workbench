@@ -8,8 +8,14 @@ import type {Connection} from '../../src/storage/connection.mts';
 import type {AppStore} from '../../src/storage/index.mts';
 import {SqliteConversationCatalog} from '../../src/agent/repository/index.mts';
 
-const ITEMS = 'bibliographic_items';
-const KIND = 'paper', PARTICIPANT = 'core.agent-sessions', PACKAGE = 'a'.repeat(64);
+const ITEMS = 'sample_source_items';
+export const KIND = 'sourceItem';
+const PARTICIPANT = 'core.agent-sessions', PACKAGE = 'a'.repeat(64);
+
+export async function seedSourceItem(db: Connection, id: string): Promise<void> {
+  await db.exec(`create table if not exists ${ITEMS}(id text primary key, trashed_at text)`);
+  await db.run(`insert or replace into ${ITEMS}(id, trashed_at) values(?1, null)`, [id]);
+}
 
 type Binding = {readonly kind: string; readonly resourceId: string};
 type Conversation = {readonly archived: boolean; readonly bindings: readonly Binding[]};
@@ -27,7 +33,7 @@ async function bound(db: Connection, participants: PluginParticipantRegistry, co
 
 function anchored(source: Source, itemId: string, snapshotId: string): boolean {
   const anchor = typeof source.anchor === 'string' ? (JSON.parse(source.anchor) as JsonValue) : source.anchor;
-  const same = source.resourceId === itemId && anchor !== null && isJsonObject(anchor) && anchor.paperId === itemId && anchor.snapshotId === snapshotId;
+  const same = source.resourceId === itemId && anchor !== null && isJsonObject(anchor) && anchor.sourceId === itemId && anchor.snapshotId === snapshotId;
   if (source.kind === KIND && same) return true;
   return source.kind === 'retrieval' && same && anchor !== null && isJsonObject(anchor) && typeof anchor.traceId === 'string' && source.sourceId === 'retrieval:' + anchor.traceId;
 }
@@ -47,10 +53,6 @@ async function confirm(db: Connection, participants: PluginParticipantRegistry, 
   try {saved = await participants.invoke(context, PARTICIPANT, 'readSubmission', {conversationId: check.conversationId, requestId: check.submission.requestId}) as Saved | null;}
   catch {throw 'unavailable';}
   if (saved === null) throw 'unavailable';
-  if (saved.sources.length === 0) {
-    const scope = await db.get('select * from agent_paper_submission_scopes where conversation_id=?1 and request_id=?2', [check.conversationId, check.submission.requestId]);
-    if (scope === undefined || scope.turn_id !== saved.turnId || scope.paper_id !== check.resourceId || scope.paper_context_snapshot_id !== scopeOf(check.submission).snapshotId) throw 'unbound';
-  }
   if (saved.sources.length === 0 && saved.images.length === 0) throw 'unbound';
   for (const source of saved.sources) if (!anchored(source, check.resourceId, scopeOf(check.submission).snapshotId)) throw source.anchor === null ? 'unavailable' : 'unbound';
 }

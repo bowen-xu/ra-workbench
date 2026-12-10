@@ -4,13 +4,13 @@ import {unlink} from 'node:fs/promises';
 import {test} from 'node:test';
 import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {SubmissionError, type ContextText} from '@research-assistant/agent-core/submission';
-import {WritingPreparationFixture} from '../../../../tests/integration/data-migration-original-writing-prepare-fixture.mts';
+import {WorkspacePreparationFixture} from '../../../../tests/integration/data-migration-original-workspace-prepare-fixture.mts';
 import sqlite3 from '@appthreat/sqlite3';
 import {freezeGrantSql, grant} from '../../src/agent/host-execution.mts';
 import {MutexUnwind} from '../../src/storage/synchronization.mts';
-import {Waiting} from '../../../../tests/integration/data-migration-original-writing-source.mts';
-import {WorkspacePrepareIntent} from '../../src/data-interface/sql-immediate/workspace-prepare.mts';
-import {identity} from '../../src/data-interface/sql-immediate/workspace-prepare/types.mts';
+import {Waiting} from '../../../../tests/integration/data-migration-original-workspace-source.mts';
+import {WorkspacePrepareIntent, WorkspacePrepareSource} from '../../src/data-interface/sql-immediate/workspace-prepare.mts';
+import {WORKSPACE_PREPARE_FAMILY, identity} from '../../src/data-interface/sql-immediate/workspace-prepare/types.mts';
 import {materializationError} from '../../src/data-interface/sql-immediate/workspace-prepare/mutation.mts';
 import {WorkspaceContextReader, type WorkspaceContextRequest} from '../../src/agent/workspace-context.mts';
 import {WorkspaceStorageError, WorkspaceSubmissionError} from '../../src/agent/workspace-submission.mts';
@@ -33,18 +33,18 @@ class SelectedSource extends WorkspaceContextReader {
   reads = 0; forbidden = false;
   async selected(_db: Connection, _root: string, request: WorkspaceContextRequest): Promise<readonly ContextText[]> {
     this.reads++; if (this.forbidden) throw new Error('historical replay must not read a source');
-    const text = 'Frozen manuscript', hash = digest(text);
-    return [{sourceId: 'writing:' + digest(request.resourceId + '/main.tex'), kind: 'manuscript', resourceId: 'main.tex',
-      revision: 'sha256:' + hash, text, anchor: JSON.stringify({manuscriptId: request.resourceId, diskSha256: hash, bufferRevision: null, startUtf16: null, endUtf16: null})}];
+    const text = 'Frozen workspace', hash = digest(text);
+    return [{sourceId: 'workspace:' + digest(request.resourceId + '/main.tex'), kind: 'workspace', resourceId: 'main.tex',
+      revision: 'sha256:' + hash, text, anchor: JSON.stringify({resourceId: request.resourceId, diskSha256: hash, bufferRevision: null, startUtf16: null, endUtf16: null})}];
   }
   async currentFile(): Promise<readonly ContextText[]> {throw new Error('no supplemental file selected');}
 }
 
-test('writing intent retains original canonical Value bytes for regular and compact purpose', () => {
+test('workspace intent retains original canonical Value bytes for regular and compact purpose', () => {
   for (const [text, revision] of [[' Explain🙂 ', null], ['/compact', 0n]] as const) {
     const command = intent(text, revision), purpose = revision === null ? '{"type":"regular"}' : '{"expectedRevision":0,"type":"compact"}';
     const value = `{"purpose":${purpose},"request":{"context":{"files":[],"resourceId":"${workspaceResource}"},"conversationId":"${conversation}","model":null,"requestId":"${operation}","resources":[],"retrieval":null,"sessionConfig":null,"text":${JSON.stringify(text)},"turnConfig":null,"userInput":[]},"schemaVersion":1}`;
-    assert.equal(identity(command).fingerprint.toString('hex'), digest('agent.writing.submission.prepare:1:' + value));
+    assert.equal(identity(command).fingerprint.toString('hex'), digest(`${WORKSPACE_PREPARE_FAMILY}:1:` + value));
   }
   assert.throws(() => identity(intent('/compact', 9007199254740992n)), cause => cause instanceof SqlImmediateFailure && cause.reason instanceof CatalogError);
   assert.throws(() => identity(intent('/compact', -1n)), cause => cause instanceof SqlImmediateFailure && cause.reason instanceof CatalogError);
@@ -63,7 +63,7 @@ test('storage errors retain exact SQL failure while SDK context and submission e
 
 test('Core commits regular and compact preparation through the reader port and replays without source reads', async t => {
   for (const compact of [false, true]) {
-    let f = await WritingPreparationFixture.create(compact); t.after(() => f.close());
+    let f = await WorkspacePreparationFixture.create(compact); t.after(() => f.close());
     f.intent = new WorkspacePrepareIntent({...f.intent.request, retrieval: null}, f.intent.compactRevision);
     const reader = new SelectedSource(), record = await f.db.prepareWorkspaceContext(f.intent, f.source(), reader);
     assert.equal(reader.reads, 1);
@@ -83,7 +83,7 @@ test('Core commits regular and compact preparation through the reader port and r
 });
 
 test('original Waiting reader releases a context need only after original transaction rollback', async t => {
-  const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
+  const f = await WorkspacePreparationFixture.create(false); t.after(() => f.close());
   await assert.rejects(f.db.prepareWorkspaceContext(f.intent, f.source(), new Waiting()), cause => cause instanceof Flow && cause.kind === 'need'
     && cause.need.kind === 'context' && cause.need.input.phase === 'validate');
   assert.equal(f.sql.inTransaction, false);
@@ -92,7 +92,7 @@ test('original Waiting reader releases a context need only after original transa
 });
 
 test('context budget rejection remains invalid input and leaves the owner usable without a proof', async t => {
-  const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
+  const f = await WorkspacePreparationFixture.create(false); t.after(() => f.close());
   class Budget extends SelectedSource {override async selected(): Promise<readonly ContextText[]> {throw Flow.original('budget');}}
   await assert.rejects(f.db.prepareWorkspaceContext(f.intent, f.source(), new Budget()), cause => failed(cause, 'Invalid', 'workspace_context_budget_exceeded'));
   assert.equal(f.sql.inTransaction, false); assert.equal(await f.count('data_sql_operation_receipts'), 0);
@@ -100,7 +100,7 @@ test('context budget rejection remains invalid input and leaves the owner usable
 });
 
 test('source and intent mismatch is refused before materialization or publication', async t => {
-  const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
+  const f = await WorkspacePreparationFixture.create(false); t.after(() => f.close());
   const source = f.source(), reader = new SelectedSource(); source.request.text = 'changed';
   await assert.rejects(f.db.prepareWorkspaceContext(f.intent, source, reader), cause => cause instanceof Flow && cause.kind === 'fail'
     && cause.failure.error instanceof SqlImmediateFailure && cause.failure.error.kind === 'Domain'
@@ -109,15 +109,16 @@ test('source and intent mismatch is refused before materialization or publicatio
 });
 
 test('missing selected domain source stays explicit and never fabricates preparation or consumes trace', async t => {
-  const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
-  await assert.rejects(f.prepare(), cause => cause instanceof SqlImmediateFailure && cause.kind === 'Unavailable'
+  const f = await WorkspacePreparationFixture.create(false); t.after(() => f.close());
+  const base = f.source(), missing = new WorkspacePrepareSource(f.store.withoutStaticWorkspaceContextSources(), base.request, base.model, base.confirmed);
+  await assert.rejects(f.db.prepareWorkspaceSubmission(f.intent, missing), cause => cause instanceof SqlImmediateFailure && cause.kind === 'Unavailable'
     && cause.diagnostic()?.safeCause === 'workspace_context_source_unavailable');
   assert.equal(await f.trace(), 'previewed'); assert.equal(await f.count('agent_submissions'), 0);
   assert.equal(await f.count('data_sql_operation_receipts'), 0); await f.db.withGuard(async () => {});
 });
 
 test('original host SQL grants freeze once and require a live bound target and unfinished turn', async t => {
-  const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
+  const f = await WorkspacePreparationFixture.create(false); t.after(() => f.close());
   f.intent = new WorkspacePrepareIntent({...f.intent.request, retrieval: null}, null);
   const record = await f.db.prepareWorkspaceContext(f.intent, f.source(), new SelectedSource());
   const legacy = await sqlite3.open(':memory:');
@@ -139,8 +140,8 @@ test('original host SQL grants freeze once and require a live bound target and u
   assert.equal(await grant(f.sql, record), null);
 });
 
-test('writing preparation status keeps original poison classification and makes no owner changes', async t => {
-  const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
+test('workspace preparation status keeps original poison classification and makes no owner changes', async t => {
+  const f = await WorkspacePreparationFixture.create(false); t.after(() => f.close());
   const before = await f.db.owner!.inspect(), cause = new MutexUnwind('synthetic SQL unwind');
   await assert.rejects(f.db.raw.run(async () => {throw cause;}), error => error === cause);
   await assert.rejects(f.db.workspacePrepareStatus(f.intent), error => error instanceof SqlImmediateFailure && error.kind === 'Corrupt'
@@ -148,8 +149,8 @@ test('writing preparation status keeps original poison classification and makes 
   assert.deepEqual(await f.db.owner!.inspect(), before); assert.equal(f.sql.inTransaction, false);
 });
 
-test('writing replay blocks its owner when the SQL mutex poisons after admission', async t => {
-  const f = await WritingPreparationFixture.create(false); t.after(() => f.close());
+test('workspace replay blocks its owner when the SQL mutex poisons after admission', async t => {
+  const f = await WorkspacePreparationFixture.create(false); t.after(() => f.close());
   const owner = f.db.owner!; const materialize = owner.materializeGuard.bind(owner);
   const hook = t.mock.method(owner, 'materializeGuard', async (...[action]: Parameters<typeof owner.materializeGuard>) =>
     materialize(async guard => {

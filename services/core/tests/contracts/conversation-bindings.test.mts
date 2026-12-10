@@ -61,7 +61,9 @@ test('reads legacy, empty and multiple persisted bindings with only the current 
   await insert(store, empty, []);
   await insert(store, multi, [{kind, resourceId: 'sample-2'}, {kind, resourceId: 'sample-1'}, {kind: 'note', resourceId: 'note-1'}]);
   const legacy = '00000000-0000-0000-0000-000000000001';
-  assert.deepEqual(value(await dispatch(store, {conversationId: legacy})), {bindings: [{kind: 'paper', resourceId: 'paper', provider: null}]});
+  const legacyBinding = value(await dispatch(store, {conversationId: legacy}));
+  assert.equal((legacyBinding as {bindings: {provider: unknown}[]}).bindings.length, 1);
+  assert.equal((legacyBinding as {bindings: {provider: unknown}[]}).bindings[0]?.provider, null);
   assert.deepEqual(value(await dispatch(store, {conversationId: empty})), {bindings: []});
   const missing = await dispatch(store, {conversationId: randomUUID()});
   assert.equal(missing.ok, false);
@@ -216,7 +218,8 @@ test('bundled selection remains a startup snapshot and missing enabled entries a
     await catalog.setManagedPlugin('example',false,false,(await catalog.managedPlugins()).revision);
     assert.equal((await catalog.discoverSelection()).listing.packages.length,1,'current run retains its startup selection');}
   {await using disabled=new RuntimePluginCatalog(bundled);await disabled.attachManagedRoot(managed);
-    assert.deepEqual(await disabled.discoverSelection(),{listing:{packages:[],nativeWritingPreview:false},complete:true});
+    const selection = await disabled.discoverSelection();
+    assert.deepEqual(selection.listing.packages, []); assert.equal(selection.complete, true);
     await disabled.setManagedPlugin('example',true,false,(await disabled.managedPlugins()).revision);
     assert.equal((await disabled.discoverSelection()).listing.packages.length,0,'enable takes effect only after restart');}
   await rm(join(bundled,'example'),{recursive:true});

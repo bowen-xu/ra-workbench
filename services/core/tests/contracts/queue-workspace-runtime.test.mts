@@ -12,7 +12,7 @@ import {cancelQueuePreview} from '../../src/data-interface/sql-immediate/preview
 import {queuePreviewCancelStatus} from '../../src/data-interface/sql-immediate/preview-cancel/status.mts';
 import {checkPrepareProof} from '../../src/data-interface/sql-immediate/preview-cancel/compact.mts';
 import {readRetirementIn} from '../../src/data-interface/sql-immediate/preview-cancel/retirement.mts';
-import {fixture, writingFixture, rejected, command, state, record, conversation, workspaceResource, input, operation} from './queue-writing-boundaries-fixture.mts';
+import {fixture, workspaceFixture, rejected, command, state, record, conversation, workspaceResource, input, operation} from './queue-workspace-boundaries-fixture.mts';
 const fence = {epoch: '10000000-0000-4000-8000-000000000010', position: 9007199254740993n};
 const read = {conversationId: conversation, resourceId: workspaceResource, inputId: input, requestId: command.previewRequestId};
 const encoded = (revision: bigint | string = 2n, version = 1n) => Buffer.from(encodeJsonValue([version, revision, ['cancelPreview', input, command.previewRequestId]])).toString();
@@ -45,7 +45,7 @@ test('an unconfirmed rollback cannot release the retained source need', async ()
 });
 
 test('ordinary cancellation commits the real queue and exact retry replays one proof', async t => {
-  const f = await writingFixture(t), [queue, receipt] = await cancelQueuePreview(f.database, command);
+  const f = await workspaceFixture(t), [queue, receipt] = await cancelQueuePreview(f.database, command);
   assert.equal(queue.revision(), 3n); assert.equal(queue.paused(), true); assert.equal(queue.preparing(), null); assert.equal(queue.inputs()[0]?.id, input); assert.equal(receipt.replayed, false);
   assert.equal((await f.sql.get('SELECT count(*) AS count FROM agent_input_queue_previews'))?.count, 0);
   assert.equal((await f.sql.get('SELECT command_json FROM agent_input_queue_receipts'))?.command_json, encoded());
@@ -55,12 +55,12 @@ test('ordinary cancellation commits the real queue and exact retry replays one p
   await f.reopen(); const reopened = await queuePreviewCancelStatus(f.database, command); assert.equal(reopened.kind, 'committed');
 });
 test('cancellation corrupt frozen input rolls back and blocks the actual owner', async t => {
-  const f = await writingFixture(t); await f.sql.run('UPDATE agent_submissions SET input_json=?', ['invalid frozen input']);
+  const f = await workspaceFixture(t); await f.sql.run('UPDATE agent_submissions SET input_json=?', ['invalid frozen input']);
   const result = await rejected(() => cancelQueuePreview(f.database, command)); assert.ok(result instanceof SqlImmediateFailure); assert.equal(result.kind, 'Corrupt'); assert.equal(result.diagnostic()?.safeCause, 'queue_cancel_state_corrupt');
   assert.equal(f.sql.inTransaction, false); assert.equal((await f.sql.get('SELECT count(*) AS count FROM data_sql_operation_receipts'))?.count, 0); await assert.rejects(f.database.lock(), recovery);
 });
 test('cancellation unbound authorization remains a known NotFound refusal', async t => {
-  const f = await writingFixture(t); await f.sql.exec('DELETE FROM agent_conversation_bindings');
+  const f = await workspaceFixture(t); await f.sql.exec('DELETE FROM agent_conversation_bindings');
   const result = await rejected(() => cancelQueuePreview(f.database, command)); assert.ok(result instanceof SqlImmediateFailure); assert.equal(result.kind, 'Domain');
   assert.equal(result.reason && 'code' in result.reason ? result.reason.code : undefined, 'NotFound'); await f.database.withGuard(async guard => assert.equal(guard.raw.inTransaction, false));
 });
@@ -89,13 +89,13 @@ test('retirement invalid SQL text column retains the original storage boundary',
   const result = await rejected(() => readRetirementIn(f.sql, read, state(), fence)); assert.ok(result instanceof SqlImmediateFailure); assert.equal(result.kind, 'Unavailable'); assert.equal(result.diagnostic()?.safeCause, 'sql_registration_failed');
 });
 test('retirement rejects a current preview before reading the frozen submission scope', async t => {
-  const f = await writingFixture(t); await cancelQueuePreview(f.database, command); await f.sql.exec('DROP TABLE agent_submissions');
+  const f = await workspaceFixture(t); await cancelQueuePreview(f.database, command); await f.sql.exec('DROP TABLE agent_submissions');
   const row = await f.sql.get('SELECT epoch,materialized_position FROM data_runtime_state'), at = {epoch: String(row?.epoch), position: BigInt(String(row?.materialized_position))};
   const result = await rejected(() => readRetirementIn(f.sql, read, {...state(), current: true}, at)); assert.ok(result instanceof SqlImmediateFailure); assert.equal(result.kind, 'Corrupt'); assert.equal(result.diagnostic()?.safeCause, 'queue_retirement_scope_invalid');
 });
 
 test('cancellation retains corruption from scope validation of a decodable frozen record', async t => {
-  const f = await writingFixture(t);
+  const f = await workspaceFixture(t);
   const saved = record();
   await f.sql.run('UPDATE agent_submissions SET input_json=?', [Buffer.from(SubmissionInputSerde.encode({...saved.input, context: [{...saved.input.context[0]!, anchor: null}]})).toString()]);
   const result = await rejected(() => cancelQueuePreview(f.database, command)); assert.ok(result instanceof SqlImmediateFailure); assert.equal(result.kind, 'Corrupt'); assert.equal(result.diagnostic()?.safeCause, 'queue_cancel_state_corrupt'); await assert.rejects(f.database.lock(), recovery);
@@ -105,7 +105,7 @@ test('retirement rejects floating-point version syntax rather than weakening the
   const result = await rejected(() => readRetirementIn(f.sql, read, state(), fence)); assert.ok(result instanceof SqlImmediateFailure); assert.equal(result.kind, 'Corrupt'); assert.equal(result.diagnostic()?.safeCause, 'queue_retirement_command_invalid');
 });
 test('compaction prepare proof retains a nontext stored command as a SQL read failure', async t => {
-  const f = await writingFixture(t);
+  const f = await workspaceFixture(t);
   await f.sql.run('INSERT INTO agent_compaction_preparations VALUES(?,?,0)', [conversation, command.previewRequestId]);
   await f.sql.run('INSERT INTO agent_input_queue_receipts VALUES(?,?,?,?)', [command.previewRequestId, conversation, Buffer.from('not-text'), 'unused']);
   const result = await rejected(() => checkPrepareProof(f.sql, command, fence)); assert.ok(result instanceof SqlImmediateFailure); assert.equal(result.kind, 'Unavailable'); assert.equal(result.diagnostic()?.phase, 'queue-cancel-prepare'); assert.equal(result.diagnostic()?.safeCause, 'sql_registration_failed');

@@ -92,16 +92,14 @@ export async function open(f: Fixture, options: {readonly migrate?: boolean; rea
   } catch (cause) {await close(); throw cause;}
 }
 
-/** Core-owned synthetic SQL, deliberately without model configuration or manuscript
- * files. The package's real scope operation reads this actual active manuscript. */
+/** Core-owned synthetic SQL, deliberately without model configuration or workspace
+ * files. The package's real scope operation reads this actual active workspace. */
 export async function seed(store: AppStore, kind: string): Promise<{resourceId: string; conversationId: string}> {
   const resourceId = randomUUID(), conversationId = randomUUID(), projectId = randomUUID();
   const guard = await store.connection();
   try {
     await guard.raw.run('insert into research_projects(id,title,summary,created_at) values(?1,?2,?3,?4)',
       [projectId, 'Synthetic qualification', 'No research content', '2026-12-08T00:00:00Z']);
-    await guard.raw.run('insert into manuscripts(id,project_id,title,root_path,status,created_at,updated_at) values(?1,?2,?3,?4,?5,?6,?6)',
-      [resourceId, projectId, 'Synthetic owner qualification', 'main.tex', 'active', '2026-12-08T00:00:00Z']);
     await guard.raw.run('insert into agent_conversations(id,title) values(?1,?2)', [conversationId, 'Synthetic qualification']);
     await guard.raw.run('insert into agent_conversation_bindings(conversation_id,resource_kind,resource_id) values(?1,?2,?3)',
       [conversationId, kind, resourceId]);
@@ -122,9 +120,8 @@ export function soleKind(data: readonly PluginData[]) {
   assert.equal(data.length, 1, 'qualification must select exactly the supplied package');
   const owner = data[0];
   assert.ok(owner !== undefined);
-  const declaration = owner.submissionKinds.find(item => item.kind === 'manuscript')
-    ?? (owner.submissionKinds.length === 1 ? owner.submissionKinds[0] : undefined);
-  assert.ok(declaration !== undefined, 'the actual package must provide manuscript or one unique session kind');
+  const declaration = owner.submissionKinds[0];
+  assert.ok(declaration !== undefined, 'the actual package must provide a session kind');
   return {owner, kind: declaration.kind};
 }
 

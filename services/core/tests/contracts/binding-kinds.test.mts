@@ -17,7 +17,7 @@ import {confirmBindingTarget, SessionKindProviders, type SessionKindRunner} from
 import {SqliteConversationCatalog} from '../../src/agent/repository/index.mts';
 import {BindingDto, BindingDtoSerde} from '../../src/agent/catalog-commands.mts';
 import {coreBindingTargetQuery} from '../../src/agent/binding-kinds.mts';
-import {KIND as PACKAGE_KIND} from './package-kind-fixture.mts';
+import {KIND as PACKAGE_KIND, seedWorkspace} from './package-kind-fixture.mts';
 import {AppStore} from '../../src/storage/index.mts';
 import {closeDatabase} from '../original/agent/catalog-child-original/sql-fixture.mts';
 import {openDatabase, openManaged, temporary} from '../original/agent/command-tail-original/sql-fixture.mts';
@@ -129,7 +129,7 @@ test('the kind the test stand-in provides is bound by its answer, as every other
   try {
     await guard.raw.exec('BEGIN');
     await guard.raw.exec("insert into research_projects(id,title,summary,created_at) values ('project','fixture','','now')");
-    await guard.raw.exec("insert into manuscripts(id,project_id,title,root_path,created_at,updated_at) values ('draft-1','project','Draft','main.tex','now','now')");
+    await seedWorkspace(guard.raw, 'draft-1');
     await guard.raw.exec('COMMIT');
   } finally {await guard.close();}
   const catalog = SqliteConversationCatalog.fromAppStore(store), request = {operation_id: randomUUID(), id: randomUUID(), binding: {kind: PACKAGE_KIND, resourceId: 'draft-1'}};

@@ -31,7 +31,7 @@ test('real skill policy edits preserve configuration bytes, revisions and disabl
   const root = await mkdtemp(fileURLToPath(new URL('../../../../.tmp/config-toml-', import.meta.url)));
   t.after(() => rm(root, {recursive: true, force: true}));
   await mkdir(join(root, 'agent'));
-  const file = join(root, 'agent/config.toml'), sourceId = '.agents/skills/generate-paper-portrait/SKILL.md';
+  const file = join(root, 'agent/config.toml'), sourceId = '.agents/skills/generate-source-portrait/SKILL.md';
   const original = '# Synthetic retained comment\nschema_version = 1\n\n[instructions]\nmax_bytes = 2048 # keep budget\nfallback_filenames = ["TEAM.md"]\n';
   await writeFile(file, original);
   const before = await readUserDocument(root); assert.ok(before);

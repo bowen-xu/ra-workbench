@@ -11,7 +11,7 @@ import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 const execute = promisify(execFile);
 for (const entry of ['workspace-submission-commands.mts', 'workspace-queue.mts', 'workspace-queue-preview.mts',
   'workspace-queue-preview/prepare.mts', 'workspace-queued-compaction.mts', 'workspace-queue-admissions.mts', 'compaction-commands/preparation.mts']) {
-  test('writing command loads in a fresh ESM graph: ' + entry, async () => {
+  test('workspace command loads in a fresh ESM graph: ' + entry, async () => {
     const url = new URL('../../src/agent/' + entry, import.meta.url).href;
     const {stdout} = await execute(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e',
       `const entry = await import(${JSON.stringify(url)}); if (Object.keys(entry).length === 0) throw new Error('empty module'); console.log('loaded');`]);

@@ -15,7 +15,7 @@ test('managed catalog validation retains the original domain mutation layer befo
   await catalog.workerRetention[Symbol.asyncDispose]();
   const nil = '00000000-0000-0000-0000-000000000000';
   const rename = {operation_id: randomUUID(), id: nil, expected_title: '新对话', title: 'title'};
-  const creation = {operation_id: randomUUID(), id: nil, binding: {kind: 'paper', resourceId: 'synthetic-paper'}} as const;
+  const creation = {operation_id: randomUUID(), id: nil, binding: {kind: 'sourceItem', resourceId: 'synthetic-source'}} as const;
   const archive = {operation_id: randomUUID(), id: nil, archived: true, expected_watermark: 0n};
   for (const call of [
       () => catalog.rename(rename),

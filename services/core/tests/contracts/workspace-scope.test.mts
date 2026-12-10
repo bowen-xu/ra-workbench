@@ -31,10 +31,10 @@ import * as applications from '../../src/agent/repository/proposal-applications.
 import * as changeSets from '../../src/agent/repository/change-sets.mts';
 import {SqliteConversationCatalog} from '../../src/agent/repository/catalog.mts';
 import * as delivery from '../../src/agent/workspace-delivery-commands.mts';
-import {start as startTurn} from '../original/agent/command-tail-original/writing-delivery-fixture.mts';
+import {start as startTurn} from '../original/agent/command-tail-original/workspace-delivery-fixture.mts';
 import {sqlText} from '../original/sqlite-values.mts';
 import {confirmAdmitted, confirmBoundWorkspace} from '../../src/agent/workspace-scope.mts';
-import {KIND, kindsWith, scopeKinds, confirmedScope} from './package-kind-fixture.mts';
+import {KIND, kindsWith, scopeKinds, confirmedScope, archiveWorkspace} from './package-kind-fixture.mts';
 import {prepared, executionWorkspaces, WorkspaceError, fixtureWithObjects, existing, discovery, undoDiscovery, CommandError, sqlCount, Scope} from '../original/agent/workspace-submission-original/workspace-original-fixture.mts';
 import {ContextSourceProviders} from '../../src/agent/context-session/source-providers.mts';
 import {listDirectories, readDirectory, changeIn} from '../../src/agent/context-session/workspace.mts';
@@ -56,7 +56,7 @@ async function over<T>(store: Setup['f']['store'], read: (connection: Connection
   try {return await read(guard.raw);} finally {await guard.close();}
 }
 /** The resource's own state changes, by the statement the original workspace tests archive it with. */
-const archive = (f: Setup['f']) => over(f.store, connection => connection.run("update manuscripts set status='archived' where id=?1", [f.workspaceResource]));
+const archive = (f: Setup['f']) => over(f.store, connection => archiveWorkspace(connection, f.workspaceResource));
 /** The same kind, provided by a package that confirms no scope at all: the answer the stand-in gives once the resource is no longer usable. */
 const confirmingNothing = (store: Setup['f']['store']) => store.withSessionKinds(kindsWith(async () => {throw new PluginDeclaredError('unbound', 'the resource is no longer usable', {});}));
 
@@ -280,7 +280,7 @@ test('the context directory asks the declared directory provider and returns emp
   const f = await fixtureWithObjects(t), other = randomUUID(), marker = 'Served by the package';
   const asked: unknown[] = [];
   const {providers} = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64),
-    contextSources: [{kind: 'manuscript', directory: 'list_context_directories', directoryCapability: 'sample.directories'}]}],
+    contextSources: [{kind: KIND, directory: 'list_context_directories', directoryCapability: 'sample.directories'}]}],
   async read => {asked.push(read.question); const question = (read.question as {question?: string} | undefined)?.question;
     if (question === 'list') return {directories: [{id: other, title: marker}]};
     const id = (read.question as {id?: string}).id;
@@ -296,12 +296,12 @@ test('the context directory asks the declared directory provider and returns emp
   try {const watermark = BigInt((await guard.raw.get('select durable_count from agent_conversations where id=?1', [f.conversation]) as {durable_count: bigint | number}).durable_count);
     const change = await changeIn(guard.raw, {conversationId: f.conversation, expectedDirectoryId: f.workspaceResource, directoryId: other}, watermark, f.root, question => providers!.question(KIND, 'directory', question), undefined, KIND);
     assert.equal(change?.resourceId, other); assert.equal(change?.title, marker);
-    const bindings = await guard.raw.all("select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind='manuscript'", [f.conversation]);
+    const bindings = await guard.raw.all('select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind=?2', [f.conversation, KIND]);
     assert.deepEqual(bindings.map(row => String(row.resource_id)), [other]);
     // Gone by the package's answer: not found, and nothing bound.
     await assert.rejects(changeIn(guard.raw, {conversationId: f.conversation, expectedDirectoryId: other, directoryId: randomUUID()}, watermark, f.root,
       question => providers!.question(KIND, 'directory', question), undefined, KIND), error => error instanceof CatalogCommandError && error.kind === 'NotFound');
-    assert.deepEqual((await guard.raw.all("select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind='manuscript'", [f.conversation])).map(row => String(row.resource_id)), [other]);
+    assert.deepEqual((await guard.raw.all('select resource_id from agent_conversation_bindings where conversation_id=?1 and resource_kind=?2', [f.conversation, KIND])).map(row => String(row.resource_id)), [other]);
   } finally {await guard.close();}
   // The questions were exactly the directory ones: the list, the bound read,
   // the change's pre-transaction check and its result, and the refused change.
@@ -310,7 +310,7 @@ test('the context directory asks the declared directory provider and returns emp
   assert.deepEqual(await listDirectories(f.store), []);
   assert.equal(await readDirectory(f.store, f.conversation), null);
   const silent = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64),
-    contextSources: [{kind: 'manuscriptFile', operation: 'read_context_source', capability: 'sample.files'}]}], async () => null).providers;
+    contextSources: [{kind: 'workspaceFile', operation: 'read_context_source', capability: 'sample.files'}]}], async () => null).providers;
   assert.deepEqual(await listDirectories(f.store.withContextSourceProviders(silent!)), []);
 });
 
@@ -358,11 +358,11 @@ test("the resource search asks packages for declared search kinds before connect
   const f = await fixtureWithObjects(t);
   await searchedRows(f.store);
   const log: string[] = [];
-  const served = (kind: string): contextSources.Resource => kind === 'paper' ? {kind: 'paper', resourceId: 'served-item', attachmentId: 'served-att', pageIndex: null}
-    : {kind: 'manuscriptFile', resourceId: uuidOf('b'), path: 'served.tex'};
+  const served = (kind: string): contextSources.Resource => kind === 'sourceItem' ? {kind: 'sourceItem', resourceId: 'served-item', attachmentId: 'served-att', pageIndex: null}
+    : {kind: 'workspaceFile', resourceId: uuidOf('b'), path: 'served.tex'};
   const {providers, conflicts} = ContextSourceProviders.new([
-    {pluginId: 'synthetic-shelves', packageKey: 'a'.repeat(64), contextSources: [{kind: 'paper', search: 'search_shelves', searchCapability: 'shelves.search'}]},
-    {pluginId: 'synthetic-drafts', packageKey: 'b'.repeat(64), contextSources: [{kind: 'manuscriptFile', operation: 'read_context_source', capability: 'drafts.files', search: 'search_drafts', searchCapability: 'drafts.search'}]}],
+    {pluginId: 'synthetic-shelves', packageKey: 'a'.repeat(64), contextSources: [{kind: 'sourceItem', search: 'search_shelves', searchCapability: 'shelves.search'}]},
+    {pluginId: 'synthetic-drafts', packageKey: 'b'.repeat(64), contextSources: [{kind: 'workspaceFile', operation: 'read_context_source', capability: 'drafts.files', search: 'search_drafts', searchCapability: 'drafts.search'}]}],
     async read => {
       log.push(`ask ${read.provider.pluginId} ${read.provider.operation} ${read.provider.capability} ${JSON.stringify(read.question)}`);
       const query = (read.question as {query: string}).query;
@@ -378,11 +378,11 @@ test("the resource search asks packages for declared search kinds before connect
   store.connection = async () => {log.push('connect'); return connect();};
   // Package results merge with Core's own notes in stable order.
   const merged = await searchResources(store, 'quokka');
-  assert.deepEqual(merged.map(row => [row.resource.kind, row.label]), [['paper', 'synthetic-shelves 0'], ['note', '笔记 · Quokka notes'], ['manuscriptFile', 'synthetic-drafts 0']]);
-  assert.deepEqual(merged.map(row => row.resource), [served('paper'), NOTE_SEARCHED[0]!.resource, served('manuscriptFile')]);
+  assert.deepEqual(merged.map(row => [row.resource.kind, row.label]), [['sourceItem', 'synthetic-shelves 0'], ['note', '笔记 · Quokka notes'], ['workspaceFile', 'synthetic-drafts 0']]);
+  assert.deepEqual(merged.map(row => row.resource), [served('sourceItem'), NOTE_SEARCHED[0]!.resource, served('workspaceFile')]);
   // Each ask is one question naming its kind, under the operation declared for the search — not the kind's content read — and before the connection.
-  assert.deepEqual(log.splice(0), ['ask synthetic-shelves search_shelves shelves.search {"question":"search","kind":"paper","query":"quokka"}',
-    'ask synthetic-drafts search_drafts drafts.search {"question":"search","kind":"manuscriptFile","query":"quokka"}', 'connect']);
+  assert.deepEqual(log.splice(0), ['ask synthetic-shelves search_shelves shelves.search {"question":"search","kind":"sourceItem","query":"quokka"}',
+    'ask synthetic-drafts search_drafts drafts.search {"question":"search","kind":"workspaceFile","query":"quokka"}', 'connect']);
   // An empty answer is the package's: Core returns only its own notes.
   assert.deepEqual((await searchResources(store, 'QUOKKA')).map(row => row.label), ['笔记 · Quokka notes']);
   // A failed ask — the package's refusal or the machinery's — and an answer that is not the kind's candidates are the search's storage failure.
@@ -395,7 +395,7 @@ test("the resource search asks packages for declared search kinds before connect
   await assert.rejects(searchResources(store, 'x'.repeat(513)), searchRefused('InvalidInput'));
   assert.equal(log.length, asked);
   // A provider that declares no search for the kind is not queried and Core does not fall back to plugin tables.
-  const contentOnly = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64), contextSources: [{kind: 'paper', operation: 'read_shelf', capability: 'shelves.read'}]}],
+  const contentOnly = ContextSourceProviders.new([{pluginId: 'synthetic', packageKey: 'c'.repeat(64), contextSources: [{kind: 'sourceItem', operation: 'read_shelf', capability: 'shelves.read'}]}],
     async () => assert.fail('no question is asked here')).providers;
   assert.deepEqual(await searchResources(f.store.withContextSourceProviders(contentOnly!), 'quokka'), NOTE_SEARCHED);
   assert.deepEqual(await searchResources(f.store, 'quokka'), NOTE_SEARCHED);

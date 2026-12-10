@@ -66,13 +66,13 @@ test('Git tool log encodes shared SHA and timestamp DTOs from actual history', a
   const git = promisify(execFile), directory = fixture.join('repository');
   await mkdir(directory);
   const service = new GitWorkspaceService(), repository = await service.initialize(directory);
-  await writeFile(join(directory, 'main.tex'), 'synthetic manuscript');
+  await writeFile(join(directory, 'main.tex'), 'synthetic workspace');
   await git('git', ['-C', directory, 'add', '--', 'main.tex']);
-  await git('git', ['-C', directory, '-c', 'user.name=Synthetic', '-c', 'user.email=synthetic@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'Synthetic manuscript']);
+  await git('git', ['-C', directory, '-c', 'user.name=Synthetic', '-c', 'user.email=synthetic@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'Synthetic workspace']);
   const tools = new GitTools(service, repository), output = await tools.log(1n), expected = (await service.log(repository, 1))[0];
   assert.ok(expected); assert.equal(output.is_error, false);
   assert.deepEqual(decodeJsonValue(Buffer.from(output.content)), {commits: [{sha: expected.sha.asStr(), timestamp_unix_seconds: expected.timestamp_unix_seconds, subject: expected.subject}]});
-  await writeFile(join(directory, 'main.tex'), 'modified manuscript');
+  await writeFile(join(directory, 'main.tex'), 'modified workspace');
   const status = decodeJsonValue(Buffer.from((await tools.status()).content));
   assert.ok(status !== null && typeof status === 'object' && !Array.isArray(status));
   assert.ok('entries' in status && Array.isArray(status.entries) && status.entries.length === 1);

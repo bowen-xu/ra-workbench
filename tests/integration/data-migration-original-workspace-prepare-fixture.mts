@@ -32,4 +32,5 @@ export class WritingPreparationFixture {
  async close(){await this.db.owner!.close(false);if(this.sql.open)await this.sql.close();}
  async reopen(){await this.close();const sql=await openFixtureConnection(this.file),db=await Database.open(sql,path.join(path.dirname(this.file),'data-log.sqlite'));return new WritingPreparationFixture(this.file,sql,db,(await AppStore.forTestDatabase(db,path.join(path.dirname(this.file),'objects'))).withRetrievalTraceSource(retrievalTraceSource()),this.intent);}
 }
+export {WritingPreparationFixture as WorkspacePreparationFixture};
 export async function acceptWritingPending(f:WritingPreparationFixture){const c=f.intent.conversation(),r=randomUUID(),turn=randomUUID(),events=[AgentEvent.new(c,1n,0n,r,{type:'turnStarted',turnId:turn,contextSnapshotId:randomUUID(),model:{providerId:'fixture',modelId:'pending',revision:null},taskKind:'regular'}),AgentEvent.new(c,2n,0n,r,{type:'turnFinished',turnId:turn,outcome:'completed'})],accepted=await f.db.write(JournalCommand.new(c,randomUUID(),0n,events,null,1790000000000n),{});assert.equal(accepted.position,1n);}

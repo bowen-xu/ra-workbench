@@ -29,11 +29,11 @@ CREATE TABLE data_projection_control(singleton PRIMARY KEY,coalesce_text); INSER
 CREATE TABLE fixture_data(value TEXT); INSERT INTO fixture_data VALUES('before');
 CREATE TABLE data_sql_operation_receipts(operation_id TEXT,epoch TEXT,kind TEXT,version INTEGER,fingerprint BLOB,sql_fence_position INTEGER,result_json TEXT);
 CREATE TABLE data_operation_receipts(operation_id TEXT); CREATE TABLE data_journal_operation_ids(operation_id TEXT);
-CREATE TABLE agent_conversations(id TEXT,archived INTEGER); CREATE TABLE manuscripts(id TEXT,status TEXT);
+CREATE TABLE agent_conversations(id TEXT,archived INTEGER); CREATE TABLE sample_workspaces(id TEXT,status TEXT);
 CREATE TABLE agent_conversation_bindings(conversation_id TEXT,resource_kind TEXT,resource_id TEXT);
 CREATE TABLE agent_input_queue_receipts(request_id TEXT,conversation_id TEXT,command_json TEXT,result_json TEXT);`);
-  await sql.run('INSERT INTO agent_conversations VALUES(?,0)', [conversation]); await sql.run("INSERT INTO manuscripts VALUES(?,'active')", [workspaceResource]);
-  await sql.run("INSERT INTO agent_conversation_bindings VALUES(?,'manuscript',?)", [conversation, workspaceResource]);
+  await sql.run('INSERT INTO agent_conversations VALUES(?,0)', [conversation]); await sql.run("INSERT INTO sample_workspaces VALUES(?,'active')", [workspaceResource]);
+  await sql.run("INSERT INTO agent_conversation_bindings VALUES(?,'workspace',?)", [conversation, workspaceResource]);
   database = await Database.open(sql, log);
   return {get sql() {return sql;}, get database() {return database;},
     async reopen() {await database.owner?.close(false); await sql.close(); sql = await sqlite3.open(filename); sql.configure('integerMode', 'mixed'); database = await Database.open(sql, log);},

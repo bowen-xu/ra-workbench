@@ -1,6 +1,6 @@
 // The refusals of the preparation a package performs are the preparation's own failures
 // (plan 5.18, fourth step, seventh slice). `prepareOwned` asks the package that provides the
-// manuscript kind for the lookup and the preparation. A refusal the package declares, a failure
+// workspace kind for the lookup and the preparation. A refusal the package declares, a failure
 // of the plugin machinery around the operation, a record Core cannot read back and a kind no
 // package prepares each reach the caller as the `WorkspaceSubmissionError` the same event
 // produced when Core materialized the submission itself — never the plugin's own error, which
@@ -40,7 +40,7 @@ import {CatalogError} from '@research-assistant/agent-core/conversation';
 import {SubmissionError} from '@research-assistant/agent-core/submission';
 import * as preview from '../../src/agent/workspace-queue-preview.mts';
 import {QueuePreviewError} from '../../src/agent/workspace-queue-preview.mts';
-import * as writingQueue from '../../src/agent/workspace-queue.mts';
+import * as workspaceQueue from '../../src/agent/workspace-queue.mts';
 
 /** A refusal as the caller receives it: the storage failure's class and its diagnostic —
  * the operation it names and the fields it carries beside its class, phase and cause. */
@@ -94,7 +94,7 @@ test('a refusal the package declares is the preparation\'s own failure: its clas
   const f = await fixture(t, true), before = await count(f), epoch = randomUUID();
   const cases: readonly [Error, Failure][] = [
     // A scope the package does not confirm and a request it refuses, as the scope check and the request's validation gave them.
-    [new PluginDeclaredError('unbound', 'the manuscript is archived', {}), failure('Invalid', 'workspace-prepare-materialize', 'workspace_binding_unavailable')],
+    [new PluginDeclaredError('unbound', 'the workspace is archived', {}), failure('Invalid', 'workspace-prepare-materialize', 'workspace_binding_unavailable')],
     [new PluginDeclaredError('invalid_input', 'the request is refused', {}), failure('Invalid', 'workspace-prepare-materialize', 'workspace_input_invalid')],
     // The classes of a failure of the records keep what the package reports, its fence included.
     [new PluginDeclaredError('invalid', 'the context is over its budget', {phase: 'workspace-prepare-context', safeCause: 'workspace_context_budget_exceeded', epoch, sqlFence: '7'}),
@@ -164,7 +164,7 @@ test('a failure of the SQL layer keeps the codes SQLite gave, as the package rea
 
 // The application reads a failed preparation as rejected — a refusal that left nothing behind, which it reports as such — only by
 // these facts of the diagnostic: the phase of the materialization, the class and a cause it documents for that class, the request's
-// own identity, and every field the diagnostic carries (`apps/web/src/core/features/agent/writingPreparationRejection.ts`). A refusal
+// own identity, and every field the diagnostic carries (`apps/web/src/core/features/agent/`). A refusal
 // under any other name is an outcome it cannot confirm. The causes are the host's own materialization's.
 const DOCUMENTED: Readonly<Record<string, readonly string[]>> = {Conflict: ['workspace_context_changed', 'workspace_input_changed', 'workspace_instructions_unauthorized'],
   Invalid: ['workspace_binding_unavailable', 'workspace_context_invalid', 'workspace_context_budget_exceeded', 'workspace_input_invalid', 'workspace_instructions_scope_invalid',
@@ -317,9 +317,9 @@ test("a failure of Core's own steps of a routed preparation of a queue family is
 /** A message queued for a conversation of the fixture, as the application queues one. */
 async function enqueue(f: Fixture, conversation: string, text: string): Promise<{inputId: string; revision: bigint}> {
   const service = () => WorkspaceSubmissionService.fromAppStore(f.store);
-  const before = (await writingQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, resourceId: f.workspaceResource})).queue;
+  const before = (await workspaceQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, resourceId: f.workspaceResource})).queue;
   const inputId = v4();
-  const edited = await writingQueue.edit(service(), new writingQueue.EditRequest(conversation, f.workspaceResource, v4(), before.revision, null, {type: 'add', inputId, text, userInput: []}));
+  const edited = await workspaceQueue.edit(service(), new workspaceQueue.EditRequest(conversation, f.workspaceResource, v4(), before.revision, null, {type: 'add', inputId, text, userInput: []}));
   return {inputId, revision: edited.queue.revision};
 }
 /** The SQL failure a queue preview command's storage error carries. */

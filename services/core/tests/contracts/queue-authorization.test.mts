@@ -39,10 +39,10 @@ async function closed(operation: Promise<void>) {
   });
 }
 
-test('context queue authorization rejects archived conversations and manuscript bindings', async t => {
+test('context queue authorization rejects archived conversations and workspace bindings', async t => {
   const {db, conversation, intent, bind} = await fixture(t);
   await authorize(db, intent({kind: 'context'}));
-  await bind('manuscript');
+  await bind('workspace');
   await closed(authorize(db, intent({kind: 'context'})));
   await db.run('delete from agent_conversation_bindings');
   await db.run('update agent_conversations set archived=1 where id=?1', [conversation]);

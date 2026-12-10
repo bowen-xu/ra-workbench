@@ -96,16 +96,16 @@ test('writing source errors retain the original Native owner and both request sc
   const native = NativeHostError.forPlugin('native.project', 'fixture_native', 'safe writing source').package('a'.repeat(64));
   native.instanceId = 'instance'; native.requestId = 'native-request';
   const submission = WorkspaceSubmissionError.fromNative(native); assert.ok(submission.original instanceof WorkspaceNativeError);
-  const cause = new WorkspaceError('Submission', submission), error = sourceError(cause, 'conversation', 'manuscript', 'operation', workspaceCommandError);
+  const cause = new WorkspaceError('Submission', submission), error = sourceError(cause, 'conversation', 'workspace', 'operation', workspaceCommandError);
   assert.equal(error.kind, 'Source'); assert.ok(error.original); assert.equal(error.original.original, submission.original);
-  assert.deepEqual(error.original.identities, {conversationId: 'conversation', manuscriptId: 'manuscript', operationId: 'operation'});
+  assert.deepEqual(error.original.identities, {conversationId: 'conversation', resourceId: 'workspace', operationId: 'operation'});
   const wire = error.toJSON(); assert.ok(isJsonObject(wire)); assert.equal(wire.code, 'fixture_native');
   assert.equal(wire.requestId, 'native-request'); assert.equal(wire.operationId, 'operation'); assert.equal(wire.instanceId, 'instance');
 });
 
 test('writing source errors delegate known non-Native failures to the same fallback', () => {
   const cause = new WorkspaceError('Storage'); let observed: unknown;
-  const error = sourceError(cause, 'conversation', 'manuscript', 'operation', value => {observed = value; return new CommandError('Busy');});
+  const error = sourceError(cause, 'conversation', 'workspace', 'operation', value => {observed = value; return new CommandError('Busy');});
   assert.equal(observed, cause); assert.equal(error.kind, 'Busy');
 });
 
@@ -114,9 +114,9 @@ test('unexpected writing exceptions and invalid nested owners propagate unchange
   const check = (body: () => unknown, original: unknown) => {
     let thrown = false; try {body();} catch (cause) {thrown = true; assert.equal(cause, original);} assert.equal(thrown, true);
   };
-  for (const cause of sources) for (const convert of [workspaceCommandError, applicationError, (cause: unknown) => sourceError(cause, 'conversation', 'manuscript', 'operation', workspaceCommandError)]) check(() => convert(cause), cause);
+  for (const cause of sources) for (const convert of [workspaceCommandError, applicationError, (cause: unknown) => sourceError(cause, 'conversation', 'workspace', 'operation', workspaceCommandError)]) check(() => convert(cause), cause);
   for (const cause of [new WorkspaceError('Binding', new Error('unexpected')), new WorkspaceError('Submission', new Error('unexpected'))]) check(() => workspaceCommandError(cause), cause);
   const lease = new WorkspaceError('Lease', {code: 'Conflict'}); check(() => applicationError(lease), lease);
   const native = new WorkspaceError('Submission', new WorkspaceSubmissionError('Native', NativeHostError.new('fixture', 'safe')));
-  check(() => sourceError(native, 'conversation', 'manuscript', 'operation', workspaceCommandError), native);
+  check(() => sourceError(native, 'conversation', 'workspace', 'operation', workspaceCommandError), native);
 });

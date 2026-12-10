@@ -38,10 +38,10 @@ async function directory(t: TestContext) {
   t.after(() => rm(root, {recursive: true, force: true})); return root;
 }
 const operations = (index: FileIndex, db: Connection) => [
-  () => index.checkUnregistered(db, 'manuscript', 'main.tex'),
-  () => index.checkRegistered(db, 'manuscript', 'main.tex', version),
-  () => index.registerCreated(db, 'manuscript', 'main.tex', version),
-  () => index.updateRegistered(db, 'manuscript', 'main.tex', version, null),
+  () => index.checkUnregistered(db, 'workspace', 'main.tex'),
+  () => index.checkRegistered(db, 'workspace', 'main.tex', version),
+  () => index.registerCreated(db, 'workspace', 'main.tex', version),
+  () => index.updateRegistered(db, 'workspace', 'main.tex', version, null),
 ];
 function nativeSource() {
   const host = NativeHostError.new('source_unavailable', 'safe source diagnostic');
@@ -94,14 +94,14 @@ test('index ACK and restoration map only IndexFailure, retaining native and fore
   const db = await database(t), {host, error} = nativeSource();
   for (const before of [version, null]) {
     const index = FileIndex.original(source(async () => {throw 'conflict';}));
-    await assert.rejects(() => updateIndexWithSource(index, db, 'manuscript', 'main.tex', before, version), cause => cause instanceof WorkspaceError && cause.kind === 'Storage');
+    await assert.rejects(() => updateIndexWithSource(index, db, 'workspace', 'main.tex', before, version), cause => cause instanceof WorkspaceError && cause.kind === 'Storage');
     const native = FileIndex.original(source(async () => {throw error;}));
-    await assert.rejects(() => updateIndexWithSource(native, db, 'manuscript', 'main.tex', before, version), cause => hostError(cause) === host);
+    await assert.rejects(() => updateIndexWithSource(native, db, 'workspace', 'main.tex', before, version), cause => hostError(cause) === host);
   }
   for (const thrown of [new Error('foreign'), undefined, {map: () => original()}]) {
     const index = FileIndex.original(source(async () => {throw thrown;}));
-    await assert.rejects(() => updateIndexWithSource(index, db, 'manuscript', 'main.tex', version, version), cause => {assert.equal(cause, thrown); return true;});
-    for (const checkOnly of [false, true]) await assert.rejects(() => new DiskRestoration(index, version, checkOnly, version).updateIndex(db, 'manuscript', 'main.tex'), cause => {assert.equal(cause, thrown); return true;});
+    await assert.rejects(() => updateIndexWithSource(index, db, 'workspace', 'main.tex', version, version), cause => {assert.equal(cause, thrown); return true;});
+    for (const checkOnly of [false, true]) await assert.rejects(() => new DiskRestoration(index, version, checkOnly, version).updateIndex(db, 'workspace', 'main.tex'), cause => {assert.equal(cause, thrown); return true;});
   }
 });
 
@@ -109,18 +109,18 @@ test('restoration probes distinguish Original mismatch from Native source and fo
   const db = await database(t), root = await directory(t); await writeFile(join(root, 'main.tex'), 'before');
   await using target = await DiskTarget.open(root, 'main.tex'); const change: FileChange = {kind: 'modified', path: 'main.tex', before: version, after: version, source: null};
   const mismatch = FileIndex.original(source(async () => {throw 'conflict';}));
-  await assert.rejects(() => checkPlan(mismatch, db, 'manuscript', randomUUID(), target, version, change, 'pending'), cause => cause instanceof LeaseError && cause.code === 'Conflict');
+  await assert.rejects(() => checkPlan(mismatch, db, 'workspace', randomUUID(), target, version, change, 'pending'), cause => cause instanceof LeaseError && cause.code === 'Conflict');
   const {host, error} = nativeSource(), native = FileIndex.original(source(async () => {throw error;}));
-  await assert.rejects(() => checkPlan(native, db, 'manuscript', randomUUID(), target, version, change, 'pending'), cause => hostError(cause) === host);
+  await assert.rejects(() => checkPlan(native, db, 'workspace', randomUUID(), target, version, change, 'pending'), cause => hostError(cause) === host);
   const foreign = {kind: 'Original'}, index = FileIndex.original(source(async () => {throw foreign;}));
-  await assert.rejects(() => checkPlan(index, db, 'manuscript', randomUUID(), target, version, change, 'pending'), cause => {assert.equal(cause, foreign); return true;});
+  await assert.rejects(() => checkPlan(index, db, 'workspace', randomUUID(), target, version, change, 'pending'), cause => {assert.equal(cause, foreign); return true;});
 });
 
 test('prepared physical mutation clones its source index and retains unknown Native save outcome', async t => {
   const root = await directory(t), db = await database(t), seen: string[] = [];
   const index = FileIndex.original(source(async (_db, operation) => {seen.push(operation);}));
   const mutation = new PreparedDiskChange(index, await DiskTarget.open(root, 'main.tex'), null, version, null);
-  try {const copy = mutation.index(); assert.notEqual(copy, index); await copy.checkUnregistered(db, 'manuscript', 'main.tex'); assert.deepEqual(seen, ['checkUnregistered']);}
+  try {const copy = mutation.index(); assert.notEqual(copy, index); await copy.checkUnregistered(db, 'workspace', 'main.tex'); assert.deepEqual(seen, ['checkUnregistered']);}
   finally {await mutation.close();}
   const {host, error} = nativeSource(), mapped = error.map(original); assert.equal(recoveryError(mapped), mapped);
   assert.deepEqual(host.saveOutcome, {status: 'unknown'}); assert.deepEqual(host.toJSON().saveOutcome, {status: 'unknown'}); assert.equal(host.requestId, 'native-request');

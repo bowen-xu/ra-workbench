@@ -65,9 +65,9 @@ test('seed capability errors preserve the original code, request and reusable SQ
 
 test('actual seed SQL denial retains SQLite status and rolls back the original registration', async t => {
   const f = await fixture(t), save = await intent(f), seed = new ContextConfigurationSeedIntent(save.operationId, conversation, save.expectedEpoch);
-  await observeSql(f.sql, [{action: sqlite3.READ, argument1: 'bibliographic_items', decision: 'deny'}]);
+  await observeSql(f.sql, [{action: sqlite3.READ, argument1: 'note_pages', decision: 'deny'}]);
   try {await assert.rejects(seedContextConfigurationWith(f.database, seed, async tx => {
-    try {await tx.all('select id from bibliographic_items');} catch (error) {assert.ok(error instanceof Error); throw AiError.fromDatabase(error);}
+    try {await tx.all('select id from note_pages');} catch (error) {assert.ok(error instanceof Error); throw AiError.fromDatabase(error);}
   }), error => {
     assert.ok(error instanceof ContextConfigurationFailure && error.original instanceof SqlImmediateFailure);
     assert.equal(error.original.kind, 'Unavailable'); assert.equal(error.original.diagnostic()?.sqliteExtendedCode, 23); assert.equal(error.original.diagnostic()?.operationId, seed.operationId); return true;

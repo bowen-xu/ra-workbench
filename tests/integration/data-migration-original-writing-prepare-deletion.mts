@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import {unlink,writeFile} from 'node:fs/promises';
 import {SqliteConversationCatalog} from '../../services/core/src/agent/repository/index.mts';
 import {WorkspacePrepareIntent} from '../../services/core/src/data-interface/sql-immediate/workspace-prepare.mts';
-import {WritingPreparationFixture,acceptWritingPending} from './data-migration-original-writing-prepare-fixture.mts';
+import {WritingPreparationFixture,acceptWritingPending} from './data-migration-original-workspace-prepare-fixture.mts';
 import {totalChanges} from './data-migration-original-journal-recovery-fixture.mts';
 import {value} from './data-migration-original-fixture.mts';
 test('legal_catalog_deletion_retains_original_proof_without_blocking_unrelated_preparation',async()=>{for(const compact of [false,true]){

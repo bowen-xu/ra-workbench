@@ -10,7 +10,7 @@ import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import {Database} from '../../services/core/src/data-interface/database.mts';
 import {WorkspacePrepareIntent} from '../../services/core/src/data-interface/sql-immediate/workspace-prepare.mts';
 import {backupPairForNextSchemaTest} from '../../services/core/src/storage/backup.mts';
-import {WritingPreparationFixture,acceptWritingPending} from './data-migration-original-writing-prepare-fixture.mts';
+import {WritingPreparationFixture,acceptWritingPending} from './data-migration-original-workspace-prepare-fixture.mts';
 import {totalChanges} from './data-migration-original-journal-recovery-fixture.mts';
 import {value,count} from './data-migration-original-fixture.mts';
 const extension=(file:string,ext:string)=>file.slice(0,-path.extname(file).length)+ext;

@@ -12,7 +12,7 @@ import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-bac
 import {SubmissionInputSerde, type SubmissionInput} from '@research-assistant/agent-core/submission';
 import {code, fixture, json, sdk, start, writePackage} from './plugin-data-fixture.mts';
 import {WorkspaceSubmissionService} from '../../src/agent/workspace-submission.mts';
-import * as writingQueue from '../../src/agent/workspace-queue.mts';
+import * as workspaceQueue from '../../src/agent/workspace-queue.mts';
 import {command, commandFingerprint} from '../../src/agent/repository/input-queue/preview-prepare/types.mts';
 import {prepareCommand} from '../../src/agent/repository/input-queue/queued-compaction/types.mts';
 import {prepareReceiptIdentity} from '../../src/data-interface/sql-immediate/queued-compaction.mts';
@@ -182,17 +182,16 @@ test('a package settles the submission, its grants and the receipt of a preparat
   test('a writing preparation reads trust and settles the queue check through the same participant', async t => {
     const f = await fixture(t);
     await writePackage(join(f.packages, PROVIDER), PROVIDER, [], {
-      agent: {submissionKinds: [{kind: 'manuscript', instructions: 'Synthetic document assistant.\n\n', check: 'read_action', prepare: 'write_action', lookup: 'read_action'}]},
+      agent: {submissionKinds: [{kind: 'workspace', instructions: 'Synthetic document assistant.\n\n', check: 'read_action', prepare: 'write_action', lookup: 'read_action'}]},
       participants: ['core.agent-sessions'], backend: BACKEND, statements: {}, operations: OPERATIONS,
     });
     const app = await start(t, f, 15_000), read = reads(app), write = writes(app);
     await app.core(`insert into agent_conversations (id, title) values ('${OWNED}', 'Synthetic conversation');`);
     // The conversation is bound to the resource, as a session of the kind is.
-    await app.core(`insert into agent_conversation_bindings (conversation_id, resource_kind, resource_id) values ('${OWNED}', 'manuscript', '10000000-0000-4000-8000-000000000c01');`);
+    await app.core(`insert into agent_conversation_bindings (conversation_id, resource_kind, resource_id) values ('${OWNED}', 'workspace', '10000000-0000-4000-8000-000000000c01');`);
     // The resource the trust record is about, with the record itself.
     const resource = '10000000-0000-4000-8000-000000000c01';
     await app.core(`insert into research_projects(id, title, summary, created_at) values ('project-c', 'Synthetic', '', 'now');`);
-    await app.core(`insert into manuscripts(id, project_id, title, root_path, created_at, updated_at) values ('${resource}', 'project-c', 'Synthetic document', 'main.tex', 'now', 'now');`);
     await app.core(`insert into agent_workspace_instruction_trust(resource_id, revision, granted, canonical_path, device, inode, updated_at) values ('${resource}', 1, 1, '/synthetic/workspace', '18446744073709551615', '42', 'now');`);
 
     // The state of the record, as the package matches it against the workspace identity it reads itself.
@@ -208,7 +207,7 @@ test('a package settles the submission, its grants and the receipt of a preparat
     // The parts of the record the package materializes merge with the host's frozen facts: a
     // workspace skill the package selected, with its prompt, rides beside the host's parts and
     // answers to the same validation a host-frozen record answers to.
-    const IDENTITY = {environment_id: 'manuscript:10000000-0000-4000-8000-000000000c01', source_id: '.agents/skills/review/SKILL.md', revision: 'r1'};
+    const IDENTITY = {environment_id: 'workspace:10000000-0000-4000-8000-000000000c01', source_id: '.agents/skills/review/SKILL.md', revision: 'r1'};
     const SKILL = {descriptor: {identity: IDENTITY, name: 'review', description: 'Review prose.', allow_implicit_invocation: false}, explicit: true};
     const PROMPT = {identity: IDENTITY, name: 'review', contents: 'Prompt body.'};
     const requestId = randomUUID();
@@ -240,9 +239,9 @@ test('a package settles the submission, its grants and the receipt of a preparat
     assert.equal((await stored(app)).submissions, 2) // the settled preparation and the merged record;
     assert.deepEqual(json(await read('materializeContext', {resourceId: resource, resources: [], phase: 'sample-context'})), {sources: []});
     await assert.rejects(() => read('materializeContext', {resourceId: resource, phase: 'sample-context',
-      resources: [{kind: 'manuscript', resourceId: resource, parts: [], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}]}), code('invalid_input'));
+      resources: [{kind: 'workspace', resourceId: resource, parts: [], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}]}), code('invalid_input'));
     assert.deepEqual(json(await read('materializeContext', {resourceId: resource, phase: 'sample-context',
-      resources: [{kind: 'paper', resourceId: '10000000-0000-4000-8000-000000000cf0', attachmentId: null, pageIndex: null}]})), {sources: []});
+      resources: [{kind: 'sourceItem', resourceId: '10000000-0000-4000-8000-000000000cf0', attachmentId: null, pageIndex: null}]})), {sources: []});
     await assert.rejects(() => read('materializeContext', {resourceId: resource, resources: 'everything'}), code('invalid_input'));
     await app.core(`insert into note_pages(id,title,created_at,updated_at) values ('${OWNED}','Original','now','now');`);
     const selected = {kind: 'note' as const, resourceId: OWNED}, identity = labelIdentity(selected);
@@ -266,13 +265,13 @@ test('a package settles the submission, its grants and the receipt of a preparat
   test("a writing preparation of one of the queue's families is admitted before its record and booked after it, under the identity of its receipt", async t => {
     const f = await fixture(t);
     await writePackage(join(f.packages, PROVIDER), PROVIDER, [], {
-      agent: {submissionKinds: [{kind: 'manuscript', instructions: 'Synthetic document assistant.\n\n', check: 'check_action', prepare: 'write_action', lookup: 'read_action'}]},
+      agent: {submissionKinds: [{kind: 'workspace', instructions: 'Synthetic document assistant.\n\n', check: 'check_action', prepare: 'write_action', lookup: 'read_action'}]},
       participants: ['core.agent-sessions'], backend: SCOPE_BACKEND, statements: {}, operations: [...OPERATIONS, ['check_action', 'read'] as const],
     });
     const app = await start(t, f, 15_000), read = reads(app), write = writes(app);
     const RESOURCE = '10000000-0000-4000-8000-000000000c02';
-    // The identity of the context a writing record assembles: the manuscript the conversation is bound to, as the command states it.
-    const MANUSCRIPT = {...IDENTITY, resourceId: RESOURCE};
+    // The identity of the context a workspace record assembles: the workspace the conversation is bound to, as the command states it.
+    const WORKSPACE = {...IDENTITY, resourceId: RESOURCE};
     /** The application's store, with the kinds the selected packages provide and the runner that asks them, as the application composes it. */
     const composed = async (opened: Application) => {
       const declared = (await Promise.all(opened.packages.map(item => opened.service.declaration(item.packageKey)))).filter(item => item !== undefined);
@@ -280,19 +279,19 @@ test('a package settles the submission, its grants and the receipt of a preparat
       return opened.store.withSessionKinds(kinds.providers ?? undefined);
     };
     const store = await composed(app);
-    /** A conversation bound to the manuscript, as the conversation of a writing session is. */
+    /** A conversation bound to the workspace, as the conversation of a workspace session is. */
     const bound = async (): Promise<string> => {
       const conversation = randomUUID();
       await app.core(`insert into agent_conversations (id, title) values ('${conversation}', 'Synthetic conversation');`);
-      await app.core(`insert into agent_conversation_bindings (conversation_id, resource_kind, resource_id) values ('${conversation}', 'manuscript', '${RESOURCE}');`);
+      await app.core(`insert into agent_conversation_bindings (conversation_id, resource_kind, resource_id) values ('${conversation}', 'workspace', '${RESOURCE}');`);
       return conversation;
     };
     /** A message queued for a conversation, as the application queues one. */
     const queued = async (conversation: string, text: string): Promise<{inputId: string; revision: bigint}> => {
       const service = () => WorkspaceSubmissionService.fromAppStore(store);
-      const before = (await writingQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, resourceId: RESOURCE})).queue;
+      const before = (await workspaceQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, resourceId: RESOURCE})).queue;
       const inputId = randomUUID();
-      const edited = await writingQueue.edit(service(), new writingQueue.EditRequest(conversation, RESOURCE, randomUUID(), before.revision, null, {type: 'add', inputId, text, userInput: []}));
+      const edited = await workspaceQueue.edit(service(), new workspaceQueue.EditRequest(conversation, RESOURCE, randomUUID(), before.revision, null, {type: 'add', inputId, text, userInput: []}));
       return {inputId, revision: edited.queue.revision};
     };
     /** What the queue keeps for a conversation: its records of a preparation, the frozen revision of a compaction, and its own revision. */
@@ -337,7 +336,7 @@ test('a package settles the submission, its grants and the receipt of a preparat
     const nothing = {submissions: 0, previews: 0, origins: 0, receipts: [], compactions: [], revision: current.toString(), sql: []};
     {
       const stated = preview(randomUUID(), first), id = randomUUID();
-      const record = (overrides: object, requestId = stated.requestId) => submission({identity: MANUSCRIPT, conversationId: conversation, requestId, ...part(stated), ...overrides});
+      const record = (overrides: object, requestId = stated.requestId) => submission({identity: WORKSPACE, conversationId: conversation, requestId, ...part(stated), ...overrides});
       // The stated command must be Core's encoding of what the record states; the receipt's identity must be the command's.
       await malformed(write('insertSubmission', record({queue: {...stated.queue, command: '{}'}}), id));
       await malformed(write('insertSubmission', record({fingerprint: 'b'.repeat(64)}), id));
@@ -357,20 +356,20 @@ test('a package settles the submission, its grants and the receipt of a preparat
     // 2. The queue admits the request before anything is written: the input must be the queue's head, at the revision the request expects.
     {
       const behind = {...preview(randomUUID(), second), host: hostOf('Explain after')};
-      await refused(write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: conversation, requestId: behind.requestId, ...part(behind), host: behind.host}), behind.requestId), 'conflict', 'queue-prepare', 'queue_refused', behind.requestId, 'Conflict');
+      await refused(write('insertSubmission', submission({identity: WORKSPACE, conversationId: conversation, requestId: behind.requestId, ...part(behind), host: behind.host}), behind.requestId), 'conflict', 'queue-prepare', 'queue_refused', behind.requestId, 'Conflict');
       const stale = preview(randomUUID(), first, current + 7n);
-      await refused(write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: conversation, requestId: stale.requestId, ...part(stale)}), stale.requestId), 'conflict', 'queue-prepare', 'queue_refused', stale.requestId, 'Conflict');
+      await refused(write('insertSubmission', submission({identity: WORKSPACE, conversationId: conversation, requestId: stale.requestId, ...part(stale)}), stale.requestId), 'conflict', 'queue-prepare', 'queue_refused', stale.requestId, 'Conflict');
       assert.deepEqual(await kept(store, conversation), nothing);
     }
     // The record's content is refused with the participant's own names, in a queue's family as in the ordinary one: at the caller's step, without the queue's answer. The caller states the refusal for the family it serves.
     {
       const empty = preview(randomUUID(), first);
-      await refused(write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: conversation, requestId: empty.requestId, ...part(empty), host: empty.host, context: []}), empty.requestId), 'invalid', 'sample-prepare', 'submission_empty', empty.requestId);
+      await refused(write('insertSubmission', submission({identity: WORKSPACE, conversationId: conversation, requestId: empty.requestId, ...part(empty), host: empty.host, context: []}), empty.requestId), 'invalid', 'sample-prepare', 'submission_empty', empty.requestId);
       assert.deepEqual(await kept(store, conversation), nothing);
     }
     // 3. The record and the queue's records of it: the submission's origin, the queue at its prepared head and the preview's claim, then the queue's receipt of the request with Core's frozen command.
     const stated = preview(randomUUID(), first);
-    assert.match(String(json(await write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: conversation, requestId: stated.requestId, ...part(stated), host: stated.host}), stated.requestId)).turnId), /^[0-9a-f-]{36}$/u);
+    assert.match(String(json(await write('insertSubmission', submission({identity: WORKSPACE, conversationId: conversation, requestId: stated.requestId, ...part(stated), host: stated.host}), stated.requestId)).turnId), /^[0-9a-f-]{36}$/u);
     assert.deepEqual(await kept(store, conversation), {submissions: 1, previews: 1, origins: 1, compactions: [],
       receipts: [{requestId: stated.requestId, command: stated.queue.command, preparing: first.inputId, revision: (current + 1n).toString()}],
       revision: (current + 1n).toString(), sql: []});
@@ -378,10 +377,10 @@ test('a package settles the submission, its grants and the receipt of a preparat
     current += 1n;
     {
       const again = preview(randomUUID(), first);
-      await refused(write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: conversation, requestId: again.requestId, ...part(again), host: again.host}), again.requestId), 'unavailable', 'queue-prepare', 'queue_refused', again.requestId, 'Busy');
+      await refused(write('insertSubmission', submission({identity: WORKSPACE, conversationId: conversation, requestId: again.requestId, ...part(again), host: again.host}), again.requestId), 'unavailable', 'queue-prepare', 'queue_refused', again.requestId, 'Busy');
       // The revision a request expects is the queue's: one it does not have is its conflict.
       const stale = preview(randomUUID(), first, current + 7n);
-      await refused(write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: conversation, requestId: stale.requestId, ...part(stale), host: stale.host}), stale.requestId), 'conflict', 'queue-prepare', 'queue_refused', stale.requestId, 'Conflict');
+      await refused(write('insertSubmission', submission({identity: WORKSPACE, conversationId: conversation, requestId: stale.requestId, ...part(stale), host: stale.host}), stale.requestId), 'conflict', 'queue-prepare', 'queue_refused', stale.requestId, 'Conflict');
     }
     // The receipt is written under the family's identity: the queue's own, not the ordinary preparation's.
     const settled = json(await write('recordReceipt', {operationId: stated.requestId, family: stated.family, version: stated.version, fingerprint: stated.fingerprint, phase: 'sample-prepare'}, randomUUID()));
@@ -400,20 +399,20 @@ test('a package settles the submission, its grants and the receipt of a preparat
     {
       const stated = compaction(randomUUID(), 0n);
       // The request must be the compaction's: the host's part with another text is the domain's invalid answer.
-      await refused(write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: later, requestId: stated.requestId, ...part(stated)}), stated.requestId), 'invalid', 'queue-prepare', 'queue_refused', stated.requestId, 'InvalidInput');
+      await refused(write('insertSubmission', submission({identity: WORKSPACE, conversationId: later, requestId: stated.requestId, ...part(stated)}), stated.requestId), 'invalid', 'queue-prepare', 'queue_refused', stated.requestId, 'InvalidInput');
       // A revision the conversation does not have is the queue's conflict, before anything is written.
       const stale = compaction(randomUUID(), 3n);
-      await refused(write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: later, requestId: stale.requestId, host: COMPACT_HOST, ...part(stale)}), stale.requestId), 'conflict', 'queue-prepare', 'queue_refused', stale.requestId, 'Conflict');
+      await refused(write('insertSubmission', submission({identity: WORKSPACE, conversationId: later, requestId: stale.requestId, host: COMPACT_HOST, ...part(stale)}), stale.requestId), 'conflict', 'queue-prepare', 'queue_refused', stale.requestId, 'Conflict');
       // A compaction names an earlier preparation of its input, or none; one it cannot name is refused.
       const named = compaction(randomUUID(), 0n, randomUUID());
-      await refused(write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: later, requestId: named.requestId, host: COMPACT_HOST, ...part(named)}), named.requestId), 'conflict', 'queue-prepare', 'queue_refused', named.requestId, 'Conflict');
+      await refused(write('insertSubmission', submission({identity: WORKSPACE, conversationId: later, requestId: named.requestId, host: COMPACT_HOST, ...part(named)}), named.requestId), 'conflict', 'queue-prepare', 'queue_refused', named.requestId, 'Conflict');
       // A previous request is the identifier of one, or none.
-      await malformed(write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: later, requestId: stated.requestId, family: stated.family, version: 1, fingerprint: stated.fingerprint,
+      await malformed(write('insertSubmission', submission({identity: WORKSPACE, conversationId: later, requestId: stated.requestId, family: stated.family, version: 1, fingerprint: stated.fingerprint,
         queue: {...stated.queue, previousRequestId: 0}}), randomUUID()));
       assert.deepEqual(await kept(store, later), {submissions: 0, previews: 0, origins: 0, receipts: [], compactions: [], revision: compact.revision.toString(), sql: []});
     }
     const compacted = compaction(randomUUID(), 0n);
-    assert.match(String(json(await write('insertSubmission', submission({identity: MANUSCRIPT, conversationId: later, requestId: compacted.requestId, host: COMPACT_HOST, ...part(compacted)}), compacted.requestId)).turnId), /^[0-9a-f-]{36}$/u);
+    assert.match(String(json(await write('insertSubmission', submission({identity: WORKSPACE, conversationId: later, requestId: compacted.requestId, host: COMPACT_HOST, ...part(compacted)}), compacted.requestId)).turnId), /^[0-9a-f-]{36}$/u);
     // The same records as a preview's, with the revision of the compaction frozen beside them.
     assert.deepEqual(await kept(store, later), {submissions: 1, previews: 1, origins: 1, compactions: [[compacted.requestId, '0']],
       receipts: [{requestId: compacted.requestId, command: compacted.queue.command, preparing: compact.inputId, revision: (compact.revision + 1n).toString()}],

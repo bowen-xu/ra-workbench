@@ -54,7 +54,7 @@ test('confirmed Core quit drains a started CPU producer before releasing the dat
   });
   const shutdown = async (): Promise<void> => {};
   const owners = {
-    sessions: {shutdown}, nativePreview: {shutdown}, literatureTrace: {shutdown}, browserConnector: {shutdown},
+    sessions: {shutdown}, nativePreview: {shutdown}, traceService: {shutdown}, browserConnector: {shutdown},
     store: {sharedAgentConnection: () => ({close: async () => {databaseClosed = true;}})},
   } as unknown as QuitOwners;
   const platform = {

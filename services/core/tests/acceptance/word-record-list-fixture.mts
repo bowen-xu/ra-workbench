@@ -90,8 +90,12 @@ export async function seedWordSource(profile: WordProfile, runtime: WordRuntime)
   await database(runtime.store, async db => {
     await db.run("insert into content_objects(sha256,relative_path,mime_type,byte_size,created_at) values(?1,?2,'application/octet-stream',?3,?4)",
       [HASH, HASH, content.length, at]);
-    await db.run("insert into bibliographic_items(id,item_type,title,created_at,updated_at) values(?1,'journalArticle','Synthetic word-list source',?2,?2)", [ITEM, at]);
-    await db.run("insert into attachments(id,item_id,content_sha256,display_name,attachment_kind,created_at) values(?1,?2,?3,'fixture.bin','other',?4)", [ATTACHMENT, ITEM, HASH, at]);
+    await db.exec('pragma foreign_keys=off;');
+    try {
+      await db.run("insert into attachments(id,item_id,content_sha256,display_name,attachment_kind,created_at) values(?1,?2,?3,'fixture.bin','other',?4)", [ATTACHMENT, ITEM, HASH, at]);
+    } finally {
+      await db.exec('pragma foreign_keys=on;');
+    }
   });
 }
 

@@ -27,7 +27,7 @@ for (const entry of ['agent/workspace-discard-commands.mts', 'agent/workspace-di
       const binding = new Confirmation(new Scope(id, id, id, id), id, id, 'a'.repeat(64));
       const confirmation = new DiscardConfirmation(id, binding, 'synthetic', 'b'.repeat(64));
       const preview = {schemaVersion: 1, confirmation, review: {schemaVersion: 1, binding, changes: []}};
-      const plainBinding = {scope: {conversationId: id, requestId: id, manuscriptId: id, contextSnapshotId: id}, turnId: id, leaseId: id, manifestHash: 'a'.repeat(64)};
+      const plainBinding = {scope: {conversationId: id, requestId: id, resourceId: id, contextSnapshotId: id}, turnId: id, leaseId: id, manifestHash: 'a'.repeat(64)};
       assert.deepEqual(JSON.parse(Buffer.from(PreviewSerde.encode(preview)).toString()), {
         schemaVersion: 1, confirmation: {operationId: id, binding: plainBinding, environmentId: 'synthetic', inventoryHash: 'b'.repeat(64)},
         review: {schemaVersion: 1, binding: plainBinding, changes: []},

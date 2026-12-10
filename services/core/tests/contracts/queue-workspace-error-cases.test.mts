@@ -11,7 +11,7 @@ import {materializationError} from '../../src/data-interface/sql-immediate/previ
 import {identity} from '../../src/data-interface/sql-immediate/preview-prepare.mts';
 import {workspaceAgentError} from '../../src/data-interface/sql-immediate/preview-cancel.mts';
 import {SqlImmediateFailure, SqlMutationError, diagnostic} from '../../src/data-interface/sql-immediate/types.mts';
-import {prepare, operation} from './queue-writing-boundaries-fixture.mts';
+import {prepare, operation} from './queue-workspace-boundaries-fixture.mts';
 const fence = {epoch: '10000000-0000-4000-8000-000000000010', position: 9007199254740993n};
 const wrap = (source: WorkspaceSubmissionError) => new PrepareError('Materialization', source);
 const convert = (source: WorkspaceSubmissionError) => materializationError(prepare, fence, wrap(source));

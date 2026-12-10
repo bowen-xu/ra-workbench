@@ -10,7 +10,7 @@ test('default storage and matrix diagnostics use all original HBS settlement nam
     assert.deepEqual(decodeJsonValue(StorageMutationDiagnosticSerde.encode({...base, outcome})), {phase: 'commit', outcome});
   }
 });
-test('concept algorithm instantiation retains statementFailed without extending the default outcome', () => {
+test('record algorithm instantiation retains statementFailed without extending the default outcome', () => {
   const algorithm = storageMutationDiagnosticSerde(StorageMutationOutcomeSerde);
   assert.deepEqual(decodeJsonValue(algorithm.encode({...base, outcome: 'statementFailed'})), {phase: 'commit', outcome: 'statementFailed'});
   assert.throws(() => StorageMutationDiagnosticSerde.decode(Buffer.from('{"phase":"commit","outcome":"statementFailed"}')));

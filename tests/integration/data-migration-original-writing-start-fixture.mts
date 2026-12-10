@@ -7,7 +7,7 @@ import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
 import type {Intent} from '../../services/core/src/agent/repository/workspace-start-inspection.mts';
 import type {WorkspaceStartInspection} from '../../services/core/src/data-interface/sql-immediate/workspace-start-status.mts';
 import {JournalCommand} from '../../services/core/src/data-interface/journal.mts';
-import type {WritingPreparationFixture} from './data-migration-original-writing-prepare-fixture.mts';
+import type {WritingPreparationFixture} from './data-migration-original-workspace-prepare-fixture.mts';
 import {totalChanges} from './data-migration-original-journal-recovery-fixture.mts';
 export function startIntent(f:WritingPreparationFixture,record:SubmissionRecord):Intent{return {conversation_id:record.conversation_id,resource_id:f.intent.manuscript(),request_id:record.request_id,context_snapshot_id:record.context_snapshot_id,model:structuredClone(record.input.model),compact_revision:f.intent.compactRevision};}
 export function startCause(value:WorkspaceStartInspection){assert.equal(value.kind,'unconfirmed');assert.equal(value.detail.phase,'writing-start-status');return value.detail.safeCause;}

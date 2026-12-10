@@ -1,4 +1,4 @@
-// Original agent/writing_resources/test_sources.rs at Workbench c54f796, cfg(test) only.
+// Test-only workspace resource source fixture.
 // AppStore.forTestDatabase loads this file lazily; production has no fixture dependency.
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -56,13 +56,15 @@ export function workspaceSource(): ExecutionWorkspaceSource {
       if (row === undefined || row.sha256 !== before.sha256 || BigInt(row.byte_size) !== before.byte_size) throw 'conflict';
     },
     registerCreated: async (connection, workspaceResource, path, actual) => {
-      await connection.run('insert into manuscript_files(manuscript_id,relative_path,file_kind,byte_size,sha256,modified_at) values(?1,?2,?3,?4,?5,\'now\')', [workspaceResource, path, fileKindPolicyIsTextPath(fileKinds(), path) ? 'tex' : 'other', actual.byte_size, actual.sha256]);
+      await ensureSampleWorkspaceFiles(connection);
+      await connection.run('insert into sample_workspace_files(workspace_id,relative_path,file_kind,byte_size,sha256,modified_at) values(?1,?2,?3,?4,?5,\'now\')', [workspaceResource, path, fileKindPolicyIsTextPath(fileKinds(), path) ? 'tex' : 'other', actual.byte_size, actual.sha256]);
     },
     updateRegistered: async (connection, workspaceResource, path, before, actual) => {
+      await ensureSampleWorkspaceFiles(connection);
       const row = await registeredRow(connection, workspaceResource, path);
       if (row === undefined || row.sha256 !== before.sha256 || row.byte_size !== before.byte_size) throw 'conflict';
-      if (actual === null) await connection.run('delete from manuscript_files where manuscript_id=?1 and relative_path=?2', [workspaceResource, path]);
-      else await connection.run('update manuscript_files set byte_size=?3,sha256=?4,modified_at=\'now\' where manuscript_id=?1 and relative_path=?2', [workspaceResource, path, actual.byte_size, actual.sha256]);
+      if (actual === null) await connection.run('delete from sample_workspace_files where workspace_id=?1 and relative_path=?2', [workspaceResource, path]);
+      else await connection.run('update sample_workspace_files set byte_size=?3,sha256=?4,modified_at=\'now\' where workspace_id=?1 and relative_path=?2', [workspaceResource, path, actual.byte_size, actual.sha256]);
     },
     readCheckpoint: async () => null};
 }
@@ -86,28 +88,32 @@ async function readSelected(connection: Connection, root: string, request: Works
       if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end > base.length) throw 'invalidInput';
       text = base.slice(start, end);
     }
-    output.push({sourceId: 'writing:' + createHash('sha256').update(`${request.resourceId}/${file.relativePath}`).digest('hex'),
-      kind: 'manuscript', resourceId: file.relativePath, revision: 'sha256:' + hash,
-      anchor: JSON.stringify({manuscriptId: request.resourceId, diskSha256: diskHash, bufferRevision, startUtf16: selection === null ? null : Number(selection.startUtf16), endUtf16: selection === null ? null : Number(selection.endUtf16)}), text});
+    output.push({sourceId: 'workspace:' + createHash('sha256').update(`${request.resourceId}/${file.relativePath}`).digest('hex'),
+      kind: 'workspace', resourceId: file.relativePath, revision: 'sha256:' + hash,
+      anchor: JSON.stringify({workspaceId: request.resourceId, diskSha256: diskHash, bufferRevision, startUtf16: selection === null ? null : Number(selection.startUtf16), endUtf16: selection === null ? null : Number(selection.endUtf16)}), text});
   }
   return output;
 }
 
+export async function ensureSampleWorkspaceFiles(connection: Connection): Promise<void> {
+  await connection.exec('create table if not exists sample_workspace_files(workspace_id text not null, relative_path text not null, file_kind text not null, byte_size integer not null, sha256 text not null, modified_at text not null, primary key(workspace_id, relative_path))');
+}
+
 async function registeredHash(connection: Connection, workspaceResource: string, path: string): Promise<string> {
   try {
-    const row = await connection.get('select sha256 from manuscript_files where manuscript_id=?1 and relative_path=?2 and file_kind in (\'tex\',\'bib\',\'style\')', [workspaceResource, path]);
+    const row = await connection.get('select sha256 from sample_workspace_files where workspace_id=?1 and relative_path=?2 and file_kind in (\'tex\',\'bib\',\'style\')', [workspaceResource, path]);
     if (typeof row?.sha256 !== 'string') throw new Error('missing');
     return row.sha256;
   } catch {throw 'unavailable';}
 }
 
 type RegisteredFile = {readonly relative_path: string; readonly kind: string; readonly byte_size: bigint; readonly sha256: string; readonly modified_at: string};
-async function registeredFiles(connection: Connection, workspaceResource: string): Promise<readonly {manuscriptId: string; relativePath: string; kind: string; sizeBytes: bigint; sha256: string; modifiedAt: string}[]> {
-  const rows = await connection.all('select relative_path,file_kind as kind,byte_size,sha256,modified_at from manuscript_files where manuscript_id=?1 order by relative_path', [workspaceResource]) as readonly RegisteredFile[];
-  return rows.map(row => ({manuscriptId: workspaceResource, relativePath: row.relative_path, kind: row.kind, sizeBytes: BigInt(row.byte_size), sha256: row.sha256, modifiedAt: row.modified_at}));
+async function registeredFiles(connection: Connection, workspaceResource: string): Promise<readonly {workspaceId: string; relativePath: string; kind: string; sizeBytes: bigint; sha256: string; modifiedAt: string}[]> {
+  const rows = await connection.all('select relative_path,file_kind as kind,byte_size,sha256,modified_at from sample_workspace_files where workspace_id=?1 order by relative_path', [workspaceResource]) as readonly RegisteredFile[];
+  return rows.map(row => ({workspaceId: workspaceResource, relativePath: row.relative_path, kind: row.kind, sizeBytes: BigInt(row.byte_size), sha256: row.sha256, modifiedAt: row.modified_at}));
 }
 async function registeredRow(connection: Connection, workspaceResource: string, path: string): Promise<RegisteredFile | undefined> {
-  return await connection.get('select relative_path,file_kind as kind,byte_size,sha256,modified_at from manuscript_files where manuscript_id=?1 and relative_path=?2', [workspaceResource, path]) as RegisteredFile | undefined;
+  return await connection.get('select relative_path,file_kind as kind,byte_size,sha256,modified_at from sample_workspace_files where workspace_id=?1 and relative_path=?2', [workspaceResource, path]) as RegisteredFile | undefined;
 }
 async function listHostFiles(connection: Connection, workspaceResource: string): Promise<readonly WorkspaceResourceFile[]> {
   try {

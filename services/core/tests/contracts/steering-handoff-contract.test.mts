@@ -39,7 +39,7 @@ test('handoff restores the original wire field order, fingerprint and shared Ste
 test('handoff decode retains original option defaults, u8 bounds and all scope variants', () => {
   const base = intent().encoded();
   assert.deepEqual(SteeringHandoffIntent.decode(base.replace('"expectedEpoch":null,', '').replace('"origin":null,', '').replace(',"userInput":[]', '')), intent());
-  for (const scope of [{kind: 'context'}, {kind: 'manuscript', manuscriptId: id(6)}, {kind: 'paper', paperId: 'doi:fixture'}, {kind: 'note', resourceId: id(7)}, {kind: 'readingNote', resourceId: id(8)}] as const) {
+  for (const scope of [{kind: 'context'}, {kind: 'workspace', resourceId: id(6)}, {kind: 'source', resourceId: 'id:fixture'}, {kind: 'note', resourceId: id(7)}, {kind: 'readingNote', resourceId: id(8)}] as const) {
     const encoded = base.replace('"scope":{"kind":"context"}', '"scope":' + JSON.stringify(scope)).replace('"queueIndex":0', '"queueIndex":255');
     const decoded = SteeringHandoffIntent.decode(encoded);
     assert.deepEqual(decoded.scope, scope); assert.equal(decoded.queueIndex, 255); assert.equal(decoded.encoded(), encoded);
@@ -53,7 +53,7 @@ test('handoff rejects malformed or duplicate fields using the original Serde con
     base.replace('"expectedRevision":0', '"expectedRevision":-1'), base.replace('"expectedRevision":0', '"expectedRevision":18446744073709551616'),
     base.replace('"expectedRevision":0', '"expectedRevision":0.0'), base.replace('"queueIndex":0', '"queueIndex":256'),
     base.replace('"queueIndex":0', '"queueIndex":0.0'), base.replace('"kind":"context"', '"kind":"context","extra":true'),
-    base.replace('"kind":"context"', '"kind":"manuscript"'), // A kind of any declared shape is taken since migration 245; one with a space in it is not of that shape.
+    base.replace('"kind":"context"', '"kind":"workspace"'), // A kind of any declared shape is taken since migration 245; one with a space in it is not of that shape.
     base.replace('"origin":null', '"origin":{"kind":"other kind","resourceId":"x"}'),
     base.replace('"userInput":[]', '"userInput":null'), base.replace('"text":"frozen"', '"text":"frozen","text":"frozen"'),
   ];

@@ -37,7 +37,7 @@ test('host authorization retains original refusal reasons and confirmed rollback
   assert.deepEqual(await agentListExecutionHosts(f.store), []);
   await assert.rejects(agentSetHostShellAuthorization(f.store, conversation, false), error => error === '对话授权范围无效');
   await f.sql.run('update agent_conversations set archived=0 where id=?1', conversation);
-  await f.sql.run("update agent_conversation_bindings set resource_kind='manuscript' where conversation_id=?1", conversation);
+  await f.sql.run("update agent_conversation_bindings set resource_kind='workspace' where conversation_id=?1", conversation);
   assert.deepEqual(await agentListExecutionHosts(f.store), []);
   await assert.rejects(agentSetHostShellAuthorization(f.store, conversation, true), error => error === '对话授权范围无效');
   assert.equal(f.sql.inTransaction, false);

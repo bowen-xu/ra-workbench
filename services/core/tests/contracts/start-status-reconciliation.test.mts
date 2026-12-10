@@ -14,7 +14,7 @@ import {integer} from '../../src/agent/repository/journal.mts';
 import {JournalCommand} from '../../src/data-interface/journal/command.mts';
 const workspaceResource = '10000000-0000-4000-8000-000000000009';
 const model = {providerId: 'fixture', modelId: 'synthetic', revision: null};
-function input(): SubmissionInput {return {text: 'frozen', userInput: [], skillInstructions: [], model, reasoningEffort: null, serviceTier: null, remoteCompactionV2: null, context: [{sourceId: 'manuscript', kind: 'manuscript', resourceId: workspaceResource, revision: 'synthetic:1', anchor: JSON.stringify({manuscriptId: workspaceResource}), text: 'synthetic manuscript'}], instructions: [], instructionConfigs: [], skills: []};}
+function input(): SubmissionInput {return {text: 'frozen', userInput: [], skillInstructions: [], model, reasoningEffort: null, serviceTier: null, remoteCompactionV2: null, context: [{sourceId: 'workspace', kind: 'workspace', resourceId: workspaceResource, revision: 'synthetic:1', anchor: JSON.stringify({workspaceId: workspaceResource}), text: 'synthetic workspace'}], instructions: [], instructionConfigs: [], skills: []};}
 async function stored(t: TestContext, queued = false) {
   const f = await fixture(t), id = randomUUID(); let record: SubmissionRecord;
   record = await f.database.withGuard(async guard => {
