@@ -290,7 +290,7 @@ test('a package settles the submission, its grants and the receipt of a preparat
     /** A message queued for a conversation, as the application queues one. */
     const queued = async (conversation: string, text: string): Promise<{inputId: string; revision: bigint}> => {
       const service = () => WorkspaceSubmissionService.fromAppStore(store);
-      const before = (await writingQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, manuscriptId: RESOURCE})).queue;
+      const before = (await writingQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, resourceId: RESOURCE})).queue;
       const inputId = randomUUID();
       const edited = await writingQueue.edit(service(), new writingQueue.EditRequest(conversation, RESOURCE, randomUUID(), before.revision, null, {type: 'add', inputId, text, userInput: []}));
       return {inputId, revision: edited.queue.revision};

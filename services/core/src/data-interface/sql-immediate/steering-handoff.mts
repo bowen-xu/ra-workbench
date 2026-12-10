@@ -51,8 +51,8 @@ export class SteeringHandoffIntent {
   }
   identity(): ReceiptIdentity {
     const nil = '00000000-0000-0000-0000-000000000000'; const scope = this.scope;
-    const validScope = scope.kind === 'context' || (scope.kind === 'manuscript' ? scope.manuscriptId !== nil
-      : scope.kind === 'paper' ? !!rustTrim(scope.paperId) && Buffer.byteLength(scope.paperId) <= 256 && !scope.paperId.includes('\0') : scope.resourceId !== nil);
+    const validScope = !('resourceId' in scope) || (scope.kind === 'workspace' || scope.kind === 'note' || scope.kind === 'readingNote'
+      ? scope.resourceId !== nil : !!rustTrim(scope.resourceId) && Buffer.byteLength(scope.resourceId) <= 256 && !scope.resourceId.includes('\0'));
     let validInput = true; try {validateSteeringInput(this.input());} catch {validInput = false;}
     if (this.operationId === nil || this.queueInputId === nil || this.expectedEpoch === nil || this.expectedRevision >= 9007199254740991n || !validScope || !validInput) throw new SqlImmediateFailure('Invalid', SqlImmediateDiagnostic.forOperation(this.operationId, undefined, 'steering-handoff-validate', 'invalid_handoff_intent'));
     let bytes; try {bytes = encodeJsonValue([FAMILY, 1n, this.wire()]);}

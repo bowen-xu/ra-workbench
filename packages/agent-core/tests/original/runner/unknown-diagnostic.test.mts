@@ -65,7 +65,7 @@ test('child_tracking_identity_survives_terminal_history_replay', {timeout: 2000}
 test('longest_safe_unknown_still_commits_a_recovery_terminal_without_resampling', {timeout: 2000}, async () => {
   const id = 'c'.repeat(MAX_EVENT_NAME_CHARS), scoped = `${uuid(5)}:${id}:file:127`;
   const detail = {code: 'C'.repeat(101), phase: 'p'.repeat(101), safeCause: 's'.repeat(101), conversationId: uuid(1), requestId: uuid(5), turnId: uuid(2), contextSnapshotId: uuid(3),
-    manuscriptId: uuid(6), leaseId: uuid(7), resultId: uuid(8), callId: id, callRequestId: scoped, targetRequestId: scoped, journalRequestId: scoped, sqliteCode: 'q'.repeat(101), sqliteExtendedCode: 2147483647n};
+    resourceId: uuid(6), leaseId: uuid(7), resultId: uuid(8), callId: id, callRequestId: scoped, targetRequestId: scoped, journalRequestId: scoped, sqliteCode: 'q'.repeat(101), sqliteExtendedCode: 2147483647n};
   const summary = errorValue(await runUnknown(detail)); assert.equal(summary.identifiersOmitted, true);
   for (const [key, value] of Object.entries(detail)) if (['callId', 'targetRequestId', 'callRequestId', 'journalRequestId'].includes(key)) assert.equal(summary[key], undefined); else assert.equal(summary[key], value);
 });

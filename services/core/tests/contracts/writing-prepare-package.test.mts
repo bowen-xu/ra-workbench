@@ -317,7 +317,7 @@ test("a failure of Core's own steps of a routed preparation of a queue family is
 /** A message queued for a conversation of the fixture, as the application queues one. */
 async function enqueue(f: Fixture, conversation: string, text: string): Promise<{inputId: string; revision: bigint}> {
   const service = () => WorkspaceSubmissionService.fromAppStore(f.store);
-  const before = (await writingQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, manuscriptId: f.workspaceResource})).queue;
+  const before = (await writingQueue.agentReadWorkspaceInputQueue(service(), {conversationId: conversation, resourceId: f.workspaceResource})).queue;
   const inputId = v4();
   const edited = await writingQueue.edit(service(), new writingQueue.EditRequest(conversation, f.workspaceResource, v4(), before.revision, null, {type: 'add', inputId, text, userInput: []}));
   return {inputId, revision: edited.queue.revision};

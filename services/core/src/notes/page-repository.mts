@@ -18,11 +18,11 @@ export async function pageFrom(connection: Connection, id: string): Promise<Note
   const row = await connection.get(`select id, title, parent_page_id, position, status, is_favorite, revision,
                     schema_version, created_at, updated_at, trashed_at,
                     (select target_id from note_links where source_page_id = note_pages.id
-                     and source_block_id is null and target_kind = 'paper'
-                     and relation_type = 'derived_from' order by created_at, id limit 1) as literature_paper_id
+                     and source_block_id is null and target_kind not in ('note_page', 'reading_note', 'claim')
+                     and relation_type = 'derived_from' order by created_at, id limit 1) as source_item_id
              from note_pages where id = ?1`, [id]) as SqlRow | undefined;
   if (row === undefined) throw new NotesError('NotFound');
-  return {id: readText(row, 'id'), title: readText(row, 'title'), literaturePaperId: readOptionalText(row, 'literature_paper_id'),
+  return {id: readText(row, 'id'), title: readText(row, 'title'), sourceItemId: readOptionalText(row, 'source_item_id'),
     parentPageId: readOptionalText(row, 'parent_page_id'), position: readInteger(row, 'position'), status: readText(row, 'status'),
     isFavorite: readBoolean(row, 'is_favorite'), revision: readInteger(row, 'revision'), schemaVersion: readInteger(row, 'schema_version'),
     projectIds: await stringList(connection, 'select project_id from project_note_pages where page_id = ?1 order by project_id', id),

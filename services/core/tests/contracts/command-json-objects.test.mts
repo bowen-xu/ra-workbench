@@ -35,7 +35,7 @@ test('all queue host responses retain the original flat wire, optional fields an
   assert.deepEqual(queueStateWire(queue), expected);
   const before = structuredClone(queue), scope = {kind: 'readingNote', resourceId: conversation} as const;
   assert.deepEqual(decodeJsonValue(NoteQueueSerde.encode({scope, queue})), {scope, ...expected});
-  assert.deepEqual(decodeJsonValue(WritingQueueSerde.encode({manuscriptId: conversation, queue})), {manuscriptId: conversation, ...expected});
+  assert.deepEqual(decodeJsonValue(WritingQueueSerde.encode({resourceId: conversation, queue})), {resourceId: conversation, ...expected});
   assert.deepEqual(queue, before);
 });
 
@@ -69,7 +69,7 @@ test('discard recovery preserves flat confirmation fields, exact schema and pend
   for (const status of ['pending', 'complete'] as const) {
     const wire = decodeJsonValue(RecoverySerde.encode({schemaVersion: 1, confirmation, state: status}));
     assert.deepEqual(wire, {schemaVersion: 1, operationId: operation, binding: {
-      scope: {conversationId: conversation, requestId: request, manuscriptId: conversation, contextSnapshotId: context},
+      scope: {conversationId: conversation, requestId: request, resourceId: conversation, contextSnapshotId: context},
       turnId: turn, leaseId: input, manifestHash: 'a'.repeat(64),
     }, environmentId: 'synthetic', inventoryHash: 'b'.repeat(64), state: status});
   }

@@ -1,6 +1,6 @@
 // Original no-follow absence observation: an unregistered file/link/directory still conflicts.
 import koffi from 'koffi';
-import {validateRelativePath} from '@research-assistant/workbench-backend-sdk';
+import {validateRelativePath} from '../../scoped-text-files/path.mts';
 import {Directory} from '../instructions/directory.mts';
 import {normalComponents} from '../instructions.mts';
 import {isWorkspaceContextError} from '../workspace-context.mts';

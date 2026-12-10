@@ -18,7 +18,7 @@ export interface Fields {
   readonly "childArchiveIntentVersion": (number | null);
   readonly "childArchiveOperationId": (string | null);
   readonly "childArchiveExpectedWatermark": (bigint | null);
-  readonly "manuscriptId": (string | null);
+  readonly "resourceId": (string | null);
   readonly "leaseId": (string | null);
   readonly "resultId": (string | null);
   readonly "callId": (string | null);
@@ -44,7 +44,7 @@ export const FieldsSerde = defineSerde<Fields>({kind:'struct',denyUnknown:true,f
   "childArchiveIntentVersion": {shape: {kind: 'option', item: {kind: 'u8'}}, skipNone: true, default: null},
   "childArchiveOperationId": {shape: {kind: 'option', item: {kind:'uuid'}}, skipNone: true, default: null},
   "childArchiveExpectedWatermark": {shape: {kind: 'option', item: {kind: 'u64'}}, skipNone: true, default: null},
-  "manuscriptId": {shape: {kind: 'option', item: {kind:'uuid'}}, skipNone: true, default: null},
+  "resourceId": {shape: {kind: 'option', item: {kind:'uuid'}}, skipNone: true, default: null},
   "leaseId": {shape: {kind: 'option', item: {kind:'uuid'}}, skipNone: true, default: null},
   "resultId": {shape: {kind: 'option', item: {kind:'uuid'}}, skipNone: true, default: null},
   "callId": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true, default: null},

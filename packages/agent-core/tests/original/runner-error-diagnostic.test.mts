@@ -17,7 +17,7 @@ function diagnostic(): Value {
 test('closed_diagnostic_preserves_only_known_identity_and_safe_driver_evidence', () => {
   const value = diagnostic(), decoded = ToolOutcomeDiagnostic.tryFromValue(value); assert.deepEqual(decoded.toValue(), value); assert.deepEqual(displayed(decoded), value);
   const compile = {code: 'WORKSPACE_COMPILE_CLEANUP_REQUIRED', phase: 'compile-output-cleanup', safeCause: 'ephemeral_output_cleanup_unconfirmed',
-    conversationId: uuid(1), requestId: uuid(0xabcd).toUpperCase(), turnId: uuid(3), contextSnapshotId: uuid(4), manuscriptId: uuid(5), leaseId: uuid(6), resultId: uuid(7)};
+    conversationId: uuid(1), requestId: uuid(0xabcd).toUpperCase(), turnId: uuid(3), contextSnapshotId: uuid(4), resourceId: uuid(5), leaseId: uuid(6), resultId: uuid(7)};
   const canonical = ToolOutcomeDiagnostic.tryFromValue(compile).toValue(); assert.ok(isOriginalJsonObject(canonical));
   assert.equal(canonical.requestId, uuid(0xabcd)); assert.equal(Object.hasOwn(canonical, 'epoch'), false); assert.equal(Object.hasOwn(canonical, 'sqlFence'), false);
 });
@@ -50,7 +50,7 @@ test('unsafe_additional_fields_and_identifiers_cannot_enter_the_error_payload', 
   for (const key of ['code', 'phase', 'safeCause', 'sqliteCode', 'callId', 'callRequestId', 'targetRequestId', 'journalRequestId']) {
     for (const invalid of ['', 'private body', 'Authorization: Bearer secret', '{"body":"private"}', 'line\nprivate', '中文']) assert.throws(() => ToolOutcomeDiagnostic.tryFromValue({...diagnostic(), [key]: invalid}));
   }
-  for (const key of ['conversationId', 'requestId', 'turnId', 'contextSnapshotId', 'manuscriptId', 'leaseId', 'resultId']) {
+  for (const key of ['conversationId', 'requestId', 'turnId', 'contextSnapshotId', 'resourceId', 'leaseId', 'resultId']) {
     for (const invalid of ['private body', uuid(0), 5n]) assert.throws(() => ToolOutcomeDiagnostic.tryFromValue({...diagnostic(), [key]: invalid}));
   }
   for (const invalid of [-1n, 2147483648n, 0.5, '1811']) assert.throws(() => ToolOutcomeDiagnostic.tryFromValue({...diagnostic(), sqliteExtendedCode: invalid}));
@@ -65,7 +65,7 @@ test('individual_and_total_byte_limits_allow_original_scoped_call_keys', () => {
 });
 function longestRequiredFields(): Value {
   return {code: 'c'.repeat(101), phase: 'p'.repeat(101), safeCause: 's'.repeat(101), conversationId: uuid(1), requestId: uuid(2), turnId: uuid(3), contextSnapshotId: uuid(4),
-    manuscriptId: uuid(5), leaseId: uuid(6), resultId: uuid(7), sqliteCode: 'q'.repeat(101), sqliteExtendedCode: 2147483647n};
+    resourceId: uuid(5), leaseId: uuid(6), resultId: uuid(7), sqliteCode: 'q'.repeat(101), sqliteExtendedCode: 2147483647n};
 }
 test('display_keeps_every_required_fact_and_marks_whole_identifiers_omitted', () => {
   const required = longestRequiredFields(), full = {...required}; for (const key of opaque) full[key] = 'a'.repeat(1024);

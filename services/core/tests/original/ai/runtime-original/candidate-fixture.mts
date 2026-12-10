@@ -38,7 +38,7 @@ export async function database() {const connection = await openFixtureConnection
 export function selectionDraft(anchorId: string): MutableDto<AiTaskSpecDraft> {
   return {taskKind: 'selection_explanation', providerId: 'fixture-generation', modelSelection: null, userGoal: '解释选区概念', pipelineVersion: 'selection-runtime-v1', promptVersion: 'selection-quote-first-v1',
     outputSchemaVersion: 1n, maxInputTokens: 4096n, maxOutputTokens: 1024n, timeoutMs: 5000n, scopeItems: [{itemKind: 'anchor', objectId: anchorId, parentObjectId: null, contentSha256: null, objectRevision: null}],
-    overviewFields: [], overviewProfileSelectionRevision: null, paperTemplateRef: null, suggestionCandidateKind: null, matrixSynthesisContext: null,
+    overviewFields: [], overviewProfileSelectionRevision: null, templateRef: null, suggestionCandidateKind: null, matrixSynthesisContext: null,
     baseCandidateId: null, baseCandidateRevision: null, confirmedScopeHash: null, cloudConsentVersion: null};
 }
 export async function preview(db: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft) {

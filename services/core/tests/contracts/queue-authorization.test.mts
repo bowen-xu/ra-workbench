@@ -49,26 +49,26 @@ test('context queue authorization rejects archived conversations and manuscript 
   await closed(authorize(db, intent({kind: 'context'})));
 });
 
-test('manuscript queue authorization binds the exact resource identity; the resource itself is not looked up', async t => {
+test('workspace queue authorization binds the exact resource identity; the resource itself is not looked up', async t => {
   // Since the fourth step of plan 5.18 the package that provides the kind confirms, before the operation, that the
   // resource may still host a session (exercised with the package in its own repository); the transaction keeps the binding.
   const {db, resource, intent, bind} = await fixture(t);
-  await bind('manuscript');
-  await authorize(db, intent({kind: 'manuscript', manuscriptId: resource}));
-  await closed(authorize(db, intent({kind: 'manuscript', manuscriptId: randomUUID()})));
+  await bind('workspace');
+  await authorize(db, intent({kind: 'workspace', resourceId: resource}));
+  await closed(authorize(db, intent({kind: 'workspace', resourceId: randomUUID()})));
   await db.run('delete from agent_conversation_bindings');
-  await closed(authorize(db, intent({kind: 'manuscript', manuscriptId: resource})));
+  await closed(authorize(db, intent({kind: 'workspace', resourceId: resource})));
 });
 
 // The item's own state is not Core's decision: the package that provides the kind
 // confirms it before the edit (`reading-scope.test.mts`).
-test('paper queue authorization rejects missing resources and archived conversations', async t => {
+test('source queue authorization rejects missing resources and archived conversations', async t => {
   const {db, conversation, resource, intent, bind} = await fixture(t);
-  await bind('paper');
-  await authorize(db, intent({kind: 'paper', paperId: resource}));
-  await closed(authorize(db, intent({kind: 'paper', paperId: randomUUID()})));
+  await bind('source');
+  await authorize(db, intent({kind: 'source', resourceId: resource}));
+  await closed(authorize(db, intent({kind: 'source', resourceId: randomUUID()})));
   await db.run('update agent_conversations set archived=1 where id=?1', [conversation]);
-  await closed(authorize(db, intent({kind: 'paper', paperId: resource})));
+  await closed(authorize(db, intent({kind: 'source', resourceId: resource})));
 });
 test('ordinary note queue authorization excludes reading-note pages and inactive owners', async t => {
   const {db, resource, intent, bind} = await fixture(t);

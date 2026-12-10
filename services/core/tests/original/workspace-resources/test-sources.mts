@@ -3,7 +3,19 @@
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {readTextFile} from '../../../src/scoped-text-files/legacy.mts';
-import {FileKindPolicyV1Serde,fileKindPolicyIsTextPath,type FileKindPolicyV1} from '@research-assistant/workbench-backend-sdk/writing-file';
+interface FileKindPolicyV1 {
+  readonly formatVersion: number;
+  readonly kinds: Readonly<Record<string, string>>;
+  readonly textKinds: readonly string[];
+  readonly fallbackKind: string;
+}
+function fileKindPolicyIsTextPath(policyValue: FileKindPolicyV1, relativePath: string): boolean {
+  const name = relativePath.split('/').at(-1) ?? '';
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  const kind = policyValue.kinds[ext] ?? policyValue.fallbackKind;
+  return policyValue.textKinds.includes(kind);
+}
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import type {WorkspaceContextRequest,WorkspaceContextSource} from '../../../src/agent/workspace-context.mts';
 import type {FileVersion,WorkspaceIdentity} from '@research-assistant/agent-core/workspace';
@@ -15,7 +27,7 @@ import type {Connection} from '../../../src/storage/connection.mts';
 const fixture = (name: string) => new URL('../resources/context-resources-v1/project_role/' + name, import.meta.url);
 let policy: FileKindPolicyV1 | undefined;
 function fileKinds(): FileKindPolicyV1 {
-  return policy ??= FileKindPolicyV1Serde.decode(readFileSync(fixture('project-file-kinds.v1.json')));
+  return policy ??= JSON.parse(readFileSync(fixture('project-file-kinds.v1.json'), 'utf8')) as FileKindPolicyV1;
 }
 export function source(): WorkspaceResourceSource {
   return {sourceDirectory, isTextPath: path => fileKindPolicyIsTextPath(fileKinds(), path), listHostFiles, listTextPaths};

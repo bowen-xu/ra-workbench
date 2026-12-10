@@ -28,7 +28,7 @@ export class TestDirectory implements AsyncDisposable {
 }
 export function diagnosticDraft(providerId: string): MutableDto<AiTaskSpecDraft> {return copyDto<AiTaskSpecDraft>({taskKind: 'provider_diagnostic', providerId, modelSelection: null, userGoal: '',
   pipelineVersion: 'diagnostic-v1', promptVersion: 'diagnostic-v1', outputSchemaVersion: 1n, maxInputTokens: 128n, maxOutputTokens: 64n, timeoutMs: 5000n,
-  scopeItems: [], overviewFields: [], overviewProfileSelectionRevision: null, paperTemplateRef: null, suggestionCandidateKind: null, matrixSynthesisContext: null,
+  scopeItems: [], overviewFields: [], overviewProfileSelectionRevision: null, templateRef: null, suggestionCandidateKind: null, matrixSynthesisContext: null,
   baseCandidateId: null, baseCandidateRevision: null, confirmedScopeHash: null, cloudConsentVersion: null});}
 export function savedDraft(settings: AiProviderSettings): AiProviderSettingsDraft {return {providerId: settings.providerId, enabled: settings.enabled, baseUrl: settings.baseUrl,
   region: settings.region, modelId: settings.modelId, thinkingMode: settings.thinkingMode, timeoutMs: settings.timeoutMs};}

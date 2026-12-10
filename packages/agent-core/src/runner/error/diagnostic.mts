@@ -33,7 +33,7 @@ export class ToolOutcomeDiagnostic {
     try {fields = FieldsSerde.decode(encoded(value));} catch {return invalid();}
     const uuids = [fields.conversationId, fields.requestId, fields.turnId, fields.operationId, fields.contextSnapshotId,
       fields.childConversationId, fields.childTurnId, fields.childContextSnapshotId, fields.childArchiveOperationId,
-      fields.manuscriptId, fields.leaseId, fields.resultId];
+      fields.resourceId, fields.leaseId, fields.resultId];
     const archive = [fields.childArchiveIntentVersion, fields.childArchiveOperationId, fields.childArchiveExpectedWatermark];
     const validArchive = archive.every(item => item === null) || fields.childArchiveIntentVersion === 1 && fields.childArchiveOperationId !== null
       && fields.childArchiveExpectedWatermark !== null && fields.childArchiveExpectedWatermark <= 9_007_199_254_740_991n

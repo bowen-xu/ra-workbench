@@ -67,19 +67,18 @@ test('structured input encoding failures retain operation identity and the exist
 });
 
 test('queue add lowering replaces caller origin with the original scope owner', () => {
-  const scopes: QueueEditScope[] = [{kind: 'context'}, {kind: 'manuscript', manuscriptId: request},
-    {kind: 'paper', paperId: 'paper'}, {kind: 'note', resourceId: request}, {kind: 'readingNote', resourceId: request}];
+  const scopes: QueueEditScope[] = [{kind: 'context'}, {kind: 'workspace', resourceId: request},
+    {kind: 'source', resourceId: 'source-1'}, {kind: 'note', resourceId: request}, {kind: 'readingNote', resourceId: request}];
   for (const scope of scopes) {
     const edit = add();
     assert.equal(edit.kind, 'add');
     if (edit.kind !== 'add') throw new Error('fixture must be an add');
-    const forged: QueueEdit = {...edit, input: {...edit.input, origin: {kind: 'paper', resourceId: 'forged'}}};
+    const forged: QueueEdit = {...edit, input: {...edit.input, origin: {kind: 'source', resourceId: 'forged'}}};
     const lowered = new QueueEditIntent(conversation, request, 7n, null, scope, forged).lowered();
     assert.equal(lowered.kind, 'add');
     if (lowered.kind !== 'add') throw new Error('lowered edit must remain an add');
-    const expected = scope.kind === 'context' ? null : {kind: scope.kind,
-      resourceId: scope.kind === 'manuscript' ? scope.manuscriptId : scope.kind === 'paper' ? scope.paperId : scope.resourceId};
+    const expected = 'resourceId' in scope ? {kind: scope.kind, resourceId: scope.resourceId} : null;
     assert.deepEqual(lowered.input.origin, expected);
-    assert.deepEqual(forged.input.origin, {kind: 'paper', resourceId: 'forged'});
+    assert.deepEqual(forged.input.origin, {kind: 'source', resourceId: 'forged'});
   }
 });

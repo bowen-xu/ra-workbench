@@ -9,7 +9,7 @@ const NoteDocumentSerde = note_document.NoteDocumentSerde;
 export interface NotePage {
   readonly "id": string;
   readonly "title": string;
-  readonly "literaturePaperId": (string | null);
+  readonly "sourceItemId": (string | null);
   readonly "parentPageId": (string | null);
   readonly "position": bigint;
   readonly "status": string;
@@ -26,7 +26,7 @@ export interface NotePage {
 export const NotePageSerde = defineSerde<NotePage>({kind:'struct',denyUnknown:false,fields:{
   "id": {shape: {kind: 'string'}},
   "title": {shape: {kind: 'string'}},
-  "literaturePaperId": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
+  "sourceItemId": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "parentPageId": {shape: {kind: 'option', item: {kind: 'string'}}, skipNone: true},
   "position": {shape: {kind: 'i64'}},
   "status": {shape: {kind: 'string'}},

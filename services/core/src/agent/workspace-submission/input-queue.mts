@@ -25,7 +25,7 @@ export async function readInputQueue(self: WorkspaceSubmissionService, workspace
 }
 export async function editInputQueueIntent(self: WorkspaceSubmissionService, intent: QueueEditIntent) {
   intent = intent.clone();
-  if (['prepare', 'release', 'admitted'].includes(intent.edit.kind) || intent.scope.kind !== 'manuscript')
+  if (['prepare', 'release', 'admitted'].includes(intent.edit.kind) || intent.scope.kind !== 'workspace')
     throw new QueueEditFailure('Domain', inputQueue.Error.fromQueue(new QueueError('Invalid')));
   const database = self.store.sharedAgentConnection();
   try {

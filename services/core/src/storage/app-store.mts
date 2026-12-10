@@ -215,8 +215,8 @@ export class AppStore {
     await yieldImmediate();
     return runCpuTask(task, signal);
   }
-  notifyStructuredResourceChanged(resourceId: string, paperId: string | null = null): void {
-    this.emitNotification('research-assistant:structured-resource-changed', {resourceId, paperId: paperId ?? null});
+  notifyStructuredResourceChanged(resourceId: string, ownerId: string | null = null): void {
+    this.emitNotification('research-assistant:structured-resource-changed', {resourceId, ownerId: ownerId ?? null});
   }
   notifyAgentActivityChanged(): void {this.emitNotification('research-assistant:agent-activity-changed', null);}
   notifyAgentSubtasksChanged(parent?: string): void {this.emitNotification('research-assistant:agent-subtasks-changed', parent ? {parentConversationId: parent} : {});}
