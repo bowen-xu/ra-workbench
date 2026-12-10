@@ -48,7 +48,7 @@ async function prepareContextAttempt(database: Database, command: ContextPrepare
         }
         throw Flow.original(prepareError(command, fence, cause.original));
       }
-      if (cause.kind === 'Writing') {
+      if (cause.kind === 'Workspace') {
         if (!(cause.original instanceof Flow)) throw cause.original;
         throw cause.original.mapError((error: unknown) => {
           if (!isWorkspaceContextError(error)) throw error;

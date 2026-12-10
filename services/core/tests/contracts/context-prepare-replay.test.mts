@@ -123,8 +123,8 @@ test('legacy queue admission stays a candidate until the original task settlemen
 for (const [kind, classification, reason] of [
   ['InvalidInput', 'Invalid', 'context_prepare_invalid_input'], ['ConversationUnavailable', 'Invalid', 'context_prepare_conversation_unavailable'],
   ['SourceUnavailable', 'Unavailable', 'context_prepare_source_unavailable'], ['NoteTextViewUnstable', 'Unavailable', 'MODEL_NOTE_TEXT_VIEW_UNSTABLE'],
-  ['PaperNotIndexed', 'Unavailable', 'context_prepare_paper_not_indexed'], ['PaperNotParsed', 'Unavailable', 'context_prepare_paper_not_parsed'],
-  ['PaperParseFailed', 'Unavailable', 'context_prepare_paper_parse_failed'], ['Budget', 'Invalid', 'context_prepare_budget'],
+  ['SourceNotIndexed', 'Unavailable', 'context_prepare_source_not_indexed'], ['SourceNotParsed', 'Unavailable', 'context_prepare_source_not_parsed'],
+  ['SourceParseFailed', 'Unavailable', 'context_prepare_source_parse_failed'], ['Budget', 'Invalid', 'context_prepare_budget'],
   ['ModelUnavailable', 'Unavailable', 'context_prepare_model_unavailable'], ['ConfirmationMismatch', 'Conflict', 'context_prepare_confirmation_mismatch'],
   ['Unavailable', 'Unavailable', 'context_prepare_unavailable'], ['NativeCatalogUnavailable', 'Unavailable', 'context_prepare_unavailable'],
   ['TaskObservationUnavailable', 'Unavailable', 'context_prepare_task_observation_unavailable'],
@@ -133,9 +133,9 @@ for (const [kind, classification, reason] of [
   assert.equal(error.kind, classification); assert.equal(error.diagnostic()?.safeCause, reason); assert.equal(error.diagnostic()?.operationId, operation); assert.equal(error.diagnostic()?.sqlFence, fence.position.toString());
 });
 
-for (const [writing, expected] of [['invalidInput', 'Invalid'], ['conflict', 'Conflict'], ['unavailable', 'Unavailable'], ['budget', 'Invalid']] as const) test(`writing materialization ${writing} retains the original context failure through SQL rollback`, async t => {
+for (const [workspace, expected] of [['invalidInput', 'Invalid'], ['conflict', 'Conflict'], ['unavailable', 'Unavailable'], ['budget', 'Invalid']] as const) test(`workspace materialization ${workspace} retains the original context failure through SQL rollback`, async t => {
   const f = await fixture(t), {MaterializationError} = await import('../../src/agent/context-session/sources.mts'), {Flow} = await import('../../src/ai/structured-resource-validation/flow.mts');
-  t.mock.method(f.store, 'workspaceResourceSource', () => {throw new MaterializationError('Writing', Flow.original(writing));});
+  t.mock.method(f.store, 'workspaceResourceSource', () => {throw new MaterializationError('Workspace', Flow.original(workspace));});
   await assert.rejects(prepareContextOwned(f.database, intent(), f.source), cause => cause instanceof SqlImmediateFailure && cause.kind === expected);
   assert.equal(f.sql.inTransaction, false); await f.database.withGuard(async () => {});
 });

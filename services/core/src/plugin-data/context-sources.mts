@@ -3,7 +3,7 @@
  * needs the current content of a source whose kind a package provides, Core asks
  * the package's declared read operation instead of reading the source itself. */
 import type {PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
-import {RESOURCE_KINDS, type ResourceKind} from '../agent/context-session/sources/contracts.mts';
+import {isValidResourceKind, type ResourceKind} from '../agent/context-session/sources/contracts.mts';
 
 export interface PluginContextSource {
   readonly kind: ResourceKind;
@@ -47,12 +47,12 @@ const exact = (value: Readonly<Record<string, unknown>>, fields: readonly string
 export function decodeContextSources(value: unknown, operations: readonly PluginDataOperation[], hasBackend: boolean, fail: (field: string) => never): readonly PluginContextSource[] {
   if (value === undefined) return [];
   // There are as many entries at most as there are kinds, one for each.
-  if (!Array.isArray(value) || value.length === 0 || value.length > RESOURCE_KINDS.length || !hasBackend) return fail('agent.contextSources');
+  if (!Array.isArray(value) || value.length === 0 || value.length > 64 || !hasBackend) return fail('agent.contextSources');
   const kinds = new Set<string>();
   return value.map((item, index) => {
     const field = `agent.contextSources[${index}]`;
     if (!object(item) || !exact(item, ['kind', 'operation', 'directory', 'search', 'label', 'inventory', 'memberOwner', 'noteOwners', 'descriptor', 'ownerNotes', 'structuredView'])) return fail(field);
-    if (typeof item.kind !== 'string' || !RESOURCE_KINDS.includes(item.kind as ResourceKind) || kinds.has(item.kind)) return fail(`${field}.kind`);
+    if (!isValidResourceKind(item.kind) || kinds.has(item.kind)) return fail(`${field}.kind`);
     // The content read or a question must be present: a bare kind answers nothing.
     if (item.operation === undefined && item.directory === undefined && item.search === undefined && item.label === undefined && item.inventory === undefined && item.memberOwner === undefined && item.noteOwners === undefined && item.descriptor === undefined && item.ownerNotes === undefined && item.structuredView === undefined) return fail(`${field}.operation`);
     kinds.add(item.kind);

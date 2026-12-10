@@ -4,7 +4,7 @@
 import {rustTrim} from '@research-assistant/agent-core/primitives';
 import type {AppStore} from '../../storage/index.mts';
 import {Error} from './error.mts';
-import {RESOURCE_KINDS, type Resource} from './sources/contracts.mts';
+import type {Resource} from './sources/contracts.mts';
 
 export interface SourceDescriptor {
   readonly memberId: string;
@@ -21,7 +21,7 @@ export function descriptorKey(kind: string, resourceId: string, memberId: string
 
 export function hasDescriptorProvider(store: AppStore): boolean {
   const providers = store.contextSourceProviders();
-  return providers !== null && RESOURCE_KINDS.some(kind => providers.provider(kind)?.descriptor !== undefined);
+  return providers !== null && providers.kinds().some(kind => providers.provider(kind)?.descriptor !== undefined);
 }
 
 export async function observeDescriptors(

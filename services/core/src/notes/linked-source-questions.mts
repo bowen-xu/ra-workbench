@@ -1,4 +1,4 @@
-import {RESOURCE_KINDS} from '../agent/context-session/sources/contracts.mts';
+import type {ResourceKind} from '../agent/context-session/sources/contracts.mts';
 import type {ContextSourceProviders} from '../agent/context-session/source-providers.mts';
 import type {AppStore} from '../storage/app-store.mts';
 
@@ -6,14 +6,14 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function findNoteOwnersKind(providers: ContextSourceProviders | null): (typeof RESOURCE_KINDS)[number] | undefined {
+export function findNoteOwnersKind(providers: ContextSourceProviders | null): ResourceKind | undefined {
   if (providers === null) return undefined;
-  return RESOURCE_KINDS.find(candidate => providers.provider(candidate)?.noteOwners !== undefined);
+  return providers.kinds().find(candidate => providers.provider(candidate)?.noteOwners !== undefined);
 }
 
-export function findDirectoryKind(providers: ContextSourceProviders | null): (typeof RESOURCE_KINDS)[number] | undefined {
+export function findDirectoryKind(providers: ContextSourceProviders | null): ResourceKind | undefined {
   if (providers === null) return undefined;
-  return RESOURCE_KINDS.find(candidate => providers.provider(candidate)?.directory !== undefined);
+  return providers.kinds().find(candidate => providers.provider(candidate)?.directory !== undefined);
 }
 
 export interface ObservedReadingRecord {

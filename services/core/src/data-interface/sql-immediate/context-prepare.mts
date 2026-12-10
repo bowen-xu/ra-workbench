@@ -52,8 +52,8 @@ export function prepareError(command: ContextPrepareIntent, fence: ReadFence, ca
   const errors: Record<Exclude<ContextSessionError['kind'], 'QueueAdmissionUnknown'>, readonly [SqlFailureKind, string]> = {
     InvalidInput: ['Invalid','context_prepare_invalid_input'], ConversationUnavailable: ['Invalid','context_prepare_conversation_unavailable'],
     SourceUnavailable: ['Unavailable','context_prepare_source_unavailable'], NoteTextViewUnstable: ['Unavailable','MODEL_NOTE_TEXT_VIEW_UNSTABLE'],
-    PaperNotIndexed: ['Unavailable','context_prepare_paper_not_indexed'], PaperNotParsed: ['Unavailable','context_prepare_paper_not_parsed'],
-    PaperParseFailed: ['Unavailable','context_prepare_paper_parse_failed'], Budget: ['Invalid','context_prepare_budget'],
+    SourceNotIndexed: ['Unavailable','context_prepare_source_not_indexed'], SourceNotParsed: ['Unavailable','context_prepare_source_not_parsed'],
+    SourceParseFailed: ['Unavailable','context_prepare_source_parse_failed'], Budget: ['Invalid','context_prepare_budget'],
     ModelUnavailable: ['Unavailable','context_prepare_model_unavailable'], ConfirmationMismatch: ['Conflict','context_prepare_confirmation_mismatch'],
     Unavailable: ['Unavailable','context_prepare_unavailable'], NativeCatalogUnavailable: ['Unavailable','context_prepare_unavailable'],
     TaskObservationUnavailable: ['Unavailable','context_prepare_task_observation_unavailable']};

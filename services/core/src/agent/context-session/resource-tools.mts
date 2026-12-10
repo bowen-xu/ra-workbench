@@ -14,7 +14,7 @@ import * as textTools from '../text-tools/index.mts';
 import {decodeObject} from '../tool-arguments.mts';
 import {nativeScopeForContext, WorkspaceScope, type OwnedWorkspaceScope} from '../workspace-resources.mts';
 import {Error} from './error.mts';
-import {materialize, type Resource} from './sources.mts';
+import {isAttachmentResource, materialize, type Resource} from './sources.mts';
 import {resource} from './resource-grants.mts';
 import {observePreparationLabels, type LabelAnswers} from './label-questions.mts';
 import {observeInventory, type InventoryAnswers} from './inventory-questions.mts';
@@ -122,7 +122,7 @@ export class ResourceTools extends ToolExecutor {
     throw new Error('InvalidInput');
   }
   override requiresResultReceipt(call: ToolCall): boolean {return !['research_list_sources', 'research_find_sources', 'research_read_source', 'research_search_sources'].includes(call.name);}
-  override cancellationSafeToDrop(call: ToolCall): boolean {const args = isJsonObject(call.arguments) ? call.arguments : null; const rawRead = call.name === 'research_read_source' && (typeof args?.view !== 'string' || args.view === 'raw'); return (rawRead || call.name === 'research_search_sources') && this.record.input.context.length !== 0 && this.record.input.context.every(source => resource(source)?.kind === 'paper');}
+  override cancellationSafeToDrop(call: ToolCall): boolean {const args = isJsonObject(call.arguments) ? call.arguments : null; const rawRead = call.name === 'research_read_source' && (typeof args?.view !== 'string' || args.view === 'raw'); return (rawRead || call.name === 'research_search_sources') && this.record.input.context.length !== 0 && this.record.input.context.every(source => {const r = resource(source); return r !== null && isAttachmentResource(r);});}
   override validate(call: ToolCall): void {
     if (call.name === 'research_list_sources' || call.name === 'research_find_sources') return discovery.validate(call);
     if (call.name === 'research_read_source') {const args = decodeObject(call.arguments, 'Provide fileId or sourceId, optional startChar and maxChars (1–8000); no extra fields.', ReadSerde); if (args.view !== null && !['raw', 'structured'].includes(args.view)) throw new RunError('ToolArguments', 'view must be raw or structured'); file.validate(args.sourceId, args.fileId, true); return sourceTools.validateArguments({...call, arguments: {sourceId: args.sourceId ?? args.fileId, startChar: args.startChar, maxChars: args.maxChars}});}
@@ -147,4 +147,4 @@ export function withoutVersions(value:JsonValue):JsonValue{
  return owned;
 }
 export type ContextResult = {ok: true; value: JsonValue} | {ok: false; error: Error};
-export function contextOutput(result: ContextResult): ToolOutput {if (result.ok) return {content: encode(result.value), is_error: false}; const error = result.error; return {content: encode({error: error.message, guidance: error.kind === 'PaperParseFailed' ? 'Automatic Docling preparation failed. Check the local Docling service and retry; never use the original PDF as a fallback.' : error.kind === 'NoteTextViewUnstable' ? 'The note text codec could not preserve its content. Preserve editor input and report this diagnostic; refreshing or reducing maxChars will not repair it.' : 'Re-list resources or re-read current authorized content; never use the original PDF as a fallback.'}), is_error: true};}
+export function contextOutput(result: ContextResult): ToolOutput {if (result.ok) return {content: encode(result.value), is_error: false}; const error = result.error; return {content: encode({error: error.message, guidance: error.kind === 'SourceParseFailed' ? 'Automatic Docling preparation failed. Check the local Docling service and retry; never use the original PDF as a fallback.' : error.kind === 'NoteTextViewUnstable' ? 'The note text codec could not preserve its content. Preserve editor input and report this diagnostic; refreshing or reducing maxChars will not repair it.' : 'Re-list resources or re-read current authorized content; never use the original PDF as a fallback.'}), is_error: true};}

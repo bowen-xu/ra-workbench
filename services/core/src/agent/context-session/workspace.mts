@@ -7,7 +7,6 @@ import type {AppStore} from '../../storage/index.mts';
 import {CatalogCommandError} from '../catalog-commands.mts';
 import type {SqliteConversationCatalog} from '../repository/catalog.mts';
 import type {AgentSessionService} from '../service.mts';
-import {RESOURCE_KINDS} from './sources/contracts.mts';
 export interface Directory {resourceId: string; title: string; path: string}
 export interface Change {conversationId: string; expectedDirectoryId: string | null; directoryId: string | null}
 export const DirectorySerde = defineSerde<Directory>({kind: 'struct', denyUnknown: false, fields: {resourceId: {shape: {kind: 'string'}}, title: {shape: {kind: 'string'}}, path: {shape: {kind: 'string'}}}});
@@ -20,7 +19,7 @@ type DirectoryAsk = (question: JsonValue) => Promise<unknown>;
 function directoryProvider(store: AppStore): {readonly kind: string; readonly ask: DirectoryAsk} | null {
   const providers = store.contextSourceProviders();
   if (providers === null) return null;
-  const matched = RESOURCE_KINDS.filter(kind => providers.provider(kind)?.directory !== undefined);
+  const matched = providers.kinds().filter(kind => providers.provider(kind)?.directory !== undefined);
   if (matched.length !== 1) return null;
   const kind = matched[0]!;
   return {kind, ask: question => providers.question(kind, 'directory', question)};

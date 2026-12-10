@@ -23,7 +23,7 @@ export async function resolveWithContext(db: Connection, store: AppStore, input:
     } catch (cause) {
       const error = cause instanceof Error ? new MaterializationError('Source', cause) : cause;
       if (error instanceof MaterializationError && error.kind === 'Source' && error.original instanceof Error && ['Unavailable', 'Budget', 'NativeCatalogUnavailable'].includes(error.original.kind)) throw error;
-      if (error instanceof MaterializationError && error.kind === 'Writing') {const flow = error.original; if (flow.kind === 'fail' && ['original', 'nativeRejection'].includes(flow.failure.cause.kind)) continue; throw error;}
+      if (error instanceof MaterializationError && error.kind === 'Workspace') {const flow = error.original; if (flow.kind === 'fail' && ['original', 'nativeRejection'].includes(flow.failure.cause.kind)) continue; throw error;}
       continue;
     }
     const [sourceId, resourceId, sourceUrl] = frozenFileBinding(frozen); input[index] = {...item, target: {...item.target, sourceId, resourceId, sourceUrl}};

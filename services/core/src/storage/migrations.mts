@@ -29,6 +29,7 @@ const aiScopeItemKindsSql = await readFile(new URL('./migration-definitions/0247
 const opaqueProjectMembersSql = await readFile(new URL('./migration-definitions/0248_opaque_project_members.sql', import.meta.url), 'utf8');
 const aiCandidateKindsSql = await readFile(new URL('./migration-definitions/0249_ai_candidate_kinds.sql', import.meta.url), 'utf8');
 const neutralWorkspaceAgentTablesSql = await readFile(new URL('./migration-definitions/0250_neutral_workspace_agent_tables.sql', import.meta.url), 'utf8');
+const neutralInternalAndReadingViewsSql = await readFile(new URL('./migration-definitions/0251_neutral_internal_and_reading_views.sql', import.meta.url), 'utf8');
 const noteCatalogCollationSql = await readFile(new URL('./migration-definitions/0234_note_catalog_collation.sql', import.meta.url), 'utf8');
 export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version: 233, sql: environmentSql,
   sha256: createHash('sha256').update(environmentSql).digest('hex'), foreignKeysDisabled: false},
@@ -48,5 +49,6 @@ export const MIGRATIONS: readonly Migration[] = [...LEGACY_MIGRATIONS, {version:
   {version: 247, sql: aiScopeItemKindsSql, sha256: createHash('sha256').update(aiScopeItemKindsSql).digest('hex'), foreignKeysDisabled: true},
   {version: 248, sql: opaqueProjectMembersSql, sha256: createHash('sha256').update(opaqueProjectMembersSql).digest('hex'), foreignKeysDisabled: true},
   {version: 249, sql: aiCandidateKindsSql, sha256: createHash('sha256').update(aiCandidateKindsSql).digest('hex'), foreignKeysDisabled: true},
-  {version: 250, sql: neutralWorkspaceAgentTablesSql, sha256: createHash('sha256').update(neutralWorkspaceAgentTablesSql).digest('hex'), foreignKeysDisabled: true}];
+  {version: 250, sql: neutralWorkspaceAgentTablesSql, sha256: createHash('sha256').update(neutralWorkspaceAgentTablesSql).digest('hex'), foreignKeysDisabled: true},
+  {version: 251, sql: neutralInternalAndReadingViewsSql, sha256: createHash('sha256').update(neutralInternalAndReadingViewsSql).digest('hex'), foreignKeysDisabled: false}];
 export const MIGRATIONS_WITH_FOREIGN_KEYS_DISABLED = MIGRATIONS.filter(value => value.foreignKeysDisabled).map(value => value.version);

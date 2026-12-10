@@ -4,7 +4,7 @@
  * declaration leaves Core's fallback intact. */
 import type {AppStore} from '../../storage/index.mts';
 import {Error} from './error.mts';
-import {RESOURCE_KINDS, type Resource} from './sources/contracts.mts';
+import type {Resource} from './sources/contracts.mts';
 
 export type MemberOwnerAnswers = ReadonlyMap<string, boolean | Error>;
 export type NoteOwnerAnswers = ReadonlyMap<string, readonly string[] | Error>;
@@ -29,7 +29,7 @@ export function ownerNotesKey(kind: string, resourceId: string): string {
 export async function observeNoteSourced(store: AppStore, noteId: string, signal?: AbortSignal): Promise<boolean | undefined> {
   const providers = store.contextSourceProviders();
   if (providers === null) return undefined;
-  const declaring = RESOURCE_KINDS.filter(kind => providers.provider(kind)?.noteOwners !== undefined);
+  const declaring = providers.kinds().filter(kind => providers.provider(kind)?.noteOwners !== undefined);
   if (declaring.length === 0) return undefined;
   for (const kind of declaring) {
     signal?.throwIfAborted();
@@ -62,15 +62,15 @@ export async function observeOwnership(
   const noteOwners = new Map<string, readonly string[] | Error>();
   const ownerNotes = new Map<string, readonly string[] | Error>();
   const providedKinds = new Set<string>();
-  for (const kind of RESOURCE_KINDS) {
+  for (const kind of providers.kinds()) {
     if (providers.provider(kind)?.memberOwner !== undefined) providedKinds.add(kind);
   }
   const topNoteIds = new Set<string>(extraNoteIds);
   for (const resource of resources) {
     if (resource.kind === 'note') topNoteIds.add(resource.resourceId);
   }
-  const fallbackNoteKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.noteOwners !== undefined);
-  const fallbackOwnerNotesKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.ownerNotes !== undefined);
+  const fallbackNoteKind = providers.kinds().find(kind => providers.provider(kind)?.noteOwners !== undefined);
+  const fallbackOwnerNotesKind = providers.kinds().find(kind => providers.provider(kind)?.ownerNotes !== undefined);
   const askNote = async (kind: string, noteId: string): Promise<void> => {
     const key = noteOwnerKey(kind, noteId);
     if (noteOwners.has(key)) return;

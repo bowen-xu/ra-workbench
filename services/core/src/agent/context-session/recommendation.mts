@@ -3,7 +3,7 @@ import type {Connection} from '../../storage/connection.mts';
 import type {AppStore} from '../../storage/index.mts';
 import type {WorkspaceResourceSource} from '../workspace-resources.mts';
 import {Error} from './error.mts';
-import type {Selection, Resource} from './sources.mts';
+import {isDirectoryGroup, isFileResource, isGroupResource, isManagedResource, isMetadataResource, isNoteCollectionResource, isPortraitResource, type Selection, type Resource} from './sources.mts';
 import {label} from './resource-grants.mts';
 import {askLabels, labelIdentity, type LabelAnswers} from './label-questions.mts';
 import {observeNoteSourced} from './ownership-questions.mts';
@@ -12,11 +12,20 @@ import {recommendNote} from './catalog.mts';
 function validate(candidate: Selection): void {
   if (Buffer.byteLength(candidate.label) > 4096) throw new Error('InvalidInput');
   const selected = candidate.resource;
-  if (!['note', 'paper', 'manuscriptFile', 'manuscript'].includes(selected.kind)) throw new Error('InvalidInput');
+  const recommendable = selected.kind === 'note'
+    || isDirectoryGroup(selected)
+    || isFileResource(selected)
+    || (!isGroupResource(selected) && !isManagedResource(selected) && !isNoteCollectionResource(selected) && !isMetadataResource(selected) && !isPortraitResource(selected));
+  if (!recommendable) throw new Error('InvalidInput');
   if ('path' in selected && (selected.path.startsWith('/') || selected.path.includes('\\') || selected.path.split('/').some(part => part === '' || part === '.' || part === '..'))) throw new Error('InvalidInput');
 }
 function owner(selected: Resource): Resource {
-  return {kind: selected.kind === 'paper' ? 'paperGroup' : 'manuscript', resourceId: selected.resourceId, parts: [], groupAccess: 'readWrite', newMemberAccess: 'readWrite'};
+  const kind = isDirectoryGroup(selected)
+    ? selected.kind
+    : isFileResource(selected)
+      ? (selected.kind.endsWith('File') ? selected.kind.slice(0, -4) : selected.kind)
+      : `${selected.kind}Group`;
+  return {kind, resourceId: selected.resourceId, parts: [], groupAccess: 'readWrite', newMemberAccess: 'readWrite'};
 }
 export async function resolve(db: Connection, candidate: Selection, writing: WorkspaceResourceSource | null, answers?: LabelAnswers, reading?: boolean): Promise<Selection> {
   validate(candidate);

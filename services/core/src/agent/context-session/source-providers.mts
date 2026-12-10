@@ -62,6 +62,9 @@ export class ContextSourceProviders {
   /** Null when no selected package provides the kind. */
   provider(kind: string): ContextSourceProvider | null {return this.providers.get(kind) ?? null;}
 
+  /** Registered resource kinds provided by active packages. */
+  kinds(): readonly string[] {return [...this.providers.keys()];}
+
   /** Returns the unique kind whose provider declares the named question, or null. */
   findByQuestion(name: ContextQuestion): string | null {
     const matches: string[] = [];

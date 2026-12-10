@@ -21,7 +21,7 @@ import {attachPluginData, DIRECTORY_VARIABLE, type RuntimePluginPlatform} from '
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
 import {PluginDataService} from '../../src/plugin-data/service.mts';
 import {decodeContextSources, type PluginContextSource} from '../../src/plugin-data/context-sources.mts';
-import {RESOURCE_KINDS, type Resource, type ResourceKind} from '../../src/agent/context-session/sources/contracts.mts';
+import {type Resource, type ResourceKind} from '../../src/agent/context-session/sources/contracts.mts';
 import {ContextSourceProviders} from '../../src/agent/context-session/source-providers.mts';
 import {searchCatalog, searchResources} from '../../src/agent/context-session/index.mts';
 import {Error as ContextSessionError} from '../../src/agent/context-session/error.mts';
@@ -59,9 +59,9 @@ const SEARCH_HANDLER = `  async ${SEARCH}({payload, operation}) {
     if (request.question !== 'search') throw new BackendFailure('unavailable', '这个包只回答搜索问询。');
     if (request.query === 'crash') process.exit(3);
     if (request.query === 'misshapen') return {not: 'a search'};
-    const resource = request.kind === 'paper' ? {kind: 'paper', resourceId: 'served-item', attachmentId: 'served-att', pageIndex: null}
-      : request.kind === 'manuscriptFile' ? {kind: 'manuscriptFile', resourceId: ${JSON.stringify(PAGE(2))}, path: 'served.tex'}
-      : request.kind === ${JSON.stringify(RESOURCE_KINDS[0])} || request.kind === ${JSON.stringify(RESOURCE_KINDS[1])}
+    const resource = request.kind === 'sourceItem' ? {kind: 'sourceItem', resourceId: 'served-item', attachmentId: 'served-att', pageIndex: null}
+      : request.kind === 'workspaceFile' ? {kind: 'workspaceFile', resourceId: ${JSON.stringify(PAGE(2))}, path: 'served.tex'}
+      : request.kind === 'itemGroup' || request.kind === 'workspace'
         ? {kind: request.kind, resourceId: ${JSON.stringify(PAGE(3))}, parts: [], newMemberAccess: 'readWrite', groupAccess: 'readWrite'}
         : {kind: request.kind, resourceId: ${JSON.stringify(PAGE(3))}};
     return {candidates: [{resource, label: [operation, request.kind, request.query].join(' ')}]};
@@ -198,7 +198,7 @@ test('the context sources are checked with the package data: each names a kind o
   assert.equal(field(undefined), 'ok');
   assert.deepEqual(decodeContextSources(source({}), operations, true, () => assert.fail('valid')), [{kind: 'note', operation: 'read_it', capability: CAPABILITY}]);
   // The list itself, and the backend it needs.
-  assert.deepEqual([field('note'), field([]), field(Array.from({length: RESOURCE_KINDS.length + 1}, () => ({kind: 'note', operation: 'read_it'}))), field(source({}), false)],
+  assert.deepEqual([field('note'), field([]), field(Array.from({length: 65}, () => ({kind: 'note', operation: 'read_it'}))), field(source({}), false)],
     ['agent.contextSources', 'agent.contextSources', 'agent.contextSources', 'agent.contextSources']);
   // Each field of a source: a kind a context can name, once, and an operation that reads.
   assert.deepEqual([
@@ -207,8 +207,8 @@ test('the context sources are checked with the package data: each names a kind o
   ], ['agent.contextSources[0]', 'agent.contextSources[0]', 'agent.contextSources[0].kind', 'agent.contextSources[0].kind', 'agent.contextSources[1].kind',
     'agent.contextSources[0].operation', 'agent.contextSources[0].operation', 'agent.contextSources[0].operation']);
   // A search question is declared like the content read (plan 6.5, second slice): a read operation of the package, kept with its capability. One entry may carry both.
-  assert.deepEqual(decodeContextSources([{kind: 'paper', operation: 'read_it', search: 'read_it'}, {kind: 'manuscriptFile', search: 'read_it'}], operations, true, () => assert.fail('valid')),
-    [{kind: 'paper', operation: 'read_it', capability: CAPABILITY, search: 'read_it', searchCapability: CAPABILITY}, {kind: 'manuscriptFile', search: 'read_it', searchCapability: CAPABILITY}]);
+  assert.deepEqual(decodeContextSources([{kind: 'sourceItem', operation: 'read_it', search: 'read_it'}, {kind: 'workspaceFile', search: 'read_it'}], operations, true, () => assert.fail('valid')),
+    [{kind: 'sourceItem', operation: 'read_it', capability: CAPABILITY, search: 'read_it', searchCapability: CAPABILITY}, {kind: 'workspaceFile', search: 'read_it', searchCapability: CAPABILITY}]);
   // Labels use their own declared read operation and do not require a content reader.
   assert.deepEqual(decodeContextSources([{kind: 'note', label: 'read_it'}], operations, true, () => assert.fail('valid label')),
     [{kind: 'note', label: 'read_it', labelCapability: CAPABILITY}]);
@@ -227,8 +227,8 @@ test('the context sources are checked with the package data: each names a kind o
   assert.deepEqual(['write_it', 'unknown', 3, null].map(ownerNotes => field([{kind: 'note', ownerNotes}])),
     Array(4).fill('agent.contextSources[0].ownerNotes'));
   // The search, too, is an operation that reads; an entry with no read and no question answers nothing.
-  assert.deepEqual([field([{kind: 'paper'}]), field(source({operation: undefined})), field([{kind: 'paper', search: 'write_it'}]), field([{kind: 'paper', search: 'unknown'}]),
-    field([{kind: 'paper', search: 3}]), field([{kind: 'paper', search: 'read_it', extra: 1}])],
+  assert.deepEqual([field([{kind: 'sourceItem'}]), field(source({operation: undefined})), field([{kind: 'sourceItem', search: 'write_it'}]), field([{kind: 'sourceItem', search: 'unknown'}]),
+    field([{kind: 'sourceItem', search: 3}]), field([{kind: 'sourceItem', search: 'read_it', extra: 1}])],
   ['agent.contextSources[0].operation', 'agent.contextSources[0].operation', 'agent.contextSources[0].search', 'agent.contextSources[0].search', 'agent.contextSources[0].search', 'agent.contextSources[0]']);
 });
 
@@ -371,26 +371,26 @@ const searchRefused = (kind: string) => (cause: unknown) => cause instanceof Con
 test('the resource search asks a package through its backend for the kinds it declares a search for, under the search operation', async t => {
   const f = await fixture(t);
   await writePackage(join(f.packages, SHELVES), SHELVES, [migrationOf(SHELVES)], {backend: BACKEND, statements: statementsOf(SHELVES), operations: [[OPERATION, 'read'], [SEARCH, 'read']], capability: CAPABILITY,
-    agent: {contextSources: [{kind: 'paper', operation: OPERATION, search: SEARCH}, {kind: 'manuscriptFile', search: SEARCH}, {kind: 'structuredObject', operation: OPERATION}]}});
+    agent: {contextSources: [{kind: 'sourceItem', operation: OPERATION, search: SEARCH}, {kind: 'workspaceFile', search: SEARCH}, {kind: 'structuredObject', operation: OPERATION}]}});
   pluginDirectory(t, f);
   const h = await launch(f);
   await seedPages(h.store);
   const providers = h.store.contextSourceProviders();
   assert.ok(providers !== null);
   // The entry keeps its content read and its question apart.
-  const paper = providers.provider('paper'), file = providers.provider('manuscriptFile');
-  assert.deepEqual([paper?.pluginId, paper?.operation, paper?.search, paper?.searchCapability, file?.operation, file?.search, file?.searchCapability],
+  const sourceItem = providers.provider('sourceItem'), file = providers.provider('workspaceFile');
+  assert.deepEqual([sourceItem?.pluginId, sourceItem?.operation, sourceItem?.search, sourceItem?.searchCapability, file?.operation, file?.search, file?.searchCapability],
     [SHELVES, OPERATION, SEARCH, CAPABILITY, undefined, SEARCH, CAPABILITY]);
-  // Papers, then the notes Core reads itself, then files. A kind that has a content read is still asked under the search operation.
+  // Source items, then the notes Core reads itself, then files. A kind that has a content read is still asked under the search operation.
   const plain = await searchResources(h.store.withContextSourceProviders(undefined), 'page');
   assert.equal(plain.length, 5, JSON.stringify(plain)); assert.ok(plain.every(row => row.resource.kind === 'note'));
-  const served = (kind: 'paper' | 'manuscriptFile') => ({resource: kind === 'paper' ? {kind, resourceId: 'served-item', attachmentId: 'served-att', pageIndex: null}
+  const served = (kind: 'sourceItem' | 'workspaceFile') => ({resource: kind === 'sourceItem' ? {kind, resourceId: 'served-item', attachmentId: 'served-att', pageIndex: null}
     : {kind, resourceId: PAGE(2), path: 'served.tex'}, label: `${SEARCH} ${kind} page`}) as const;
-  assert.deepEqual(await searchResources(h.store, 'page'), [served('paper'), ...plain, served('manuscriptFile')]);
+  assert.deepEqual(await searchResources(h.store, 'page'), [served('sourceItem'), ...plain, served('workspaceFile')]);
   // The backend left during the ask, or answered something that is not the kind's candidates: the search's storage failure, as every caller maps it.
   for (const query of ['crash', 'misshapen']) await assert.rejects(searchResources(h.store, query), searchRefused('Unavailable'));
   // The next search starts a backend afresh.
-  assert.deepEqual(await searchResources(h.store, 'page'), [served('paper'), ...plain, served('manuscriptFile')]);
+  assert.deepEqual(await searchResources(h.store, 'page'), [served('sourceItem'), ...plain, served('workspaceFile')]);
 });
 
 test('a kind whose provider declares only a question is read by Core as it always was', async t => {
@@ -414,7 +414,7 @@ test('a kind whose provider declares only a question is read by Core as it alway
 
 test('catalog search asks group kinds declaring search through their backend and appends Core template catalog entries', async t => {
   const f = await fixture(t);
-  const firstGroup = RESOURCE_KINDS[0]!, secondGroup = RESOURCE_KINDS[1]!;
+  const firstGroup = 'itemGroup', secondGroup = 'workspace';
   await writePackage(join(f.packages, SHELVES), SHELVES, [migrationOf(SHELVES)], {backend: BACKEND, statements: statementsOf(SHELVES), operations: [[OPERATION, 'read'], [SEARCH, 'read']], capability: CAPABILITY,
     agent: {contextSources: [{kind: firstGroup, search: SEARCH}, {kind: secondGroup, search: SEARCH}]}});
   pluginDirectory(t, f);

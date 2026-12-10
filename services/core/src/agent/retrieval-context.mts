@@ -13,8 +13,8 @@ export class RetrievalSelection {
   validate(): void {if (rustTrim(this.traceId) === '' || Buffer.byteLength(this.traceId) > 160 || hasControl(this.traceId) || rustTrim(this.query) === '' || Buffer.byteLength(this.query) > 16_384 || hasControl(this.query)) throw new RetrievalContextError('Invalid');}
 }
 export const RetrievalSelectionSerde = defineSerde<RetrievalSelection>({kind: 'transform', shape: {kind: 'struct', denyUnknown: true, fields: {traceId: {shape: {kind: 'string'}}, query: {shape: {kind: 'string'}}}}, decode(value) {const selection = value as {traceId: string; query: string}; return new RetrievalSelection(selection.traceId, selection.query);}, encode(value) {const selection = value as RetrievalSelection; return {traceId: selection.traceId, query: selection.query};}});
-export type RetrievalScope = {kind: 'conversation'; conversationId: string} | {kind: 'paper'; paperId: string; snapshotId: string} | {kind: 'manuscript'; manuscriptId: string} | {kind: 'note'; resourceId: string; anchorKey: string};
-export const RetrievalScope = {Conversation: (conversationId: string): RetrievalScope => ({kind: 'conversation', conversationId}), Paper: (paperId: string, snapshotId: string): RetrievalScope => ({kind: 'paper', paperId, snapshotId}), Manuscript: (manuscriptId: string): RetrievalScope => ({kind: 'manuscript', manuscriptId}), Note: (resourceId: string, anchorKey: string): RetrievalScope => ({kind: 'note', resourceId, anchorKey})};
+export type RetrievalScope = {kind: 'conversation'; conversationId: string} | {kind: 'source'; sourceId: string; snapshotId: string} | {kind: 'workspace'; workspaceId: string} | {kind: 'note'; resourceId: string; anchorKey: string};
+export const RetrievalScope = {Conversation: (conversationId: string): RetrievalScope => ({kind: 'conversation', conversationId}), Source: (sourceId: string, snapshotId: string): RetrievalScope => ({kind: 'source', sourceId, snapshotId}), Workspace: (workspaceId: string): RetrievalScope => ({kind: 'workspace', workspaceId}), Note: (resourceId: string, anchorKey: string): RetrievalScope => ({kind: 'note', resourceId, anchorKey})};
 /** Owned values from the existing preview trace loader, preserving the original representation. */
 export interface LoadedRetrievalContext {traceId: string; contextText: string}
 /** Operations borrow the caller's SQL connection. No connection creation or commit escapes this port. */
@@ -29,8 +29,8 @@ export async function consumeInSql(source: RetrievalTraceSource, connection: Con
   let scopeId: string | null, resourceId: string, anchor: Record<string, string>;
   switch (scope.kind) {
     case 'conversation': scopeId = null; resourceId = 'global-research'; anchor = {conversationId: scope.conversationId}; break;
-    case 'paper': scopeId = scope.paperId; resourceId = scope.paperId; anchor = {paperId: scope.paperId, snapshotId: scope.snapshotId}; break;
-    case 'manuscript': scopeId = null; resourceId = 'global-research'; anchor = {manuscriptId: scope.manuscriptId}; break;
+    case 'source': scopeId = scope.sourceId; resourceId = scope.sourceId; anchor = {sourceId: scope.sourceId, snapshotId: scope.snapshotId}; break;
+    case 'workspace': scopeId = null; resourceId = 'global-research'; anchor = {workspaceId: scope.workspaceId}; break;
     case 'note': scopeId = null; resourceId = scope.resourceId; anchor = {[scope.anchorKey]: scope.resourceId}; break;
   }
   return consumeScopedInSql(source, connection, selection, {scopeId, resourceId, anchor});

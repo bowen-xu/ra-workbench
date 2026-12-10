@@ -7,7 +7,6 @@ import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import type {AppStore} from '../../storage/index.mts';
 import {confirmBindingTarget, SessionKindFailure} from '../session-kinds.mts';
 import {Error} from './error.mts';
-import {RESOURCE_KINDS} from './sources/contracts.mts';
 
 export interface ImportedMemberDescriptor {
   readonly memberId: string;
@@ -89,8 +88,8 @@ export async function observeAddressRoots(
   if (providers === null) return undefined;
   const roots = extractAddressRoots(paths);
   if (roots.length === 0) return undefined;
-  const workspacesKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.directory !== undefined);
-  const libraryKind = RESOURCE_KINDS.find(
+  const workspacesKind = providers.kinds().find(kind => providers.provider(kind)?.directory !== undefined);
+  const libraryKind = providers.kinds().find(
     kind => providers.provider(kind)?.ownerNotes !== undefined && providers.provider(kind)?.label !== undefined,
   );
   const answers = new Map<string, boolean | Error>();
@@ -130,7 +129,7 @@ export async function observeAddressRoots(
 
 export function hasNoteTargetProviders(store: AppStore): boolean {
   const providers = store.contextSourceProviders();
-  return providers !== null && RESOURCE_KINDS.some(
+  return providers !== null && providers.kinds().some(
     kind => providers.provider(kind)?.noteOwners !== undefined || providers.provider(kind)?.descriptor !== undefined,
   );
 }
@@ -142,7 +141,7 @@ export async function observeBlockPages(
 ): Promise<BlockPageAnswers | undefined> {
   const providers = store.contextSourceProviders();
   if (providers === null || blockIds.length === 0) return undefined;
-  const noteOwnerKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.noteOwners !== undefined);
+  const noteOwnerKind = providers.kinds().find(kind => providers.provider(kind)?.noteOwners !== undefined);
   if (noteOwnerKind === undefined) return undefined;
   const answers = new Map<string, string | null | Error>();
   for (const blockId of new Set(blockIds)) {
@@ -174,7 +173,7 @@ export async function observeImportedMembers(
 ): Promise<ImportedMemberAnswers | undefined> {
   const providers = store.contextSourceProviders();
   if (providers === null || memberIds.length === 0) return undefined;
-  const descriptorKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.descriptor !== undefined);
+  const descriptorKind = providers.kinds().find(kind => providers.provider(kind)?.descriptor !== undefined);
   if (descriptorKind === undefined) return undefined;
   const answers = new Map<string, ImportedMemberDescriptor | null | Error>();
   for (const memberId of new Set(memberIds)) {
@@ -224,7 +223,7 @@ export async function observeSourcedPages(
 ): Promise<SourcedPageAnswers | undefined> {
   const providers = store.contextSourceProviders();
   if (providers === null || pageIds.length === 0) return undefined;
-  const noteOwnerKind = RESOURCE_KINDS.find(kind => providers.provider(kind)?.noteOwners !== undefined);
+  const noteOwnerKind = providers.kinds().find(kind => providers.provider(kind)?.noteOwners !== undefined);
   if (noteOwnerKind === undefined) return undefined;
   const uniqueIds = [...new Set(pageIds)];
   const answers = new Map<string, boolean | Error>();

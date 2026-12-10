@@ -5,7 +5,7 @@ import {decodeJsonValue, encodeCanonicalJsonValue, encodePrettyJsonValue, type J
 import type {Connection} from '../../storage/connection.mts';
 import {Error} from './error.mts';
 import {descriptorKey, type DescriptorAnswers} from './descriptor-questions.mts';
-export async function paper(db: Connection, id: string, attachment: string | null, page: number | null, descriptors?: DescriptorAnswers, kind?: string): Promise<ContextText[]> {
+export async function sourceDocument(db: Connection, id: string, attachment: string | null, page: number | null, descriptors?: DescriptorAnswers, kind?: string): Promise<ContextText[]> {
   if (rustTrim(id) === '' || Buffer.byteLength(id) > 1024) throw new Error('InvalidInput');
   let attachmentId: string, title: string, contentSha256: string;
   const key = kind === undefined ? undefined : descriptorKey(kind, id, attachment);
@@ -14,7 +14,7 @@ export async function paper(db: Connection, id: string, attachment: string | nul
   if (observed instanceof Error) throw observed;
   if (observed == null) throw new Error('SourceUnavailable');
   attachmentId = observed.memberId; title = observed.title; contentSha256 = observed.contentSha256;
-  let run; try {run = await db.get("select id,parse_status,json_content from docling_parse_runs where item_id=?1 and attachment_id=?2 and content_sha256=?3 and parse_status in ('success','partial_success') and json_content is not null order by finished_at desc,id desc limit 1", [id, attachmentId, contentSha256]);} catch {throw new Error('Unavailable');} if (run === undefined) throw new Error('PaperNotParsed'); const parseRunId = run.id, parseStatus = run.parse_status; if (typeof parseRunId !== 'string' || typeof parseStatus !== 'string') throw new Error('Unavailable'); if (typeof run.json_content !== 'string') throw new Error('Unavailable'); if (Buffer.byteLength(run.json_content) > 8 * 1024 * 1024) throw new Error('Budget'); let document;
+  let run; try {run = await db.get("select id,parse_status,json_content from docling_parse_runs where item_id=?1 and attachment_id=?2 and content_sha256=?3 and parse_status in ('success','partial_success') and json_content is not null order by finished_at desc,id desc limit 1", [id, attachmentId, contentSha256]);} catch {throw new Error('Unavailable');} if (run === undefined) throw new Error('SourceNotParsed'); const parseRunId = run.id, parseStatus = run.parse_status; if (typeof parseRunId !== 'string' || typeof parseStatus !== 'string') throw new Error('Unavailable'); if (typeof run.json_content !== 'string') throw new Error('Unavailable'); if (Buffer.byteLength(run.json_content) > 8 * 1024 * 1024) throw new Error('Budget'); let document;
   try {document = decodeJsonValue(Buffer.from(run.json_content));} catch {throw new Error('SourceUnavailable');}
   if (page !== null) {
     const scoped: Record<string, JsonValue> = {}; let count = 0;
@@ -26,5 +26,6 @@ export async function paper(db: Connection, id: string, attachment: string | nul
     if (count === 0) throw new Error('SourceUnavailable'); document = scoped;
   }
   let text; try {text = Buffer.from(encodePrettyJsonValue(document, {sortKeys: true})).toString();} catch {throw new Error('Unavailable');}
-  return [{sourceId: `paper:${attachmentId}:docling:${parseRunId}` + (page === null ? '' : `:page:${page}`), kind: 'paper', resourceId: id, revision: `docling:${parseRunId}`, anchor: Buffer.from(encodeCanonicalJsonValue({attachmentId, title, content: 'doclingJson', parseRunId, parseStatus, pageIndex: page})).toString(), text}];
+  const sourceKind = kind ?? 'source';
+  return [{sourceId: `${sourceKind}:${attachmentId}:docling:${parseRunId}` + (page === null ? '' : `:page:${page}`), kind: sourceKind, resourceId: id, revision: `docling:${parseRunId}`, anchor: Buffer.from(encodeCanonicalJsonValue({attachmentId, title, content: 'doclingJson', parseRunId, parseStatus, pageIndex: page})).toString(), text}];
 }

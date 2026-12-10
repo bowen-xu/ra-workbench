@@ -1,4 +1,3 @@
-import {RESOURCE_KINDS} from '../agent/context-session/sources/contracts.mts';
 import {confirmBindingTarget, SessionKindFailure} from '../agent/session-kinds.mts';
 import type {AppStore} from '../storage/app-store.mts';
 import {NotesError} from './error.mts';
@@ -26,7 +25,7 @@ async function observeSingleTarget(store: AppStore, kind: string, id: string): P
   const providers = store.contextSourceProviders();
   if (providers === null) return undefined;
   if (kind === 'reading_note') {
-    const ownerKind = RESOURCE_KINDS.find(candidate => providers.provider(candidate)?.noteOwners !== undefined);
+    const ownerKind = providers.kinds().find(candidate => providers.provider(candidate)?.noteOwners !== undefined);
     if (ownerKind === undefined) return undefined;
     try {
       const byBlock = await providers.question(ownerKind, 'noteOwners', {question: 'noteOwners', kind: ownerKind, blockId: id});
@@ -38,7 +37,7 @@ async function observeSingleTarget(store: AppStore, kind: string, id: string): P
     }
   }
   if (kind === 'claim') {
-    const descriptorKind = RESOURCE_KINDS.find(candidate => providers.provider(candidate)?.descriptor !== undefined);
+    const descriptorKind = providers.kinds().find(candidate => providers.provider(candidate)?.descriptor !== undefined);
     if (descriptorKind === undefined) return undefined;
     try {
       const answer = await providers.question(descriptorKind, 'descriptor', {question: 'descriptor', kind: descriptorKind, claimId: id});

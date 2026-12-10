@@ -5,10 +5,10 @@ import {decodeJsonValue, encodeCanonicalJsonValue, type JsonValue} from '@resear
 import type {ContextText} from '@research-assistant/agent-core/submission';
 import type {Connection} from '../../../storage/connection.mts';
 import {Error} from '../error.mts';
-import {ResourceSerde, AccessSerde, type Resource} from '../sources.mts';
+import {isDirectoryGroup, isGroupResource, isNoteCollectionResource, isPortraitResource, ResourceSerde, AccessSerde, type Resource} from '../sources.mts';
 import {resource, grantsWithScope, labelWithScope} from '../resource-grants.mts';
 import {isDynamic, partsWithScope} from '../group-scope.mts';
-import {paperNotePages} from '../catalog.mts';
+import {sourceNotePages} from '../catalog.mts';
 import {accessCatalog} from '../structured.mts';
 import {encode, type ResourceTools, type Entry} from '../resource-tools.mts';
 import {labelIdentity, type LabelAnswers} from '../label-questions.mts';
@@ -21,8 +21,9 @@ export async function entries(this: ResourceTools, db: Connection, labels?: Labe
   for (const source of this.record.input.context) {
     const start = entries.length; let saved; try {saved = anchor(source);} catch {saved = null;}
     const contextOwner = saved?.contextOwner;
-    if (resource(source) === null && saved !== null && contextOwner !== undefined && isJsonObject(contextOwner) && contextOwner.kind === 'manuscript' && this.record.input.context.some(grant => {const selected = resource(grant); return selected?.kind === 'manuscript' && selected.newMemberAccess !== null && saved.manuscriptId === selected.resourceId;})) {
-      if (typeof saved.manuscriptId !== 'string') throw new Error('InvalidInput'); let selected: Resource; try {selected = {kind: 'manuscriptFile', resourceId: normalizeUuid(saved.manuscriptId), path: source.resourceId};} catch {throw new Error('InvalidInput');} let identity; try {identity = first(await grantsWithScope(db, [selected], this.workspaceScope()));} catch (cause) {if (cause instanceof Error && cause.kind === 'SourceUnavailable') continue; throw cause;} const current = anchor(identity); current.contextAccess = saved.contextAccess ?? null; entries.push({identity: {...identity, sourceId: source.sourceId, anchor: encode(current)}, resource: selected, owner: typeof saved.manuscriptId === 'string' ? saved.manuscriptId : null}); continue;
+    const ownerWorkspaceId = typeof saved?.workspaceId === 'string' ? saved.workspaceId : null;
+    if (resource(source) === null && saved !== null && contextOwner !== undefined && isJsonObject(contextOwner) && typeof contextOwner.kind === 'string' && contextOwner.kind !== 'note' && !contextOwner.kind.endsWith('Group') && ownerWorkspaceId !== null && this.record.input.context.some(grant => {const selected = resource(grant); return selected !== null && isGroupResource(selected) && isDirectoryGroup(selected) && selected.newMemberAccess !== null && ownerWorkspaceId === selected.resourceId;})) {
+      let selected: Resource; try {selected = {kind: `${contextOwner.kind}File`, resourceId: normalizeUuid(ownerWorkspaceId), path: source.resourceId};} catch {throw new Error('InvalidInput');} let identity; try {identity = first(await grantsWithScope(db, [selected], this.workspaceScope()));} catch (cause) {if (cause instanceof Error && cause.kind === 'SourceUnavailable') continue; throw cause;} const current = anchor(identity); current.contextAccess = saved.contextAccess ?? null; entries.push({identity: {...identity, sourceId: source.sourceId, anchor: encode(current)}, resource: selected, owner: ownerWorkspaceId}); continue;
     }
     await this.append(db, source, entries, labels, inventories, ownership); const scope = resource(source); const owner = scope?.resourceId ?? null;
     for (const entry of entries.slice(start)) entry.owner = owner;
@@ -50,8 +51,8 @@ export async function append(this: ResourceTools, db: Connection, source: Contex
     for (const part of expanded) for (const raw of await grantsWithScope(db, [part.resource], this.workspaceScope(), memberLabels, inventories, undefined, ownership)) {const value = anchor(raw); value.contextAccess = part.access; await this.append(db, {...raw, anchor: encode(value)}, entries, memberLabels, inventories, ownership); if (part.resource.kind === 'note') for (const entry of entries) if (entry.resource !== null && Buffer.from(ResourceSerde.encode(entry.resource)).equals(Buffer.from(ResourceSerde.encode(part.resource)))) {const value = anchor(entry.identity); value.contextAccess = part.access; entry.identity = {...entry.identity, anchor: encode(value)};}}
     return;
   }
-  if (selected?.kind === 'paperNotes') {await labelWithScope(db, selected, this.workspaceScope(), labels, ownership); for (const [id] of await paperNotePages(db, selected.resourceId, ownership)) if (!selected.excludedNoteIds.includes(id)) {let note: Resource; try {note = {kind: 'note', resourceId: normalizeUuid(id)};} catch {throw new Error('Unavailable');} const identity = first(await grantsWithScope(db, [note], this.workspaceScope(), labels, inventories, undefined, ownership)), parent = anchor(source), value = anchor(identity); value.contextAccess = parent.contextAccess ?? null; entries.push({identity: {...identity, anchor: encode(value)}, resource: note, owner: null});} return;}
-  if (selected?.kind === 'paperPortrait') throw new Error('SourceUnavailable');
+  if (selected !== null && isNoteCollectionResource(selected)) {await labelWithScope(db, selected, this.workspaceScope(), labels, ownership); for (const [id] of await sourceNotePages(db, selected.resourceId, ownership)) if (!selected.excludedNoteIds.includes(id)) {let note: Resource; try {note = {kind: 'note', resourceId: normalizeUuid(id)};} catch {throw new Error('Unavailable');} const identity = first(await grantsWithScope(db, [note], this.workspaceScope(), labels, inventories, undefined, ownership)), parent = anchor(source), value = anchor(identity); value.contextAccess = parent.contextAccess ?? null; entries.push({identity: {...identity, anchor: encode(value)}, resource: note, owner: null});} return;}
+  if (selected !== null && isPortraitResource(selected)) throw new Error('SourceUnavailable');
   if (selected?.kind === 'templateCatalog') {
     const display = await labelWithScope(db, {kind: 'templateCatalog', resourceId: selected.resourceId, access: null}, this.workspaceScope()); entries.push({identity: {...source, text: encode({label: display, content: 'Global template directory; Add File creates a private draft, publication requires user confirmation.'})}, resource: {kind: 'templateCatalog', resourceId: selected.resourceId, access: null}, owner: selected.resourceId}); return;
   }

@@ -6,18 +6,25 @@ import {encodeCanonicalJsonValue, type JsonValue} from '@research-assistant/work
 import type {AppStore} from '../../storage/index.mts';
 import {Error} from './error.mts';
 import {ownerNotesKey, type OwnershipAnswers} from './ownership-questions.mts';
-import {RESOURCE_KINDS, ResourceSerde, SelectionSerde, type ResourceKind, type Selection} from './sources/contracts.mts';
+import {SelectionSerde, type ResourceKind, type Selection} from './sources/contracts.mts';
+import type {ContextSourceProviders} from './source-providers.mts';
 
 const LIMIT = 60;
 const NOTE_PAGE_BATCH = 128;
 
-const CATALOG_GROUP_KINDS: readonly ResourceKind[] = Object.freeze(
-  ResourceSerde.shape.kind === 'enum'
-    ? ResourceSerde.shape.variants
-      .filter(variant => variant.name !== 'noteGroup' && variant.shape.kind === 'struct' && Object.hasOwn(variant.shape.fields, 'parts'))
-      .map(variant => variant.name as ResourceKind)
-    : [],
-);
+function isSourceGroupKind(kind: ResourceKind): boolean {
+  return kind !== 'noteGroup' && kind.endsWith('Group');
+}
+
+function isDirectoryGroupKind(providers: ContextSourceProviders, kind: ResourceKind): boolean {
+  const provider = providers.provider(kind);
+  if (provider?.search === undefined) return false;
+  if (isSourceGroupKind(kind) || kind === 'noteGroup' || kind === 'note' || kind === 'templateCatalog') return false;
+  if (provider.directory !== undefined || provider.inventory !== undefined) return true;
+  if (kind.endsWith('File') || kind.endsWith('Metadata') || kind.endsWith('Notes') || kind.endsWith('Portrait')) return false;
+  if (providers.kinds().includes(`${kind}Group`)) return false;
+  return provider.descriptor === undefined && provider.structuredView === undefined && provider.operation === undefined;
+}
 
 export interface CatalogSearchAnswers {
   readonly primaryKind?: ResourceKind;
@@ -101,74 +108,84 @@ async function collectIndependentNotes(
 export async function askCatalogSearch(store: AppStore, query: string): Promise<CatalogSearchAnswers | undefined> {
   const providers = store.contextSourceProviders();
   if (providers === null) return undefined;
-  const primaryKind = CATALOG_GROUP_KINDS[0];
-  const directoryKind = CATALOG_GROUP_KINDS[1];
-  const hasPrimary = primaryKind !== undefined && providers.provider(primaryKind)?.search !== undefined;
-  const hasDirectory = directoryKind !== undefined && providers.provider(directoryKind)?.search !== undefined;
+  const kinds = providers.kinds();
+  const primaryKinds = kinds.filter(kind => isSourceGroupKind(kind) && providers.provider(kind)?.search !== undefined);
+  const directoryKinds = kinds.filter(kind => isDirectoryGroupKind(providers, kind));
+  const primaryKind = primaryKinds[0];
+  const hasPrimary = primaryKinds.length > 0;
+  const hasDirectory = directoryKinds.length > 0;
   if (!hasPrimary && !hasDirectory) return undefined;
   if (Buffer.byteLength(query) > 512) throw new Error('InvalidInput');
 
-  let primaryGroups: readonly Selection[] | undefined;
-  let directoryGroups: readonly Selection[] | undefined;
+  let primaryGroups: Selection[] | undefined;
+  let directoryGroups: Selection[] | undefined;
   const ownerNotes = new Map<string, readonly string[] | Error>();
 
-  if (hasPrimary && primaryKind !== undefined) {
-    try {
-      primaryGroups = decodeCandidates(
-        await providers.question(primaryKind, 'search', {question: 'search', kind: primaryKind, query}),
-        primaryKind,
-      );
-    } catch {
-      throw new Error('Unavailable');
-    }
-    if (providers.provider(primaryKind)?.ownerNotes !== undefined && primaryGroups.length > 0) {
-      const resourceIds = [...new Set(primaryGroups.map(item => item.resource.resourceId))];
-      let answer: unknown;
+  if (hasPrimary) {
+    primaryGroups = [];
+    for (const kind of primaryKinds) {
+      let decoded: Selection[];
       try {
-        answer = await providers.question(primaryKind, 'ownerNotes', {
-          question: 'ownerNotes',
-          kind: primaryKind,
-          resourceIds,
-        });
+        decoded = decodeCandidates(
+          await providers.question(kind, 'search', {question: 'search', kind, query}),
+          kind,
+        );
       } catch {
         throw new Error('Unavailable');
       }
-      if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('Unavailable');
-      const record = answer as Record<string, unknown>;
-      if (record.kind !== primaryKind || !Array.isArray(record.items)) throw new Error('Unavailable');
-      for (const item of record.items) {
-        if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new Error('Unavailable');
-        const entry = item as Record<string, unknown>;
-        if (
-          typeof entry.resourceId !== 'string'
-          || !Array.isArray(entry.noteIds)
-          || !entry.noteIds.every(noteId => typeof noteId === 'string')
-        ) {
+      primaryGroups.push(...decoded);
+      if (providers.provider(kind)?.ownerNotes !== undefined && decoded.length > 0) {
+        const resourceIds = [...new Set(decoded.map(item => item.resource.resourceId))];
+        let answer: unknown;
+        try {
+          answer = await providers.question(kind, 'ownerNotes', {
+            question: 'ownerNotes',
+            kind,
+            resourceIds,
+          });
+        } catch {
           throw new Error('Unavailable');
         }
-        ownerNotes.set(ownerNotesKey(primaryKind, entry.resourceId), [...entry.noteIds]);
-      }
-      for (const id of resourceIds) {
-        if (!ownerNotes.has(ownerNotesKey(primaryKind, id))) ownerNotes.set(ownerNotesKey(primaryKind, id), []);
+        if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('Unavailable');
+        const record = answer as Record<string, unknown>;
+        if (record.kind !== kind || !Array.isArray(record.items)) throw new Error('Unavailable');
+        for (const item of record.items) {
+          if (typeof item !== 'object' || item === null || Array.isArray(item)) throw new Error('Unavailable');
+          const entry = item as Record<string, unknown>;
+          if (
+            typeof entry.resourceId !== 'string'
+            || !Array.isArray(entry.noteIds)
+            || !entry.noteIds.every(noteId => typeof noteId === 'string')
+          ) {
+            throw new Error('Unavailable');
+          }
+          ownerNotes.set(ownerNotesKey(kind, entry.resourceId), [...entry.noteIds]);
+        }
+        for (const id of resourceIds) {
+          if (!ownerNotes.has(ownerNotesKey(kind, id))) ownerNotes.set(ownerNotesKey(kind, id), []);
+        }
       }
     }
   }
 
   const noteOwnerKind = hasPrimary
-    ? RESOURCE_KINDS.find(kind => providers.provider(kind)?.noteOwners !== undefined)
+    ? kinds.find(kind => providers.provider(kind)?.noteOwners !== undefined)
     : undefined;
   const independentNotes = noteOwnerKind !== undefined
     ? await collectIndependentNotes(store, noteOwnerKind, query)
     : undefined;
 
-  if (hasDirectory && directoryKind !== undefined) {
-    try {
-      directoryGroups = decodeCandidates(
-        await providers.question(directoryKind, 'search', {question: 'search', kind: directoryKind, query}),
-        directoryKind,
-      );
-    } catch {
-      throw new Error('Unavailable');
+  if (hasDirectory) {
+    directoryGroups = [];
+    for (const kind of directoryKinds) {
+      try {
+        directoryGroups.push(...decodeCandidates(
+          await providers.question(kind, 'search', {question: 'search', kind, query}),
+          kind,
+        ));
+      } catch {
+        throw new Error('Unavailable');
+      }
     }
   }
 
