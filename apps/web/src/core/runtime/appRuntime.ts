@@ -45,24 +45,28 @@ export function isNativeAgentPreview(): boolean { return selected?.nativeAgentPr
 
 /** These production factories route every command through the selected HTTP
  * port. Other browser adapters must be supplied explicitly, never substituted. */
-function nativeAgentFactory(name: keyof AppGateways): boolean {
+function nativeAgentFactory(name: string): boolean {
   return name.startsWith("agent") || ["getAgentUndoEditorRestorationGateway", "getAiAssistanceGateway", "textPatchGateway"].includes(name);
 }
 
-export function resolveAppGateway<K extends keyof AppGateways>(name: K, production: AppGateways[K]): AppGateways[K] {
-  const override = selected?.gateways[name];
+export function resolveRuntimeAgentGateway<T>(name: string, production: T): T {
+  const override = (selected?.gateways as Readonly<Record<string, unknown>> | undefined)?.[name] as T | undefined;
   if (selected?.mode === "preview" && override === undefined && (!selected.nativeAgentPreview || !nativeAgentFactory(name))) throw new Error(`预览未覆盖业务网关：${name}`);
   return override ?? production;
+}
+
+export function resolveAppGateway<K extends keyof AppGateways>(name: K, production: AppGateways[K]): AppGateways[K] {
+  return resolveRuntimeAgentGateway(String(name), production);
 }
 
 /** Stable exported gateway identities are used by app-owned queue controllers.
  * Resolve their implementation at invocation, rather than capturing native I/O
  * during module import. Missing preview Agent ports fail closed. */
-export function runtimeAgentGateway<T extends object>(name: keyof AppGateways, production: T): T {
+export function createRuntimeAgentGateway<T extends object>(name: string, production: T): T {
   const sessions = new WeakMap<object, { readonly runtime: AppRuntime | undefined; readonly proxy: object }>();
   return new Proxy(production, {
     get(target, property) {
-      const gateway = selected?.gateways[name];
+      const gateway = (selected?.gateways as Readonly<Record<string, unknown>> | undefined)?.[name] as T | undefined;
       if (selected?.mode === "preview" && !gateway && (!selected.nativeAgentPreview || !nativeAgentFactory(name)))
         return () => Promise.reject(new Error(`预览未覆盖 Agent 调用：${name}.${String(property)}`));
       const owner = gateway ?? target;
@@ -71,7 +75,7 @@ export function runtimeAgentGateway<T extends object>(name: keyof AppGateways, p
         const value: unknown = Reflect.get(object, key);
         const method = prefix + String(key);
         if (typeof value === "function") {
-          if (!catalogMutations[name]?.includes(method)) return value.bind(object);
+          if (!catalogMutations[name as keyof AppGateways]?.includes(method)) return value.bind(object);
           return async (...args: unknown[]) => {
             try { return await value.apply(object, args); }
             finally { if (selected === runtime) invalidateConversationCatalog(); }
@@ -90,6 +94,10 @@ export function runtimeAgentGateway<T extends object>(name: keyof AppGateways, p
       return member(owner, property);
     },
   });
+}
+
+export function runtimeAgentGateway<T extends object>(name: keyof AppGateways, production: T): T {
+  return createRuntimeAgentGateway(String(name), production);
 }
 
 const catalogMutations: Partial<Record<keyof AppGateways, readonly string[]>> = {

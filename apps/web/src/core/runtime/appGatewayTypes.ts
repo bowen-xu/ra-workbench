@@ -19,7 +19,6 @@ export interface AppGateways {
   getWordExplanationStore: import("@research-assistant/core/dictionary").WordExplanationStore;
   agentContextGateway: import("../services/agentContextGateway").AgentContextGateway;
   agentCommandGateway: AgentCommandGateway;
-  getAgentUndoEditorRestorationGateway: typeof Agent.getAgentUndoEditorRestorationGateway;
   getProjectGateway: ReturnType<typeof getProjectGateway>;
   getContentStorageGateway: ReturnType<typeof getContentStorageGateway>;
   getDoclingGateway: ReturnType<typeof getDoclingGateway>;
@@ -32,7 +31,6 @@ export interface AppGateways {
   agentForkOriginGateway: typeof Agent.agentForkOriginGateway;
   agentDeletionGateway: typeof Agent.agentDeletionGateway;
   agentDeletionBatchGateway: typeof Agent.agentDeletionBatchGateway;
-  agentWorkspaceDiscardGateway: typeof Agent.agentWorkspaceDiscardGateway;
   agentNoteContextGateway: typeof Agent.agentNoteContextGateway;
   agentNoteSubmissionGateway: typeof Agent.agentNoteSubmissionGateway;
   agentNoteRecoveryGateway: typeof Agent.agentNoteRecoveryGateway;
@@ -55,17 +53,6 @@ export interface AppGateways {
   agentChildSpawnGateway: typeof Agent.agentChildSpawnGateway;
   agentChildCreationStatusGateway: typeof Agent.agentChildCreationStatusGateway;
   agentQueueAdmissionsGateway: typeof Agent.agentQueueAdmissionsGateway;
-  agentWritingFileDeliveryGateway: typeof Agent.agentWritingFileDeliveryGateway;
-  agentInstructionTrustGateway: typeof Agent.agentInstructionTrustGateway;
-  agentWorkspaceGateway: typeof Agent.agentWorkspaceGateway;
-  agentWorkspaceSuccessorGateway: typeof Agent.agentWorkspaceSuccessorGateway;
-  agentWorkspaceReviewGateway: typeof Agent.agentWorkspaceReviewGateway;
-  agentProposalGateway: typeof Agent.agentProposalGateway;
-  agentApplicationGateway: typeof Agent.agentApplicationGateway;
-  agentEditorRestorationGateway: typeof Agent.agentEditorRestorationGateway;
-  agentUndoGateway: typeof Agent.agentUndoGateway;
-  agentPendingWritingUndoGateway: typeof Agent.agentPendingWritingUndoGateway;
-  agentPendingWritingApplicationGateway: typeof Agent.agentPendingWritingApplicationGateway;
   agentNoteRejectionGateway: typeof Agent.agentNoteRejectionGateway;
   agentNoteApplicationGateway: typeof Agent.agentNoteApplicationGateway;
   agentNoteUndoGateway: typeof Agent.agentNoteUndoGateway;
