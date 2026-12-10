@@ -10,8 +10,7 @@ import {Database} from '../../../../src/data-interface/database.mts';
 import {RuntimePluginCatalog} from '../../../../src/runtime-plugins/index.mts';
 import {NativeHostError} from '../../../../src/runtime-plugins/native/diagnostics.mts';
 import {v4} from '../../../../src/runtime/uuid.mts';
-import {sql} from './foundation-original-sql.mts';
-export {fs, join, Database, RuntimePluginCatalog, NativeHostError, v4, sql};
+export {fs, join, Database, RuntimePluginCatalog, NativeHostError, v4};
 export async function directory(t: TestContext, label = 'project-fixture'): Promise<string> {const root = join(testRepositoryRoot(), '.tmp/stages-3/original-project-fixture'); await fs.mkdir(root, {recursive: true}); const path = await fs.mkdtemp(join(root, `${label}-`)); t.after(() => fs.rm(path, {force: true, recursive: true})); return path;}
 export async function rows(db: Connection, query: string, params: readonly SqlBindValue[] = []): Promise<unknown[][]> {const statement = await db.prepare(query); try {if(statement instanceof WorkerStatement||statement instanceof NativeStatement)return await statement.all<unknown[]>(params,{rowMode:'array'});if(statement.allSync===undefined)throw new Error('original fixture positional reader unavailable');return statement.allSync([...params], {rowMode: 'array'});} finally {await statement.finalize();}}
 export async function scalar(db: Connection, query: string, params: readonly SqlBindValue[] = []): Promise<unknown> {const result = await rows(db, query, params); assert.ok(result.length > 0); return result[0]![0];}
