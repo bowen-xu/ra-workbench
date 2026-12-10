@@ -6,13 +6,12 @@ import {NotesError} from './error.mts';
 import {command} from './command-boundary.mts';
 import type {NoteDocument, NoteDocumentBlock, NoteDocumentSaveRequest, NoteDocumentSnapshot, NoteLink, NoteLinkDraft, NoteListQuery,
   NotePage, NotePageDraft, NotePageMetadataUpdate, NotePageMoveRequest, NotePermanentDeleteReport, NotePermanentDeleteRequest,
-  NoteRevisionSummary, NoteSearchPage, NoteSearchQuery, NoteStatusUpdate, ReadingNoteBlock, ReadingNoteDraft, ReadingNoteListQuery, ReadingNoteUpdate} from './model.mts';
+  NoteRevisionSummary, NoteSearchPage, NoteSearchQuery, NoteStatusUpdate} from './model.mts';
 import {listRevisionsFrom, loadDocumentFrom, saveDocumentFrom, saveDocumentIn, setRevisionPinnedFrom} from './document-repository.mts';
 import {permanentlyDeletePageFrom} from './lifecycle.mts';
 import {externalOutgoingTargetsFrom, listBacklinksFrom, listOutgoingFrom, removeLinkFrom, upsertLinkFrom, validLinkTarget} from './link-repository.mts';
 import {hasExternalTargetProviders, observeNoteLinkTargets} from './target-questions.mts';
 import {createPageFrom, listPagesFrom, movePageFrom, setPageStatusFrom, updatePageFrom} from './page-repository.mts';
-import {createReadingNoteFrom, listReadingNotesFrom, readingNoteFrom, setReadingNoteStatusFrom, updateReadingNoteFrom} from './reading-note-repository.mts';
 import {NoteIndexManager, indexStateFrom, rebuildNoteIndexFrom, searchNotesFrom} from './search.mts';
 import {revision, retireReviews} from './conflict-resolution.mts';
 import {loadDocumentForSession} from './session-assets.mts';
@@ -50,11 +49,6 @@ export function duplicateNotePage(store: AppStore, pageId: string): Promise<Note
     return saveDocumentFrom(db, {document, expectedRevision: created.page.revision, saveReason: 'structure'});
   }));
 }
-export function listReadingNotes(store: AppStore, query: ReadingNoteListQuery | null): Promise<ReadingNoteBlock[]> {return command(() => store.query(db => listReadingNotesFrom(db, query)));}
-export function getReadingNote(store: AppStore, id: string): Promise<ReadingNoteBlock> {return command(() => store.query(db => readingNoteFrom(db, id)));}
-export function createReadingNote(store: AppStore, draft: ReadingNoteDraft): Promise<ReadingNoteBlock> {return command(() => store.query(db => createReadingNoteFrom(db, draft)));}
-export function updateReadingNote(store: AppStore, request: ReadingNoteUpdate): Promise<ReadingNoteBlock> {return command(() => store.query(db => updateReadingNoteFrom(db, request)));}
-export function setReadingNoteStatus(store: AppStore, request: NoteStatusUpdate): Promise<ReadingNoteBlock> {return command(() => store.query(db => setReadingNoteStatusFrom(db, request)));}
 export function upsertNoteLink(store: AppStore, draft: NoteLinkDraft): Promise<NoteLink> {
   return command(async () => {
     const trimmed = draft.target.id.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');

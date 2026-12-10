@@ -23,6 +23,11 @@ export interface PluginDataPolicy {
    * and reports that read like any other; nothing narrower is possible. The
    * plugin can therefore read these key columns of these tables directly. */
   readonly references: readonly (readonly [string, string])[];
+  /** Shadow tables of Core FTS5 virtual tables written by Core's host triggers.
+   * SQLite's FTS5 runtime updates these shadow tables internally with a null
+   * accessor during step; direct plugin statements referencing them are refused
+   * before prepare. */
+  readonly hostFtsShadows?: readonly string[];
 }
 const PAIRS = (value: unknown): readonly (readonly [string, string])[] | null => Array.isArray(value) && value.length <= 4096
   && value.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(name => typeof name === 'string' && NAME.test(name)))
@@ -33,12 +38,13 @@ const names = (value: unknown): readonly string[] | null => Array.isArray(value)
 export function pluginDataPolicy(value: unknown): PluginDataPolicy {
   if (typeof value !== 'object' || value === null) throw new TypeError('SQLITE_PLUGIN_POLICY_INVALID');
   const {prefix, mode, access} = value as Record<string, unknown>;
-  const {objects: objectsValue, hostTriggers: hostTriggersValue, reads: readsValue, references: referencesValue} = value as Record<string, unknown>;
+  const {objects: objectsValue, hostTriggers: hostTriggersValue, reads: readsValue, references: referencesValue, hostFtsShadows: hostFtsShadowsValue} = value as Record<string, unknown>;
   const objects = names(objectsValue), hostTriggers = names(hostTriggersValue), reads = names(readsValue), references = PAIRS(referencesValue);
+  const hostFtsShadows = hostFtsShadowsValue === undefined ? [] : names(hostFtsShadowsValue);
   if (typeof prefix !== 'string' || !/^[a-z][a-z0-9_]*__$/u.test(prefix) || (mode !== 'migration' && mode !== 'operation')
     || (access !== 'read' && access !== 'write') || (mode === 'migration' && access !== 'write')
-    || objects === null || hostTriggers === null || reads === null || references === null) throw new TypeError('SQLITE_PLUGIN_POLICY_INVALID');
-  return {prefix, mode, access, objects, hostTriggers, reads, references};
+    || objects === null || hostTriggers === null || reads === null || references === null || hostFtsShadows === null) throw new TypeError('SQLITE_PLUGIN_POLICY_INVALID');
+  return {prefix, mode, access, objects, hostTriggers, reads, references, ...(hostFtsShadows.length === 0 ? {} : {hostFtsShadows})};
 }
 
 // SQLite authorizer action codes, sqlite3.h.
@@ -54,8 +60,10 @@ const CREATE_INDEX = 1, CREATE_TABLE = 2, CREATE_TRIGGER = 7, CREATE_VIEW = 8, D
 function decide(policy: PluginDataPolicy, {code, argument1, argument2, database, accessor}: AuthorizerContext): Authorization {
   const lower = (name: string | null): string | null => name === null ? null : name.toLowerCase();
   const adopted = new Set(policy.objects), hostTriggers = new Set(policy.hostTriggers), reads = new Set(policy.reads);
+  const hostFtsShadows = new Set(policy.hostFtsShadows ?? []);
   const referenced = new Set(policy.references.map(([table, column]) => `${table}\0${column}`));
   const own = (name: string | null): boolean => {const value = lower(name); return value !== null && (value.startsWith(policy.prefix) || adopted.has(value));};
+  const ftsShadow = (name: string | null): boolean => {const value = lower(name); return value !== null && hostFtsShadows.has(value);};
   const migration = policy.mode === 'migration';
   // SQLite maintains its schema table itself while it runs the plugin's DDL,
   // which is checked on its own.
@@ -82,11 +90,11 @@ function decide(policy: PluginDataPolicy, {code, argument1, argument2, database,
     // functions (`json_each`, `json_tree`) read only their bound JSON text.
     case READ: {
       const table = lower(argument1), column = lower(argument2);
-      return main && (host || own(table) || schema(table) || table === 'json_each' || table === 'json_tree'
+      return main && (host || own(table) || schema(table) || ftsShadow(table) || table === 'json_each' || table === 'json_tree'
         || (table !== null && (reads.has(table) || referenced.has(`${table}\0${column}`)))) ? 'allow' : 'deny';
     }
     case INSERT: case UPDATE: case DELETE:
-      return policy.access === 'write' && main && (own(argument1) || schema(argument1) || hostTrigger) ? 'allow' : 'deny';
+      return policy.access === 'write' && main && (own(argument1) || schema(argument1) || hostTrigger || ftsShadow(argument1)) ? 'allow' : 'deny';
     // AUTOINCREMENT creates SQLite's shared sequence table once.
     case CREATE_TABLE: return migration && main && (own(argument1) || argument1 === 'sqlite_sequence') ? 'allow' : 'deny';
     case DROP_TABLE: case CREATE_VIEW: case DROP_VIEW: case CREATE_VTABLE: case DROP_VTABLE:

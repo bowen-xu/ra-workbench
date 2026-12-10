@@ -19,12 +19,15 @@ export type PluginSchemaStatus = {readonly kind: 'ready'; readonly version: numb
      * every plugin statement, which may not define an expression of its own
      * under one of them. */
     readonly hostCtes?: readonly string[];
+    /** Shadow tables of Core FTS5 virtual tables written by Core's host triggers. */
+    readonly hostFtsShadows?: readonly string[];
     /** Parent key columns of Core tables the plugin's tables reference. */
     readonly references: readonly (readonly [string, string])[];
     /** Core triggers and views outside the plugin that still reach its tables. */
     readonly crossings: readonly PluginCrossing[]} | {readonly kind: 'refused'; readonly error: PluginDataError};
 /** What the plugin may act on this run. */
 interface GrantedObjects {readonly objects: readonly string[]; readonly hostTriggers: readonly string[]; readonly hostCtes?: readonly string[];
+  readonly hostFtsShadows?: readonly string[];
   readonly references: readonly (readonly [string, string])[]; readonly crossings: readonly PluginCrossing[]}
 interface SchemaRow {readonly type: string; readonly name: string; readonly tbl_name: string; readonly sql: string}
 
@@ -142,9 +145,11 @@ async function adoptions(connection: Connection): Promise<Map<string, string>> {
 }
 const lower = (value: string): string => value.toLowerCase();
 const mentions = (sql: string, name: string): boolean => new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`, 'iu').test(sql);
-async function schema(connection: Connection): Promise<{readonly tables: readonly string[]; readonly triggers: readonly SchemaRow[]; readonly views: readonly SchemaRow[]}> {
+async function schema(connection: Connection): Promise<{readonly tables: readonly string[]; readonly ftsTables: readonly string[]; readonly triggers: readonly SchemaRow[]; readonly views: readonly SchemaRow[]}> {
   const rows = await connection.all("select type, name, tbl_name, coalesce(sql, '') as sql from sqlite_master where name not like 'sqlite\\_%' escape '\\'") as unknown as SchemaRow[];
-  return {tables: rows.filter(row => row.type === 'table').map(row => row.name), triggers: rows.filter(row => row.type === 'trigger'), views: rows.filter(row => row.type === 'view')};
+  const tableRows = rows.filter(row => row.type === 'table');
+  const ftsTables = tableRows.filter(row => /^\s*create\s+virtual\s+table\b.*\busing\s+fts5\b/iu.test(row.sql)).map(row => lower(row.name));
+  return {tables: tableRows.map(row => row.name), ftsTables, triggers: rows.filter(row => row.type === 'trigger'), views: rows.filter(row => row.type === 'view')};
 }
 async function foreignKeys(connection: Connection, table: string): Promise<readonly string[]> {
   return (await connection.all('select "table" as target from pragma_foreign_key_list(?1)', table)).map(row => String(row.target));
@@ -201,8 +206,10 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
   // same trust as the object that contains them. A plugin statement cannot
   // define an expression under one of these names: the connection refuses it.
   const hostCtes = new Set<string>();
+  const hostFtsShadows = new Set<string>();
   const adoptedTables = new Set((await adoptions(connection)).keys());
   const coreTable = (name: string): boolean => !own(name) && !adoptedTables.has(name) && !name.includes('__');
+  const coreFtsTables = new Set(all.ftsTables.filter(coreTable));
   const triggersByName = new Map(all.triggers.map(item => [lower(item.name), item]));
   const viewsByName = new Map(all.views.map(item => [lower(item.name), item]));
   const coreTriggersByTable = new Map<string, readonly SchemaRow[]>();
@@ -234,7 +241,13 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
     }
     if (trigger === undefined) continue;
     for (const match of sql.matchAll(writeTarget)) {
-      const list = coreTriggersByTable.get(lower(match[1]!));
+      const target = lower(match[1]!);
+      if (coreFtsTables.has(target)) {
+        for (const suffix of ['_data', '_idx', '_docsize', '_config', '_content']) {
+          hostFtsShadows.add(`${target}${suffix}`);
+        }
+      }
+      const list = coreTriggersByTable.get(target);
       if (list === undefined) continue;
       for (const cascaded of list) {
         const triggerName = lower(cascaded.name);
@@ -249,6 +262,7 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
     objects: [...objects].sort(),
     hostTriggers: [...hostTriggers].sort(),
     ...(hostCtes.size === 0 ? {} : {hostCtes: [...hostCtes].sort()}),
+    ...(hostFtsShadows.size === 0 ? {} : {hostFtsShadows: [...hostFtsShadows].sort()}),
     references: await references(connection, tables, own, plugin),
     crossings: [],
   };

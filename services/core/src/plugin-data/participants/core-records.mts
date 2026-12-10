@@ -5,10 +5,11 @@ import {configuredSpaceIn} from '../../ai/embedding-settings.mts';
 import {coreReferenceKeepers} from '../../agent/repository/record-references.mts';
 import {projectionRuntimeFor} from '../../notes/catalog/text-projection.mts';
 import {analyzeWithExternalAssets} from '../../notes/document-analysis.mts';
-import {loadDocumentFrom} from '../../notes/document-repository.mts';
-import {NoteDocumentSnapshotSerde, NotePageSerde} from '../../notes/model.mts';
+import {loadDocumentFrom, loadDocumentValue, plainText as noteBlockPlainText, writeBlocks} from '../../notes/document-repository.mts';
+import {NotesCommandError, NotesError} from '../../notes/error.mts';
+import {NoteDocumentSnapshotSerde, NotePageSerde, type NoteDocumentBlock} from '../../notes/model.mts';
 import {createPageWithLinkIn} from '../../notes/page-creation.mts';
-import {pageFrom} from '../../notes/page-repository.mts';
+import {pageFrom, setPageStatusIn, updatePageIn} from '../../notes/page-repository.mts';
 import {readText, requiredRow, type SqlRow} from '../../notes/sql-values.mts';
 import {
   ParticipantError,
@@ -319,6 +320,170 @@ export function registerCoreRecordsParticipants(registry: PluginParticipantRegis
           });
         }
         return items;
+      },
+    },
+    getPageWithBody: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '笔记读取请求无效。');
+        const id = requirePayloadString(record, 'id', '笔记标识无效。').trim();
+        if (id.length === 0) throw new ParticipantError('invalid_input', '笔记标识无效。');
+        try {
+          const page = await pageFrom(context.db, id);
+          const document = await loadDocumentValue(context.db, id);
+          const lines: string[] = [];
+          const collect = (blocks: readonly NoteDocumentBlock[]): void => {
+            for (const block of blocks) {
+              lines.push(noteBlockPlainText(block.content));
+              collect(block.children);
+            }
+          };
+          collect(document.blocks);
+          return {
+            id: page.id,
+            title: page.title,
+            status: page.status,
+            isFavorite: page.isFavorite,
+            revision: Number(page.revision),
+            projectIds: [...page.projectIds],
+            tagIds: [...page.tagIds],
+            createdAt: page.createdAt,
+            updatedAt: page.updatedAt,
+            trashedAt: page.trashedAt,
+            body: lines.join('\n'),
+          };
+        } catch (cause) {
+          if (cause instanceof NotesError && cause.kind === 'NotFound') return null;
+          if (cause instanceof NotesError) {
+            const mapped = NotesCommandError.from(cause);
+            throw new ParticipantError(mapped.code, mapped.message);
+          }
+          throw cause;
+        }
+      },
+    },
+    createPageWithBody: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '新建笔记请求无效。');
+        const rawTitle = optionalPayloadString(record, 'title', '笔记标题无效。') ?? '';
+        const title = [...rawTitle].slice(0, 240).join('');
+        const body = optionalPayloadString(record, 'body', '笔记正文无效。') ?? '';
+        const pageId = randomUUID();
+        const blocks: NoteDocumentBlock[] = body.split('\n').map(text => ({
+          id: randomUUID(),
+          type: 'paragraph',
+          props: {},
+          content: {kind: 'inline', items: [{type: 'text', text, styles: []}]},
+          children: [],
+        }));
+        try {
+          await context.db.run(
+            "insert into note_pages(id,title,position,status,is_favorite,revision,schema_version,created_at,updated_at) values (?1,?2,(select coalesce(max(position),-1)+1 from note_pages),'active',0,0,1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+            [pageId, title === '' ? '笔记' : title],
+          );
+          await writeBlocks(context.db, pageId, blocks, null, new Set());
+          await context.db.run("update note_index_state set state = 'dirty' where id = 1", []);
+          return {id: pageId};
+        } catch (cause) {
+          if (cause instanceof NotesError) {
+            const mapped = NotesCommandError.from(cause);
+            throw new ParticipantError(mapped.code, mapped.message);
+          }
+          throw cause;
+        }
+      },
+    },
+    updatePage: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '更新笔记请求无效。');
+        const pageId = requirePayloadString(record, 'pageId', '笔记标识无效。').trim();
+        const rawRev = record.expectedRevision;
+        if (typeof rawRev !== 'number' || !Number.isSafeInteger(rawRev) || rawRev < 0) {
+          throw new ParticipantError('invalid_input', '期望版本号无效。');
+        }
+        const title = optionalPayloadString(record, 'title', '笔记标题无效。');
+        const isFavorite = record.isFavorite === undefined || record.isFavorite === null
+          ? null
+          : typeof record.isFavorite === 'boolean' ? record.isFavorite : (() => {throw new ParticipantError('invalid_input', '收藏标记无效。');})();
+        const parseIds = (field: string): string[] | null => {
+          const val = record[field];
+          if (val === undefined || val === null) return null;
+          if (!Array.isArray(val) || val.some(item => typeof item !== 'string')) {
+            throw new ParticipantError('invalid_input', `${field} 列表无效。`);
+          }
+          return val as string[];
+        };
+        try {
+          const updated = await updatePageIn(context.db, {
+            pageId,
+            title,
+            isFavorite,
+            projectIds: parseIds('projectIds'),
+            tagIds: parseIds('tagIds'),
+            expectedRevision: BigInt(rawRev),
+          });
+          return {id: updated.id, revision: Number(updated.revision)};
+        } catch (cause) {
+          if (cause instanceof NotesError) {
+            const mapped = NotesCommandError.from(cause);
+            throw new ParticipantError(mapped.code, mapped.message, mapped.currentRevision === undefined ? undefined : {currentRevision: Number(mapped.currentRevision)});
+          }
+          throw cause;
+        }
+      },
+    },
+    setPageStatus: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '更新笔记状态请求无效。');
+        const id = requirePayloadString(record, 'id', '笔记标识无效。').trim();
+        const status = requirePayloadString(record, 'status', '笔记状态无效。').trim();
+        const rawRev = record.expectedRevision;
+        if (typeof rawRev !== 'number' || !Number.isSafeInteger(rawRev) || rawRev < 0) {
+          throw new ParticipantError('invalid_input', '期望版本号无效。');
+        }
+        try {
+          const updated = await setPageStatusIn(context.db, {id, status, expectedRevision: BigInt(rawRev)});
+          return {id: updated.id, status: updated.status, revision: Number(updated.revision)};
+        } catch (cause) {
+          if (cause instanceof NotesError) {
+            const mapped = NotesCommandError.from(cause);
+            throw new ParticipantError(mapped.code, mapped.message, mapped.currentRevision === undefined ? undefined : {currentRevision: Number(mapped.currentRevision)});
+          }
+          throw cause;
+        }
+      },
+    },
+    filterPages: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '筛选笔记请求无效。');
+        const rawIds = record.pageIds;
+        if (!Array.isArray(rawIds) || rawIds.some(item => typeof item !== 'string')) {
+          throw new ParticipantError('invalid_input', '笔记标识列表无效。');
+        }
+        const status = requirePayloadString(record, 'status', '笔记状态无效。').trim();
+        const projectId = optionalPayloadString(record, 'projectId', '研究项目标识无效。');
+        const tagId = optionalPayloadString(record, 'tagId', '标签标识无效。');
+        const search = (optionalPayloadString(record, 'search', '检索词无效。') ?? '').trim();
+        const matches: {pageId: string; bodyMatches: boolean}[] = [];
+        for (const pageId of rawIds as string[]) {
+          const row = await context.db.get<Record<string, unknown>>(
+            `select p.id,
+                    case when ?5 = '' then 0 else exists(select 1 from note_blocks t where t.page_id = p.id and t.plain_text like '%' || ?5 || '%') end as body_matches
+             from note_pages p
+             where p.id = ?1 and p.status = ?2
+               and (?3 is null or exists(select 1 from project_note_pages x where x.page_id = p.id and x.project_id = ?3))
+               and (?4 is null or exists(select 1 from note_page_tags x where x.page_id = p.id and x.tag_id = ?4))`,
+            [pageId, status, projectId, tagId, search],
+          );
+          if (row !== undefined) {
+            matches.push({pageId: String(row.id), bodyMatches: Number(row.body_matches) !== 0});
+          }
+        }
+        return {matches};
       },
     },
   });

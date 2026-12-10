@@ -127,7 +127,7 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   if (!project.ok || project.result.kind !== 'json') throw new Error('CORE_EXPECTED_PROJECT_RESULT');
   const projectJson: unknown = JSON.parse(new TextDecoder().decode(project.result.bytes));
   assert.ok(projectJson !== null && typeof projectJson === 'object' && 'title' in projectJson && projectJson.title === 'Electron transported project');
-  assert.match(new TextDecoder().decode(project.result.bytes), /"literatureCount":0,/u);
+  assert.ok('summary' in projectJson && projectJson.summary === 'synthetic');
   const invalidArguments = await invoke('create_project', '{');
   if (invalidArguments.ok || invalidArguments.error.kind !== 'runtime') throw new Error('CORE_EXPECTED_ARGUMENT_REJECTION');
   assert.equal(invalidArguments.error.failure.code, 'CORE_COMMAND_ARGUMENTS_INVALID');

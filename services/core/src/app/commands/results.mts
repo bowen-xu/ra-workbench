@@ -146,7 +146,6 @@ import {WindowUsageResponseSerde as codec215} from "../../agent/context-usage.mt
 import {ReceiptSerde as codec216} from "../../notes/conflict-resolution.mts";
 import {NoteDocumentSerde as codec217} from "../../notes/model.mts";
 import {NoteRevisionSummarySerde as codec218} from "../../notes/model.mts";
-import {ReadingNoteBlockSerde as codec219} from "../../notes/model.mts";
 import {NoteLinkSerde as codec220} from "../../notes/model.mts";
 import {NoteSourceLabelSerde as codec221} from "../../notes/command-results.mts";
 import {NoteSearchPageSerde as codec222} from "../../notes/model.mts";
@@ -446,11 +445,6 @@ export const commandResultCodecs = {
   "list_note_revisions": {kind: 'json', codec: defineSerde<CommandResult<"list_note_revisions">>({kind: 'array', item: {kind: 'ref', resolve: () => codec218.shape}})},
   "set_note_revision_pinned": {kind: 'json', codec: defineSerde<CommandResult<"set_note_revision_pinned">>({kind: 'ref', resolve: () => codec218.shape})},
   "restore_note_revision": {kind: 'json', codec: defineSerde<CommandResult<"restore_note_revision">>({kind: 'ref', resolve: () => codec187.shape})},
-  "list_reading_notes": {kind: 'json', codec: defineSerde<CommandResult<"list_reading_notes">>({kind: 'array', item: {kind: 'ref', resolve: () => codec219.shape}})},
-  "get_reading_note": {kind: 'json', codec: defineSerde<CommandResult<"get_reading_note">>({kind: 'ref', resolve: () => codec219.shape})},
-  "create_reading_note": {kind: 'json', codec: defineSerde<CommandResult<"create_reading_note">>({kind: 'ref', resolve: () => codec219.shape})},
-  "update_reading_note": {kind: 'json', codec: defineSerde<CommandResult<"update_reading_note">>({kind: 'ref', resolve: () => codec219.shape})},
-  "set_reading_note_status": {kind: 'json', codec: defineSerde<CommandResult<"set_reading_note_status">>({kind: 'ref', resolve: () => codec219.shape})},
   "upsert_note_link": {kind: 'json', codec: defineSerde<CommandResult<"upsert_note_link">>({kind: 'ref', resolve: () => codec220.shape})},
   "remove_note_link": {kind: 'json', codec: defineSerde<CommandResult<"remove_note_link">>(unitResultShape)},
   "list_note_links": {kind: 'json', codec: defineSerde<CommandResult<"list_note_links">>({kind: 'array', item: {kind: 'ref', resolve: () => codec220.shape}})},

@@ -142,9 +142,6 @@ import {WindowUsageRequestSerde as codec207} from "../../agent/context-usage-com
 import {RequestSerde as codec208} from "../../agent/note-child-commands.mts";
 import {NoteDocumentSaveRequestSerde as codec210} from "../../notes/model.mts";
 import {RequestSerde as codec211} from "../../notes/conflict-resolution.mts";
-import {ReadingNoteListQuerySerde as codec212} from "../../notes/model.mts";
-import {ReadingNoteDraftSerde as codec213} from "../../notes/model.mts";
-import {ReadingNoteUpdateSerde as codec214} from "../../notes/model.mts";
 import {NoteLinkDraftSerde as codec215} from "../../notes/model.mts";
 import {NoteSearchQuerySerde as codec216} from "../../notes/model.mts";
 import {NoteAssetImportRequestSerde as codec217} from "../../notes/assets.mts";
@@ -533,11 +530,6 @@ export const commandArgumentCodecs = {
   "list_note_revisions": defineSerde<{readonly "pageId": Parameters<typeof source144.listNoteRevisions>[1]}>({kind: 'struct', denyUnknown: false, fields: {"pageId": {shape: {kind: 'string'}}}}),
   "set_note_revision_pinned": defineSerde<{readonly "pageId": Parameters<typeof source144.setNoteRevisionPinned>[1]; readonly "revisionId": Parameters<typeof source144.setNoteRevisionPinned>[2]; readonly "isPinned": Parameters<typeof source144.setNoteRevisionPinned>[3]}>({kind: 'struct', denyUnknown: false, fields: {"pageId": {shape: {kind: 'string'}}, "revisionId": {shape: {kind: 'string'}}, "isPinned": {shape: {kind: 'bool'}}}}),
   "restore_note_revision": defineSerde<{readonly "pageId": Parameters<typeof source144.restoreNoteRevision>[1]; readonly "revisionId": Parameters<typeof source144.restoreNoteRevision>[2]; readonly "expectedRevision": Parameters<typeof source144.restoreNoteRevision>[3]}>({kind: 'struct', denyUnknown: false, fields: {"pageId": {shape: {kind: 'string'}}, "revisionId": {shape: {kind: 'string'}}, "expectedRevision": {shape: {kind: 'i64'}}}}),
-  "list_reading_notes": defineSerde<{readonly "query": Parameters<typeof source144.listReadingNotes>[1]}>({kind: 'struct', denyUnknown: false, fields: {"query": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => codec212.shape}}}}}),
-  "get_reading_note": defineSerde<{readonly "id": Parameters<typeof source144.getReadingNote>[1]}>({kind: 'struct', denyUnknown: false, fields: {"id": {shape: {kind: 'string'}}}}),
-  "create_reading_note": defineSerde<{readonly "draft": Parameters<typeof source144.createReadingNote>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec213.shape}}}}),
-  "update_reading_note": defineSerde<{readonly "request": Parameters<typeof source144.updateReadingNote>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec214.shape}}}}),
-  "set_reading_note_status": defineSerde<{readonly "request": Parameters<typeof source144.setReadingNoteStatus>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec173.shape}}}}),
   "upsert_note_link": defineSerde<{readonly "draft": Parameters<typeof source144.upsertNoteLink>[1]}>({kind: 'struct', denyUnknown: false, fields: {"draft": {shape: {kind: 'ref', resolve: () => codec215.shape}}}}),
   "remove_note_link": defineSerde<{readonly "id": Parameters<typeof source144.removeNoteLink>[1]}>({kind: 'struct', denyUnknown: false, fields: {"id": {shape: {kind: 'string'}}}}),
   "list_note_links": defineSerde<{readonly "pageId": Parameters<typeof source144.listNoteLinks>[1]}>({kind: 'struct', denyUnknown: false, fields: {"pageId": {shape: {kind: 'string'}}}}),

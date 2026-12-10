@@ -21,7 +21,8 @@ export function registerDeleteListeners(connection: Connection, plugins: readonl
     const status = statuses.get(plugin.pluginId);
     if (status?.kind !== 'ready' || plugin.onDelete.length === 0) continue;
     const policy: PluginDataPolicy = {prefix: plugin.prefix, mode: 'operation', access: 'write',
-      objects: status.objects, hostTriggers: [...status.hostTriggers, ...(status.hostCtes ?? [])], reads: plugin.reads, references: status.references};
+      objects: status.objects, hostTriggers: [...status.hostTriggers, ...(status.hostCtes ?? [])], reads: plugin.reads, references: status.references,
+      ...(status.hostFtsShadows === undefined ? {} : {hostFtsShadows: status.hostFtsShadows})};
     for (const handler of plugin.onDelete) {
       let list = byEntity.get(handler.entity);
       if (list === undefined) {list = []; byEntity.set(handler.entity, list);}

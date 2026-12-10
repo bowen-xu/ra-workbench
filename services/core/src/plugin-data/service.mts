@@ -372,7 +372,8 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
     // Host names include Core's own common table expressions for every statement;
     // the connection refuses a plugin statement that shadows one of them.
     const activePolicy: PluginDataPolicy = {prefix: data.prefix, mode: 'operation', access, objects: schema.objects,
-      hostTriggers: [...schema.hostTriggers, ...(schema.hostCtes ?? [])], reads: data.reads, references: schema.references};
+      hostTriggers: [...schema.hostTriggers, ...(schema.hostCtes ?? [])], reads: data.reads, references: schema.references,
+      ...(schema.hostFtsShadows === undefined ? {} : {hostFtsShadows: schema.hostFtsShadows})};
     await db.pluginPolicy(activePolicy); policy = true;
     const maxDeadline = Date.now() + deadlineMs + 125_000;
     let deadline = Date.now() + deadlineMs;

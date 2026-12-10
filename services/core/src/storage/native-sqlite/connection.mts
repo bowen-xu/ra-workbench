@@ -51,6 +51,7 @@ export class NativeConnection implements AsyncDisposable {
   private currentAuthorizer: Callback | undefined;
   /** Names whose SQL runs with Core's privilege while a plugin policy is installed. */
   private pluginHostNames: ReadonlySet<string> | undefined;
+  private pluginDeniedTables: readonly string[] | undefined;
   private readonly hooks = new Map<HookKind, Callback>();
   private mode: IntegerMode;
   private isOpen = true;
@@ -255,13 +256,22 @@ export class NativeConnection implements AsyncDisposable {
   async pluginPolicy(policy: PluginDataPolicy | null): Promise<void> {
     this.authorizer(policy === null ? null : context => authorizePluginData(policy, context));
     this.pluginHostNames = policy === null ? undefined : new Set([...policy.hostTriggers, ...policy.reads]);
+    this.pluginDeniedTables = policy?.hostFtsShadows?.length ? policy.hostFtsShadows : undefined;
   }
   /** SQLite names a common table expression like a trigger or view, so a plugin
    * statement may not define one under the name of a Core object it trusts. */
   private refuseShadowingCtes(sql: string): void {
     const names = cteNames(sql), host = this.pluginHostNames;
-    if (host === undefined || (names !== null && !names.some(name => host.has(name)))) return;
-    throw new NativeSqliteError(23, 'plugin_cte_shadows_core_object');
+    if (host !== undefined && (names === null || names.some(name => host.has(name)))) {
+      throw new NativeSqliteError(23, 'plugin_cte_shadows_core_object');
+    }
+    const denied = this.pluginDeniedTables;
+    if (denied !== undefined) {
+      const lowerSql = sql.toLowerCase();
+      for (const table of denied) {
+        if (lowerSql.includes(table)) throw new NativeSqliteError(23, 'plugin_statement_mentions_host_fts_shadow');
+      }
+    }
   }
   backup(filename: string, destinationName = 'main', sourceName = 'main', filenameIsDestination = true): NativeBackup {
     if(destinationName!=='main'||sourceName!=='main'||typeof filenameIsDestination!=='boolean')throw new NativeSqliteError(21,'backup_options');

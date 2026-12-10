@@ -1,4 +1,5 @@
 import { invoke } from "../../../runtime/platformCore";
+import { getOptionalCapability } from "../../../public/domainCapabilities";
 import type {
   NoteDocumentV1,
   NoteLink,
@@ -136,19 +137,29 @@ export const electronNotesGateway: NotesGateway = {
     return command("restore_note_revision", { pageId, revisionId, expectedRevision });
   },
   listReadingNotes(query?: ReadingNoteListQuery): Promise<readonly ReadingNoteBlock[]> {
-    return command("list_reading_notes", { query });
+    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
+    if (!provider) return Promise.resolve([]);
+    return provider.listReadingNotes(query);
   },
   getReadingNote(id): Promise<ReadingNoteBlock> {
-    return command("get_reading_note", { id });
+    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
+    if (!provider) return Promise.reject(new NotesGatewayError("not_found", "阅读笔记来源能力不可用"));
+    return provider.getReadingNote(id);
   },
   createReadingNote(draft: ReadingNoteDraft): Promise<ReadingNoteBlock> {
-    return command("create_reading_note", { draft });
+    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
+    if (!provider) return Promise.reject(new NotesGatewayError("storage_error", "阅读笔记来源能力不可用"));
+    return provider.createReadingNote(draft);
   },
   updateReadingNote(request: ReadingNoteUpdate): Promise<ReadingNoteBlock> {
-    return command("update_reading_note", { request });
+    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
+    if (!provider) return Promise.reject(new NotesGatewayError("storage_error", "阅读笔记来源能力不可用"));
+    return provider.updateReadingNote(request);
   },
   setReadingNoteStatus(request): Promise<ReadingNoteBlock> {
-    return command("set_reading_note_status", { request });
+    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
+    if (!provider) return Promise.reject(new NotesGatewayError("storage_error", "阅读笔记来源能力不可用"));
+    return provider.setReadingNoteStatus(request);
   },
   upsertLink(draft: NoteLinkDraft): Promise<NoteLink> {
     return command("upsert_note_link", { draft });

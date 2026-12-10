@@ -10,7 +10,7 @@ import {read as readPageState} from './text-change-set.mts';
 import {synchronizeMetadata} from '../agent/text-tools/note-review/index.mts';
 import {synchronizeTitle} from './hbs.mts';
 export {createPageFrom} from './page-creation.mts';
-export {movePageFrom, setPageStatusFrom} from './page-mutation.mts';
+export {movePageFrom, setPageStatusFrom, setPageStatusIn} from './page-mutation.mts';
 async function stringList(connection: Connection, sql: string, id: string): Promise<string[]> {
   const rows = await connection.all(sql, [id]) as SqlRow[]; return rows.map(row => readText(row, Object.keys(row)[0] ?? ''));
 }

@@ -6,7 +6,7 @@ import type {StorageMutationDiagnostic, StorageMutationOutcome} from './storage-
 import {StorageMutationDiagnosticSerde, StorageMutationOutcomeSerde} from './storage-mutation.wire.mts';
 export type {StorageMutationDiagnostic, StorageMutationOutcome} from './storage-mutation.wire.mts';
 export {StorageMutationDiagnosticSerde, StorageMutationOutcomeSerde} from './storage-mutation.wire.mts';
-import type {MatrixDiagnostic} from '../literature-matrix/error.mts';
+type MatrixDiagnostic = StorageMutationDiagnostic;
 import type {SafeDatabaseError} from "./safe-database-error.wire.mts";
 import {SafeDatabaseErrorSerde} from "./safe-database-error.wire.mts";
 import type {PluginDataError} from "../../data-interface/plugin-resources.wire.mts";
