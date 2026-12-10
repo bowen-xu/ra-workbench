@@ -52,7 +52,7 @@
     "tests/contracts/plugin-data-ai-tasks.test.mts",
     "tests/contracts/queue-authorization.test.mts",
     "tests/contracts/workspace-scope.test.mts",
-    "tests/contracts/writing-prepare-package.test.mts",
+    "tests/contracts/workspace-prepare-package.test.mts",
     "tests/contracts/plugin-data-context-sources.test.mts",
   "tests/contracts/plugin-data-agent-sessions-preparation.test.mts",
     "tests/original/agent/authentication-contracts-original/authentication.test.mts",

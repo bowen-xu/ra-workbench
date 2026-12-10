@@ -58,7 +58,6 @@ export default defineConfig(({command, mode}) => {
     // and reloads the page with a second React dispatcher.
     optimizeDeps: {
       include: [
-        "@research-assistant/core/literature",
         "@research-assistant/core/pdf-view", "pdfjs-dist/legacy/build/pdf.mjs",
         "pdfjs-dist/legacy/web/pdf_viewer.mjs", "react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime",
         "react-dom/client",

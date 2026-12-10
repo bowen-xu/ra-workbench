@@ -12,7 +12,7 @@ const repository = path.join(original, 'repository-execution-workspaces-original
 const tests = (await readdir(repository)).filter(name => name.endsWith('.test.mjs')).sort()
   .map(name => path.join(repository, name));
 if (tests.length !== 9) throw new Error('CORE_AGENT_WORKSPACE_REPOSITORY_TESTS_MISSING');
-for (const name of ['rollback-storage', 'writing-preview-cancel', 'writing-preview-prepare', 'writing-prepare-status']) {
+for (const name of ['rollback-storage', 'workspace-preview-cancel', 'workspace-preview-prepare', 'workspace-prepare-status']) {
   tests.push(path.join(original, 'command-tail-original', name + '.test.mjs'));
 }
 execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--test-concurrency=1',

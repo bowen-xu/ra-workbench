@@ -28,7 +28,7 @@ const ignored = new Set(["node_modules", ".dependencies", ".cache", "artifacts",
 const asset = /\.(?:css|json|svg|png|jpe?g|gif|webp|md|woff2?|ttf|otf|wasm)$/u;
 /** The packages that have to be one copy for a plugin's sources and the
  * Workbench they run on: the editors, their state and what the SDK holds. */
-export const SHARED_WITH_HOST: readonly string[] = ["react", "react-dom", "@research-assistant/core", "@research-assistant/data", "@research-assistant/writing", "@research-assistant/workbench-sdk",
+export const SHARED_WITH_HOST: readonly string[] = ["react", "react-dom", "@research-assistant/core", "@research-assistant/data", "@research-assistant/workbench-sdk",
   "@tiptap/pm", "@blocknote/core", "@blocknote/react", "@ariakit/react", "sonner", "@codemirror/state", "@codemirror/view", "@codemirror/autocomplete", "@codemirror/language",
   "@codemirror/merge", "@codemirror/commands", "@codemirror/search", "@tiptap/core", "pdfjs-dist"];
 

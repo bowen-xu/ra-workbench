@@ -219,8 +219,7 @@
         "useSourceNavigationHost"
       ],
       "types": [
-        "NoteSourceNavigation",
-        "WritingSourceNavigation"
+        "NoteSourceNavigation"
       ]
     },
     {
@@ -2153,7 +2152,7 @@
       "name": "browser-notes-storage",
       "source": "apps/web/src/core/features/notes/gateways/browserNotesStorage.ts",
       "exports": [
-        "LITERATURE_KEY",
+        "SOURCE_CATALOG_KEY",
         "NOTE_ASSET_PREFIX",
         "NOTE_TAG_KEY",
         "browserNoteHostExists",

@@ -127,7 +127,7 @@ const facades: readonly Facade[] = [
     exports: ["getAiAssistanceGateway", "aiAssistanceErrorMessage"]},
   {name: "source-retrieval", source: fileURLToPath(new URL("./src/core/public/sourceRetrieval.ts", import.meta.url)),
     exports: ["SourceRetrievalControl"]},
-  // Canonical writing consumers retain the same Core UI and runtime owners.
+  // Canonical workspace consumers retain the same Core UI and runtime owners.
   {name: "block-content", source: fileURLToPath(new URL("./src/core/public/blockContent.ts", import.meta.url)),
     exports: ["ImageBlockPresentation", "ManagedAssetIngress", "NoteEditorSurface", "baseBlockEditorSchema", "blockEditorDefaults", "withCaptionBlocks", "withoutCaptionBlocks"]},
   {name: "document-windows", source: fileURLToPath(new URL("./src/core/public/documentWindows.ts", import.meta.url)),
@@ -160,7 +160,7 @@ const facades: readonly Facade[] = [
     exports: ["createStructuredDocumentAdapter", "DocumentVersionConflict", "HbsSession"]},
   {name: "data-hbs", source: "@research-assistant/data/hbs",
     exports: ["createDocumentPort", "createDocumentPreservationPort"]},
-  {name: "core-agent", source: "@research-assistant/core/agent", exports: ["PromptTemplate", "decodeAgentEvidenceInput", "executionModeForModel", "agentTurnUnconfirmedChildCreations", "decodeAgentStartResponse", "decodeAgentSqlImmediateFailure", "agentConversationRequiresToolRecovery", "agentDraftInput", "agentDraftFromInput", "decodeAgentWritingQueueEditRequest", "decodeAgentWritingQueueScope"]},
+  {name: "core-agent", source: "@research-assistant/core/agent", exports: ["PromptTemplate", "decodeAgentEvidenceInput", "executionModeForModel", "agentTurnUnconfirmedChildCreations", "decodeAgentStartResponse", "decodeAgentSqlImmediateFailure", "agentConversationRequiresToolRecovery", "agentDraftInput", "agentDraftFromInput", "decodeAgentWorkspaceQueueEditRequest", "decodeAgentWorkspaceQueueScope"]},
   {name: "core-content-trust", source: "@research-assistant/core/content-trust", exports: ["aggregateContentTrust"]},
   {name: "core-dictionary", source: "@research-assistant/core/dictionary", exports: ["isDictionaryQuery", "normalizeDictionaryQuery", "wordExplanationForSelection"]},
   {name: "core-source", source: "@research-assistant/core/source", exports: ["formatSourceLink"]},

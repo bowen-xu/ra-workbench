@@ -10,7 +10,7 @@ const files = ['original/ai/repository-original/generated', 'original/ai/reposit
   'original/ai/repository-original/candidates', 'original/ai/repository-original/projection',
   'contracts/original-sql-hook-bindings', 'contracts/context-configuration-receipts',
   'contracts/host-resource-catalog', 'contracts/host-shell-authorization',
-  'contracts/owned-transaction-boundary', 'contracts/paper-prepare-replay'];
+  'contracts/owned-transaction-boundary'];
 execFileSync(process.execPath, ['--no-experimental-strip-types', '--test', '--test-concurrency=1',
   '--test-timeout=30000', ...files.map(file => path.join(root, 'services/core/lib/tests', file + '.test.mjs'))],
 {cwd: root, stdio: 'inherit', env: {...process.env, RA_CORE_TEST_SQL_ADAPTER: 'worker'}});

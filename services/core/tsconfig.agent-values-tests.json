@@ -11,9 +11,9 @@
     "src/**/*.ts",
     "tests/original/agent/repository-execution-workspaces-original/**/*.mts",
     "tests/original/agent/command-tail-original/rollback-storage.test.mts",
-    "tests/original/agent/command-tail-original/writing-preview-cancel.test.mts",
-    "tests/original/agent/command-tail-original/writing-preview-prepare.test.mts",
-    "tests/original/agent/command-tail-original/writing-prepare-status.test.mts"
+    "tests/original/agent/command-tail-original/workspace-preview-cancel.test.mts",
+    "tests/original/agent/command-tail-original/workspace-preview-prepare.test.mts",
+    "tests/original/agent/command-tail-original/workspace-prepare-status.test.mts"
   ],
   "exclude": []
 }
