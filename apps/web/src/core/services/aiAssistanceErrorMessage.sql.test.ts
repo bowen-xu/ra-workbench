@@ -29,7 +29,7 @@ describe("SQL operation diagnostics", () => {
 
   it("shows finite writing Native failure with both original and stage request identities", () => {
     const id = fixture.reason.reason.operationId;
-    const message = aiAssistanceErrorMessage({pluginId: "project_fixture", code: "plugin_host_exited", message: "写作宿主已退出。",
+    const message = aiAssistanceErrorMessage({pluginId: "native.project", code: "plugin_host_exited", message: "写作宿主已退出。",
       conversationId: id, manuscriptId: id, operationId: id, packageKey: "b".repeat(64), instanceId: id, requestId: id,
       exitCode: 43, rawStderr: "private body", authorization: "private credential"});
     for (const token of ["写作宿主已退出", "plugin_host_exited", `conversationId=${id}`, `manuscriptId=${id}`, `operationId=${id}`,
@@ -122,7 +122,7 @@ describe("queued writing source diagnostics", () => {
 
   it("retains queued transport error details without replacing the caller operation", () => {
     const message = aiAssistanceErrorMessage({code: "preparation", reason: "unavailable", writingSource: {...scope,
-      source: {kind: "nativeFailure", error: {code: "plugin_host_exited", pluginId: "project_fixture",
+      source: {kind: "nativeFailure", error: {code: "plugin_host_exited", pluginId: "native.project",
         message: "写作宿主已退出。", requestId, exitCode: 43, rawStderr: "private body", authorization: "private credential"}},
     }});
     for (const token of ["写作宿主已退出", "plugin_host_exited", `conversationId=${conversationId}`,

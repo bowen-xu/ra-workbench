@@ -6,7 +6,7 @@ import type {WorkbenchComposition} from "./workbenchComposition";
 import type {RuntimePluginWorkbench} from "./runtime/plugins/runtimePluginWorkbench";
 import type {RegisteredPluginView} from "../core/runtime/plugins/viewRegistry";
 import {RuntimePluginViewBoundary} from "./runtime/plugins/RuntimePluginViewBoundary";
-import {useRuntimeWritingRole, type RuntimeWritingRole} from "./runtime/plugins/runtimeWritingRole";
+import {useRuntimeWorkspaceAgentRole, type RuntimeWorkspaceAgentRole} from "./runtime/plugins/runtimeWorkspaceAgentRole";
 import {sourceRoleProvider, sourceWorkspaceContribution} from "./runtime/plugins/sourceWorkspaceContribution";
 import {workbenchNavigationItems} from "./navigation/workbenchNavigation";
 import type {PluginEditorWorkspaceHostProps, PluginWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
@@ -71,7 +71,7 @@ const EMPTY_PLUGIN_STATUSES: ReturnType<RuntimePluginWorkbench["getSnapshot"]> =
 const emptyPluginStatuses = () => EMPTY_PLUGIN_STATUSES;
 const initialLoadComplete = () => true;
 
-function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpen = false, initialLocation}: {readonly composition: WorkbenchComposition; readonly runtimeWriting: RuntimeWritingRole; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation}): React.JSX.Element {
+function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatOpen = false, initialLocation}: {readonly composition: WorkbenchComposition; readonly runtimeAgentRole: RuntimeWorkspaceAgentRole; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation}): React.JSX.Element {
   // Browser and preview never construct the desktop-only package manager.
   const pluginManagement = useMemo(() => isDesktopRuntime() ? createPluginManagementGateway({
     coreCapabilities: desktopCoreCapabilities, readRuntime: runtimePlugins?.getSnapshot ?? emptyPluginStatuses,
@@ -127,12 +127,12 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const { view, workspaceView } = navigation;
   const currentLocation = useRef(navigation.location); currentLocation.current = navigation.location;
   const navigationRequest = useRef(0);
-  const [isWritingFocused, setIsWritingFocused] = useState(false);
+  const [isEditorFocused, setIsEditorFocused] = useState(false);
   const [windowTabHost, setWindowTabHost] = useState<HTMLDivElement | null>(null);
-  const writingOperation = useRef(false);
-  const [writingBusy, setWritingBusy] = useState(false);
-  const onWritingOperationBusyChange = useCallback((busy: boolean) => {
-    writingOperation.current = busy; setWritingBusy(busy);
+  const editorOperation = useRef(false);
+  const [editorBusy, setEditorBusy] = useState(false);
+  const onEditorOperationBusyChange = useCallback((busy: boolean) => {
+    editorOperation.current = busy; setEditorBusy(busy);
   }, []);
   useEffect(() => {
     // Start fetching the deferred editor after the first paint. This keeps the
@@ -144,7 +144,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const chooseView = useCallback((next: WorkspaceView, destination?: string, ready?: () => void, presentation: WorkspacePresentation = "workspace", cancelled?: () => void, signal?: AbortSignal): boolean => {
     if (signal?.aborted) { cancelled?.(); return false; }
     if (next !== "notes" && !availableViews.includes(next) && !runtimePlugins?.views.getSnapshot().some(view => view.id === next)) { notify.error(`plugin_unavailable：当前装配未提供 ${next} 工作区。原资源和恢复状态已保留。`); cancelled?.(); return false; }
-    if (writingOperation.current && next !== "writing") {
+    if (editorOperation.current && next !== "writing") {
       notify.error("稿件提案操作尚未结束，请完成后再切换工作区。"); return false;
     }
     const sequence = ++navigationRequest.current, origin = currentLocation.current;
@@ -152,7 +152,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
       ...(runtimePlugins ? {registry: runtimePlugins.views} : {})});
     const proceed = () => {
       if (signal?.aborted || sequence !== navigationRequest.current || currentLocation.current !== origin || !targetIsCurrent()
-        || (writingOperation.current && next !== "writing")) { cancelled?.(); return; }
+        || (editorOperation.current && next !== "writing")) { cancelled?.(); return; }
       if (next === "notes") setHasVisitedNotes(true);
       if (next === "settings") setHasVisitedSettings(true);
       textDocuments.deactivate();
@@ -180,8 +180,8 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     prepareClose: async (registered, signal) => {
       const current = () => !signal?.aborted && runtimePlugins?.views.getSnapshot().includes(registered) === true;
       if (!current()) return false;
-      if (registered.sessionOwner || (registered.editor && registered === runtimeWriting.registration)) {
-        const binding = runtimeWriting.readBinding(registered);
+      if (registered.sessionOwner || (registered.editor && registered === runtimeAgentRole.registration)) {
+        const binding = runtimeAgentRole.readBinding(registered);
         // An explicit owner is not mounted until activation is ready. If the
         // activation itself fails, there is no owner or document to prepare.
         const neverMounted = registered.sessionOwner && !binding && runtimePlugins?.getSnapshot()
@@ -198,7 +198,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
       // publishes final removal; existing navigation reconciliation handles it.
       return current();
     },
-  }), [runtimePlugins, chooseView, runtimeWriting.readBinding, runtimeWriting.registration]);
+  }), [runtimePlugins, chooseView, runtimeAgentRole.readBinding, runtimeAgentRole.registration]);
   const failedView = useCallback((registered: RegisteredPluginView) => {
     if (!runtimePlugins?.views.getSnapshot().includes(registered)) return;
     setFailedViews(previous => previous.has(registered) ? previous : new Set([...previous, registered]));
@@ -255,7 +255,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const [openResearchTarget, setOpenResearchTarget] = useState<NoteLinkTarget>();
   const sourceNavigation = useSourceNavigationHost({composition, chooseView, research: setOpenResearchTarget, pdf: showReadingSource,
      domainProvider: role => sourceRoleProvider(composition, registeredViews, pluginStatuses, role,
-      runtimeWriting.binding ? runtimeWriting.registration : undefined),
+      runtimeAgentRole.binding ? runtimeAgentRole.registration : undefined),
     ...(libraryContribution?.sourceActions ? {sourceActions: libraryContribution.sourceActions} : {}),
     projectWorkspace: pluginId => [...registeredViews, ...(runtimePlugins?.views.getSnapshot() ?? [])].find(view => view.pluginId === pluginId)?.id,
     note: () => { setOpenNoteRequestKey(key => key + 1); } });
@@ -387,12 +387,12 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
 
   async function navigateHistory(direction: "back" | "forward"): Promise<void> {
     const next = direction === "back" ? navigation.previous : navigation.next;
-    if (historyOperation.current || next === undefined || (writingOperation.current && next !== "writing")) return;
+    if (historyOperation.current || next === undefined || (editorOperation.current && next !== "writing")) return;
     historyOperation.current = true;
     const sequence = ++navigationRequest.current, origin = currentLocation.current;
     try {
       if ((view === "notes" || view === "writing" || runtimePlugins?.views.getSnapshot().some(registered => registered.id === view)) && !await getReaderCloseCoordinator().prepareAll()) return;
-      if (sequence !== navigationRequest.current || currentLocation.current !== origin || (writingOperation.current && next !== "writing")) return;
+      if (sequence !== navigationRequest.current || currentLocation.current !== origin || (editorOperation.current && next !== "writing")) return;
       if (next === "notes") setHasVisitedNotes(true);
       if (next === "settings") setHasVisitedSettings(true);
       textDocuments.deactivate();
@@ -435,8 +435,8 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
   const finishEditorTarget = () => setOpenResearchTarget(undefined);
   const editorHost: PluginEditorWorkspaceHostProps = {
     tabHost: windowTabHost, tabsActive: view === "writing" && textDocuments.activeId === undefined,
-    onOperationBusyChange: onWritingOperationBusyChange,
-    onFocusModeChange: setIsWritingFocused, onTargetOpened: finishEditorTarget,
+    onOperationBusyChange: onEditorOperationBusyChange,
+    onFocusModeChange: setIsEditorFocused, onTargetOpened: finishEditorTarget,
     openTargetId: editorTargetId,
     sourceNavigation: sourceNavigation.writing,
   };
@@ -451,7 +451,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     className={workspaceView === item.id ? "nav-item active" : "nav-item"}
     aria-label={item.label}
     aria-current={workspaceView === item.id ? "page" : undefined}
-    disabled={writingBusy && item.id !== "writing"}
+    disabled={editorBusy && item.id !== "writing"}
     onClick={() => { chooseView(item.id, undefined, textDocuments.restoreOwner(item.id)); }}
     type="button"
   ><span aria-hidden="true">{item.icon}</span></button></ControlHint>;
@@ -459,13 +459,13 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
     <>
       <AppToaster />
     <AgentCanvasShell independent defaultOpen={initialChatOpen} topInset={36} onChooseContext={() => chooseView("writing")}>
-      <WorkbenchLayout writingFocused={workspaceView === "writing" && isWritingFocused}
+      <WorkbenchLayout editorFocused={workspaceView === "writing" && isEditorFocused}
         toolbar={<AppWindowToolbar
         onTabHostChange={setWindowTabHost}
         tabHostActive
         tabs={<><WorkspaceTabBar owner={view} homeOwner={workspaceView} textActive={textDocuments.activeId !== undefined} navigate={chooseView} /></>}
-        canGoBack={navigation.previous !== undefined && (!writingBusy || navigation.previous === "writing")}
-        canGoForward={navigation.next !== undefined && (!writingBusy || navigation.next === "writing")}
+        canGoBack={navigation.previous !== undefined && (!editorBusy || navigation.previous === "writing")}
+        canGoForward={navigation.next !== undefined && (!editorBusy || navigation.next === "writing")}
         onBack={() => navigateHistory("back")} onForward={() => navigateHistory("forward")}
       />}
         navigation={NAV_ITEMS.filter(item => item.id !== "settings").map(navigationButton)}
@@ -488,7 +488,7 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
 
         {registeredViews.map(registered => {
           const active = view === registered.id && textDocuments.activeId === undefined && !presentationBlocked(registered);
-          const Scope = runtimeWriting.readBinding(registered)?.Scope;
+          const Scope = runtimeAgentRole.readBinding(registered)?.Scope;
           const content = <RuntimePluginViewBoundary registration={registered}
             viewProps={{active, ...(registered === libraryContribution ? {workspace: libraryHost} : {}),
               ...(registered.editor ? {
@@ -527,9 +527,9 @@ function AppContent({composition, runtimePlugins, runtimeWriting, initialChatOpe
 export function WorkbenchApp({composition, ...props}: {readonly composition: WorkbenchComposition; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation}): React.JSX.Element {
   const views = useSyncExternalStore(props.runtimePlugins?.views.subscribe ?? noViewSubscription, props.runtimePlugins?.views.getSnapshot ?? emptyViews);
   const statuses = useSyncExternalStore(props.runtimePlugins?.subscribe ?? noViewSubscription, props.runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
-  const runtimeWriting = useRuntimeWritingRole(props.runtimePlugins, views, statuses);
-  const WritingSession = runtimeWriting.Session;
+  const runtimeAgentRole = useRuntimeWorkspaceAgentRole(props.runtimePlugins, views, statuses);
+  const WorkspaceSession = runtimeAgentRole.Session;
   const readerContribution = sourceWorkspaceContribution(views, statuses, "reader");
   const ReadingActions = readerContribution?.sourceActions?.ObjectActions;
-  return <AgentConversationAdaptersProvider {...(WritingSession ? {WritingSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeWriting={runtimeWriting} {...props}/>{runtimeWriting.host}</WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;
+  return <AgentConversationAdaptersProvider {...(WorkspaceSession ? {WorkspaceSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeAgentRole={runtimeAgentRole} {...props}/>{runtimeAgentRole.host}</WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;
 }

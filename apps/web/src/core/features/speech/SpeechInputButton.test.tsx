@@ -13,9 +13,9 @@ import type {
   SpeechRecognitionResultEventLike,
 } from "./speechRecognition";
 import {
-  PaperAiReadingSpeechInput,
+  SpeechInputButton,
   speechInputHostFailure,
-} from "./PaperAiReadingSpeechInput";
+} from "./SpeechInputButton";
 
 const notifications = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }));
 vi.mock("../../services/notifications", () => ({ notify: notifications }));
@@ -75,7 +75,7 @@ describe("Paper AI reading speech input", () => {
     const [value, setValue] = useState("");
     return <>
       <output>{value}</output>
-      <PaperAiReadingSpeechInput
+      <SpeechInputButton
         disabled={false}
         onChange={setValue}
         value={value}

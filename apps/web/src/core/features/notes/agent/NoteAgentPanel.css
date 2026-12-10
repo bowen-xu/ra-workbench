@@ -8,9 +8,9 @@
 .note-agent-panel > header button { border:0; background:transparent; padding:4px; }
 .note-agent-body { display:flex; flex:1; min-height:0; }
 .note-agent-body > aside { flex:0 0 210px; min-width:0; overflow:auto; padding:10px; border-right:1px solid #e5e9e6; }
-.note-agent-body .writing-conversation-list { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; min-width:0; padding:0; overflow:visible; }
-.note-agent-body .writing-conversation-list > p { margin:8px 0; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
-.note-agent-body .writing-conversation-list > button, .note-agent-body .conversation-list-row > button { display:flex; align-items:center; gap:6px; min-height:32px; width:100%; text-align:left; }
+.note-agent-body .bound-conversation-list { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; min-width:0; padding:0; overflow:visible; }
+.note-agent-body .bound-conversation-list > p { margin:8px 0; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+.note-agent-body .bound-conversation-list > button, .note-agent-body .conversation-list-row > button { display:flex; align-items:center; gap:6px; min-height:32px; width:100%; text-align:left; }
 .note-agent-body .conversation-list-row > button > span { min-width:0; }
 .note-agent-body .conversation-list-row strong { white-space:nowrap; }
 .note-agent-body .conversation-list-filters { display:flex; gap:4px; }

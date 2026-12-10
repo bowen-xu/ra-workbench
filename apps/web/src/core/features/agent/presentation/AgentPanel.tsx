@@ -19,7 +19,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, useSyncE
 import { AgentCanvasNavigationFailure } from "../../../public/agentPresentation/AgentCanvasNavigationError";
 import type { LlmModelSelection } from "@research-assistant/core/ai";
 
-import { PaperAiReadingSpeechInput } from "../../../public/speech";
+import { SpeechInputButton } from "../../../public/speech";
 import type { SpeechInputState } from "../../../public/speech";
 import { AgentContextControl, type AgentContextScope } from "./AgentContextControl";
 import { AgentTranscript } from "./AgentTranscript";
@@ -521,7 +521,7 @@ export function AgentPanel({
         />
         <div className="agent-composer-tools">
           <AgentModelControl disabled={isRunning || inputDisabled} {...(independentContext ? {route:"research_chat",label:"选择研究助手模型"} : {})} {...(modelGateway === undefined ? {} : { gateway: modelGateway })} onSelection={setModelSelection} />
-          <PaperAiReadingSpeechInput
+          <SpeechInputButton
             disabled={composerDisabled || isSubmitting || disabledReason !== undefined || steeringPending}
             onChange={inputResources.change}
             onStateChange={setSpeechInputState}

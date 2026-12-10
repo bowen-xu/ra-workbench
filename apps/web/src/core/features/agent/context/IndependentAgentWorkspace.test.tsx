@@ -10,9 +10,9 @@ import { notify } from "../../../services/notifications";
 
 
 import { AgentConversationAdaptersProvider } from "./AgentConversationAdapters";
-function WritingSession({id}:{id:string}) {return <section data-writing-session={id}/>;}
+function WorkspaceSession({id}:{id:string}) {return <section data-writing-session={id}/>;}
 function IndependentAgentWorkspace(props: ComponentProps<typeof CoreIndependentAgentWorkspace>) {
-  return <AgentConversationAdaptersProvider WritingSession={WritingSession}><CoreIndependentAgentWorkspace {...props}/></AgentConversationAdaptersProvider>;
+  return <AgentConversationAdaptersProvider WorkspaceSession={WorkspaceSession}><CoreIndependentAgentWorkspace {...props}/></AgentConversationAdaptersProvider>;
 }
 
 const ports = vi.hoisted(() => ({ metadata: vi.fn(), directory: vi.fn(), deliveries: vi.fn() }));

@@ -11,7 +11,7 @@ interface Publication {
   readonly binding: PluginSessionOwnerBinding;
   readonly token: object;
 }
-export interface RuntimeWritingRole {
+export interface RuntimeWorkspaceAgentRole {
   readonly registration: RegisteredPluginView | undefined;
   readonly binding: PluginSessionOwnerBinding | undefined;
   readonly Session: ComponentType<AgentDomainSessionProps> | undefined;
@@ -22,8 +22,8 @@ const ignoreFailure = () => undefined;
 
 /** Every explicitly declared owner retains its own scope. The original writing
  * session selection remains on the first source role until it is migrated. */
-export function useRuntimeWritingRole(workbench: RuntimePluginWorkbench | undefined,
-  views: readonly RegisteredPluginView[], statuses: readonly RuntimePluginStatus[]): RuntimeWritingRole {
+export function useRuntimeWorkspaceAgentRole(workbench: RuntimePluginWorkbench | undefined,
+  views: readonly RegisteredPluginView[], statuses: readonly RuntimePluginStatus[]): RuntimeWorkspaceAgentRole {
   const selected = sourceWorkspaceContribution(views, statuses, "editor");
   const registration = selected?.editor ? selected : undefined;
   const [publications, setPublications] = useState<ReadonlyMap<RegisteredPluginView, Publication>>(() => new Map());
@@ -41,7 +41,7 @@ export function useRuntimeWritingRole(workbench: RuntimePluginWorkbench | undefi
     if (!binding || typeof binding !== "object" || Reflect.ownKeys(binding).length !== 2
       || Reflect.ownKeys(binding).some(key => key !== "Scope" && key !== "prepareClose")
       || !validScope || typeof binding.prepareClose !== "function")
-      throw Object.assign(new Error(`plugin_writing_binding_invalid: ${registered.pluginId} / ${registered.id}`), {code: "plugin_writing_binding_invalid"});
+      throw Object.assign(new Error(`plugin_workspace_agent_binding_invalid: ${registered.pluginId} / ${registered.id}`), {code: "plugin_workspace_agent_binding_invalid"});
     const value: Publication = {binding, token: {}};
     current.current.set(registered, value);
     setPublications(previous => new Map(previous).set(registered, value));
@@ -75,19 +75,19 @@ export function useRuntimeWritingRole(workbench: RuntimePluginWorkbench | undefi
       if (!available() || !await getReaderCloseCoordinator().prepareAll() || !available())
         throw new Error(`plugin_view_recovery_blocked: ${registration.pluginId} / ${registration.id}`);
     };
-    return function BoundWritingSession(props: AgentDomainSessionProps) {
+    return function BoundWorkspaceSession(props: AgentDomainSessionProps) {
       return <Scope><RuntimePluginViewBoundary registration={registration} viewProps={{active: props.open}}
         renderContent={() => <Original {...props}/>} onFailure={ignoreFailure} onRecover={recover}/></Scope>;
     };
   }, [registration, binding, workbench, readBinding]);
   const owners = views.filter(view => view.sessionOwner !== undefined || view === registration);
-  const host = workbench ? owners.map(view => <RuntimeWritingHost key={view.key} registration={view} workbench={workbench}
+  const host = workbench ? owners.map(view => <RuntimeWorkspaceAgentHost key={view.key} registration={view} workbench={workbench}
     ready={statuses.some(status => status.pluginId === view.pluginId && status.state === "ready")}
     onReady={onReady} onFailure={runtimeFailed}/>) : null;
   return {registration, binding, Session, host, readBinding};
 }
 
-function RuntimeWritingHost({registration, workbench, ready, onReady, onFailure}: {
+function RuntimeWorkspaceAgentHost({registration, workbench, ready, onReady, onFailure}: {
   readonly registration: RegisteredPluginView; readonly workbench: RuntimePluginWorkbench; readonly ready: boolean;
   readonly onReady: (registration: RegisteredPluginView, binding: PluginSessionOwnerBinding) => () => void;
   readonly onFailure: (registration: RegisteredPluginView) => void;
@@ -105,11 +105,11 @@ function RuntimeWritingHost({registration, workbench, ready, onReady, onFailure}
   // stopping states until its registration is actually withdrawn after close.
   if (registration.sessionOwner && !ready && started !== registration) return null;
   return <RuntimePluginViewBoundary registration={registration} viewProps={{active: false}} onFailure={onFailure} onRecover={recover}
-    renderContent={() => <RuntimeWritingMount registration={registration} workbench={workbench} onReady={publish}/>}/>;
+    renderContent={() => <RuntimeWorkspaceAgentMount registration={registration} workbench={workbench} onReady={publish}/>}/>;
 }
 
 /** A failed mount cannot publish into a later retry of the same registration. */
-function RuntimeWritingMount({registration, workbench, onReady}: {
+function RuntimeWorkspaceAgentMount({registration, workbench, onReady}: {
   readonly registration: RegisteredPluginView; readonly workbench: RuntimePluginWorkbench;
   readonly onReady: (binding: PluginSessionOwnerBinding) => () => void;
 }) {

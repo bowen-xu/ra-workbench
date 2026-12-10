@@ -22,22 +22,22 @@
 .app-window-navigation button:disabled { color: #b6beb6; cursor: default; }
 .app-window-navigation svg { width: 16px; height: 16px; }
 .app-window-tab-host { align-self: stretch; flex: 1 1 0; min-width: 0; margin-left: 12px; }
-.app-window-tab-host:has(> .literature-tabs) { margin-left: 10px; }
+.app-window-tab-host:has(> .plugin-workspace-tabs) { margin-left: 10px; }
 .app-window-tab-host[hidden] { display: none; }
-.app-window-tab-host > :is(.literature-tabs, .editor-tabs) { width: 100%; height: 100%; box-sizing: border-box; align-items: center; gap: 6px; padding: 3px 1px; border: 0; border-radius: 0; background: transparent; scrollbar-width: none; }
-.app-window-tab-host > :is(.literature-tabs, .editor-tabs)::-webkit-scrollbar { display: none; }
+.app-window-tab-host > :is(.plugin-workspace-tabs, .editor-tabs) { width: 100%; height: 100%; box-sizing: border-box; align-items: center; gap: 6px; padding: 3px 1px; border: 0; border-radius: 0; background: transparent; scrollbar-width: none; }
+.app-window-tab-host > :is(.plugin-workspace-tabs, .editor-tabs)::-webkit-scrollbar { display: none; }
 .app-window-tab-host > .editor-tabs[hidden] { display: none; }
-.app-window-tab-host :is(.literature-reader-tab, .editor-tabs > div) { height: 26px; box-sizing: border-box; overflow: hidden; border: 1px solid transparent; border-radius: 8px; background: transparent; box-shadow: none; }
-.app-window-tab-host :is(.literature-reader-tab, .editor-tabs > div):hover { background: #e8eae5; }
-.app-window-tab-host :is(.literature-reader-tab, .editor-tabs > div).active,
+.app-window-tab-host :is(.plugin-workspace-tab, .editor-tabs > div) { height: 26px; box-sizing: border-box; overflow: hidden; border: 1px solid transparent; border-radius: 8px; background: transparent; box-shadow: none; }
+.app-window-tab-host :is(.plugin-workspace-tab, .editor-tabs > div):hover { background: #e8eae5; }
+.app-window-tab-host :is(.plugin-workspace-tab, .editor-tabs > div).active,
 .app-window-tab-host .workspace-home-button[aria-pressed="true"] { border-color: #e2e3df; background: #fff; box-shadow: 0 1px 2px rgb(34 45 38 / 6%); }
-.app-window-tab-host :is(.literature-reader-tab, .editor-tabs > div) > button:last-child { border-radius: 6px; }
+.app-window-tab-host :is(.plugin-workspace-tab, .editor-tabs > div) > button:last-child { border-radius: 6px; }
 .app-window-tab-host > .editor-tabs > div { max-width: 230px; }
 .app-window-tab-host > .editor-tabs button { display: flex; align-items: center; gap: 6px; font: inherit; font-size: var(--ui-font-meta); }
 .app-window-tab-host > .editor-tabs > div > button:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .app-window-tab-host > .editor-tabs svg { flex: none; }
 .app-window-tab-host > .editor-tabs > div > button:last-child { flex: none; justify-content: center; width: 24px; padding: 0; }
-.app-window-tab-host > .literature-tabs button[role="tab"] { font-size: var(--ui-font-meta); }
+.app-window-tab-host > .plugin-workspace-tabs button[role="tab"] { font-size: var(--ui-font-meta); }
 .app-window-tab-host:not([hidden]) + .app-window-drag-region { flex: 0 0 64px; }
 .app-window-drag-region { align-self: stretch; flex: 1; min-width: 20px; }
 @media (max-width: 700px) {

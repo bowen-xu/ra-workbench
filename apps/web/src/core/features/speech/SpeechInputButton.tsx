@@ -7,9 +7,9 @@ import { notify } from "../../public/feedback";
 import type { SpeechInputState } from "./speechRecognition";
 import { useSpeechInput } from "./useSpeechInput";
 import { useSpeechInputAdapter } from "./SpeechInputAdapter";
-import "./PaperAiReadingSpeechInput.css";
+import "./SpeechInputButton.css";
 
-interface PaperAiReadingSpeechInputProps {
+interface SpeechInputButtonProps {
   readonly disabled: boolean;
   readonly onChange: (value: string) => void;
   readonly onStateChange?: (state: SpeechInputState) => void;
@@ -47,13 +47,13 @@ export function speechInputStateLabel(state: SpeechInputState): string {
   return "";
 }
 
-export function PaperAiReadingSpeechInput({
+export function SpeechInputButton({
   disabled,
   onChange,
   onStateChange,
   value,
   tooltipClassName,
-}: PaperAiReadingSpeechInputProps): React.JSX.Element {
+}: SpeechInputButtonProps): React.JSX.Element {
   const hasAcceptedDisclosureRef = useRef(false);
   const adapter = useSpeechInputAdapter();
   const hostFailure = adapter ? undefined : speechInputHostFailure();
@@ -90,7 +90,7 @@ export function PaperAiReadingSpeechInput({
   return <ControlHint content={label} {...(tooltipClassName ? {tooltipClassName} : {})}><button
     aria-label={label}
     aria-pressed={isActive}
-    className="paper-ai-reading-voice"
+    className="agent-speech-input-btn"
     disabled={disabled || !speech.isSupported || speech.state === "stopping"}
     onClick={toggle}
 

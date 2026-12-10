@@ -5,17 +5,17 @@ export interface WorkbenchLayoutProps {
   readonly navigation?: ReactNode;
   /** Stays at the very end of the sidebar. */
   readonly endNavigation?: ReactNode;
-  readonly writingFocused: boolean;
+  readonly editorFocused: boolean;
   /** The application supplies its document presentation provider and main slot. */
   readonly children?: ReactNode;
 }
 
 /** Production workbench frame. Domain selection and all actions stay with the
  * application; an empty frame does not discover or initialize plugins. */
-export function WorkbenchLayout({toolbar, navigation, endNavigation, writingFocused, children}: WorkbenchLayoutProps): React.JSX.Element {
+export function WorkbenchLayout({toolbar, navigation, endNavigation, editorFocused, children}: WorkbenchLayoutProps): React.JSX.Element {
   return <div className="app-window">
     {toolbar}
-    <div className="app-shell" data-writing-focused={writingFocused}>
+    <div className="app-shell" data-writing-focused={editorFocused}>
       <aside className="app-sidebar" id="app-sidebar" aria-label="主导航">
         <div className="brand"><span className="brand-mark" aria-hidden="true" /></div>
         <nav className="nav-list">{navigation}</nav>

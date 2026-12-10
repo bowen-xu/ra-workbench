@@ -42,7 +42,7 @@ import {queueDraftEdit} from "../../agent/queueComposerDraft";
 import { NoteSubmissionController, noteSubmissionOwnerKey, noteSubmissionOwners, type NoteSubmissionSnapshot } from "../../agent/noteSubmissionController";
 import { agentNoteSubmissionGateway, agentReadingNoteSubmissionGateway, agentSubtaskGateway, agentTurnGateway } from "../../../services/agentGateway";
 import { notify } from "../../../services/notifications";
-import { PaperAiReadingSpeechInput } from "../../speech/PaperAiReadingSpeechInput";
+import { SpeechInputButton } from "../../speech/SpeechInputButton";
 import type { SpeechInputState } from "../../speech/speechRecognition";
 import type { NoteSaveStatus } from "../editor/noteSaveController";
 import { NoteUnstartedSubmissions } from "./NoteUnstartedSubmissions";
@@ -507,7 +507,7 @@ function NoteAgentSession(props:Host & {
         {props.kind==="page" ? <select aria-label="笔记来源范围" disabled={!!locked||!!activeTurn} value={selection} onChange={event=>setSelection(event.target.value)}><option value="">当前整页</option>{missing&&<option value={selection}>所选块已不存在</option>}{choices.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select> : <ControlHint content="仅发送已保存批注及保留的来源摘录，不自动附加全文"><span>当前阅读笔记</span></ControlHint>}
         <AgentModelControl route="note_agent" label="选择 AI 笔记模型" disabled={!!locked||!!activeTurn} onSelection={setModel}/>
         <AgentResourcePickerMenu {...(props.resourceGateways?{gateways:props.resourceGateways}:{})} scope={resourceScope} onSelect={inputResources.select} disabled={queuePreparing || (!!locked && !activeTurn)} />
-        <PaperAiReadingSpeechInput value={inputResources.value} onChange={inputResources.change} onStateChange={setSpeech} disabled={queuePreparing || !!locked||!!activeTurn}/>
+        <SpeechInputButton value={inputResources.value} onChange={inputResources.change} onStateChange={setSpeech} disabled={queuePreparing || !!locked||!!activeTurn}/>
         <ControlHint content="排队，作为下一轮消息"><button type="button" aria-label="将消息加入队列"  disabled={!canEnqueue} onClick={()=>void enqueue()}>排队</button></ControlHint>
         {activeTurn&&<ControlHint content="沿用本轮模型与已确认资料" shortcut="Enter"><button type="submit" disabled={draftResources.draft().queuePlacement?!canEnqueue:!canSteer} >{draftResources.draft().queuePlacement?"放回队列":"补充说明"}</button></ControlHint>}
         {activeTurn ? <button className="note-agent-send" type="button" aria-label="停止生成" onClick={()=>void stop()} disabled={state?.stopPending||state?.stopRequested||queueState?.stopPending||queueState?.stopRequested||foreignStopping===activeTurn}><Square size={14}/></button>

@@ -240,7 +240,7 @@
 .agent-composer-add-row > .agent-composer-add-state { color: #7a877e; font-size: var(--ui-font-caption); }
 .agent-context { position: relative; flex: 0 0 30px; }
 .agent-context > .agent-context-trigger,
-.agent-panel .paper-ai-reading-voice {
+.agent-panel .agent-speech-input-btn {
   display: grid;
   place-items: center;
   width: 30px;
@@ -254,7 +254,7 @@
 }
 .agent-context > .agent-context-trigger:hover,
 .agent-context > .agent-context-trigger:focus-visible,
-.agent-panel .paper-ai-reading-voice:not(:disabled):hover { background: #edf1ec; color: #52665a; }
+.agent-panel .agent-speech-input-btn:not(:disabled):hover { background: #edf1ec; color: #52665a; }
 .agent-context-ring {
   --agent-context-color: #64756a;
   width: 16px;
@@ -264,10 +264,10 @@
   background: conic-gradient(var(--agent-context-color) var(--agent-context-progress), #dfe4dd 0);
   mask: radial-gradient(circle, transparent 45%, #000 47%);
 }
-.agent-panel .paper-ai-reading-voice svg { width: 18px; height: 18px; }
-.agent-panel .paper-ai-reading-voice { flex: 0 0 30px; min-width: 30px; min-height: 30px; }
-.agent-panel .paper-ai-reading-voice[aria-pressed="true"] { color: #a44337; background: #f7e9e6; }
-.agent-panel .paper-ai-reading-voice:disabled { color: #a5ada8; cursor: not-allowed; }
+.agent-panel .agent-speech-input-btn svg { width: 18px; height: 18px; }
+.agent-panel .agent-speech-input-btn { flex: 0 0 30px; min-width: 30px; min-height: 30px; }
+.agent-panel .agent-speech-input-btn[aria-pressed="true"] { color: #a44337; background: #f7e9e6; }
+.agent-panel .agent-speech-input-btn:disabled { color: #a5ada8; cursor: not-allowed; }
 .agent-panel .agent-send {
   width: 30px;
   height: 30px;

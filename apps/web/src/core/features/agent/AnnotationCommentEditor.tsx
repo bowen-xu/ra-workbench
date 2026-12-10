@@ -2,7 +2,7 @@ import { useNotificationState } from "../../services/useNotificationState";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Check, Trash2 } from "lucide-react";
 import { ControlHint } from "../../components/ControlHint";
-import { PaperAiReadingSpeechInput } from "../speech/PaperAiReadingSpeechInput";
+import { SpeechInputButton } from "../speech/SpeechInputButton";
 import type { SpeechInputState } from "../speech/speechRecognition";
 import "./AgentEvidenceReferences.css";
 import { useAnnotationCommentLayout } from "./useAnnotationCommentLayout";
@@ -55,7 +55,7 @@ export function AnnotationCommentEditor({title, initialComment = "", onSave, onS
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
   }, [creating, onDismiss, comment, disabled, speaking]);
-  const voice = <PaperAiReadingSpeechInput tooltipClassName="agent-evidence-hint" value={comment} onChange={change} onStateChange={setSpeech} disabled={busy || disabled}/>;
+  const voice = <SpeechInputButton tooltipClassName="agent-evidence-hint" value={comment} onChange={change} onStateChange={setSpeech} disabled={busy || disabled}/>;
   const send = sendModifier && onSend && hasComment;
   const hint = <div className="annotation-comment-hint"><span>添加批注 <kbd>↵</kbd></span>{onSend && <span>发送 <kbd>⌘ ↵</kbd></span>}</div>;
   return <div ref={editor} className={`annotation-comment-editor${creating ? " is-create" : ""}${multiline ? " is-multiline" : ""}`}

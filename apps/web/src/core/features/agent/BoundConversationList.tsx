@@ -399,7 +399,7 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
     return () => observer.disconnect();
   }, [page, loading, failed]);
   const contextTarget = contextConversation ?? conversations[0] ?? null;
-  return <section ref={section} aria-label="对话列表" className="writing-conversation-list" aria-busy={loading}>
+  return <section ref={section} aria-label="对话列表" className="bound-conversation-list" aria-busy={loading}>
     <ConversationListToolbar>
       {archived && <ControlHint content="返回当前对话"><button type="button" ref={currentFilter} aria-label="返回当前对话" onClick={() => changeView(false)}><ArrowLeft aria-hidden="true" size={18}/></button></ControlHint>}
       {!archived && <ControlHint content={internal ? "返回普通对话" : internalRunning ? "内部对话正在运行" : "内部对话"}><button type="button" ref={internalFilter} aria-label={internal ? "返回普通对话" : "内部对话"} aria-busy={internalRunning} aria-description={internalRunning ? "内部对话正在运行" : undefined} aria-pressed={internal} onClick={() => changeCatalog(!internal)}>{internal ? <ArrowLeft aria-hidden="true" size={18}/> : <InternalConversationIcon active={internalRunning}/>}</button></ControlHint>}

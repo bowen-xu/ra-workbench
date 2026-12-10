@@ -1,10 +1,10 @@
-.writing-conversation-list { min-height: 0; flex: 1; overflow: auto; padding: 7px; }
-.writing-conversation-list > button, .conversation-list-row > button { width: 100%; min-width: 0; min-height: 46px; display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 7px; border: 0; border-radius: 5px; padding: 6px 8px; color: #4a5b50; background: transparent; text-align: left; }
-.writing-conversation-list > button:hover, .writing-conversation-list > button.active, .conversation-list-row > button:hover, .conversation-list-row > button.active { color: #245f3d; background: #e8f4ed; }
-.writing-conversation-list > button > span, .conversation-list-row > button > span { min-width: 0; display: grid; gap: 2px; }
-.writing-conversation-list > button strong, .writing-conversation-list > button small, .conversation-list-row > button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.writing-conversation-list > button strong, .conversation-list-row > button strong { font-size: var(--ui-font-label); font-weight: 600; }
-.writing-conversation-list > button small { color: #829087; font-size: var(--ui-font-caption); }
+.bound-conversation-list { min-height: 0; flex: 1; overflow: auto; padding: 7px; }
+.bound-conversation-list > button, .conversation-list-row > button { width: 100%; min-width: 0; min-height: 46px; display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 7px; border: 0; border-radius: 5px; padding: 6px 8px; color: #4a5b50; background: transparent; text-align: left; }
+.bound-conversation-list > button:hover, .bound-conversation-list > button.active, .conversation-list-row > button:hover, .conversation-list-row > button.active { color: #245f3d; background: #e8f4ed; }
+.bound-conversation-list > button > span, .conversation-list-row > button > span { min-width: 0; display: grid; gap: 2px; }
+.bound-conversation-list > button strong, .bound-conversation-list > button small, .conversation-list-row > button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bound-conversation-list > button strong, .conversation-list-row > button strong { font-size: var(--ui-font-label); font-weight: 600; }
+.bound-conversation-list > button small { color: #829087; font-size: var(--ui-font-caption); }
 .conversation-list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: 5px; }
 .conversation-list-row > button { width: auto; min-height: 30px; padding-block: 4px; }
 .conversation-list-row:has(.conversation-search-excerpt) > button { min-height: 46px; }
@@ -20,7 +20,7 @@
 .conversation-deletion-recoveries button { min-width: 0; padding: 6px 8px; border: 0; border-radius: 5px; background: #edf4ee; color: #4a5b50; font-size: var(--ui-font-label); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .conversation-deletion-recoveries small { display: block; margin-top: 2px; color: #68796e; font-size: var(--ui-font-caption); }
 .conversation-export-menu > .action-menu-trigger { width: 28px; min-height: 30px; padding: 3px; }
-.writing-conversation-list > p { margin: 10px 8px; color: #8b958e; font-size: var(--ui-font-caption); line-height: 1.5; }
+.bound-conversation-list > p { margin: 10px 8px; color: #8b958e; font-size: var(--ui-font-caption); line-height: 1.5; }
 .conversation-list-row { position: relative; min-width: 0; }
 .conversation-row-actions { display: flex; align-items: center; gap: 2px; padding-right: 3px; opacity: 0; transition: opacity 120ms ease; }
 .conversation-list-row:hover .conversation-row-actions,
@@ -36,4 +36,4 @@
 .conversation-context-menu-anchor .action-menu { pointer-events: auto; }
 
 /* Native fading follows the platform; visibility must never resize the list. */
-.writing-conversation-list { scrollbar-gutter: stable; }
+.bound-conversation-list { scrollbar-gutter: stable; }

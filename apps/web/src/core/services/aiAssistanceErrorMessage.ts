@@ -37,18 +37,18 @@ function nativePreparationMessage(
 ): string | undefined {
   const outer = record(reason);
   const value = outer?.code === "preparation" ? record(outer.reason) : outer;
-  const writing = value?.pluginId === "native.project";
-  const independent = writing && context !== undefined;
-  if (!value || !(writing || value.pluginId === "native.source")
-    || typeof value.code !== "string" || !(writing ? /^(?:(?:plugin_|runtime_plugin_)[a-z_]+|storage_error|writing_(?:file_kind_policy|context_catalog|scope)_[a-z_]+)$/u : /^(?:plugin_host_|plugin_data_|runtime_plugin_)[a-z_]+$/u).test(value.code)
+  const workspace = value?.pluginId === "native.project";
+  const independent = workspace && context !== undefined;
+  if (!value || !(workspace || value.pluginId === "native.source")
+    || typeof value.code !== "string" || !(workspace ? /^(?:(?:plugin_|runtime_plugin_)[a-z_]+|storage_error|writing_(?:file_kind_policy|context_catalog|scope)_[a-z_]+)$/u : /^(?:plugin_host_|plugin_data_|runtime_plugin_)[a-z_]+$/u).test(value.code)
     || typeof value.message !== "string"
     || !(independent ? uuid(context?.conversationId) && uuid(context?.requestId)
-      : uuid(value.conversationId) && (writing ? uuid(value.manuscriptId) && uuid(value.operationId) : uuid(value.requestId) && uuid(value.pageId)))) return undefined;
+      : uuid(value.conversationId) && (workspace ? uuid(value.manuscriptId) && uuid(value.operationId) : uuid(value.requestId) && uuid(value.pageId)))) return undefined;
   const fields = [`错误码：${value.code}`, `conversationId=${independent ? context?.conversationId : value.conversationId}`,
-    ...(independent ? [`requestId=${context?.requestId}`] : writing ? [`manuscriptId=${value.manuscriptId}`, `operationId=${value.operationId}`]
+    ...(independent ? [`requestId=${context?.requestId}`] : workspace ? [`manuscriptId=${value.manuscriptId}`, `operationId=${value.operationId}`]
       : [`requestId=${value.requestId}`, `pageId=${value.pageId}`]), `pluginId=${value.pluginId}`];
-  for (const key of writing ? ["instanceId", "requestId"] as const : ["instanceId", "nativeRequestId"] as const) {
-    if (uuid(value[key])) fields.push(`${writing && key === "requestId" ? "nativeRequestId" : key}=${value[key]}`);
+  for (const key of workspace ? ["instanceId", "requestId"] as const : ["instanceId", "nativeRequestId"] as const) {
+    if (uuid(value[key])) fields.push(`${workspace && key === "requestId" ? "nativeRequestId" : key}=${value[key]}`);
   }
   if (typeof value.packageKey === "string" && /^[0-9a-f]{64}$/u.test(value.packageKey)) fields.push(`packageKey=${value.packageKey}`);
   if (typeof value.resourceId === "string" && /^[a-z][a-z0-9_.-]{0,159}$/u.test(value.resourceId)) fields.push(`resourceId=${value.resourceId}`);
@@ -69,8 +69,8 @@ function nativePreparationMessage(
   }
   const termination = nativeTerminationMessage(value.terminationError);
   if (termination !== undefined) fields.push(termination);
-  if (writing && record(value.dataError)) {
-    fields.push(...writingSourceFields({kind: "data", error: value.dataError}));
+  if (workspace && record(value.dataError)) {
+    fields.push(...workspaceSourceFields({kind: "data", error: value.dataError}));
   }
   return `${value.message}（${fields.join("；")}）`;
 }
@@ -102,12 +102,12 @@ function sqlMessage(reason: unknown): string | undefined {
       fields.push(`sqliteExtendedCode=${diagnostic.sqliteExtendedCode}`);
     }
   }
-  fields.push(...writingSourceFields(failure.source));
+  fields.push(...workspaceSourceFields(failure.source));
   return `${sqlMessages[code]}（${fields.join("；")}）`;
 }
 
 /** Only the Core-owned writing diagnostic DTO can add source provenance. */
-function writingSourceFields(value: unknown): string[] {
+function workspaceSourceFields(value: unknown): string[] {
   const source = record(value);
   const fields: string[] = [];
   if (source?.kind === "native") {
@@ -132,7 +132,7 @@ function writingSourceFields(value: unknown): string[] {
   return fields;
 }
 
-function queuedWritingMessage(reason: unknown): string | undefined {
+function queuedWorkspaceMessage(reason: unknown): string | undefined {
   const outer = record(reason);
   const scope = record(outer?.writingSource);
   if (!outer || !scope || typeof outer.code !== "string" || !["storage", "queue", "preparation"].includes(outer.code)
@@ -155,13 +155,13 @@ function queuedWritingMessage(reason: unknown): string | undefined {
   const domain = record(outer.reason);
   if (outer.code === "queue" && typeof domain?.code === "string"
     && ["invalid", "conflict", "busy", "paused", "capacity", "closed", "corrupt", "unavailable"].includes(domain.code)) fields.push(`reason=${domain.code}`);
-  fields.push(...writingSourceFields(source));
+  fields.push(...workspaceSourceFields(source));
   return `${original}（${fields.join("；")}）`;
 }
 
 /** Display-only provenance from the finite writing preparation error DTOs. */
-export function writingPreparationSourceMessage(reason: unknown): string | undefined {
-  const queued = queuedWritingMessage(reason);
+export function workspacePreparationSourceMessage(reason: unknown): string | undefined {
+  const queued = queuedWorkspaceMessage(reason);
   if (queued !== undefined) return queued;
   const outer = record(reason);
   if (outer?.pluginId === "native.project") return nativePreparationMessage(outer);
@@ -183,7 +183,7 @@ function contextPreparationSourceMessage(reason: unknown): string | undefined {
   if (original === undefined) return undefined;
   const fields = [
     `conversationId=${scope.conversationId}`, `requestId=${scope.requestId}`,
-    ...writingSourceFields(source),
+    ...workspaceSourceFields(source),
   ];
   if (source.kind === "nativeFailure") {
     const native = nativePreparationMessage(source.error, {conversationId: scope.conversationId, requestId: scope.requestId});
@@ -195,8 +195,8 @@ function contextPreparationSourceMessage(reason: unknown): string | undefined {
 export function aiAssistanceErrorMessage(reason: unknown): string {
   const context = contextPreparationSourceMessage(reason);
   if (context !== undefined) return context;
-  const writing = writingPreparationSourceMessage(reason);
-  if (writing !== undefined) return writing;
+  const workspace = workspacePreparationSourceMessage(reason);
+  if (workspace !== undefined) return workspace;
   const sql = sqlMessage(reason);
   if (sql !== undefined) return sql;
   const native = nativePreparationMessage(reason);

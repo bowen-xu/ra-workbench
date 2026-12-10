@@ -25,7 +25,7 @@ vi.mock("../../agent/BoundConversationList",()=>({BoundConversationList:({onSele
 vi.mock("../../agent/useAgentConversation",()=>({useAgentConversation:()=>({status:f.status,projection:f.projection})}));
 vi.mock("../../agent/useConversationMetadata",()=>({useConversationMetadata:()=>({status:"ready",conversation:{archived:false},refresh:f.refresh})}));
 vi.mock("../../agent/AgentModelControl",()=>({AgentModelControl:()=> <span>模型选择</span>}));
-vi.mock("../../speech/PaperAiReadingSpeechInput",()=>({PaperAiReadingSpeechInput:()=> <span>语音输入</span>}));
+vi.mock("../../speech/SpeechInputButton",()=>({SpeechInputButton:()=> <span>语音输入</span>}));
 vi.mock("../../../services/notifications",()=>({notify:{error:vi.fn(),info:vi.fn()}}));
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
 

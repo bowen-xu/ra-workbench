@@ -18,15 +18,15 @@ export interface AgentDomainSessionProps {
 }
 
 interface ConversationAdapters {
-  readonly WritingSession?: ComponentType<AgentDomainSessionProps>;
+  readonly WorkspaceSession?: ComponentType<AgentDomainSessionProps>;
 }
 
 const Context = createContext<ConversationAdapters>({});
 
-export function AgentConversationAdaptersProvider({ WritingSession, children }: ConversationAdapters & {readonly children: ReactNode}): React.JSX.Element {
-  return <Context value={WritingSession ? {WritingSession} : {}}>{children}</Context>;
+export function AgentConversationAdaptersProvider({ WorkspaceSession, children }: ConversationAdapters & {readonly children: ReactNode}): React.JSX.Element {
+  return <Context value={WorkspaceSession ? {WorkspaceSession} : {}}>{children}</Context>;
 }
 
 export function useWritingConversationSession(): ComponentType<AgentDomainSessionProps> | undefined {
-  return useContext(Context).WritingSession;
+  return useContext(Context).WorkspaceSession;
 }
