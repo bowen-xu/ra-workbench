@@ -35,6 +35,9 @@ export interface PluginMcpSyncInput {
   readonly credentials: JsonCredentialStore;
   /** The service whose declarations carry `mcpEntry`. */
   readonly pluginData: {declaration(packageKey: string): Promise<import('../plugin-data/declaration.mts').PluginData | undefined>};
+  /** Already-discovered startup packages; when supplied, avoids a redundant
+   * full-disk `catalog.discover()` pass during startup. */
+  readonly packages?: readonly import('../runtime-plugins/index.mts').RuntimePluginPackage[];
   readonly report?: (message: string) => void;
 }
 
@@ -126,11 +129,11 @@ async function usable(server: {program: string; arguments: readonly string[]; di
 /** The desired set changes the document, the receipts and the installed
  * runtime in one pass; failures are reported, never thrown past the caller. */
 export async function syncPluginMcpServers(input: PluginMcpSyncInput): Promise<void> {
-  const {catalog, store, sessions, credentials, pluginData, report = () => undefined} = input;
+  const {catalog, store, sessions, credentials, pluginData, packages: prediscovered, report = () => undefined} = input;
   let desired: Desired[] = [];
   try {
-    const listing = await catalog.discover();
-    for (const package_ of listing.packages) {
+    const packages = prediscovered ?? (await catalog.discover()).packages;
+    for (const package_ of packages) {
       const data = await pluginData.declaration(package_.packageKey);
       if (data?.mcpEntry === undefined) continue;
       if (desired.some(existing => existing.pluginId === data.pluginId)) {report(`插件 MCP 服务器 id 冲突，跳过：${data.pluginId}`); continue;}

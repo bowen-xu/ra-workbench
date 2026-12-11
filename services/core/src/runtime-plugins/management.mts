@@ -40,17 +40,25 @@ export class ManagedPlugins implements AsyncDisposable {
       return row === undefined || !row.removed && row.enabled && row.packageKey === null;
     });
     let complete = true;
+    const activeInstalled: [string, string][] = [];
     for (const [id, row] of [...registry.plugins].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) {
       if (row.removed || !row.enabled) continue;
       if (row.packageKey === null) {
         if (!base.some(([package_]) => isJsonObject(package_.manifest) && package_.manifest.id === id)) complete = false;
         continue;
       }
-      try {selected.push(await this.read(id, row.packageKey));}
-      catch (cause) {
+      activeInstalled.push([id, row.packageKey]);
+    }
+    const readInstalled = await Promise.all(activeInstalled.map(async ([id, key]) => {
+      try {return {ok: true as const, value: await this.read(id, key)};}
+      catch (cause) {return {ok: false as const, id, cause};}
+    }));
+    for (const item of readInstalled) {
+      if (item.ok) selected.push(item.value);
+      else {
         complete = false;
-        const failure = cause as RuntimePluginError;
-        console.error(`已安装插件 ${id} 无法加载 [${failure.code ?? 'runtime_plugin_unavailable'}]：${failure.message ?? String(cause)}`);
+        const failure = item.cause as RuntimePluginError;
+        console.error(`已安装插件 ${item.id} 无法加载 [${failure.code ?? 'runtime_plugin_unavailable'}]：${failure.message ?? String(item.cause)}`);
       }
     }
     return {packages:selected, complete};

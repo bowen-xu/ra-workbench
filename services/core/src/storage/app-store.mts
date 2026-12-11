@@ -191,6 +191,11 @@ export class AppStore {
     catch (cause) {if (!(cause instanceof DataError)) throw cause; throw new StorageError('DataInterface', '', cause);}
   }
   sharedAgentConnection(): SharedDatabase {return this.shared.connection;}
+  /** Ensures the background-warmed DuckDB-WASM collation runtime is ready before
+   * executing SQL writes that may trigger `ra_note_sort_key_v1`. */
+  ensureNoteProjectionReady(): Promise<void> {
+    return this.ports.noteProjectionRuntime?.ensureReady?.() ?? Promise.resolve();
+  }
   /** Whether each selected plugin's data may be used in this run. */
   pluginSchema(pluginId: string): PluginSchemaStatus | undefined {return this.shared.pluginSchemas.get(pluginId);}
   /** Only a uniquely selected package from a complete startup data discovery. */

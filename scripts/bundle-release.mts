@@ -21,6 +21,9 @@ await cp(developmentBundle, releaseBundle, {recursive: true, verbatimSymlinks: t
 const application = path.join(releaseBundle, 'Contents/Resources/app');
 // Query validation and preview fixtures are development-only resources.
 await rm(path.join(application, 'renderer/migration-query'), {recursive: true, force: true});
+// Browser-only DuckDB-WASM note-catalog worker assets are never loaded by the
+// packaged Electron desktop app (which uses Core SQLite + system ICU).
+await pruneBrowserDuckDbAssets(path.join(application, 'renderer/assets'));
 await pruneDevelopmentFiles(path.join(application, 'node_modules'));
 const appManifestPath = path.join(application, 'package.json');
 const appManifest = JSON.parse(await readFile(appManifestPath, 'utf8')) as Record<string, unknown>;
@@ -63,6 +66,18 @@ const receipt = {status: 'passed', kind: 'electron-production-bundle', version: 
 await writeFile(path.join(output, 'release-bundle.json'), `${JSON.stringify(receipt, null, 2)}\n`);
 console.log(`Production Electron bundle verified at ${releaseBundle}`);
 console.log(`DMG verified at ${dmg}`);
+
+async function pruneBrowserDuckDbAssets(directory: string): Promise<void> {
+  let entries;
+  try { entries = await readdir(directory, {withFileTypes: true}); }
+  catch { return; }
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    if (/^(?:duckdb-(?:eh|mvp|coi)|icu\.duckdb_extension|duckdb-browser-)/u.test(entry.name)) {
+      await rm(path.join(directory, entry.name), {force: true});
+    }
+  }
+}
 
 async function pruneDevelopmentFiles(directory: string): Promise<void> {
   let entries;

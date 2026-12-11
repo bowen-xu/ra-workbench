@@ -7,7 +7,7 @@ import type {NoteDocument} from '../model.mts';
 import {knownBlock, validateDocument} from '../document-validation.mts';
 import {jsonParse, jsonField, jsonText} from '../sql-values.mts';
 import {register as registerOrderKeys} from './order-keys.mts';
-export interface ProjectionRuntime {readonly text: NoteTextProjection; readonly collation: NoteCollation}
+export interface ProjectionRuntime {readonly text: NoteTextProjection; readonly collation: NoteCollation; readonly ensureReady?: () => Promise<void>}
 // Borrow the runtime already captured by this connection's scalar callbacks.
 // Bootstrap retains its physical lifetime; queries cannot choose another key engine.
 const registered = new WeakMap<SqlFunctions, ProjectionRuntime>();

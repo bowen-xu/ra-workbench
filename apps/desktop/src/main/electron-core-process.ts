@@ -1,5 +1,6 @@
 import {utilityProcess, type UtilityProcess} from 'electron';
 import {randomUUID} from 'node:crypto';
+import path from 'node:path';
 import {decodeCommandReply, type CommandReply} from '../../../../services/core/src/app/command-protocol.mjs';
 import {decodeHostOperation, decodeFailure, failure, headerPairs, headers, identifier, record,
   type AssetValue, type DesktopInitialization, type HostOperation} from '../../../../services/core/src/app/electron-protocol.mjs';
@@ -33,7 +34,12 @@ export class ElectronCoreProcess {
   readonly exited = this.exit.promise;
 
   constructor(entry: string, options: DesktopInitialization, private readonly host: ElectronCoreHost) {
-    this.child = utilityProcess.fork(entry, [], {serviceName: 'Research Assistant Core', execArgv: ['--no-experimental-strip-types']});
+    const compileCacheDirectory = path.join(options.paths.cache, 'v8-compile-cache');
+    this.child = utilityProcess.fork(entry, [], {
+      serviceName: 'Research Assistant Core',
+      execArgv: ['--no-experimental-strip-types'],
+      env: {...process.env, NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? compileCacheDirectory},
+    });
     this.child.on('message', (value: unknown) => {
       void this.receive(value).catch(cause => this.fail(cause));
     });

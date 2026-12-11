@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
-import {noteCollationVersion, noteNormalizationVersion} from '@research-assistant/note-query';
+import {noteNormalizationVersion} from '@research-assistant/note-query';
 import {openNoteProjectionRuntime, NoteProjectionRuntimeError} from '../../src/notes/catalog/node-runtime.mts';
 import {projectionRuntimeFor, registerProjectionFunctions} from '../../src/notes/catalog/text-projection.mts';
 
@@ -13,7 +13,7 @@ test('warmed candidate supplies real synchronous SQLite projection callbacks', a
   const sql = await sqlite3.open(':memory:');
   try {
     registerProjectionFunctions(sql, runtime);
-    assert.equal(runtime.collation.collationVersion, noteCollationVersion);
+    assert.match(runtime.collation.collationVersion, /^system-icu\/\d+\.\d+\.\d+\.\d+\/zh-CN\/kn-primary\/v1$/u);
     assert.equal(runtime.text.normalizationVersion, noteNormalizationVersion);
     await sql.exec(`pragma trusted_schema=off;
       create table projection_fixture(title text, folded text, key blob);
@@ -23,7 +23,9 @@ test('warmed candidate supplies real synchronous SQLite projection callbacks', a
       insert into projection_fixture(title) values('笔记10'),('笔记2'),('ÉCOLE');`);
     assert.deepEqual((await sql.all('select title from projection_fixture order by key')).map(row => row.title), ['笔记2', '笔记10', 'ÉCOLE']);
     assert.equal((await sql.get("select folded from projection_fixture where title='ÉCOLE'"))?.folded, 'école');
-    assert.equal((await sql.get("select hex(ra_note_sort_key_v1('笔记2')) as key"))?.key, '532369C20F04');
+    const expectedKeyHex = Buffer.from(runtime.collation.sortKey('笔记2')).toString('hex').toUpperCase();
+    assert.ok(expectedKeyHex.length > 0);
+    assert.equal((await sql.get("select hex(ra_note_sort_key_v1('笔记2')) as key"))?.key, expectedKeyHex);
     assert.deepEqual(runtime.collation.sortKey('ÉCOLE'), runtime.collation.sortKey('ecole'));
     assert.deepEqual(runtime.collation.sortKey('a\0b'), runtime.collation.sortKey('ab'));
     assert.equal(runtime.text.displayTitle('\n 标题 \n正文', '', 'fallback'), '标题');
@@ -43,7 +45,8 @@ test('repeated migration registration borrows the same warmed owner and rejects 
     assert.equal(projectionRuntimeFor(sql), runtime);
     assert.throws(() => registerProjectionFunctions(sql, other), /note_catalog_projection_runtime_conflict/u);
     assert.equal(projectionRuntimeFor(sql), runtime);
-    assert.equal((await sql.get("select hex(ra_note_sort_key_v1('笔记2')) as key"))?.key, '532369C20F04');
+    const expectedKeyHex = Buffer.from(runtime.collation.sortKey('笔记2')).toString('hex').toUpperCase();
+    assert.equal((await sql.get("select hex(ra_note_sort_key_v1('笔记2')) as key"))?.key, expectedKeyHex);
   } finally {await sql.close();}
 });
 
@@ -61,13 +64,13 @@ test('closing the physical owner invalidates borrowed callbacks and is idempoten
   } finally {await sql.close();}
 });
 
-test('initialization validates local extension bytes and preserves cancellation', async () => {
+test('initialization rejects missing system ICU library and preserves cancellation', async () => {
   const directory = await mkdtemp(fileURLToPath(new URL('../../../../.tmp/note-query-runtime-', import.meta.url)));
   try {
-    const artifact = path.join(directory, 'icu.wasm');
-    await writeFile(artifact, 'corrupt extension');
-    await assert.rejects(openNoteProjectionRuntime({extensionFile: artifact}), (error: unknown) => error instanceof NoteProjectionRuntimeError && error.code === 'note_query_extension_integrity');
-    await assert.rejects(openNoteProjectionRuntime({extensionFile: path.join(directory, 'missing.wasm')}), (error: unknown) => error instanceof NoteProjectionRuntimeError && error.code === 'note_query_extension_unavailable' && error.cause instanceof Error);
+    const artifact = path.join(directory, 'not-a-dylib.so');
+    await writeFile(artifact, 'corrupt library');
+    await assert.rejects(openNoteProjectionRuntime({libraryPath: artifact}), (error: unknown) => error instanceof NoteProjectionRuntimeError && error.code === 'note_query_extension_unavailable' && error.cause instanceof Error);
+    await assert.rejects(openNoteProjectionRuntime({libraryPath: path.join(directory, 'missing.dylib')}), (error: unknown) => error instanceof NoteProjectionRuntimeError && error.code === 'note_query_extension_unavailable' && error.cause instanceof Error);
     const reason = new Error('synthetic cancellation');
     await assert.rejects(openNoteProjectionRuntime({signal: AbortSignal.abort(reason)}), error => error === reason);
   } finally {await rm(directory, {recursive: true, force: true});}

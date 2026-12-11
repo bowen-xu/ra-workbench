@@ -93,6 +93,7 @@ await withCoreBuildLock(root, async signal => {
         compile: buildInfo => {compile(['--incremental', '--tsBuildInfoFile', buildInfo, '--outDir', path.join(root, outputDirectory)]);},
         ...(key === 'core' ? {prepareResources: copyResources} : key === 'data-runtime' ? {prepareResources: copyNativeRaft} : {}),
       });
+      if (key === 'core' && !result.reused) await rm(path.join(output, 'bundle'), {recursive: true, force: true});
       if (key === 'data-runtime') await copyNativeRaft();
       console.log(`[core-build] ${key}: ${result.reused ? 'incremental' : 'rebuilt'} ${result.elapsedMs.toFixed(0)}ms`);
     } else {

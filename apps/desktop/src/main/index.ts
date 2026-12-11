@@ -1,5 +1,6 @@
 import {app, BrowserWindow, ipcMain, net, protocol, safeStorage, utilityProcess} from 'electron';
 import {readFile, writeFile} from 'node:fs/promises';
+import nodeModule from 'node:module';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {CoreProcess} from './core-process.js';
@@ -21,6 +22,12 @@ const environment = desktopEnvironment({isPackaged: app.isPackaged || isProducti
   developmentDataDirectory: process.env.RA_DEVELOPMENT_DATA_DIRECTORY});
 app.setPath('userData', environment.userDataDirectory);
 app.setName(environment.name);
+// Persist V8 bytecode compilation cache across restarts (VS Code code-cache
+// pattern) so repeated launches skip full JS parsing/compilation.
+try {
+  const enableCompileCache = (nodeModule as {readonly enableCompileCache?: (directory?: string) => unknown}).enableCompileCache;
+  enableCompileCache?.(path.join(environment.userDataDirectory, 'cache', 'v8-compile-cache'));
+} catch {/* Compile cache is a best-effort startup acceleration. */}
 // Keep every desktop entry on one SQLite/WAL owner.  A second Electron
 // process must never open the same userData/data directory while the primary
 // Core is draining or replacing its generation.

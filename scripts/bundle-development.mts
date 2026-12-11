@@ -5,6 +5,7 @@ import {createRequire, findPackageJSON} from 'node:module';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {prepareDoclingRuntime} from './prepare-docling-runtime.mts';
+import {bundleCoreEntry} from './bundle-core-entry.mts';
 import {compilerExecutable} from './typescript-compiler.mts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -127,6 +128,7 @@ for (const dependency of Object.keys(coreManifest.dependencies ?? {})) {
   await linkDependency(dependency, path.join(application, 'services/core/lib/node_modules'),
     await copyDependency(dependency, coreManifestPath));
 }
+await bundleCoreEntry({workbenchRoot: root, coreLibDirectory: path.join(application, 'services/core/lib')});
 const lanceBase = path.join(await locatePackage('@lancedb/lancedb', path.join(root, 'package.json')), 'package.json');
 await linkDependency('@lancedb/lancedb-darwin-arm64', path.join(application, 'node_modules'),
   await copyDependency('@lancedb/lancedb-darwin-arm64', lanceBase));

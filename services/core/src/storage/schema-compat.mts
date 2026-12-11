@@ -1,7 +1,7 @@
 import type {SqlFunctions} from './sql-functions.mts';
-import {LEGACY_MIGRATIONS} from './migrations.mts';
+import {MIGRATIONS} from './migrations.mts';
 
-/** Neutral workspace note title helper plus aliases required by frozen legacy migrations. */
+/** Neutral workspace note title helper plus aliases required by the schema baseline. */
 export function workspaceNoteTitle(value: string): string {
   const name = value.slice(value.lastIndexOf('/') + 1);
   return /\.ranote$/i.test(name) ? name.slice(0, -7) : name;
@@ -9,7 +9,7 @@ export function workspaceNoteTitle(value: string): string {
 const LEGACY_TITLE_FUNCTION_PATTERN = /\bra_[a-z]+_note_title_v1\b/gu;
 const NOTE_TITLE_FUNCTION_NAMES: readonly string[] = Object.freeze([...new Set([
   'ra_workspace_note_title_v1',
-  ...LEGACY_MIGRATIONS.flatMap(migration => migration.sql.match(LEGACY_TITLE_FUNCTION_PATTERN) ?? []),
+  ...MIGRATIONS.flatMap(migration => migration.sql.match(LEGACY_TITLE_FUNCTION_PATTERN) ?? []),
 ])]);
 export function registerFunctions(connection: SqlFunctions): void {
   const handler = (value: unknown): string => {

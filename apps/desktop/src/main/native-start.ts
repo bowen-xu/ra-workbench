@@ -1,4 +1,5 @@
 import {app, BrowserWindow, net, protocol} from 'electron';
+import {existsSync} from 'node:fs';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -64,17 +65,24 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   window.webContents.on('will-navigate', event => event.preventDefault());
   let bridge: ElectronRendererBridge | undefined;
   const host = new ElectronCoreMainHost(window, path.join(applicationRoot, 'renderer'), (name, bytes) => bridge?.publish(name, bytes), message => console.error(message), rendererServer);
-  core = new ElectronCoreProcess(path.join(applicationRoot, 'services/core/lib/src/app/electron-entry.mjs'), options, host);
+  const bundledCoreEntry = path.join(applicationRoot, 'services/core/lib/bundle/electron-entry.mjs');
+  const coreEntry = existsSync(bundledCoreEntry)
+    ? bundledCoreEntry : path.join(applicationRoot, 'services/core/lib/src/app/electron-entry.mjs');
+  core = new ElectronCoreProcess(coreEntry, options, host);
   host.attach(core); bridge = new ElectronRendererBridge(window, core);
   // macOS installs its sole termination guard through the original bootstrap.
   // Other platforms forward the shell request to that same Core lifecycle.
   if (process.platform !== 'darwin') app.on('before-quit', event => {event.preventDefault(); void core.requestQuit().catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_QUIT_REQUEST_FAILED'));});
   app.on('activate', () => {void core.reopen(!window.isDestroyed() && window.isVisible()).catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_REOPEN_FAILED'));});
   void core.exited.then(code => {bridge?.dispose(); host.dispose(); app.exit(code);});
-  await core.ready;
-  const coreReadyAtMs = Date.now();
-  await window.loadURL('ra-workbench://app/index.html');
+  // Load the renderer shell in parallel with Core initialization (VS Code
+  // Starting -> Ready pattern). Renderer commands and `/plugins/*` requests
+  // queue transparently behind `core.ready` inside ElectronCoreProcess.
+  const coreReady = core.ready.then(() => Date.now());
+  const windowLoaded = window.loadURL('ra-workbench://app/index.html').then(() => {
+    if (visible && !window.isDestroyed()) window.show();
+  });
+  const [coreReadyAtMs] = await Promise.all([coreReady, windowLoaded]);
   if (installRoot !== undefined) await confirmPendingDirectory(installRoot);
-  if (visible) window.show();
   return {window, core, bridge, host, coreReadyAtMs};
 }

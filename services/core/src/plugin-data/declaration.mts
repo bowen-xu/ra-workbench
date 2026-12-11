@@ -1,7 +1,7 @@
 import {decodePluginData, pluginTablePrefix, type PluginDataAccess, type PluginDataDeleteHandler, type PluginDataOperation, type PluginFileResultDeclaration} from '@research-assistant/workbench-backend-sdk/plugin-data';
 import type {DataResourceGrant} from '@research-assistant/workbench-backend-sdk/data';
 import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {AcceptedDataResource, loadText} from '../runtime-plugins/data.mts';
+import {AcceptedDataResource, openDataResourceLoader} from '../runtime-plugins/data.mts';
 import {RuntimePluginError, type RuntimePluginCatalog, type RuntimePluginPackage} from '../runtime-plugins/index.mts';
 import {digest} from '../runtime-plugins/files.mts';
 import {decodeAgentTools, type PluginAgentTool} from './agent-tools.mts';
@@ -144,15 +144,27 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
       fail('consumes.required');
   }
   const migrations: PluginMigration[] = [];
-  for (const migration of declaration.migrations) {
-    const sql = await loadText(catalog, package_, pluginId, migration.path, migration.sha256);
-    migrations.push({version: migration.version, sql, sha256: digest(new TextEncoder().encode(sql))});
-  }
   const statements = new Map<string, AcceptedDataResource>();
-  for (const statement of declaration.statements) {
-    const grant: DataResourceGrant = {id: statement.id, version: 1, sha256: statement.sha256, access: statement.access as PluginDataAccess,
-      parameters: statement.parameters, columns: statement.columns};
-    statements.set(statement.id, await AcceptedDataResource.load(catalog, package_, pluginId, statement.path, grant));
+  if (declaration.migrations.length > 0 || declaration.statements.length > 0) {
+    const loader = await openDataResourceLoader(catalog, package_, pluginId);
+    const SQL_READ_CONCURRENCY = 16;
+    for (let index = 0; index < declaration.migrations.length; index += SQL_READ_CONCURRENCY) {
+      const batch = declaration.migrations.slice(index, index + SQL_READ_CONCURRENCY);
+      const loadedBatch = await Promise.all(batch.map(async migration => {
+        const sql = await loader.loadText(migration.path, migration.sha256);
+        return {version: migration.version, sql, sha256: digest(new TextEncoder().encode(sql))};
+      }));
+      migrations.push(...loadedBatch);
+    }
+    for (let index = 0; index < declaration.statements.length; index += SQL_READ_CONCURRENCY) {
+      const batch = declaration.statements.slice(index, index + SQL_READ_CONCURRENCY);
+      const loadedBatch = await Promise.all(batch.map(async statement => {
+        const grant: DataResourceGrant = {id: statement.id, version: 1, sha256: statement.sha256, access: statement.access as PluginDataAccess,
+          parameters: statement.parameters, columns: statement.columns};
+        return [statement.id, await loader.loadResource(statement.path, grant)] as const;
+      }));
+      for (const [id, resource] of loadedBatch) statements.set(id, resource);
+    }
   }
   const reserved = new Set(('modelTransforms' in declaration ? declaration.modelTransforms ?? [] : []).flatMap(value => [value.prepare, value.parse]));
   for (const item of 'fileResults' in declaration ? declaration.fileResults ?? [] : []) reserved.add(item.operation);

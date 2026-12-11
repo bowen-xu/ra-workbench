@@ -21,11 +21,21 @@ function runtimeFailure(code: string, message: string, phase: CommandRuntimeFail
 /** One call of the original executor. Domain failures keep their original wire value;
  * framework failures retain request identity without cloning arbitrary exception objects.
  */
+const READ_ONLY_COMMAND_PREFIXES = ['list_', 'get_', 'read_', 'load_', 'query_', 'search_', 'preview_', 'check_', 'application_update_status', 'agent_list_', 'agent_read_', 'agent_search_', 'agent_find_', 'agent_preview_', 'hbs_read_'] as const;
+function mayTriggerNoteProjectionWrite(command: string): boolean {
+  return !READ_ONLY_COMMAND_PREFIXES.some(prefix => command.startsWith(prefix));
+}
+
 export async function dispatchCoreCommand(context: CommandContext, requestId: string, command: string, payload: Uint8Array): Promise<CommandReply> {
   if (command === PLUGIN_OPERATION_COMMAND) return dispatchPluginOperation(context, requestId, payload);
   if (isExtensionCommand(command)) return dispatchExtensionCommand(context, requestId, command, payload);
   const identity = {requestId, command}; let result: unknown;
-  try {result = await executeCoreCommand(context, command, payload);} catch (cause) {
+  try {
+    if (mayTriggerNoteProjectionWrite(command)) {
+      await context.application.tryState('BootstrapResources')?.ensureProjectionReady();
+    }
+    result = await executeCoreCommand(context, command, payload);
+  } catch (cause) {
     if (cause instanceof CommandArgumentsError) return {...identity, ok: false, error: {kind: 'runtime', failure: {
       code: cause.code, message: cause.message, phase: 'arguments', diagnostic: cause.diagnostic,
       ...(cause.causeCode === undefined ? {} : {causeCode: cause.causeCode}),

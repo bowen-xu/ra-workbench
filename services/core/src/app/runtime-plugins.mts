@@ -22,22 +22,29 @@ import {DEVELOPMENT_DATA} from './development-build.mts';
 export const DIRECTORY_VARIABLE='RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY';
 export interface CoreAsset{bytes:Uint8Array;mimeType:string;cspHeader:string|null}
 export interface RuntimePluginPlatform{protocol:Pick<Protocol,'handle'>;resourceDirectory():Promise<string>;appDataDirectory():Promise<string>;resolveAsset(path:string,https:boolean):Promise<CoreAsset|null>;configuredHeaders:HeadersInit|undefined;report(message:string):void}
-export interface RuntimeComposition{platform:RuntimePluginPlatform;catalog:RuntimePluginCatalog;pluginData:PluginDataService}
+export interface RuntimeComposition{platform:RuntimePluginPlatform;catalog:RuntimePluginCatalog;pluginData:PluginDataService;startupPackages?:readonly RuntimePluginPackage[]}
 export function configure(platform:RuntimePluginPlatform):RuntimeComposition{const catalog=new RuntimePluginCatalog(process.env[DIRECTORY_VARIABLE]??null),pluginData=new PluginDataService(catalog,{backendEnvironment:async(pluginId,store)=>({'RESEARCH_ASSISTANT_PLUGIN_DATA':join(store.pluginWorkspacesDirectory(),pluginId)})}),composition={platform,catalog,pluginData};platform.protocol.handle('ra-workbench-core',request=>response(platform,catalog,request));return composition;}
 export async function attachBundledPackages(app:RuntimeComposition){if(process.env[DIRECTORY_VARIABLE]===undefined){const directory=join(await app.platform.resourceDirectory(),'plugins');let exists=false;try{await access(directory);exists=true;}catch(cause){if(!(cause instanceof Error&&'code'in cause&&cause.code==='ENOENT'))app.catalog.markSelectionIncomplete();}if(exists)app.catalog.attachBundledRoot(directory);}const dataDirectory=DEVELOPMENT_DATA?developmentDataDirectoryOverride()??await app.platform.appDataDirectory():await app.platform.appDataDirectory();await app.catalog.attachManagedRoot(join(dataDirectory,'plugins'));}
 /** Data of the packages selected for this run. A package whose declaration is
  * invalid is reported and left without data; Core still starts. */
-export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'catalog'|'pluginData'>,sources:AppStoreSources):Promise<AppStoreSources>{
+export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'catalog'|'pluginData'>&{startupPackages?:readonly RuntimePluginPackage[]},sources:AppStoreSources):Promise<AppStoreSources>{
   let packages:readonly RuntimePluginPackage[], complete:boolean;
-  try{const selected=await app.catalog.discoverSelection();packages=selected.listing.packages;complete=selected.complete;}catch(cause){app.platform.report(`插件数据未准备：${String(cause)}`);return {...sources,pluginDataSelectionComplete:false,pluginDataSelectionConflicts:[],modelTransforms:modelTransformSource([],false,request=>app.pluginData.runModelTransform(request)),sessionKindInventory:Object.freeze({complete:false,conflicts:Object.freeze([])})};}
+  try{const selected=await app.catalog.discoverSelection();packages=selected.listing.packages;complete=selected.complete;app.startupPackages=packages;}catch(cause){app.platform.report(`插件数据未准备：${String(cause)}`);return {...sources,pluginDataSelectionComplete:false,pluginDataSelectionConflicts:[],modelTransforms:modelTransformSource([],false,request=>app.pluginData.runModelTransform(request)),sessionKindInventory:Object.freeze({complete:false,conflicts:Object.freeze([])})};}
   const identities=new Set<string>(),identityConflicts=new Set<string>();let identitiesComplete=true;
   for(const package_ of packages){const id=isJsonObject(package_.manifest)?package_.manifest.id:undefined;
     if(typeof id!=='string'||!/^[a-z][a-z0-9_-]*$/u.test(id)){identitiesComplete=false;continue;}
     if(identities.has(id))identityConflicts.add(id);else identities.add(id);}
+  const loadedDeclarations=await Promise.all(packages.map(async package_=>{
+    if(!declaresPluginData(package_)){if(isJsonObject(package_.manifest)&&package_.manifest.agent!==undefined)return {kind:'incomplete' as const};return {kind:'skip' as const};}
+    try{const data=await app.pluginData.declaration(package_.packageKey,package_);return data!==undefined?{kind:'data' as const,data}:{kind:'incomplete' as const};}
+    catch(cause){return {kind:'error' as const,packageKey:package_.packageKey,cause};}
+  }));
   const pluginData=[];
-  for(const package_ of packages){if(!declaresPluginData(package_)){if(isJsonObject(package_.manifest)&&package_.manifest.agent!==undefined)complete=false;continue;}
-    try{const data=await app.pluginData.declaration(package_.packageKey);if(data!==undefined)pluginData.push(data);else complete=false;}
-    catch(cause){complete=false;app.platform.report(`插件数据声明无效 [${package_.packageKey}]：${cause instanceof Error?cause.message:String(cause)}`);}}
+  for(const item of loadedDeclarations){
+    if(item.kind==='data')pluginData.push(item.data);
+    else if(item.kind==='incomplete')complete=false;
+    else if(item.kind==='error'){complete=false;app.platform.report(`插件数据声明无效 [${item.packageKey}]：${item.cause instanceof Error?item.cause.message:String(item.cause)}`);}
+  }
   // The same packages' Agent tools and context sources reach sessions through the store.
   const modelTransforms=modelTransformSource(pluginData,complete,request=>app.pluginData.runModelTransform(request));
   // Preserve existing source behavior, but never attest an inherited list as

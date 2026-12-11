@@ -39,6 +39,7 @@ export async function run(platform: DesktopBootstrapPlatform): Promise<void> {
     .setup(app => setup(platform, app, runtime, resources)).invokeHandler(activeCommandBindings(process.platform));
   let app; try {app = await builder.build(context);} catch (cause) {throw new Error('failed to build Research Assistant', {cause});}
   startupMark('builder-built');
+  resources.scheduleProjectionIdleWarmup();
   await app.run(handleRunEvent);
 }
 async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication, runtime: runtimePlugins.RuntimeComposition, resources: BootstrapResources): Promise<void> {
@@ -48,19 +49,22 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   await platform.installOfficialUpdater(app);
   startupMark('platform-installed');
   app.manage('ApplicationUpdate', new ApplicationUpdate());
+  const engineValidation = validateRequiredEngine().catch(cause => {throw String(cause);});
   await runtimePlugins.attachBundledPackages(runtime);
   startupMark('bundled-packages-attached');
-  try {await validateRequiredEngine();} catch (cause) {throw String(cause);}
-  startupMark('semantic-engine-validated');
   let store: AppStore;
-  try {store = await resources.openStore(app, await runtimePlugins.attachPluginData(runtime, sources()));} catch (cause) {throw String(cause);}
+  try {store = await resources.openStore(app, await runtimePlugins.attachPluginData(runtime, sources()));} catch (cause) {await engineValidation.catch(() => undefined); throw String(cause);}
+  await engineValidation;
+  startupMark('semantic-engine-validated');
   runtime.pluginData.attach(store);
   startupMark('store-opened');
   app.manage('BrowserConnector', await startBrowserCapture(app, store.clone(), runtime.pluginData));
   startupMark('browser-capture-started');
-  try {await installDefaults(store.agentConfigurationDirectory(), store.systemDocuments());} catch (cause) {throw `无法初始化应用内置技能：${cause}`;}
+  await Promise.all([
+    installDefaults(store.agentConfigurationDirectory(), store.systemDocuments()).catch(cause => {throw `无法初始化应用内置技能：${cause}`;}),
+    SqliteSteeringStore.reconcileStartup(store).catch(cause => {throw `Agent steering startup reconciliation failed: ${cause}`;}),
+  ]);
   startupMark('defaults-installed');
-  try {await SqliteSteeringStore.reconcileStartup(store);} catch (cause) {throw `Agent steering startup reconciliation failed: ${cause}`;}
   startupMark('steering-reconciled');
   let guard; try {guard = await store.connection();} catch {/* Original optional connection. */}
   if (guard !== undefined) try {try {await recoverOnStartup(guard.raw);} catch (cause) {app.report(`Agent child-task startup reconciliation failed: ${cause}`);}} finally {await guard.close();}
@@ -77,7 +81,8 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   // same `agent/mcp.toml` document and approval regime as user-declared ones.
   try {
     await syncPluginMcpServers({catalog: runtime.catalog, store, sessions, credentials,
-      pluginData: runtime.pluginData, report: message => app.report(message)});
+      pluginData: runtime.pluginData, ...(runtime.startupPackages === undefined ? {} : {packages: runtime.startupPackages}),
+      report: message => app.report(message)});
     startupMark('plugin-mcp-synced');
   } catch (cause) {app.report(`插件 MCP 服务器同步失败：${cause instanceof Error ? cause.message : String(cause)}`);}
   let codex; try {codex = await CodexAppServerManager.fromApp(app);} catch (cause) {throw String(cause);}

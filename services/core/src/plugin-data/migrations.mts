@@ -3,6 +3,7 @@ import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.m
 import type {PluginData} from './declaration.mts';
 import {PluginDataError} from './errors.mts';
 import {cteNames} from '../storage/plugin-sql-ctes.mts';
+import {projectionRuntimeFor} from '../notes/catalog/text-projection.mts';
 
 /** A Core trigger on a Core table, or a Core view, that still reaches a table
  * the plugin took over. Core records it when the table is first taken over,
@@ -37,16 +38,105 @@ async function recorded(connection: Connection, pluginId: string): Promise<Map<n
 }
 /** Pending migrations of plugins that are not refused for another reason. */
 export async function hasPendingPluginMigrations(connection: Connection, plugins: readonly PluginData[]): Promise<boolean> {
+  if (plugins.length === 0) return false;
+  let adopted: Map<string, string> | undefined;
   for (const plugin of plugins) {
     const applied = await recorded(connection, plugin.pluginId);
     if (plugin.migrations.some(migration => !applied.has(migration.version))) return true;
-    const adopted = await adoptions(connection);
-    if (plugin.adopts.some(table => adopted.get(table) !== plugin.pluginId)) return true;
+    if (plugin.adopts.length > 0) {
+      adopted ??= await adoptions(connection);
+      if (plugin.adopts.some(table => adopted!.get(table) !== plugin.pluginId)) return true;
+    }
   }
   return false;
 }
 function refuse(code: string, message: string, plugin: PluginData, details: Record<string, string | number> = {}): PluginSchemaStatus {
   return {kind: 'refused', error: new PluginDataError(code, message, 'notStarted', {pluginId: plugin.pluginId, packageKey: plugin.packageKey, ...details})};
+}
+
+interface MigrationSchemaCache {
+  schema?: {readonly tables: readonly string[]; readonly ftsTables: readonly string[]; readonly triggers: readonly SchemaRow[]; readonly views: readonly SchemaRow[]} | undefined;
+  adoptions?: Map<string, string> | undefined;
+  allForeignKeys?: Map<string, readonly {readonly target: string; readonly to: string | null}[]> | undefined;
+  allPrimaryKeys?: Map<string, readonly string[]> | undefined;
+  foreignKeyDetails: Map<string, readonly {readonly target: string; readonly to: string | null}[]>;
+  primaryKeys: Map<string, readonly string[]>;
+  sqlTokens: Map<string, ReadonlySet<string>>;
+}
+function createSchemaCache(): MigrationSchemaCache {
+  return {foreignKeyDetails: new Map(), primaryKeys: new Map(), sqlTokens: new Map()};
+}
+function invalidateSchemaCache(cache: MigrationSchemaCache): void {
+  cache.schema = undefined; cache.adoptions = undefined; cache.allForeignKeys = undefined; cache.allPrimaryKeys = undefined;
+  cache.foreignKeyDetails.clear(); cache.primaryKeys.clear(); cache.sqlTokens.clear();
+}
+async function cachedAdoptions(connection: Connection, cache?: MigrationSchemaCache): Promise<Map<string, string>> {
+  if (cache === undefined) return adoptions(connection);
+  return cache.adoptions ??= await adoptions(connection);
+}
+async function cachedSchema(connection: Connection, cache?: MigrationSchemaCache) {
+  if (cache === undefined) return schema(connection);
+  return cache.schema ??= await schema(connection);
+}
+async function loadAllForeignKeys(connection: Connection): Promise<Map<string, readonly {readonly target: string; readonly to: string | null}[]>> {
+  const rows = await connection.all(
+    `select m.name as source_table, fk."table" as target, fk."to" as "to"
+      from sqlite_master m
+      join pragma_foreign_key_list(m.name) fk
+      where m.type = 'table' and m.name not like 'sqlite\\_%' escape '\\'`,
+  );
+  const grouped = new Map<string, {readonly target: string; readonly to: string | null}[]>();
+  for (const row of rows) {
+    const source = String(row.source_table);
+    const entry = {target: String(row.target), to: row.to === null || row.to === undefined ? null : String(row.to)};
+    const list = grouped.get(source);
+    if (list === undefined) grouped.set(source, [entry]); else list.push(entry);
+  }
+  return grouped;
+}
+async function loadAllPrimaryKeys(connection: Connection): Promise<Map<string, readonly string[]>> {
+  const rows = await connection.all(
+    `select m.name as table_name, ti.name as col_name
+      from sqlite_master m
+      join pragma_table_info(m.name) ti
+      where m.type = 'table' and m.name not like 'sqlite\\_%' escape '\\' and ti.pk > 0
+      order by m.name, ti.pk`,
+  );
+  const grouped = new Map<string, string[]>();
+  for (const row of rows) {
+    const table = String(row.table_name);
+    const col = String(row.col_name);
+    const list = grouped.get(table);
+    if (list === undefined) grouped.set(table, [col]); else list.push(col);
+  }
+  return grouped;
+}
+async function cachedForeignKeyDetails(connection: Connection, table: string, cache?: MigrationSchemaCache): Promise<readonly {readonly target: string; readonly to: string | null}[]> {
+  if (cache !== undefined) {
+    if (cache.allForeignKeys === undefined) {
+      try {cache.allForeignKeys = await loadAllForeignKeys(connection);} catch {cache.allForeignKeys = undefined;}
+    }
+    if (cache.allForeignKeys !== undefined) return cache.allForeignKeys.get(table) ?? [];
+    const existing = cache.foreignKeyDetails.get(table);
+    if (existing !== undefined) return existing;
+  }
+  const rows = (await connection.all('select "table" as target, "to" as "to" from pragma_foreign_key_list(?1)', table))
+    .map(row => ({target: String(row.target), to: row.to === null || row.to === undefined ? null : String(row.to)}));
+  cache?.foreignKeyDetails.set(table, rows);
+  return rows;
+}
+async function cachedPrimaryKeys(connection: Connection, table: string, cache?: MigrationSchemaCache): Promise<readonly string[]> {
+  if (cache !== undefined) {
+    if (cache.allPrimaryKeys === undefined) {
+      try {cache.allPrimaryKeys = await loadAllPrimaryKeys(connection);} catch {cache.allPrimaryKeys = undefined;}
+    }
+    if (cache.allPrimaryKeys !== undefined) return cache.allPrimaryKeys.get(table) ?? [];
+    const existing = cache.primaryKeys.get(table);
+    if (existing !== undefined) return existing;
+  }
+  const cols = (await connection.all('select name from pragma_table_info(?1) where pk > 0 order by pk', table)).map(row => String(row.name));
+  cache?.primaryKeys.set(table, cols);
+  return cols;
 }
 
 /** Runs each plugin's pending migrations in version order, one transaction
@@ -56,9 +146,10 @@ export async function migratePluginData(connection: Connection, plugins: readonl
   const statuses = new Map<string, PluginSchemaStatus>();
   const prefixes = new Map<string, number>();
   for (const plugin of plugins) prefixes.set(plugin.prefix, (prefixes.get(plugin.prefix) ?? 0) + 1);
+  const cache = createSchemaCache();
   // A table two selected plugins both want is granted to neither, whatever
   // their order.
-  const claims = new Map<string, number>(), recordedAdoptions = plugins.some(plugin => plugin.adopts.length > 0) ? await adoptions(connection) : new Map<string, string>();
+  const claims = new Map<string, number>(), recordedAdoptions = plugins.some(plugin => plugin.adopts.length > 0) ? await cachedAdoptions(connection, cache) : new Map<string, string>();
   for (const plugin of plugins) for (const table of plugin.adopts) if (!recordedAdoptions.has(table)) claims.set(table, (claims.get(table) ?? 0) + 1);
   // The same holds for a trigger or view two of them claim.
   const claimed = (name: keyof Pick<PluginData, 'triggers' | 'views'>): Map<string, number> => {
@@ -74,11 +165,11 @@ export async function migratePluginData(connection: Connection, plugins: readonl
       ? refuse('plugin_data_adoption_conflict', '两个插件都要接管同一张表，均未启用数据。', plugin, {table: contested})
       : trigger !== undefined ? refuse('plugin_data_adoption_conflict', '两个插件都要拥有同一个触发器，均未启用数据。', plugin, {trigger})
       : view !== undefined ? refuse('plugin_data_adoption_conflict', '两个插件都要拥有同一个视图，均未启用数据。', plugin, {view})
-      : await migrateOne(connection, plugin, (prefixes.get(plugin.prefix) ?? 0) > 1, plugins));
+      : await migrateOne(connection, plugin, (prefixes.get(plugin.prefix) ?? 0) > 1, plugins, cache));
   }
   return statuses;
 }
-async function migrateOne(connection: Connection, plugin: PluginData, sharedPrefix: boolean, plugins: readonly PluginData[]): Promise<PluginSchemaStatus> {
+async function migrateOne(connection: Connection, plugin: PluginData, sharedPrefix: boolean, plugins: readonly PluginData[], cache: MigrationSchemaCache): Promise<PluginSchemaStatus> {
   if (sharedPrefix) return refuse('plugin_data_prefix_conflict', '两个插件的表名前缀相同，均未启用数据。', plugin, {prefix: plugin.prefix});
   const applied = await recorded(connection, plugin.pluginId), latest = plugin.migrations.at(-1)?.version ?? 0;
   const newest = Math.max(0, ...applied.keys());
@@ -89,16 +180,20 @@ async function migrateOne(connection: Connection, plugin: PluginData, sharedPref
       return refuse('plugin_data_migration_changed', '插件包中已执行过的迁移内容被修改。', plugin, {version: migration.version});
   }
   let granted: GrantedObjects;
-  try {granted = await adopt(connection, plugin, plugins);}
+  try {granted = await adopt(connection, plugin, plugins, cache);}
   catch (cause) {
     if (cause instanceof PluginDataError) return {kind: 'refused', error: cause};
     throw cause;
   }
   const pending = plugin.migrations.filter(migration => !applied.has(migration.version));
-  if (pending.length > 0 && connection.pluginPolicy === undefined) return refuse('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', plugin);
+  if (pending.length === 0) {
+    return {kind: 'ready', version: latest, ...granted};
+  }
+  if (connection.pluginPolicy === undefined) return refuse('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', plugin);
   for (const migration of pending) {
-    try {await applyOne(connection, plugin, granted.objects, migration.version, migration.sql, migration.sha256);}
+    try {await applyOne(connection, plugin, granted.objects, migration.version, migration.sql, migration.sha256); invalidateSchemaCache(cache);}
     catch (cause) {
+      invalidateSchemaCache(cache);
       if (cause instanceof PluginDataError) {
         // The DDL ran and was rolled back; what failed is the plugin's declaration.
         return {kind: 'refused', error: new PluginDataError(cause.code, cause.message, 'rolledBack', cause.details, {cause})};
@@ -111,9 +206,12 @@ async function migrateOne(connection: Connection, plugin: PluginData, sharedPref
     }
   }
   // A migration may have added indexes, triggers or views.
-  return {kind: 'ready', version: latest, ...await adoptedObjects(connection, plugin), crossings: granted.crossings};
+  return {kind: 'ready', version: latest, ...await adoptedObjects(connection, plugin, cache), crossings: granted.crossings};
 }
 async function applyOne(connection: Connection, plugin: PluginData, objects: readonly string[], version: number, sql: string, sha256: string): Promise<void> {
+  try {await projectionRuntimeFor(connection).ensureReady?.();} catch (cause) {
+    if (!(cause instanceof Error && cause.message === 'note_catalog_projection_runtime_missing')) throw cause;
+  }
   await connection.exec('begin immediate');
   try {
     await connection.pluginPolicy!({prefix: plugin.prefix, mode: 'migration', access: 'write', objects, hostTriggers: [], reads: [], references: []});
@@ -144,7 +242,20 @@ async function adoptions(connection: Connection): Promise<Map<string, string>> {
   return new Map(rows.map(row => [String(row.table_name), String(row.plugin_id)]));
 }
 const lower = (value: string): string => value.toLowerCase();
+const SIMPLE_IDENTIFIER = /^[A-Za-z0-9_]+$/u;
+const IDENTIFIER_TOKEN = /[A-Za-z0-9_]+/gu;
 const mentions = (sql: string, name: string): boolean => new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`, 'iu').test(sql);
+function sqlTokens(sql: string, cache?: Map<string, ReadonlySet<string>>): ReadonlySet<string> {
+  const existing = cache?.get(sql);
+  if (existing !== undefined) return existing;
+  const tokens = new Set<string>();
+  for (const match of sql.matchAll(IDENTIFIER_TOKEN)) tokens.add(match[0].toLowerCase());
+  cache?.set(sql, tokens);
+  return tokens;
+}
+function sqlMentions(sql: string, name: string, lowerName: string, tokens: ReadonlySet<string>): boolean {
+  return SIMPLE_IDENTIFIER.test(name) ? tokens.has(lowerName) : mentions(sql, name);
+}
 async function schema(connection: Connection): Promise<{readonly tables: readonly string[]; readonly ftsTables: readonly string[]; readonly triggers: readonly SchemaRow[]; readonly views: readonly SchemaRow[]}> {
   const rows = await connection.all("select type, name, tbl_name, coalesce(sql, '') as sql from sqlite_master where name not like 'sqlite\\_%' escape '\\'") as unknown as SchemaRow[];
   const tableRows = rows.filter(row => row.type === 'table');
@@ -171,15 +282,14 @@ async function checkForeignKeys(connection: Connection, plugin: PluginData, own:
 }
 /** The parent key columns of Core tables that the plugin's tables reference.
  * A reference without columns names the parent's primary key. */
-async function references(connection: Connection, tables: readonly string[], own: (name: string) => boolean, plugin: PluginData): Promise<readonly (readonly [string, string])[]> {
+async function references(connection: Connection, tables: readonly string[], own: (name: string) => boolean, plugin: PluginData, cache?: MigrationSchemaCache): Promise<readonly (readonly [string, string])[]> {
   const result = new Set<string>();
   for (const table of tables) {
     if (!own(table)) continue;
-    for (const key of await connection.all('select "table" as target, "to" as "to" from pragma_foreign_key_list(?1)', table)) {
-      const target = String(key.target);
+    for (const key of await cachedForeignKeyDetails(connection, table, cache)) {
+      const target = key.target;
       if (own(target) || !plugin.foreignKeyTargets.includes(target)) continue;
-      const columns = key.to === null || key.to === undefined
-        ? (await connection.all('select name from pragma_table_info(?1) where pk > 0 order by pk', target)).map(row => String(row.name)) : [String(key.to)];
+      const columns = key.to === null ? await cachedPrimaryKeys(connection, target, cache) : [key.to];
       for (const column of columns) result.add(`${target}\0${column}`);
     }
   }
@@ -190,7 +300,7 @@ async function references(connection: Connection, tables: readonly string[], own
  * Core's; any Core view it reads or Core trigger on a Core table it modifies
  * executes as part of Core's own trigger cascade without granting the plugin
  * direct access to those Core objects. */
-async function adoptedObjects(connection: Connection, plugin: PluginData): Promise<GrantedObjects> {
+async function adoptedObjects(connection: Connection, plugin: PluginData, cache?: MigrationSchemaCache): Promise<GrantedObjects> {
   const rows = await connection.all(`select type, name, tbl_name from sqlite_master where name not like 'sqlite\\_%' escape '\\'
     and tbl_name in (select table_name from plugin_data_adoptions where plugin_id = ?1)`, plugin.pluginId);
   const declared = new Set(plugin.triggers), objects = new Set<string>(plugin.views.map(lower)), hostTriggers = new Set<string>();
@@ -200,14 +310,14 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
     else objects.add(name);
   }
   const own = (name: string): boolean => name.startsWith(plugin.prefix) || objects.has(name);
-  const all = await schema(connection);
+  const all = await cachedSchema(connection, cache);
   // SQLite reports the name of a common table expression where it otherwise
   // names the trigger or view whose SQL runs, so Core's expressions need the
   // same trust as the object that contains them. A plugin statement cannot
   // define an expression under one of these names: the connection refuses it.
   const hostCtes = new Set<string>();
   const hostFtsShadows = new Set<string>();
-  const adoptedTables = new Set((await adoptions(connection)).keys());
+  const adoptedTables = new Set((await cachedAdoptions(connection, cache)).keys());
   const coreTable = (name: string): boolean => !own(name) && !adoptedTables.has(name) && !name.includes('__');
   const coreFtsTables = new Set(all.ftsTables.filter(coreTable));
   const triggersByName = new Map(all.triggers.map(item => [lower(item.name), item]));
@@ -221,9 +331,10 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
   const writeTarget = /(?:insert\s+(?:or\s+[a-z]+\s+)?into|update\s+(?:or\s+[a-z]+\s+)?|delete\s+from)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
   const fromTarget = /(?:from|join)\s+(?:main\.)?"?([a-z][a-z0-9_]*)"?/giu;
   const pluginSql = [...all.triggers, ...all.views].filter(item => own(lower(item.name))).map(item => item.sql).join('\n');
+  const pluginSqlTokens = sqlTokens(pluginSql);
   const hostCte = (sql: string): void => {
     for (const cteName of cteNames(sql) ?? []) {
-      if (!own(cteName) && !hostTriggers.has(cteName) && !mentions(pluginSql, cteName)) hostCtes.add(cteName);
+      if (!own(cteName) && !hostTriggers.has(cteName) && !sqlMentions(pluginSql, cteName, lower(cteName), pluginSqlTokens)) hostCtes.add(cteName);
     }
   };
   const queue = [...hostTriggers];
@@ -263,7 +374,7 @@ async function adoptedObjects(connection: Connection, plugin: PluginData): Promi
     hostTriggers: [...hostTriggers].sort(),
     ...(hostCtes.size === 0 ? {} : {hostCtes: [...hostCtes].sort()}),
     ...(hostFtsShadows.size === 0 ? {} : {hostFtsShadows: [...hostFtsShadows].sort()}),
-    references: await references(connection, tables, own, plugin),
+    references: await references(connection, tables, own, plugin, cache),
     crossings: [],
   };
 }
@@ -279,8 +390,8 @@ async function recordedCrossings(connection: Connection, pluginId: string): Prom
  * remain: it is recorded when the table is first taken over, nothing may be
  * added later, and Core migrations remove the records. Returns what the
  * plugin may act on. */
-async function adopt(connection: Connection, plugin: PluginData, plugins: readonly PluginData[]): Promise<GrantedObjects> {
-  const recordedAdoptions = await adoptions(connection), wanted = plugin.adopts.filter(table => recordedAdoptions.get(table) !== plugin.pluginId);
+async function adopt(connection: Connection, plugin: PluginData, plugins: readonly PluginData[], cache: MigrationSchemaCache): Promise<GrantedObjects> {
+  const recordedAdoptions = await cachedAdoptions(connection, cache), wanted = plugin.adopts.filter(table => recordedAdoptions.get(table) !== plugin.pluginId);
   const others = plugins.filter(item => item.pluginId !== plugin.pluginId);
   // A table or view of another plugin, selected now or recorded earlier, is not Core's.
   const foreignTable = (name: string): boolean => recordedAdoptions.has(name) || others.some(item => item.adopts.includes(name) || name.startsWith(item.prefix));
@@ -294,7 +405,7 @@ async function adopt(connection: Connection, plugin: PluginData, plugins: readon
   }
   const mine = new Set<string>([...plugin.adopts, ...[...recordedAdoptions].filter(([, owner]) => owner === plugin.pluginId).map(([table]) => table)]);
   const own = (name: string): boolean => name.startsWith(plugin.prefix) || mine.has(name);
-  const {tables, triggers, views} = await schema(connection);
+  const {tables, triggers, views} = await cachedSchema(connection, cache);
   for (const table of wanted) if (!tables.includes(table)) fail('plugin_data_adoption_missing', '要接管的表不存在。', table);
   for (const target of plugin.foreignKeyTargets) {
     if (!tables.includes(target)) fail('plugin_data_reference_missing', '插件要引用的 Core 表不存在。', target);
@@ -304,27 +415,33 @@ async function adopt(connection: Connection, plugin: PluginData, plugins: readon
   const key = (item: PluginCrossing): string => `${item.kind} ${item.name} ${item.table}`;
   let crossings = registered, fresh: PluginCrossing[] = [], gone: PluginCrossing[] = [];
   if (wanted.length > 0 || plugin.triggers.length > 0 || plugin.views.length > 0 || plugin.reads.length > 0 || registered.length > 0) {
-    for (const table of tables) for (const target of await foreignKeys(connection, table)) {
+    for (const table of tables) for (const fk of await cachedForeignKeyDetails(connection, table, cache)) {
+      const target = fk.target;
       if (own(table) === own(target)) continue;
       if (!own(table)) fail('plugin_data_adoption_coupled', '要接管的表被插件以外的表以外键引用。', table);
       if (!plugin.foreignKeyTargets.includes(target)) fail('plugin_data_adoption_coupled', '要接管的表引用了插件以外的表，但没有声明这个引用。', table);
     }
     const pluginTrigger = (name: string): boolean => name.startsWith(plugin.prefix) || plugin.triggers.includes(name);
     const pluginView = (name: string): boolean => name.startsWith(plugin.prefix) || plugin.views.includes(name);
-    const outside = (sql: string, subject: string): boolean => tables.some(table => !own(table) && table !== subject && mentions(sql, table));
+    const ownTables: readonly (readonly [string, string])[] = tables.filter(own).map(table => [table, lower(table)] as const);
+    const nonOwnTables: readonly (readonly [string, string])[] = tables.filter(table => !own(table)).map(table => [table, lower(table)] as const);
+    const outside = (sql: string, subject: string, tokens: ReadonlySet<string>): boolean =>
+      nonOwnTables.some(([table, lowerTable]) => table !== subject && sqlMentions(sql, table, lowerTable, tokens));
     const current: PluginCrossing[] = [];
     for (const row of triggers) {
       const name = lower(row.name);
+      const tokens = sqlTokens(row.sql, cache.sqlTokens);
       if (pluginTrigger(name)) {
         if (!own(row.tbl_name)) fail('plugin_data_adoption_coupled', '插件的触发器不在它拥有的表上。', name);
-        if (outside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '插件的触发器访问了插件以外的表。', name);
-      } else if (!own(row.tbl_name)) for (const table of tables) if (own(table) && mentions(row.sql, table)) current.push({kind: 'trigger', name, table});
+        if (outside(row.sql, row.tbl_name, tokens)) fail('plugin_data_adoption_coupled', '插件的触发器访问了插件以外的表。', name);
+      } else if (!own(row.tbl_name)) for (const [table, lowerTable] of ownTables) if (sqlMentions(row.sql, table, lowerTable, tokens)) current.push({kind: 'trigger', name, table});
     }
     for (const row of views) {
       const name = lower(row.name);
+      const tokens = sqlTokens(row.sql, cache.sqlTokens);
       if (pluginView(name)) {
-        if (outside(row.sql, row.tbl_name)) fail('plugin_data_adoption_coupled', '插件的视图读取了插件以外的表。', name);
-      } else for (const table of tables) if (own(table) && mentions(row.sql, table)) current.push({kind: 'view', name, table});
+        if (outside(row.sql, row.tbl_name, tokens)) fail('plugin_data_adoption_coupled', '插件的视图读取了插件以外的表。', name);
+      } else for (const [table, lowerTable] of ownTables) if (sqlMentions(row.sql, table, lowerTable, tokens)) current.push({kind: 'view', name, table});
     }
     for (const name of plugin.triggers) if (!triggers.some(row => lower(row.name) === name)) fail('plugin_data_trigger_missing', '插件声明的触发器不存在。', name);
     for (const name of plugin.views) if (!views.some(row => lower(row.name) === name)) fail('plugin_data_view_missing', '插件声明的视图不存在。', name);
@@ -348,7 +465,8 @@ async function adopt(connection: Connection, plugin: PluginData, plugins: readon
         plugin.pluginId, item.kind, item.name, item.table);
       for (const item of gone) await connection.run('delete from plugin_data_crossings where plugin_id = ?1 and kind = ?2 and object_name = ?3 and table_name = ?4', plugin.pluginId, item.kind, item.name, item.table);
       await connection.exec('commit');
-    } catch (cause) {if (connection.inTransaction) await connection.exec('rollback'); throw cause;}
+      invalidateSchemaCache(cache);
+    } catch (cause) {if (connection.inTransaction) await connection.exec('rollback'); invalidateSchemaCache(cache); throw cause;}
   }
-  return {...await adoptedObjects(connection, plugin), crossings};
+  return {...await adoptedObjects(connection, plugin, cache), crossings};
 }

@@ -41,7 +41,9 @@ test('AppStore open and paired reopen borrow the App-selected real projection ru
     await store.query(async sql => {
       assert.equal(projectionRuntimeFor(sql), runtime);
       await sql.exec("create table reopen_fixture(id integer primary key, value text not null); insert into reopen_fixture values(1,'原始资料');");
-      assert.equal((await sql.get("select hex(ra_note_sort_key_v1('笔记2')) as key"))?.key, '532369C20F04');
+      const key2Hex = Buffer.from(runtime.collation.sortKey('笔记2')).toString('hex').toUpperCase();
+      assert.ok(key2Hex.length > 0);
+      assert.equal((await sql.get("select hex(ra_note_sort_key_v1('笔记2')) as key"))?.key, key2Hex);
     });
     const state = await store.query(sql => sql.get('select epoch,materialized_position,bootstrap_state from data_runtime_state where singleton=1'));
     assert.equal(state?.bootstrap_state, 'ready');
@@ -53,7 +55,9 @@ test('AppStore open and paired reopen borrow the App-selected real projection ru
       assert.equal(projectionRuntimeFor(sql), runtime);
       assert.equal((await sql.get('select value from reopen_fixture where id=1'))?.value, '原始资料');
       assert.deepEqual(await sql.get('select epoch,materialized_position,bootstrap_state from data_runtime_state where singleton=1'), state);
-      assert.equal((await sql.get("select hex(ra_note_sort_key_v1('笔记10')) as key"))?.key, '532369C20F0C');
+      const key10Hex = Buffer.from(runtime.collation.sortKey('笔记10')).toString('hex').toUpperCase();
+      assert.ok(Buffer.compare(runtime.collation.sortKey('笔记2'), runtime.collation.sortKey('笔记10')) < 0);
+      assert.equal((await sql.get("select hex(ra_note_sort_key_v1('笔记10')) as key"))?.key, key10Hex);
       await checkReady(sql, {category: 'all', view: 'all', limit: null, cursor: null, search: null, sort: null}, false, runtime.collation.collationVersion);
       assert.equal((await sql.get('select collation_version from note_catalog_order_state where id=1'))?.collation_version, runtime.collation.collationVersion);
     });

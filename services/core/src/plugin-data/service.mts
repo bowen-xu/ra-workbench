@@ -98,10 +98,12 @@ export class PluginDataService implements AsyncDisposable {
   attach(store: AppStore): void {this.store = store;}
 
   /** Undefined when the package declares no data. Failures are not cached. */
-  declaration(packageKey: string): Promise<PluginData | undefined> {
+  declaration(packageKey: string, discovered?: import('../runtime-plugins/index.mts').RuntimePluginPackage): Promise<PluginData | undefined> {
     let loading = this.declarations.get(packageKey);
     if (loading === undefined) {
-      loading = this.catalog.package(packageKey).then(package_ => loadPluginData(this.catalog, package_));
+      loading = (discovered !== undefined && discovered.packageKey === packageKey
+        ? Promise.resolve(discovered) : this.catalog.package(packageKey))
+        .then(package_ => loadPluginData(this.catalog, package_));
       this.declarations.set(packageKey, loading);
       loading.catch(() => this.declarations.delete(packageKey));
     }
@@ -172,6 +174,7 @@ export class PluginDataService implements AsyncDisposable {
           owner => {slot.backend = owner;});
       }
       if (fileResult !== undefined) return exchangeFileResult(this.catalog, slot, store, data, schema, fileResult, request, FILE_RESULT_LIMITS);
+      if (operation.access === 'write') await store.ensureNoteProjectionReady();
       const guard = await store.connection();
       try {
         const host = this.host, chain = [data.pluginId];

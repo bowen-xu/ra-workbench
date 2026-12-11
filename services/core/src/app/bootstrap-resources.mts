@@ -1,7 +1,7 @@
 import {AppStore} from '../storage/app-store.mts';
 import type {AppStoreApplication} from '../storage/application.mts';
 import type {AppStoreSources} from '../storage/ports.mts';
-import {openNoteProjectionRuntime, type NodeNoteProjectionOptions, type NodeNoteProjectionRuntime} from '../notes/catalog/node-runtime.mts';
+import {openDeferredNoteProjectionRuntime, openNoteProjectionRuntime, type NodeNoteProjectionOptions, type NodeNoteProjectionRuntime} from '../notes/catalog/node-runtime.mts';
 
 /** The original application owns SQL. Its Node projection callbacks borrow one
  * warmed runtime, which must outlive startup, every connection and shutdown. */
@@ -25,6 +25,17 @@ export class BootstrapResources implements AsyncDisposable {
     if (failures.length) throw new AggregateError(failures, 'CORE_BOOTSTRAP_BACKGROUND_CLOSE_FAILED');
   }
 
+  startProjectionWarmup(options?: NodeNoteProjectionOptions): void {
+    if (this.closing !== undefined || this.stoppingBackground !== undefined || this.projection !== undefined) return;
+    this.projection = openDeferredNoteProjectionRuntime(options);
+  }
+  scheduleProjectionIdleWarmup(delayMs = 1_500): void {
+    if (this.closing !== undefined || this.stoppingBackground !== undefined) return;
+    this.projection?.scheduleIdleWarmup(delayMs);
+  }
+  ensureProjectionReady(): Promise<void> {
+    return this.projection?.ensureReady() ?? Promise.resolve();
+  }
   openStore(app: AppStoreApplication, sources: AppStoreSources, projectionOptions?: NodeNoteProjectionOptions): Promise<AppStore> {
     if (this.closing !== undefined || this.stoppingBackground !== undefined) return Promise.reject(new Error('CORE_BOOTSTRAP_RESOURCES_CLOSED'));
     if (this.opening !== undefined) return Promise.reject(new Error('CORE_BOOTSTRAP_STORE_ALREADY_OPENED'));
@@ -32,7 +43,11 @@ export class BootstrapResources implements AsyncDisposable {
     return this.opening;
   }
   private async createStore(app: AppStoreApplication, sources: AppStoreSources, options?: NodeNoteProjectionOptions): Promise<AppStore> {
-    this.projection = await openNoteProjectionRuntime(options);
+    if (options?.libraryPath !== undefined || options?.signal !== undefined) {
+      this.projection = await openNoteProjectionRuntime(options);
+    } else {
+      this.projection ??= await openNoteProjectionRuntime(options);
+    }
     this.store = await AppStore.open(app, {...sources, noteProjectionRuntime: this.projection});
     return this.store;
   }

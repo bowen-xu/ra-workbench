@@ -15,7 +15,29 @@ export class SqliteSteeringStore implements SteeringStore, SteeringRecoveryStore
       if (db.inTransaction) {guard.requireRecovery(); throw new SteeringError('Unavailable');} return value;
     } finally {await guard.close();}
   }
-  static async discardUnconsumedOnStartup(db: Connection): Promise<void> {try {await db.exec('BEGIN IMMEDIATE'); await db.run("delete from agent_steering_inputs where not exists (select 1 from agent_items where json_extract(agent_items.payload_json,'$.payload.itemId') = agent_steering_inputs.input_id)"); await db.exec('COMMIT');} catch {try {await db.exec('ROLLBACK');} catch {} throw new SteeringError('Unavailable');}}
+  static async discardUnconsumedOnStartup(db: Connection): Promise<void> {
+    try {
+      const hasAny = await db.get('select 1 as present from agent_steering_inputs limit 1');
+      if (hasAny === undefined) return;
+      await db.exec('BEGIN IMMEDIATE');
+      await db.run(`delete from agent_steering_inputs
+        where not exists (
+          select 1
+          from agent_submissions s
+          join agent_items i on i.conversation_id = s.conversation_id
+          where s.turn_id = agent_steering_inputs.turn_id
+            and json_extract(i.payload_json,'$.payload.itemId') = agent_steering_inputs.input_id
+        )
+        and (
+          exists (select 1 from agent_submissions s where s.turn_id = agent_steering_inputs.turn_id)
+          or not exists (
+            select 1 from agent_items i
+            where json_extract(i.payload_json,'$.payload.itemId') = agent_steering_inputs.input_id
+          )
+        )`);
+      await db.exec('COMMIT');
+    } catch {try {await db.exec('ROLLBACK');} catch {} throw new SteeringError('Unavailable');}
+  }
   enqueueChecked(input: SteeringInput, check: (db: Connection) => Promise<void>): Promise<void> {return this.enqueueWithResources(input, check, async () => {});}
   async enqueueWithResources(input: SteeringInput, check: (db: Connection) => Promise<void>, prepare: (db: Connection, input: SteeringInput) => Promise<SteeringInput | void>): Promise<void> {
     validateSteeringInput(input); await this.run(async db => {await check(db); let existing; try {existing = await db.get('select s.conversation_id, i.turn_id, i.text from agent_steering_inputs i join agent_submissions s on s.turn_id=i.turn_id where i.input_id=?1', [input.input_id]);} catch {throw new SteeringError('Unavailable');}
