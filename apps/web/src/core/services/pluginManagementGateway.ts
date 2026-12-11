@@ -3,7 +3,7 @@ import {resolveBuiltinPlugins} from "@research-assistant/workbench-sdk/compositi
 import {invoke} from "../runtime/platformCore";
 import {open, save} from "../runtime/platformDialog";
 import {pluginFailureText} from "../runtime/plugins/pluginFailureText";
-import type {ManagedPluginView, PluginChangeView, PluginManagementViewGateway} from "../features/settings/PluginManagementSettings";
+import type {ManagedPluginView, PluginChangeView, PluginManagementViewGateway, PluginResourceLinkView} from "../features/settings/PluginManagementSettings";
 import type {PluginMarketAdditionView, PluginMarketItemView, PluginMarketRelation, PluginMarketVersionView, PluginMarketView} from "../features/settings/PluginMarketSettings";
 
 interface InstalledPlugin {
@@ -14,6 +14,10 @@ interface InstalledPlugin {
   readonly startupPackageKey: string | null;
   readonly origin: "installed" | "bundled";
   readonly diagnostic: unknown;
+  readonly updatedAt?: string;
+  readonly sizeBytes?: number;
+  readonly readmeMarkdown?: string;
+  readonly changelogMarkdown?: string;
 }
 interface Listing {readonly revision: string; readonly plugins: readonly InstalledPlugin[];}
 interface RuntimeStatus {readonly pluginId: string; readonly state: string; readonly error?: Error;}
@@ -39,8 +43,19 @@ function decodeListing(value: unknown): Listing {
     const row = record(value), pkg = record(row.package);
     if (typeof row.enabled !== "boolean" || typeof row.removed !== "boolean"
       || (row.origin !== "bundled" && row.origin !== "installed")) throw new Error("plugin_management_response_invalid: state");
-    return {packageKey: contentKey(pkg.packageKey), manifest: pkg.manifest, enabled: row.enabled,
-      removed: row.removed, startupPackageKey: row.startupPackageKey === null ? null : contentKey(row.startupPackageKey), origin: row.origin, diagnostic: row.diagnostic};
+    return {
+      packageKey: contentKey(pkg.packageKey),
+      manifest: pkg.manifest,
+      enabled: row.enabled,
+      removed: row.removed,
+      startupPackageKey: row.startupPackageKey === null ? null : contentKey(row.startupPackageKey),
+      origin: row.origin,
+      diagnostic: row.diagnostic,
+      ...(typeof row.updatedAt === "string" && row.updatedAt.trim().length > 0 ? {updatedAt: row.updatedAt} : {}),
+      ...(typeof row.sizeBytes === "number" && Number.isFinite(row.sizeBytes) && row.sizeBytes >= 0 ? {sizeBytes: row.sizeBytes} : {}),
+      ...(typeof row.readmeMarkdown === "string" && row.readmeMarkdown.trim().length > 0 ? {readmeMarkdown: row.readmeMarkdown} : {}),
+      ...(typeof row.changelogMarkdown === "string" && row.changelogMarkdown.trim().length > 0 ? {changelogMarkdown: row.changelogMarkdown} : {}),
+    };
   });
   return {revision, plugins};
 }
@@ -201,7 +216,64 @@ function refusal(reason: unknown, rows: readonly InstalledPlugin[], enabling: bo
     : !dependency.enabled ? `${name(dependencyId)} 未启用。` : "";
   return new Error(`plugin_dependency_missing：${need}。${state}`);
 }
-/** Display metadata a package publishes for itself. Core never names a plugin:/** Display metadata a package publishes for itself. Core never names a plugin:
+const RESOURCE_KINDS = new Set<PluginResourceLinkView["kind"]>(["repository", "issues", "license", "website", "documentation", "link"]);
+
+function safeExternalUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > 2048) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function extractUrlField(value: unknown): string | undefined {
+  if (typeof value === "string") return safeExternalUrl(value);
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return safeExternalUrl((value as Record<string, unknown>).url);
+  }
+  return undefined;
+}
+
+function extractManifestResources(raw: Record<string, unknown>): readonly PluginResourceLinkView[] {
+  const results: PluginResourceLinkView[] = [];
+  if (Array.isArray(raw.resources)) {
+    for (const item of raw.resources) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const entry = item as Record<string, unknown>;
+      const url = safeExternalUrl(entry.url);
+      if (!url) continue;
+      const kind: NonNullable<PluginResourceLinkView["kind"]> =
+        typeof entry.kind === "string" && RESOURCE_KINDS.has(entry.kind as PluginResourceLinkView["kind"])
+          ? entry.kind as NonNullable<PluginResourceLinkView["kind"]>
+          : "link";
+      const label = typeof entry.label === "string" && entry.label.trim().length > 0
+        ? entry.label.trim().slice(0, 64)
+        : kind;
+      results.push({kind, label, url});
+    }
+    if (results.length > 0) return results;
+  }
+  const repoUrl = extractUrlField(raw.repository);
+  if (repoUrl) results.push({kind: "repository", label: "Repository", url: repoUrl});
+  const issuesUrl = extractUrlField(raw.issues ?? raw.bugs);
+  if (issuesUrl) results.push({kind: "issues", label: "Issues", url: issuesUrl});
+  const docsUrl = extractUrlField(raw.documentation);
+  if (docsUrl) results.push({kind: "documentation", label: "文档", url: docsUrl});
+  const websiteUrl = extractUrlField(raw.homepage ?? raw.website);
+  if (websiteUrl) results.push({kind: "website", label: "Website", url: websiteUrl});
+  const licenseUrl = extractUrlField(raw.licenseUrl);
+  if (licenseUrl) {
+    const licenseName = typeof raw.license === "string" && raw.license.trim().length > 0 ? raw.license.trim() : "License";
+    results.push({kind: "license", label: licenseName, url: licenseUrl});
+  }
+  return results;
+}
+
+/** Display metadata a package publishes for itself. Core never names a plugin:
  * a package without it is listed under its id and a generic description. */
 function display(raw: Record<string, unknown>, id: string): {name: string; description: string} {
   const text = (value: unknown, maximum: number): string | undefined =>
@@ -266,12 +338,18 @@ export function createPluginManagementGateway(options: {
     const unselected = row.removed ? [] : unselectedFrom(row, rows);
     const missing = missingAmong(rows, unselected);
     const disabled = unselected.filter(id => !missing.includes(id));
+    const resources = extractManifestResources(raw);
     return {
       id, ...shown,
       version: typeof raw.version === "string" ? raw.version : "未知",
       enabled: row.enabled, runtime, pendingRemoval: row.removed, origin: row.origin,
       dependencies: manifest ? declared(manifest, rows, row.enabled && !row.removed) : [],
       capabilities: manifest?.provides.map(capability => `${capability.id} · v${capability.version}`) ?? [],
+      ...(row.updatedAt ? {updatedAt: row.updatedAt} : {}),
+      ...(row.sizeBytes !== undefined ? {sizeBytes: row.sizeBytes} : {}),
+      ...(resources.length > 0 ? {resources} : {}),
+      ...(row.readmeMarkdown ? {readmeMarkdown: row.readmeMarkdown} : {}),
+      ...(row.changelogMarkdown ? {changelogMarkdown: row.changelogMarkdown} : {}),
       ...(missing.length > 0 ? {missingDependencies: missing} : {}),
       ...(disabled.length > 0 ? {disabledDependencies: disabled} : {}),
       ...(diagnostic ? {diagnostic} : {}),

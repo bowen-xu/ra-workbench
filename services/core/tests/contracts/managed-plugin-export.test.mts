@@ -8,6 +8,8 @@ async function writeSamplePackage(dir: string, id: string): Promise<void> {
   await mkdir(dir, {recursive: true});
   await writeFile(join(dir, 'entry.js'), 'export function activate() {}\n');
   await writeFile(join(dir, 'style.css'), '/* exported style */\n');
+  await writeFile(join(dir, 'README.md'), '# Demo Export Plugin\n\nReal markdown overview.\n');
+  await writeFile(join(dir, 'CHANGELOG.md'), '## v1.2.3\n\n- Initial release.\n');
   await writeFile(join(dir, 'manifest.json'), JSON.stringify({
     formatVersion: 1,
     id,
@@ -47,6 +49,14 @@ test('exportManagedPlugin packs a verified installed plugin into a re-importable
       const initial = await catalog.managedPlugins();
       const installed = await catalog.installManagedPlugin(source, initial.revision);
       originalKey = installed.packageKey;
+
+      const listing = await catalog.managedPlugins();
+      const row = listing.plugins.find(item => (item.package.manifest as Record<string, unknown>).id === 'demo_export_plugin');
+      assert.ok(row, 'installed plugin should appear in managedPlugins listing');
+      assert.match(row.updatedAt ?? '', /^\d{4}-\d{2}-\d{2}$/u);
+      assert.ok((row.sizeBytes ?? 0) > 0, 'sizeBytes should reflect real package directory size');
+      assert.match(row.readmeMarkdown ?? '', /Real markdown overview\./u);
+      assert.match(row.changelogMarkdown ?? '', /Initial release\./u);
 
       const exported = await catalog.exportManagedPlugin('demo_export_plugin', exportedPath);
       assert.equal(exported.destination, resolve(exportedPath));

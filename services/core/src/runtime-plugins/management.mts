@@ -2,7 +2,7 @@
 import {randomUUID} from 'node:crypto';
 import {createWriteStream} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
-import {mkdir, rename, stat, unlink, open, type FileHandle} from 'node:fs/promises';
+import {mkdir, readdir, readFile, rename, stat, unlink, open, type FileHandle} from 'node:fs/promises';
 import {ZipFile} from 'yazl';
 import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimePluginCatalog, RuntimePluginError, type RuntimePluginPackage, type Discovered} from './index.mts';
@@ -127,43 +127,150 @@ export class ManagedPlugins implements AsyncDisposable {
   }
   async [Symbol.asyncDispose](): Promise<void> {if (this.disposed) return; this.disposed = true; const results = await Promise.allSettled(this.leases.map(lease => lease.close())); for (const result of results) if (result.status === 'rejected') throw result.reason;}
 }
+const MAX_DOC_BYTES = 128 * 1024;
+const MAX_META_FILES = 512;
+const MAX_META_DEPTH = 4;
+
+interface PackagePresentationMeta {
+  readonly updatedAt: string | null;
+  readonly sizeBytes: number | null;
+  readonly readmeMarkdown: string | null;
+  readonly changelogMarkdown: string | null;
+}
+
+async function readFirstExistingText(dir: string, candidates: readonly string[]): Promise<string | null> {
+  for (const relative of candidates) {
+    try {
+      const fullPath = join(dir, relative);
+      const info = await stat(fullPath);
+      if (!info.isFile()) continue;
+      const raw = await readFile(fullPath);
+      if (raw.byteLength <= MAX_DOC_BYTES) {
+        const text = raw.toString('utf8').trim();
+        return text.length > 0 ? text : null;
+      }
+      const truncated = raw.subarray(0, MAX_DOC_BYTES).toString('utf8').trim();
+      return truncated.length > 0 ? `${truncated}\n\n…（文档过长，已截断）` : null;
+    } catch {
+      // Missing or unreadable optional doc file; try next candidate.
+    }
+  }
+  return null;
+}
+
+async function readPackagePresentationMeta(dirPath: string | null): Promise<PackagePresentationMeta> {
+  if (dirPath === null) {
+    return {updatedAt: null, sizeBytes: null, readmeMarkdown: null, changelogMarkdown: null};
+  }
+  let totalBytes = 0;
+  let latestMtimeMs = 0;
+  let visited = 0;
+  let measured = false;
+
+  const walk = async (currentDir: string, depth: number): Promise<void> => {
+    if (depth > MAX_META_DEPTH || visited >= MAX_META_FILES) return;
+    let entries;
+    try {entries = await readdir(currentDir, {withFileTypes: true});} catch {return;}
+    for (const entry of entries) {
+      if (visited >= MAX_META_FILES) break;
+      if (entry.name === 'node_modules' || entry.name === '.git') continue;
+      const fullPath = join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(fullPath, depth + 1);
+      } else if (entry.isFile()) {
+        visited++;
+        try {
+          const info = await stat(fullPath);
+          measured = true;
+          totalBytes += info.size;
+          if (info.mtimeMs > latestMtimeMs) latestMtimeMs = info.mtimeMs;
+        } catch {
+          // Ignore single unreadable entry.
+        }
+      }
+    }
+  };
+
+  const [, readmeMarkdown, changelogMarkdown] = await Promise.all([
+    walk(dirPath, 0),
+    readFirstExistingText(dirPath, ['README.md', 'readme.md']),
+    readFirstExistingText(dirPath, ['CHANGELOG.md', 'changelog.md', 'changelog/README.md']),
+  ]);
+
+  const updatedAt = latestMtimeMs > 0 ? new Date(latestMtimeMs).toISOString().slice(0, 10) : null;
+  return {
+    updatedAt,
+    sizeBytes: measured ? totalBytes : null,
+    readmeMarkdown,
+    changelogMarkdown,
+  };
+}
+
 export async function managedPlugins(catalog: RuntimePluginCatalog): Promise<ManagedPluginListing> {
   const manager = catalog.manager(), guard = await store.registry(manager.root);
   try {
     let active: readonly RuntimePluginPackage[] = [], startupError: RuntimePluginError | null = null;
     try {active = (await catalog.startupListing()).packages;} catch (cause) {startupError = cause as RuntimePluginError;}
     const byId = new Map<string, RuntimePluginPackage>(), failures = new Map<string, RuntimePluginError>();
-    for (const [package_] of await catalog.bundledPackages()) {
+    const dirsById = new Map<string, string>();
+    for (const [package_, snapshot] of await catalog.bundledPackages()) {
       const id = install.identity(package_);
       if (byId.has(id)) throw store.error('plugin_package_ambiguous', '配置目录中存在重复插件 ID，请先整理构建目录。');
       byId.set(id, package_);
+      dirsById.set(id, snapshot.realDirectory);
     }
     const activeByKey = new Map<string, RuntimePluginPackage>();
     for (const package_ of active) activeByKey.set(package_.packageKey, package_);
     const toVerify: [string, store.Selection][] = [];
     for (const [id, row] of guard.state.plugins) {
       if (row.removed) {
-        byId.delete(id); const running = active.find(package_ => (package_.manifest as Record<string, unknown>)?.id === id);
-        if (running !== undefined) byId.set(id, running);
+        byId.delete(id);
+        dirsById.delete(id);
+        const running = active.find(package_ => (package_.manifest as Record<string, unknown>)?.id === id);
+        if (running !== undefined) {
+          byId.set(id, running);
+          if (row.packageKey !== null) dirsById.set(id, join(manager.root, 'packages', row.packageKey));
+        }
       } else if (row.packageKey !== null) {
         const verified = activeByKey.get(row.packageKey);
-        if (verified !== undefined && install.identity(verified) === id) byId.set(id, verified);
-        else toVerify.push([id, row]);
+        if (verified !== undefined && install.identity(verified) === id) {
+          byId.set(id, verified);
+          dirsById.set(id, join(manager.root, 'packages', row.packageKey));
+        } else {
+          toVerify.push([id, row]);
+        }
       }
     }
     await Promise.all(toVerify.map(async ([id, row]) => {
       const key = row.packageKey!;
-      try {byId.set(id, (await manager.read(id, key))[0]);}
-      catch (cause) {failures.set(id, cause as RuntimePluginError); byId.set(id, {packageKey: key, manifest: row.manifest ?? {id, version: '未知'}});}
+      try {
+        const [pkg, snapshot] = await manager.read(id, key);
+        byId.set(id, pkg);
+        dirsById.set(id, snapshot.realDirectory);
+      } catch (cause) {
+        failures.set(id, cause as RuntimePluginError);
+        byId.set(id, {packageKey: key, manifest: row.manifest ?? {id, version: '未知'}});
+      }
     }));
-    const plugins: ManagedPluginRow[] = [];
-    for (const [id, package_] of [...byId].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) {
+    const sortedEntries = [...byId].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+    const metas = await Promise.all(sortedEntries.map(([id]) => readPackagePresentationMeta(dirsById.get(id) ?? null)));
+    const plugins: ManagedPluginRow[] = sortedEntries.map(([id, package_], index) => {
       const row = guard.state.plugins.get(id), enabled = row?.enabled ?? true;
       const diagnostic = failures.get(id) ?? (row === undefined || row.enabled ? startupError : null);
-      plugins.push({package: package_, enabled, removed: row?.removed ?? false,
+      const meta = metas[index]!;
+      return {
+        package: package_,
+        enabled,
+        removed: row?.removed ?? false,
         startupPackageKey: active.find(item => (item.manifest as Record<string, unknown>)?.id === id)?.packageKey ?? null,
-        origin: row?.packageKey != null ? 'installed' : 'bundled', diagnostic: diagnostic?.toWire() ?? null});
-    }
+        origin: row?.packageKey != null ? 'installed' : 'bundled',
+        diagnostic: diagnostic?.toWire() ?? null,
+        updatedAt: meta.updatedAt,
+        sizeBytes: meta.sizeBytes,
+        readmeMarkdown: meta.readmeMarkdown,
+        changelogMarkdown: meta.changelogMarkdown,
+      };
+    });
     return {revision: guard.revision, plugins};
   } finally {await guard[Symbol.asyncDispose]();}
 }

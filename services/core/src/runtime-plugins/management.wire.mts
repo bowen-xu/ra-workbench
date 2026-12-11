@@ -12,6 +12,10 @@ export interface ManagedPluginRow {
   readonly "startupPackageKey": (string | null);
   readonly "origin": string;
   readonly "diagnostic": (RuntimePluginError | null);
+  readonly "updatedAt"?: (string | null);
+  readonly "sizeBytes"?: (number | null);
+  readonly "readmeMarkdown"?: (string | null);
+  readonly "changelogMarkdown"?: (string | null);
 }
 
 export const ManagedPluginRowSerde = defineSerde<ManagedPluginRow>({kind:'struct',denyUnknown:false,fields:{
@@ -20,7 +24,11 @@ export const ManagedPluginRowSerde = defineSerde<ManagedPluginRow>({kind:'struct
   "removed": {shape: {kind: 'bool'}},
   "startupPackageKey": {shape: {kind: 'option', item: {kind: 'string'}}},
   "origin": {shape: {kind: 'string'}},
-  "diagnostic": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => RuntimePluginErrorSerde.shape}}}
+  "diagnostic": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => RuntimePluginErrorSerde.shape}}},
+  "updatedAt": {shape: {kind: 'option', item: {kind: 'string'}}},
+  "sizeBytes": {shape: {kind: 'option', item: {kind: 'usize'}}},
+  "readmeMarkdown": {shape: {kind: 'option', item: {kind: 'string'}}},
+  "changelogMarkdown": {shape: {kind: 'option', item: {kind: 'string'}}}
 }});
 
 export interface ManagedPluginListing {
