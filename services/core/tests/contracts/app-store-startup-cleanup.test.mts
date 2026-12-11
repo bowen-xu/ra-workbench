@@ -10,7 +10,7 @@ import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts, type AppStoreSources} from '../../src/storage/ports.mts';
 import type {Connection} from '../../src/storage/connection.mts';
 import {StorageError} from '../../src/storage/error.mts';
-import {MIGRATIONS} from '../../src/storage/migrations.mts';
+import {BASELINE_VERSION, MIGRATIONS, PRE_RESET_080_VERSION} from '../../src/storage/migrations.mts';
 import {Database} from '../../src/data-interface/database.mts';
 import {sources} from '../../src/app/core-sources.mts';
 import {RuntimeEvents} from '../../src/runtime-events.mts';
@@ -131,4 +131,44 @@ test('log cleanup failure keeps the original startup cause after SQL is confirme
   });
   assert.equal(f.attempts.at(-1)?.connection.open, false);
   await assert.rejects(RaftLog.open(f.logPath, {epoch: f.epoch}), cause => cause instanceof DataRuntimeError && cause.code === 'data_log_open_failed');
+});
+
+test('paired pre-reset 0.8.0 database (v1..v251) upgrades cleanly to baseline v0 and survives cold reopen', async t => {
+  const f = await fixture(t), baseline = MIGRATIONS[0]; assert.ok(baseline !== undefined);
+  await f.inspect(async sql => {
+    await sql.run('delete from migration_checksums');
+    await sql.run('delete from schema_migrations');
+    for (const version of [1, 207, 250, PRE_RESET_080_VERSION]) {
+      await sql.run("insert into schema_migrations (version, applied_at) values (?1, '2026-12-11T14:40:01.840Z')", version);
+      await sql.run("insert into migration_checksums (version, sha256, recorded_at) values (?1, ?2, '2026-12-11T14:40:01.840Z')", version, 'a'.repeat(64));
+    }
+  });
+  const upgraded = await f.open();
+  await upgraded.query(async sql => {
+    const versions = (await sql.all('select version from schema_migrations order by version')).map(row => Number(row.version));
+    assert.deepEqual(versions, [BASELINE_VERSION]);
+    assert.equal((await sql.get('select sha256 from migration_checksums where version=?1', BASELINE_VERSION))?.sha256, baseline.sha256);
+    assert.equal((await sql.get('select value from startup_fixture'))?.value, 'before');
+    assert.equal((await sql.get('select epoch from data_runtime_state'))?.epoch, f.epoch);
+  });
+  await upgraded.sharedAgentConnection().close();
+  const coldReopened = await f.open();
+  await coldReopened.query(async sql => {
+    assert.equal((await sql.get('select value from startup_fixture'))?.value, 'before');
+    assert.equal((await sql.get('select epoch from data_runtime_state'))?.epoch, f.epoch);
+  });
+});
+
+test('incompatible pre-0.8.0 paired database (v1..v200) is still rejected cleanly', async t => {
+  const f = await fixture(t);
+  await f.inspect(async sql => {
+    await sql.run('delete from migration_checksums');
+    await sql.run('delete from schema_migrations');
+    for (const version of [1, 200]) {
+      await sql.run("insert into schema_migrations (version, applied_at) values (?1, '2026-12-11T14:40:01.840Z')", version);
+      await sql.run("insert into migration_checksums (version, sha256, recorded_at) values (?1, ?2, '2026-12-11T14:40:01.840Z')", version, 'b'.repeat(64));
+    }
+  });
+  await assert.rejects(f.open(), cause => cause instanceof StorageError && cause.code === 'DATA_RUNTIME_MIGRATION_UNKNOWN_VERSION');
+  await f.assertReleased();
 });

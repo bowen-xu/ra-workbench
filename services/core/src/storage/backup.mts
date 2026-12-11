@@ -7,7 +7,7 @@ import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import type {RaftLog} from '@research-assistant/data-runtime/raft';
 import type {Connection} from './connection.mts';
 import {StorageError} from './error.mts';
-import {MIGRATIONS} from './migrations.mts';
+import {BASELINE_VERSION, MIGRATIONS, PRE_RESET_080_VERSION} from './migrations.mts';
 
 export async function backupBeforePendingMigrationsLocked(connection: Connection, directory: string, log?: RaftLog): Promise<string | undefined> {
   return backupBeforeVersion(connection, directory, log, MIGRATIONS.at(-1)?.version ?? 0);
@@ -18,6 +18,10 @@ export async function backupPairForNextSchemaTest(connection: Connection, direct
 export async function backupBeforeVersion(connection: Connection, directory: string, log: RaftLog | undefined, latest: number): Promise<string | undefined> {
   const table = await connection.get("select exists(select 1 from sqlite_master where type = 'table' and name = 'schema_migrations') as present");
   const current = table?.present === 1 ? Number((await connection.get('select coalesce(max(version),0) as version from schema_migrations'))?.version) : 0;
+  if (table?.present === 1 && current === PRE_RESET_080_VERSION) {
+    const hasBaseline = await connection.get('select exists(select 1 from schema_migrations where version = ?1) as present', BASELINE_VERSION);
+    if (hasBaseline?.present !== 1) return writeMigrationBackup(connection, directory, log, 'v' + current + '-to-v' + latest);
+  }
   if (current >= latest) return undefined;
   return writeMigrationBackup(connection, directory, log, 'v' + current + '-to-v' + latest);
 }

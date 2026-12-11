@@ -46,5 +46,5 @@
     "#app-build-profile": "./src/app/build-profiles/production.mts",
     "#app-development-entries": "./src/app/build-profiles/production-entries.mts"
   },
-  "version": "0.8.0"
+  "version": "0.8.1"
 }

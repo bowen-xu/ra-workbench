@@ -1,8 +1,10 @@
 import {net, app} from 'electron';
 import {execFile} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {cp, lstat, mkdir, mkdtemp, readdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {compareUpdaterVersions, validateUpdaterManifest, updaterTarget, type UpdaterManifest} from '../../../../scripts/updater-manifest.mjs';
 import {verifyMinisign} from '../../../../scripts/minisign-verify.mjs';
@@ -59,13 +61,37 @@ async function installDmg(bytes: Uint8Array): Promise<void> {
   }
 }
 
+interface BundledUpdaterConfig {readonly manifestUrl?: string; readonly publicKey?: string}
+
+function readBundledUpdaterConfig(): BundledUpdaterConfig {
+  try {
+    const applicationRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+    const manifest = JSON.parse(readFileSync(path.join(applicationRoot, 'package.json'), 'utf8')) as {
+      readonly researchAssistantUpdater?: {readonly manifestUrl?: unknown; readonly publicKey?: unknown};
+    };
+    const updater = manifest.researchAssistantUpdater;
+    if (!updater || typeof updater !== 'object') return {};
+    return {
+      ...(typeof updater.manifestUrl === 'string' && updater.manifestUrl.trim() ? {manifestUrl: updater.manifestUrl.trim()} : {}),
+      ...(typeof updater.publicKey === 'string' && updater.publicKey.trim() ? {publicKey: updater.publicKey.trim()} : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
 /** Main-process owner of the update feed and verified archive bytes. It is
  * deliberately injectable through the finite host operation surface; Core
  * never receives the feed URL, signature, or public key. */
 export class ElectronUpdaterAdapter {
   private readonly updates = new Map<string, RecordUpdate>();
-  constructor(private readonly manifestUrl = process.env.RESEARCH_ASSISTANT_UPDATE_MANIFEST_URL,
-    private readonly publicKey = process.env.RESEARCH_ASSISTANT_UPDATE_PUBLIC_KEY) {}
+  private readonly manifestUrl: string | undefined;
+  private readonly publicKey: string | undefined;
+  constructor(manifestUrl?: string, publicKey?: string) {
+    const bundled = readBundledUpdaterConfig();
+    this.manifestUrl = manifestUrl ?? process.env.RESEARCH_ASSISTANT_UPDATE_MANIFEST_URL ?? bundled.manifestUrl;
+    this.publicKey = publicKey ?? process.env.RESEARCH_ASSISTANT_UPDATE_PUBLIC_KEY ?? bundled.publicKey;
+  }
   async check(currentVersion: string): Promise<{readonly token: string; readonly version: string} | null> {
     if (this.manifestUrl === undefined || this.manifestUrl.trim() === '') throw failure('UPDATER_MANIFEST_URL_MISSING', '更新源未配置');
     const response = await net.fetch(this.manifestUrl, {signal: AbortSignal.timeout(30_000)});

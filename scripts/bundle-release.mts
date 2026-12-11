@@ -29,6 +29,15 @@ const appManifestPath = path.join(application, 'package.json');
 const appManifest = JSON.parse(await readFile(appManifestPath, 'utf8')) as Record<string, unknown>;
 appManifest.name = 'research-assistant'; appManifest.version = packageJson.version;
 appManifest.researchAssistantDistribution = 'production';
+const updaterManifestUrl = process.env.RESEARCH_ASSISTANT_UPDATE_MANIFEST_URL ?? 'http://127.0.0.1:4174/latest.json';
+let updaterPublicKey = process.env.RESEARCH_ASSISTANT_UPDATE_PUBLIC_KEY?.trim();
+if (!updaterPublicKey) {
+  const localPubKeyPath = path.resolve(root, '../.release/local.key.pub');
+  try { updaterPublicKey = (await readFile(localPubKeyPath, 'utf8')).trim(); } catch {}
+}
+if (updaterPublicKey) {
+  appManifest.researchAssistantUpdater = {manifestUrl: updaterManifestUrl, publicKey: updaterPublicKey};
+}
 await writeFile(appManifestPath, `${JSON.stringify(appManifest, null, 2)}\n`);
 
 const plist = path.join(releaseBundle, 'Contents/Info.plist');
