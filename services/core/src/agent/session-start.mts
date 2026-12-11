@@ -7,24 +7,24 @@
  * source tools and the tools the selected packages declare, the stop and compaction
  * hooks, the execution owner and the turn. The tools and context sources a package
  * declares therefore reach every kind the same way. */
-import type {CompactionHooks} from '@research-assistant/agent-core/context/compaction-hooks';
-import type {CompactionStrategy} from '@research-assistant/agent-core/context/compaction-strategy';
-import type {ModelTransport} from '@research-assistant/agent-core/model';
-import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
-import type {OwnedToolRegistration} from '@research-assistant/agent-core/tool-registry';
-import type {AgentHost} from '../ai/agent-configuration.mts';
-import type {AppStore} from '../storage/index.mts';
-import {registration as resourceRegistration, registrationWithWorkspace} from './context-session/resource-tools.mts';
-import type {FileWorkspaceHandle} from './text-tools/index.mts';
-import type {HookWorkspaceHandle} from './compaction-hook-factory.mts';
-import {registration as hookSpillRegistration} from './compaction-hook-spill/tool.mts';
-import {AgentExecution, NativeStopBinding} from './execution.mts';
-import type {AgentExecutionProfile} from './execution-profile.mts';
-import {registrationWithHooks} from './host-execution.mts';
-import type {McpToolProvider} from './mcp-runtime.mts';
-import type {AgentModelResolver} from './model.mts';
-import {pluginToolRegistration} from './plugin-tools.mts';
-import type {AgentSessionService, SubmissionAdmission} from './service.mts';
+import type { CompactionHooks } from '@research-assistant/agent-core/context/compaction-hooks';
+import type { CompactionStrategy } from '@research-assistant/agent-core/context/compaction-strategy';
+import type { ModelTransport } from '@research-assistant/agent-core/model';
+import type { SubmissionRecord } from '@research-assistant/agent-core/submission';
+import type { OwnedToolRegistration } from '@research-assistant/agent-core/tool-registry';
+import type { AgentHost } from '../ai/agent-configuration.mts';
+import type { AppStore } from '../storage/index.mts';
+import { registration as resourceRegistration, registrationWithWorkspace } from './context-session/resource-tools.mts';
+import type { FileWorkspaceHandle } from './text-tools/index.mts';
+import type { HookWorkspaceHandle } from './compaction-hook-factory.mts';
+import { registration as hookSpillRegistration } from './compaction-hook-spill/tool.mts';
+import { AgentExecution, NativeStopBinding } from './execution.mts';
+import type { AgentExecutionProfile } from './execution-profile.mts';
+import { registrationWithHooks } from './host-execution.mts';
+import type { McpToolProvider } from './mcp-runtime.mts';
+import type { AgentModelResolver } from './model.mts';
+import { pluginToolRegistration } from './plugin-tools.mts';
+import type { AgentSessionService, SubmissionAdmission } from './service.mts';
 
 export interface SessionKind {
   /** The model host the turn is prepared for: its hooks and its compaction strategy. */
@@ -36,6 +36,7 @@ export interface SessionKind {
   /** Whether the host's stop hooks and compaction hooks are prepared for the turn. */
   readonly hooks: boolean;
 }
+
 export interface PreparedSession {
   readonly record: SubmissionRecord;
   readonly profile: AgentExecutionProfile;
@@ -52,32 +53,69 @@ export interface PreparedSession {
 }
 /** The step of the flow that could not prepare the turn. Each start reports it in its own error. */
 export type SessionStartFailure = 'tools' | 'hooks' | 'start';
-
 /** Adds what every kind shares to the kind's tools and starts the turn. */
 /** `models` is the resolver the host's hooks are prepared with; a kind without hooks needs none. */
 /** `failure` is told the step that could not prepare the turn and what it failed with; each start reports it in its own error. */
-export async function startPrepared(store: AppStore, models: AgentModelResolver | null, sessions: AgentSessionService, kind: SessionKind, prepared: PreparedSession,
-  start: (execution: AgentExecution) => Promise<SubmissionAdmission>, failure: (phase: SessionStartFailure, cause: unknown) => Error): Promise<SubmissionAdmission> {
-  let tools = prepared.tools, workspace: HookWorkspaceHandle = prepared.workspace ?? null;
+export async function startPrepared(store: AppStore, models: AgentModelResolver | null, sessions: AgentSessionService, kind: SessionKind, prepared: PreparedSession, start: (execution: AgentExecution) => Promise<SubmissionAdmission>, failure: (phase: SessionStartFailure, cause: unknown) => Error): Promise<SubmissionAdmission> {
+  let tools = prepared.tools;
+  let workspace: HookWorkspaceHandle = prepared.workspace ?? null;
   if (kind.executionTools) {
-    let registered; try {registered = await registrationWithHooks(store, prepared.record, sessions, tools);} catch (cause) {throw failure('tools', cause);}
-    tools = registered.tools; workspace = registered.workspace;
+    let registered;
+    try {
+      registered = await registrationWithHooks(store, prepared.record, sessions, tools);
+    } catch (cause) {
+      throw failure('tools', cause);
+    }
+    tools = registered.tools;
+    workspace = registered.workspace;
   }
   // The spill tool goes with the hook workspace, whichever tools brought it: the host's, or the kind's own when it composes them with the host's execution tools.
-  if (process.platform === 'darwin' && (kind.executionTools || prepared.workspace !== undefined)) try {tools = hookSpillRegistration(store, prepared.record, prepared.profile, workspace, tools);} catch (cause) {throw failure('tools', cause);}
+  if (process.platform === 'darwin' && (kind.executionTools || prepared.workspace !== undefined)) {
+    try {
+      tools = hookSpillRegistration(store, prepared.record, prepared.profile, workspace, tools);
+    } catch (cause) {
+      throw failure('tools', cause);
+    }
+  }
   // The source tools read through the file workspace the kind's tools have, where they have one.
   tools = prepared.fileWorkspace === undefined ? await resourceRegistration(store, prepared.record, tools) : await registrationWithWorkspace(store, prepared.record, tools, prepared.fileWorkspace);
   tools = await pluginToolRegistration(store, tools);
-  let stopHooks: NativeStopBinding | null = null, compactionHooks: CompactionHooks | null = null, compactionStrategy: CompactionStrategy | null = null;
+  let stopHooks: NativeStopBinding | null = null;
+  let compactionHooks: CompactionHooks | null = null;
+  let compactionStrategy: CompactionStrategy | null = null;
   if (kind.hooks) {
-    if (models === null) throw failure('hooks', undefined);
+    if (models === null)
+      throw failure('hooks', undefined);
     try {
-      if (process.platform === 'darwin') stopHooks = await NativeStopBinding.prepare(models, kind.host, store, prepared.record, workspace);
+      if (process.platform === 'darwin') {
+        stopHooks = await NativeStopBinding.prepare(models, kind.host, store, prepared.record, workspace);
+      }
       compactionHooks = await models.prepareCompactionHooksForProfile(kind.host, prepared.record, prepared.profile, workspace);
-    } catch (cause) {throw failure('hooks', cause);}
+    } catch (cause) {
+      throw failure('hooks', cause);
+    }
   }
-  try {compactionStrategy = prepared.profile.compactionStrategy(prepared.transport);} catch (cause) {throw failure('hooks', cause);}
-  await using execution = new AgentExecution({mcpOwner: prepared.mcp, stopHooks, compactionHooks, compactionStrategy, model: prepared.record.input.model, transport: prepared.transport,
-    hostTools: tools, systemInstructions: kind.instructions, limits: prepared.profile.limits, maxOutputTokens: prepared.profile.max_output_tokens, maxInputBytes: prepared.profile.max_input_bytes});
-  try {return await start(execution);} catch (cause) {throw failure('start', cause);}
+  try {
+    compactionStrategy = prepared.profile.compactionStrategy(prepared.transport);
+  } catch (cause) {
+    throw failure('hooks', cause);
+  }
+  await using execution = new AgentExecution({
+    mcpOwner: prepared.mcp,
+    stopHooks,
+    compactionHooks,
+    compactionStrategy,
+    model: prepared.record.input.model,
+    transport: prepared.transport,
+    hostTools: tools,
+    systemInstructions: kind.instructions,
+    limits: prepared.profile.limits,
+    maxOutputTokens: prepared.profile.max_output_tokens,
+    maxInputBytes: prepared.profile.max_input_bytes,
+  });
+  try {
+    return await start(execution);
+  } catch (cause) {
+    throw failure('start', cause);
+  }
 }
