@@ -395,7 +395,7 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
       for (const failure of loaded.failures ?? []) isolatedFailures.set(failure.pluginId, failure);
       const added = new Map<string, OwnedStylesheet>();
       const addedOwners = new Map<string, Set<string>>();
-      let runnable: LoadedRuntimePlugin[] = loaded.plugins;
+      let runnable: readonly LoadedRuntimePlugin[] = loaded.plugins;
       try {
         if (loaded.plugins.length > 0) {
           if (!isolate) {
@@ -433,7 +433,7 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
                 : {plugin};
             }));
             if (disposed) throw disposedError();
-            runnable = [];
+            const nextRunnable: LoadedRuntimePlugin[] = [];
             for (const item of checked) {
               if (item.error) {
                 isolatedFailures.set(item.plugin.manifest.id, {
@@ -442,9 +442,10 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
                   error: item.error,
                 });
               } else {
-                runnable.push(item.plugin);
+                nextRunnable.push(item.plugin);
               }
             }
+            runnable = nextRunnable;
             const keptHrefs = new Set(runnable.flatMap(plugin => plugin.styles));
             for (const [href, style] of added) {
               if (keptHrefs.has(href)) continue;

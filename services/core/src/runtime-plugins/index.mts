@@ -95,13 +95,14 @@ export class RuntimePluginCatalog implements AsyncDisposable {
   private async discoverLocked(): Promise<{readonly listing: RuntimePluginListing; readonly complete: boolean}> {
     this.shared.discoveryCount++;
     let discovered = await this.bundledPackages(), complete = !this.shared.selectionIncomplete;
+    const hasUnpackagedDevPackages = discovered.length > 0;
     if (this.shared.management !== null) {const selected = await this.shared.management.selectWithCompleteness(discovered); discovered = selected.packages; complete = complete && selected.complete;}
     return this.shared.snapshots.run(async snapshots => {
       const additional = new Set(discovered.map(([package_]) => package_.packageKey).filter(key => !snapshots.has(key))).size;
       if (snapshots.size + additional > MAX_CATALOG_SNAPSHOTS) throw RuntimePluginError.new('runtime_plugin_catalog_limit', 'Core插件包目录最多保留128个内容快照；本次发现未接纳，已有快照保留。');
       const packages: RuntimePluginPackage[] = []; for (const [package_, snapshot] of discovered) {snapshots.set(package_.packageKey, snapshot); packages.push(package_);}
       const listing: RuntimePluginListing = {packages};
-      if (this.root === null && this.shared.bundledRoot === null && this.shared.management !== null) {
+      if (!hasUnpackagedDevPackages && this.shared.management !== null) {
         this.shared.startupListing = listing;
       }
       return {listing, complete};

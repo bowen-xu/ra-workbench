@@ -980,7 +980,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/workbench-sdk@file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz':
-    resolution: {integrity: sha512-Fqv37tt3xwbe/zfvsTXwFaq7yWTtytGCPLQqdPDJGsgizHUWRe3GJC+ih26bjlVjKPwzYyxINBiVDfy0/GlywA==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
+    resolution: {integrity: sha512-DqeXcaxrr/JTYE9g4zQAN/cSbQLh6YhB9Ih9b1UtaKmK4xJRx8arOsN4E+2WYfFc+6Y4ZpMw4onj74sZhprX8A==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
     version: 0.1.0
     peerDependencies:
       '@ariakit/react': 0.4.35

@@ -42,7 +42,7 @@ class ViewIcon extends Component<{readonly view: RegisteredPluginView}, {readonl
   }
 }
 
-function DeferredViewIcon({icon}: {readonly icon?: string}): ReactNode {
+function DeferredViewIcon({icon}: {readonly icon?: string | undefined}): ReactNode {
   const Icon = icon ? STATIC_VIEW_ICONS[icon] : undefined;
   return Icon ? <Icon {...ICON}/> : <Puzzle {...ICON}/>;
 }
@@ -59,6 +59,7 @@ export function workbenchNavigationItems(
     ...deferred.filter(view => !registeredIds.has(view.id)).map(view => ({
       id: view.id, label: view.title, priority: view.priority ?? 0, icon: <DeferredViewIcon key={view.key} icon={view.icon}/> as ReactNode,
     })),
+    {id: "plugins" as const, label: "插件中心", priority: -900, icon: <Puzzle {...ICON}/> as ReactNode},
     {id: "settings" as const, label: "设置", priority: -1000, icon: <Settings {...ICON}/> as ReactNode},
   ];
   return items.sort((left, right) => right.priority - left.priority || left.id.localeCompare(right.id, "en"));
