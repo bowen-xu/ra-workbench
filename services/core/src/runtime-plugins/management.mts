@@ -75,7 +75,7 @@ export async function managedPlugins(catalog: RuntimePluginCatalog): Promise<Man
   const manager = catalog.manager(), guard = await store.registry(manager.root);
   try {
     let active: readonly RuntimePluginPackage[] = [], startupError: RuntimePluginError | null = null;
-    try {active = (await catalog.discover()).packages;} catch (cause) {startupError = cause as RuntimePluginError;}
+    try {active = (await catalog.startupListing()).packages;} catch (cause) {startupError = cause as RuntimePluginError;}
     const byId = new Map<string, RuntimePluginPackage>(), failures = new Map<string, RuntimePluginError>();
     for (const [package_] of await catalog.bundledPackages()) {
       const id = install.identity(package_);
