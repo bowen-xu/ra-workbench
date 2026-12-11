@@ -3,7 +3,7 @@ import { SemanticEngineVectorStore } from './semantic-engine-store.mts';
 import type { SemanticNamespace } from '@research-assistant/semantic-engine-api';
 export { VectorError } from './error.mts';
 export type { SemanticNamespace, SemanticVectorRow, SemanticVectorSearchHit, SemanticVectorStore, StoredVectorMetadata, VectorWriteReceipt } from './model.mts';
-export { SemanticEngineVectorStore, validateRequiredEngine } from './semantic-engine-store.mts';
+export { SemanticEngineVectorStore, scheduleEngineIdleWarmup, validateRequiredEngine } from './semantic-engine-store.mts';
 
 /** App composition selects the existing Core-owned derived-index root. */
 export class VectorAccess {

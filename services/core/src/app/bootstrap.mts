@@ -8,7 +8,7 @@ import {handleRunEvent} from './desktop-lifecycle.mts';
 import {activeCommandBindings} from './command-bindings.mts';
 import type {DesktopBootstrapPlatform, StartupApplication} from './bootstrap-platform.mts';
 import type {AppStore} from '../storage/index.mts';
-import {validateRequiredEngine} from '../semantic-engine/index.mts';
+import {scheduleEngineIdleWarmup, validateRequiredEngine} from '../semantic-engine/index.mts';
 import {ApplicationUpdate} from '../application-update.mts';
 import {installDefaults} from '../agent/skills/bundled.mts';
 import {SqliteSteeringStore} from '../agent/repository/steering.mts';
@@ -97,6 +97,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   const startupStore = store.clone(), startupDocling = docling;
   const content = new ContentGcManager(); resources.startBackground(()=>scheduleStartupMaintenance(store.clone(), content.clone()));
   resources.startBackground(() => runtime.catalog.scheduleManagedCollect());
+  resources.startBackground(() => scheduleEngineIdleWarmup(message => app.report(message)));
   if (process.platform !== 'win32') resources.startBackground(()=>scheduleObjectRecovery(store.clone()));
   app.manage('NoteExportAssetReader', NoteExportAssetReader.forStore(store));
   app.manage('AppStore', store); app.manage('AgentSessionService', sessions);

@@ -1,4 +1,6 @@
 /** Original Core session and response checks, with self-owned C ABI retired for Node-API. */
+import { constants } from 'node:fs';
+import { access } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { SEMANTIC_ENGINE_ABI_VERSION } from '@research-assistant/semantic-engine-api';
@@ -60,20 +62,60 @@ export class SemanticEngineVectorStore implements SemanticVectorStore {
   async delete(rowId: string): Promise<bigint> { const response = await this.session.call({ operation: 'delete', row_id: rowId }); if (response.result !== 'deleted') throw unexpectedResponse(); return response.value; }
   close(): Promise<void> { return this.session.close(); }
 }
-export async function validateRequiredEngine(): Promise<void> { await loadLibrary(); }
+const loadedLibraries = new Map<string, Promise<EngineModule>>();
+
+/** Fast startup presence check: verifies the bundled `@lancedb/lancedb` entry
+ * resolves and is readable without blocking the startup event loop by
+ * synchronously loading native `.node` / Apache Arrow modules before first use. */
+export async function validateRequiredEngine(context: string | URL = import.meta.url): Promise<void> {
+  const modulePath = requiredEngineModulePath(context);
+  try { await access(modulePath, constants.R_OK); }
+  catch (cause) { throw new VectorError('EngineLoad', 'native Node SDK module is missing', { cause }); }
+}
+/** Schedules a cancellable post-startup idle load of the semantic engine so
+ * broken native binaries are still diagnosed without delaying startup. */
+export function scheduleEngineIdleWarmup(report?: (message: string) => void, delayMs = 3_000): AsyncDisposable {
+  let active = true;
+  let pending: Promise<void> | undefined;
+  const timer = setTimeout(() => {
+    if (!active) return;
+    pending = loadLibrary().then(() => undefined, cause => {
+      if (!active) return;
+      report?.(`语义检索引擎预加载失败：${cause instanceof Error ? cause.message : String(cause)}`);
+    });
+  }, delayMs);
+  timer.unref?.();
+  return {
+    async [Symbol.asyncDispose](): Promise<void> {
+      active = false;
+      clearTimeout(timer);
+      await pending;
+    },
+  };
+}
 /** Node resolves the selected official package beside the owning service artifact. */
 export function requiredEngineModulePath(context: string | URL = import.meta.url): string {
   try { return createRequire(context).resolve('@lancedb/lancedb'); }
   catch (cause) { throw new VectorError('EngineLoad', 'native Node SDK module is missing', { cause }); }
 }
-export async function loadLibrary(modulePath = requiredEngineModulePath()): Promise<EngineModule> {
-  try {
-    const native: unknown = await import(pathToFileURL(modulePath).href);
-    if (!native || typeof native !== 'object' || !('connect' in native) || typeof native.connect !== 'function') throw new Error('required semantic engine export is missing');
-    const engine = await import('./runtime/node-api.mts');
-    if (engine.abiVersion() !== SEMANTIC_ENGINE_ABI_VERSION) throw new VectorError('EngineAbiMismatch');
-    return engine;
-  } catch (cause) { if (cause instanceof VectorError) throw cause; throw new VectorError('EngineLoad', 'native Node SDK module could not load', { cause }); }
+export function loadLibrary(modulePath = requiredEngineModulePath()): Promise<EngineModule> {
+  const existing = loadedLibraries.get(modulePath);
+  if (existing !== undefined) return existing;
+  const loading = (async () => {
+    try {
+      const native: unknown = await import(pathToFileURL(modulePath).href);
+      if (!native || typeof native !== 'object' || !('connect' in native) || typeof native.connect !== 'function') throw new Error('required semantic engine export is missing');
+      const engine = await import('./runtime/node-api.mts');
+      if (engine.abiVersion() !== SEMANTIC_ENGINE_ABI_VERSION) throw new VectorError('EngineAbiMismatch');
+      return engine;
+    } catch (cause) {
+      loadedLibraries.delete(modulePath);
+      if (cause instanceof VectorError) throw cause;
+      throw new VectorError('EngineLoad', 'native Node SDK module could not load', { cause });
+    }
+  })();
+  loadedLibraries.set(modulePath, loading);
+  return loading;
 }
 function decodeOutput(reply: EngineReply): EngineResponse {
   if (!(reply.output instanceof Uint8Array) || !reply.output.length) throw new VectorError('EngineProtocol', 'engine returned an invalid buffer');
