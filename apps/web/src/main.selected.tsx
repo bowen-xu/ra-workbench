@@ -1,4 +1,5 @@
 import {createRoot} from "react-dom/client";
+import {hasPluginFrontend} from "@research-assistant/workbench-sdk";
 import {hasElectronBridge, invoke} from "./core/runtime/platformCore";
 import {composition} from "virtual:workbench-composition";
 import {WorkbenchApp} from "./app/WorkbenchApp";
@@ -13,7 +14,18 @@ import {desktopCoreCapabilities} from "./app/coreCapabilities";
 import {createRuntimePluginWorkbench} from "./app/runtime/plugins/runtimePluginWorkbench";
 import {pluginFailureText} from "./core/runtime/plugins/pluginFailureText";
 import {getAppStorage} from "./core/runtime/appStorage";
+import {readWorkspaceState} from "./core/runtime/workspaceState";
+import {setCapabilityActivationTrigger} from "./core/runtime/plugins/capabilityServices";
 import "./core/styles.css";
+
+function readSavedViewId(sortedPluginIds: readonly string[]): string | undefined {
+  const decodeView = (value: unknown): string | undefined =>
+    value && typeof value === "object" && !Array.isArray(value) && typeof (value as {view?: unknown}).view === "string"
+      ? (value as {view: string}).view : undefined;
+  const fallback = readWorkspaceState("location", undefined, decodeView);
+  const compositionKey = `location:composition:${sortedPluginIds.join(",") || "core"}`;
+  return readWorkspaceState(compositionKey, fallback, decodeView);
+}
 
 async function bootstrap() {
   const target = document.getElementById("root");
@@ -25,8 +37,12 @@ async function bootstrap() {
   }
   let runtimeDisposed = false;
   let runtimePluginLoading: {dispose(): void} | undefined;
+  let releaseCapabilityTrigger: (() => void) | undefined;
+  let releaseDeferredActivator: (() => void) | undefined;
   const runtime: AppRuntime = {mode: hasElectronBridge() ? "desktop" : "browser", storage: localStorage, gateways: {}, dispose() {
     runtimeDisposed = true;
+    releaseCapabilityTrigger?.();
+    releaseDeferredActivator?.();
     runtimePluginLoading?.dispose();
   }};
   selectAppRuntime(runtime); composition.configureRuntime(runtime);
@@ -56,22 +72,65 @@ async function bootstrap() {
         import("./core/runtime/plugins/loader"), import("./app/runtime/plugins/installRuntimePluginLoading"),
       ]);
       if (runtimeDisposed) return;
+      let cachedInitialViewKey: string | undefined;
+      let cachedInitialViewId: string | undefined;
+      const resolveInitialViewId = (allPackages: readonly {readonly manifest: import("@research-assistant/workbench-sdk").RuntimePluginManifest}[]): string | undefined => {
+        const frontend = allPackages.filter(pkg => hasPluginFrontend(pkg.manifest));
+        const sortedIds = [...new Set(frontend.map(pkg => pkg.manifest.id))].sort();
+        const cacheKey = sortedIds.join(",");
+        if (cachedInitialViewKey === cacheKey) return cachedInitialViewId;
+        cachedInitialViewKey = cacheKey;
+        const allViews = frontend.flatMap(pkg => pkg.manifest.contributes?.views ?? []);
+        const saved = readSavedViewId(sortedIds);
+        if (saved === "settings" || (saved !== undefined && allViews.some(view => view.id === saved))) {
+          cachedInitialViewId = saved;
+          return saved;
+        }
+        const highest = [...allViews].sort((left, right) => (right.priority ?? 0) - (left.priority ?? 0) || left.id.localeCompare(right.id, "en"))[0];
+        cachedInitialViewId = highest?.id;
+        return cachedInitialViewId;
+      };
       const loading = installRuntimePluginLoading({
         loader: createRuntimePluginLoader({
           gateway: {discover: () => invoke("list_runtime_plugin_packages")},
           coreCapabilities: desktopCoreCapabilities,
           isolateFailures: true,
+          isDeferred: (pkg, allPackages) => {
+            const events = pkg.manifest.activationEvents;
+            if (!events || events.length === 0 || events.includes("*")) return false;
+            const initialViewId = resolveInitialViewId(allPackages);
+            if (initialViewId !== undefined && (events.includes(`onView:${initialViewId}`)
+              || (pkg.manifest.contributes?.views?.some(view => view.id === initialViewId) ?? false))) {
+              return false;
+            }
+            return true;
+          },
         }),
         isolateFailures: true,
         onLoaded: result => runtimePlugins?.activate(result),
+        onDeferredLoaded: result => runtimePlugins?.activateDeferred(result),
         onDeactivate: pluginId => runtimePlugins?.deactivate(pluginId)
           ?? Promise.reject(new Error(`plugin_workbench_unavailable: ${pluginId}`)),
         retainPluginStyles: entryUrl => runtimePlugins?.retainPluginStyles(entryUrl) ?? false,
         onError: report,
       });
       runtimePluginLoading = loading;
+      if (runtimePlugins) {
+        releaseDeferredActivator = runtimePlugins.attachDeferredActivator(pluginId => loading.activatePlugin(pluginId));
+        releaseCapabilityTrigger = setCapabilityActivationTrigger(capabilityId => {
+          void runtimePlugins.ensureCapabilityActivated(capabilityId);
+        });
+      }
       // Package discovery/import errors must not replace the running Core UI.
-      void loading.load().catch(report).finally(() => runtimePlugins?.completeInitialLoad());
+      void loading.load().then(result => {
+        if (runtimeDisposed || !result.deferred) return;
+        const onStartupFinished = result.deferred.filter(item => item.activationEvents.includes("onStartupFinished"));
+        if (onStartupFinished.length === 0) return;
+        window.setTimeout(() => {
+          if (runtimeDisposed) return;
+          for (const item of onStartupFinished) void loading.activatePlugin(item.manifest.id);
+        }, 500);
+      }).catch(report).finally(() => runtimePlugins?.completeInitialLoad());
     } catch (reason) { runtimePlugins?.completeInitialLoad(); report(reason); }
   }
 }

@@ -47,12 +47,17 @@ async function hasTable(connection: Connection, name: string): Promise<boolean> 
   return row !== undefined;
 }
 
+async function tableColumns(connection: Connection, tableName: string): Promise<ReadonlySet<string>> {
+  const rows = await connection.all('select name from pragma_table_info(?1)', tableName);
+  return new Set(rows.map(row => String(row.name)));
+}
+
 /**
  * Atomically rebuilds derived note catalog sort keys whenever the database's
  * recorded `collation_version` differs from the active runtime's collation
  * producer (for example when cutting over from DuckDB-WASM to system ICU, or
- * after an OS ICU version upgrade). Returns immediately without writing when
- * the recorded version already matches.
+ * after an OS ICU version upgrade). Discovers plugin-owned derived catalog
+ * tables strictly by column signature so Core stays plugin-neutral.
  */
 export async function reconcileNoteCatalogOrderState(connection: Connection): Promise<boolean> {
   if (!await hasTable(connection, 'note_catalog_order_state')) return false;
@@ -64,8 +69,20 @@ export async function reconcileNoteCatalogOrderState(connection: Connection): Pr
   const current = await connection.get('select collation_version from note_catalog_order_state where id=1');
   if (current !== undefined && current.collation_version === collationVersion) return false;
   const hasPageCatalog = await hasTable(connection, 'note_page_catalog');
-  const hasWritingCatalog = await hasTable(connection, 'writing_note_catalog');
-  const hasWritingBody = await hasTable(connection, 'writing_note_catalog_body');
+  const tables = await connection.all("select name from sqlite_master where type='table' and name not like 'sqlite_%'");
+  const titleOrderTables: string[] = [];
+  const foldedBodyTables: string[] = [];
+  for (const row of tables) {
+    const name = String(row.name);
+    if (name === 'note_page_catalog' || !/^[a-z][a-z0-9_]*$/u.test(name)) continue;
+    const cols = await tableColumns(connection, name);
+    if (cols.has('title') && cols.has('source_label') && cols.has('title_key') && cols.has('title_down')
+      && cols.has('source_key') && cols.has('source_down') && cols.has('metadata_text')) {
+      titleOrderTables.push(name);
+    } else if (cols.has('folded_text') && cols.has('search_text')) {
+      foldedBodyTables.push(name);
+    }
+  }
   await connection.transaction(async transaction => {
     if (hasPageCatalog) {
       await transaction.exec(`update note_page_catalog set
@@ -79,14 +96,14 @@ export async function reconcileNoteCatalogOrderState(connection: Connection): Pr
              source_key,ra_note_reverse_key_v1(source_key) from keys
         )`);
     }
-    if (hasWritingCatalog) {
-      await transaction.exec(`update writing_note_catalog set
+    for (const tableName of titleOrderTables) {
+      await transaction.exec(`update "${tableName}" set
         title_key=ra_note_sort_key_v1(title), title_down=ra_note_reverse_key_v1(ra_note_sort_key_v1(title)),
         source_key=ra_note_sort_key_v1(source_label), source_down=ra_note_reverse_key_v1(ra_note_sort_key_v1(source_label)),
         metadata_text=ra_note_fold_v1(title || ' ' || source_label)`);
     }
-    if (hasWritingBody) {
-      await transaction.exec('update writing_note_catalog_body set folded_text=ra_note_fold_v1(search_text)');
+    for (const tableName of foldedBodyTables) {
+      await transaction.exec(`update "${tableName}" set folded_text=ra_note_fold_v1(search_text)`);
     }
     if (current === undefined) {
       await transaction.run('insert into note_catalog_order_state (id, collation_version, time_version) values (1, ?1, ?2)', [collationVersion, TIME_VERSION]);

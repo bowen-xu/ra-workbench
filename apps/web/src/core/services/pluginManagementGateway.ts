@@ -248,13 +248,14 @@ export function createPluginManagementGateway(options: {
     if (!diagnostic && status?.error && !settling) diagnostic = pluginFailureText(status.error);
     const pending = row.removed || settling || row.startupPackageKey !== (row.enabled ? row.packageKey : null);
     if (!pending && !diagnostic && row.enabled && manifest && hasPluginFrontend(manifest)
-      && status?.state !== "ready" && options.isInitialLoadComplete()) {
+      && status?.state !== "ready" && status?.state !== "deferred" && options.isInitialLoadComplete()) {
       diagnostic = "plugin_not_active：插件未在本次运行中激活，请核对启动诊断后重启工作台。";
     }
     // A diagnosed package is blocked, not waiting for a restart that cannot
     // repair it. Only a scheduled removal or a changed selection applies later.
     const runtime: ManagedPluginView["runtime"] = row.removed ? "restart" : diagnostic ? "blocked" : pending ? "restart"
-      : !row.enabled ? "disabled" : status?.state === "ready" || (manifest && !hasPluginFrontend(manifest)) ? "active" : "loading";
+      : !row.enabled ? "disabled" : status?.state === "ready" || (manifest && !hasPluginFrontend(manifest)) ? "active"
+      : status?.state === "deferred" ? "standby" : "loading";
     const shown = display(raw, id);
     // What the plugin still lacks is offered to be installed or enabled, not only diagnosed.
     const unselected = row.removed ? [] : unselectedFrom(row, rows);

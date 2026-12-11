@@ -29,9 +29,20 @@ export interface RuntimePluginLoadFailure {
   readonly error: Error;
 }
 
+export interface DeferredRuntimePlugin {
+  readonly packageKey: string;
+  readonly manifest: RuntimeFrontendPluginManifest;
+  readonly entryUrl: string;
+  readonly styles: readonly string[];
+  readonly activationEvents: readonly string[];
+}
+
 export interface RuntimePluginLoadResult {
   /** Dependency order, independent from the discovery/catalog order. */
   readonly plugins: readonly LoadedRuntimePlugin[];
+  /** Lazy frontend packages resolved during discovery whose JS/CSS have not
+   * yet been imported. Activated on demand via `loader.loadPlugin(pluginId)`. */
+  readonly deferred?: readonly DeferredRuntimePlugin[];
   readonly bindings: readonly BuiltinCapabilityBinding[];
   readonly unavailableOptional: readonly BuiltinCompositionDiagnostic[];
   /** Per-plugin failures isolated when `isolateFailures` is enabled. */
@@ -81,6 +92,14 @@ export interface RuntimePluginLoaderOptions {
   /** Isolate per-plugin manifest, compatibility, dependency and import errors
    * so independent healthy plugins still load. */
   readonly isolateFailures?: boolean;
+  /** Optional predicate selecting frontend packages whose module import should
+   * be deferred until explicitly requested via `loadPlugin(pluginId)`.
+   * Any deferred package required by an eager package is automatically promoted
+   * to eager. */
+  readonly isDeferred?: (
+    pkg: ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest},
+    allPackages: readonly ResolvedRuntimePluginPackage[],
+  ) => boolean;
 }
 
 export interface RuntimePluginLoader {
@@ -88,6 +107,9 @@ export interface RuntimePluginLoader {
    * Imports may evaluate top-level code; this method never calls activate,
    * mounts CSS, grants capabilities or rolls back earlier module evaluation. */
   load(): Promise<RuntimePluginLoadResult>;
+  /** Loads a previously deferred plugin (together with any still-deferred
+   * required dependencies) on demand without rescanning the full catalog. */
+  loadPlugin?(pluginId: string): Promise<RuntimePluginLoadResult>;
 }
 
 function valueType(value: unknown): string {
@@ -297,34 +319,32 @@ export function createRuntimePluginLoader(options: RuntimePluginLoaderOptions): 
   const importModule = options.importModule ?? importRuntimeModule;
   const modules = new Map<string, Promise<RuntimePluginModule>>();
   let pending: Promise<RuntimePluginLoadResult> | undefined;
+  let latestState: {
+    readonly frontendPackages: readonly (ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest})[];
+    readonly bindings: readonly BuiltinCapabilityBinding[];
+    readonly unavailableOptional: readonly BuiltinCompositionDiagnostic[];
+    readonly loadedById: Map<string, LoadedRuntimePlugin>;
+    readonly failedErrors: Map<string, Error>;
+    readonly isolate: boolean;
+  } | undefined;
+  const inFlightDeferred = new Map<string, Promise<RuntimePluginLoadResult>>();
 
-  const scan = async (): Promise<RuntimePluginLoadResult> => {
-    let discovered: unknown;
-    try { discovered = await options.gateway.discover(); }
-    catch (cause) {
-      throw new RuntimePluginLoadError({code: "plugin_discovery_failed", pluginId: "<discovery>"}, {cause});
-    }
-    const isolate = options.isolateFailures === true;
-    const isolated = isolate ? resolveRuntimePluginDiscoveryIsolated(discovered, options.coreCapabilities) : undefined;
-    const resolution: RuntimePluginDiscoveryResolution = isolated ?? resolveRuntimePluginDiscovery(discovered, options.coreCapabilities);
-    const failures: RuntimePluginLoadFailure[] = isolated ? [...isolated.failures] : [];
-    const failedErrors = new Map<string, Error>();
-    for (const failure of failures) failedErrors.set(failure.pluginId, failure.error);
-    // In strict mode, the complete catalog must pass before the first executable import.
-    const activeUrls = new Set(resolution.packages.flatMap(pkg =>
-      hasPluginFrontend(pkg.manifest) ? [resourceUrl(pkg, pkg.manifest.entry)] : []));
-    for (const url of modules.keys()) if (!activeUrls.has(url)) modules.delete(url);
-    const frontendPackages = resolution.packages.filter(
-      (pkg): pkg is ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest} => hasPluginFrontend(pkg.manifest),
-    );
-    const frontendIds = new Set(frontendPackages.map(pkg => pkg.manifest.id));
+  const importPackagesInWaves = async (
+    targetPackages: readonly (ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest})[],
+    bindings: readonly BuiltinCapabilityBinding[],
+    isolate: boolean,
+    loadedById: Map<string, LoadedRuntimePlugin>,
+    failedErrors: Map<string, Error>,
+    failures: RuntimePluginLoadFailure[],
+  ): Promise<LoadedRuntimePlugin[]> => {
+    const targetIds = new Set(targetPackages.map(pkg => pkg.manifest.id));
     const providersByPlugin = new Map<string, readonly string[]>();
-    for (const pkg of frontendPackages) {
+    for (const pkg of targetPackages) {
       const deps = new Set<string>();
-      for (const dep of pkg.manifest.dependencies.required) if (frontendIds.has(dep.id)) deps.add(dep.id);
-      for (const dep of pkg.manifest.dependencies.optional) if (frontendIds.has(dep.id)) deps.add(dep.id);
-      for (const binding of resolution.bindings) {
-        if (binding.pluginId === pkg.manifest.id && binding.provider !== "core" && binding.provider !== pkg.manifest.id && frontendIds.has(binding.provider)) {
+      for (const dep of pkg.manifest.dependencies.required) if (targetIds.has(dep.id)) deps.add(dep.id);
+      for (const dep of pkg.manifest.dependencies.optional) if (targetIds.has(dep.id)) deps.add(dep.id);
+      for (const binding of bindings) {
+        if (binding.pluginId === pkg.manifest.id && binding.provider !== "core" && binding.provider !== pkg.manifest.id && targetIds.has(binding.provider)) {
           deps.add(binding.provider);
         }
       }
@@ -340,18 +360,19 @@ export function createRuntimePluginLoader(options: RuntimePluginLoaderOptions): 
       return depth;
     };
     const waves: (ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest})[][] = [];
-    for (const pkg of frontendPackages) {
+    for (const pkg of targetPackages) {
       const depth = depthOf(pkg.manifest.id);
       const bucket = waves[depth] ?? (waves[depth] = []);
       bucket.push(pkg);
     }
-    const loadedById = new Map<string, LoadedRuntimePlugin>();
+    const newlyLoaded: LoadedRuntimePlugin[] = [];
     for (const wave of waves) {
       const toImport: {readonly pkg: ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest}; readonly entryUrl: string; readonly promise: Promise<RuntimePluginModule>}[] = [];
       for (const pkg of wave) {
         const {manifest} = pkg;
+        if (loadedById.has(manifest.id)) continue;
         if (isolate) {
-          const failedDependency = requiredProvidersOf(manifest, resolution.bindings).find(depId => failedErrors.has(depId));
+          const failedDependency = requiredProvidersOf(manifest, bindings).find(depId => failedErrors.has(depId));
           if (failedDependency !== undefined) {
             const error = new RuntimePluginLoadError({
               code: "plugin_dependency_failed", pluginId: manifest.id, packageKey: pkg.packageKey, field: failedDependency,
@@ -381,10 +402,12 @@ export function createRuntimePluginLoader(options: RuntimePluginLoaderOptions): 
       for (const [index, outcome] of settled.entries()) {
         const {pkg, entryUrl} = toImport[index]!;
         if (outcome.status === "fulfilled") {
-          loadedById.set(pkg.manifest.id, {
+          const loadedPlugin: LoadedRuntimePlugin = {
             packageKey: pkg.packageKey, manifest: pkg.manifest, module: outcome.value, entryUrl,
             styles: pkg.manifest.styles.map(path => resourceUrl(pkg, path)),
-          });
+          };
+          loadedById.set(pkg.manifest.id, loadedPlugin);
+          newlyLoaded.push(loadedPlugin);
         } else {
           modules.delete(entryUrl);
           if (!isolate) {
@@ -398,25 +421,129 @@ export function createRuntimePluginLoader(options: RuntimePluginLoaderOptions): 
       }
       if (!isolate && firstStrictError !== undefined) throw firstStrictError;
     }
+    return newlyLoaded;
+  };
+
+  const scan = async (): Promise<RuntimePluginLoadResult> => {
+    let discovered: unknown;
+    try { discovered = await options.gateway.discover(); }
+    catch (cause) {
+      throw new RuntimePluginLoadError({code: "plugin_discovery_failed", pluginId: "<discovery>"}, {cause});
+    }
+    const isolate = options.isolateFailures === true;
+    const isolated = isolate ? resolveRuntimePluginDiscoveryIsolated(discovered, options.coreCapabilities) : undefined;
+    const resolution: RuntimePluginDiscoveryResolution = isolated ?? resolveRuntimePluginDiscovery(discovered, options.coreCapabilities);
+    const failures: RuntimePluginLoadFailure[] = isolated ? [...isolated.failures] : [];
+    const failedErrors = new Map<string, Error>();
+    for (const failure of failures) failedErrors.set(failure.pluginId, failure.error);
+    // In strict mode, the complete catalog must pass before the first executable import.
+    const activeUrls = new Set(resolution.packages.flatMap(pkg =>
+      hasPluginFrontend(pkg.manifest) ? [resourceUrl(pkg, pkg.manifest.entry)] : []));
+    for (const url of modules.keys()) if (!activeUrls.has(url)) modules.delete(url);
+    const frontendPackages = resolution.packages.filter(
+      (pkg): pkg is ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest} => hasPluginFrontend(pkg.manifest),
+    );
+    const deferredIds = new Set<string>();
+    if (options.isDeferred) {
+      for (const pkg of frontendPackages) {
+        if (options.isDeferred(pkg, resolution.packages)) deferredIds.add(pkg.manifest.id);
+      }
+      // Promote any deferred package that an eager package strictly requires.
+      let promoted = true;
+      while (promoted) {
+        promoted = false;
+        for (const pkg of frontendPackages) {
+          if (deferredIds.has(pkg.manifest.id)) continue;
+          for (const depId of requiredProvidersOf(pkg.manifest, resolution.bindings)) {
+            if (deferredIds.delete(depId)) promoted = true;
+          }
+        }
+      }
+    }
+    const eagerPackages = frontendPackages.filter(pkg => !deferredIds.has(pkg.manifest.id));
+    const deferredPackages = frontendPackages.filter(pkg => deferredIds.has(pkg.manifest.id));
+    const loadedById = new Map<string, LoadedRuntimePlugin>();
+    await importPackagesInWaves(eagerPackages, resolution.bindings, isolate, loadedById, failedErrors, failures);
+    latestState = {
+      frontendPackages,
+      bindings: resolution.bindings,
+      unavailableOptional: resolution.unavailableOptional,
+      loadedById,
+      failedErrors,
+      isolate,
+    };
     const plugins: LoadedRuntimePlugin[] = [];
-    for (const pkg of frontendPackages) {
+    for (const pkg of eagerPackages) {
       const loaded = loadedById.get(pkg.manifest.id);
       if (loaded) plugins.push(loaded);
     }
-    const survivedIds = new Set(plugins.map(plugin => plugin.manifest.id));
-    const bindings = isolate ? resolution.bindings.filter(binding => survivedIds.has(binding.pluginId)
-      && (binding.provider === "core" || survivedIds.has(binding.provider))) : resolution.bindings;
+    const deferred: DeferredRuntimePlugin[] = deferredPackages.map(pkg => ({
+      packageKey: pkg.packageKey,
+      manifest: pkg.manifest,
+      entryUrl: resourceUrl(pkg, pkg.manifest.entry),
+      styles: pkg.manifest.styles.map(path => resourceUrl(pkg, path)),
+      activationEvents: pkg.manifest.activationEvents ?? [],
+    }));
+    const availableIds = new Set([...plugins.map(plugin => plugin.manifest.id), ...deferred.map(plugin => plugin.manifest.id)]);
+    const bindings = isolate ? resolution.bindings.filter(binding => availableIds.has(binding.pluginId)
+      && (binding.provider === "core" || availableIds.has(binding.provider))) : resolution.bindings;
     return {
       plugins,
+      ...(deferred.length > 0 ? {deferred} : {}),
       bindings,
       unavailableOptional: resolution.unavailableOptional,
       ...(failures.length > 0 ? {failures} : {}),
     };
   };
+
+  const loadPlugin = async (pluginId: string): Promise<RuntimePluginLoadResult> => {
+    const existing = inFlightDeferred.get(pluginId);
+    if (existing) return existing;
+    const operation = (async (): Promise<RuntimePluginLoadResult> => {
+      if (pending) await pending.catch(() => undefined);
+      const state = latestState;
+      if (!state) return {plugins: [], bindings: [], unavailableOptional: []};
+      const byId = new Map(state.frontendPackages.map(pkg => [pkg.manifest.id, pkg]));
+      const target = byId.get(pluginId);
+      if (!target || state.loadedById.has(pluginId)) {
+        return {plugins: [], bindings: state.bindings, unavailableOptional: state.unavailableOptional};
+      }
+      // Gather transitive closure of required dependencies not yet loaded.
+      const neededIds = new Set<string>();
+      const collectNeeded = (id: string): void => {
+        if (neededIds.has(id) || state.loadedById.has(id)) return;
+        const pkg = byId.get(id);
+        if (!pkg) return;
+        neededIds.add(id);
+        for (const depId of requiredProvidersOf(pkg.manifest, state.bindings)) collectNeeded(depId);
+      };
+      collectNeeded(pluginId);
+      const toLoad = state.frontendPackages.filter(pkg => neededIds.has(pkg.manifest.id));
+      const failures: RuntimePluginLoadFailure[] = [];
+      await importPackagesInWaves(toLoad, state.bindings, state.isolate, state.loadedById, state.failedErrors, failures);
+      const plugins = toLoad
+        .map(pkg => state.loadedById.get(pkg.manifest.id))
+        .filter((plugin): plugin is LoadedRuntimePlugin => plugin !== undefined);
+      const loadedIds = new Set(state.loadedById.keys());
+      const bindings = state.isolate
+        ? state.bindings.filter(binding => loadedIds.has(binding.pluginId) && (binding.provider === "core" || loadedIds.has(binding.provider)))
+        : state.bindings;
+      return {
+        plugins,
+        bindings,
+        unavailableOptional: state.unavailableOptional,
+        ...(failures.length > 0 ? {failures} : {}),
+      };
+    })().finally(() => { inFlightDeferred.delete(pluginId); });
+    inFlightDeferred.set(pluginId, operation);
+    return operation;
+  };
+
   return {
     load() {
       pending ??= scan().finally(() => { pending = undefined; });
       return pending;
     },
+    loadPlugin,
   };
 }

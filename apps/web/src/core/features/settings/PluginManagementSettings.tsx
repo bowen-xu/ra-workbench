@@ -12,7 +12,7 @@ export interface ManagedPluginView {
   readonly version: string;
   readonly description: string;
   readonly enabled: boolean;
-  readonly runtime: "active" | "disabled" | "blocked" | "restart" | "loading";
+  readonly runtime: "active" | "standby" | "disabled" | "blocked" | "restart" | "loading";
   readonly pendingRemoval?: boolean;
   readonly origin?: "installed" | "bundled";
   /** Required plugins it lacks, directly or through the plugins it requires:
@@ -47,7 +47,7 @@ export interface PluginManagementViewGateway {
   readonly market?: PluginMarketViewGateway;
 }
 
-const statuses = {active: "运行中", disabled: "已禁用", blocked: "加载受阻", restart: "待重启生效", loading: "正在加载"};
+const statuses = {active: "运行中", standby: "按需就绪", disabled: "已禁用", blocked: "加载受阻", restart: "待重启生效", loading: "正在加载"};
 const names = (plugin: ManagedPluginView): string => plugin.name;
 /** The dependencies an enabling brought along, each with how it came. */
 function brought(installed: readonly ManagedPluginView[], enabled: readonly ManagedPluginView[], adverb: string): string {

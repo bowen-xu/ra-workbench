@@ -20,6 +20,8 @@ export interface RuntimePluginLoadingOptions {
    * rejection, so application startup can use its existing notification path. */
   readonly onError: (reason: unknown) => void;
   readonly onLoaded?: (result: RuntimePluginLoadResult) => void | Promise<void>;
+  /** Incremental activation callback for previously deferred plugins loaded on demand. */
+  readonly onDeferredLoaded?: (result: RuntimePluginLoadResult) => void | Promise<void>;
   /** App owns safe close/deactivation; this loader only releases its CSS after the receipt. */
   readonly onDeactivate?: (pluginId: string) => Promise<void>;
   /** A partially successful activation keeps only the exact active package's
@@ -34,6 +36,7 @@ export interface RuntimePluginLoadingOptions {
 
 export interface InstalledRuntimePluginLoading {
   load(): Promise<RuntimePluginLoadResult>;
+  activatePlugin(pluginId: string): Promise<void>;
   deactivate(pluginId: string): Promise<void>;
   dispose(): void;
 }
@@ -134,6 +137,7 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
   const styles = new Map<string, OwnedStylesheet>();
   const owners = new Map<string, {readonly pluginId: string; readonly hrefs: readonly string[]}>();
   const stopping = new Map<string, Promise<void>>();
+  const activating = new Map<string, Promise<void>>();
   const reportedStopFailures = new WeakSet<Promise<void>>();
   let disposed = false;
   let pending: Promise<RuntimePluginLoadResult> | undefined;
@@ -378,8 +382,119 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
   };
   target.addEventListener(LOAD_EVENT, requested);
   target.addEventListener(DEACTIVATE_EVENT, stopRequested);
+  const activatePlugin = (pluginId: string): Promise<void> => {
+    if (disposed) return Promise.reject(disposedError());
+    const inFlight = activating.get(pluginId);
+    if (inFlight) return inFlight;
+    const operation = (async () => {
+      if (!options.loader.loadPlugin) return;
+      const loaded = await options.loader.loadPlugin(pluginId);
+      if (disposed) throw disposedError();
+      const isolate = options.isolateFailures === true;
+      const isolatedFailures = new Map<string, RuntimePluginLoadFailure>();
+      for (const failure of loaded.failures ?? []) isolatedFailures.set(failure.pluginId, failure);
+      const added = new Map<string, OwnedStylesheet>();
+      const addedOwners = new Map<string, Set<string>>();
+      let runnable: LoadedRuntimePlugin[] = loaded.plugins;
+      try {
+        if (loaded.plugins.length > 0) {
+          if (!isolate) {
+            const ready: Promise<void>[] = [];
+            for (const plugin of loaded.plugins) {
+              for (const href of plugin.styles) {
+                let style = styles.get(href);
+                if (!style) {
+                  style = installStylesheet(document, target, plugin.manifest.id, href);
+                  styles.set(href, style); added.set(href, style);
+                }
+                const owningEntries = addedOwners.get(href) ?? new Set<string>();
+                owningEntries.add(plugin.entryUrl); addedOwners.set(href, owningEntries);
+                ready.push(style.ready);
+              }
+            }
+            await Promise.all(ready);
+          } else {
+            const checked = await Promise.all(loaded.plugins.map(async plugin => {
+              const perPlugin: Promise<void>[] = [];
+              for (const href of plugin.styles) {
+                let style = styles.get(href);
+                if (!style) {
+                  style = installStylesheet(document, target, plugin.manifest.id, href);
+                  styles.set(href, style); added.set(href, style);
+                }
+                const owningEntries = addedOwners.get(href) ?? new Set<string>();
+                owningEntries.add(plugin.entryUrl); addedOwners.set(href, owningEntries);
+                perPlugin.push(style.ready);
+              }
+              const settled = await Promise.allSettled(perPlugin);
+              const rejected = settled.find((item): item is PromiseRejectedResult => item.status === "rejected");
+              return rejected
+                ? {plugin, error: rejected.reason instanceof Error ? rejected.reason : new Error(String(rejected.reason))}
+                : {plugin};
+            }));
+            if (disposed) throw disposedError();
+            runnable = [];
+            for (const item of checked) {
+              if (item.error) {
+                isolatedFailures.set(item.plugin.manifest.id, {
+                  pluginId: item.plugin.manifest.id,
+                  ...(item.plugin.packageKey ? {packageKey: item.plugin.packageKey} : {}),
+                  error: item.error,
+                });
+              } else {
+                runnable.push(item.plugin);
+              }
+            }
+            const keptHrefs = new Set(runnable.flatMap(plugin => plugin.styles));
+            for (const [href, style] of added) {
+              if (keptHrefs.has(href)) continue;
+              if (styles.get(href) === style) styles.delete(href);
+              style.dispose();
+              added.delete(href);
+            }
+          }
+        }
+        const incrementalResult: RuntimePluginLoadResult = {
+          ...loaded,
+          plugins: runnable,
+          ...(isolatedFailures.size > 0 ? {failures: [...isolatedFailures.values()]} : {}),
+        };
+        try {
+          if (options.onDeferredLoaded) await options.onDeferredLoaded(incrementalResult);
+          else await options.onLoaded?.(incrementalResult);
+        } catch (activationCause) {
+          if (!isolate || !(activationCause instanceof RuntimePluginFailures)) throw activationCause;
+          for (const failure of activationCause.failures) isolatedFailures.set(failure.pluginId, failure);
+        }
+        if (disposed) throw disposedError();
+        for (const plugin of runnable) {
+          if (!options.retainPluginStyles || options.retainPluginStyles(plugin.entryUrl)) {
+            owners.set(plugin.entryUrl, {pluginId: plugin.manifest.id, hrefs: [...plugin.styles]});
+          }
+        }
+        for (const [href, style] of added) {
+          if (style.isReady() && [...(addedOwners.get(href) ?? [])].some(entry =>
+            owners.has(entry) || options.retainPluginStyles?.(entry))) continue;
+          if (styles.get(href) === style) styles.delete(href);
+          style.dispose();
+        }
+        for (const failure of isolatedFailures.values()) options.onError(failure.error);
+      } catch (reason) {
+        for (const [href, style] of added) {
+          if (!disposed && style.isReady()
+            && [...(addedOwners.get(href) ?? [])].some(entry => options.retainPluginStyles?.(entry))) continue;
+          if (styles.get(href) === style) styles.delete(href);
+          style.dispose();
+        }
+        options.onError(reason);
+      }
+    })().finally(() => { activating.delete(pluginId); });
+    activating.set(pluginId, operation);
+    return operation;
+  };
   return {
     load,
+    activatePlugin,
     deactivate,
     dispose() {
       if (disposed) return;
@@ -389,6 +504,7 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
       for (const style of styles.values()) style.dispose();
       styles.clear();
       owners.clear();
+      activating.clear();
     },
   };
 }

@@ -3,7 +3,7 @@ import { AgentConversationAdaptersProvider } from "../core/public/agentConversat
 import { ReadingNotePresentationProvider } from "../core/public/notePresentation";
 import {CoreNoteWorkspace, CoreNoteWorkspaceHost} from "../core/public/noteWorkspace";
 import type {WorkbenchComposition} from "./workbenchComposition";
-import type {RuntimePluginWorkbench} from "./runtime/plugins/runtimePluginWorkbench";
+import type {DeferredPluginView, RuntimePluginWorkbench} from "./runtime/plugins/runtimePluginWorkbench";
 import type {RegisteredPluginView} from "../core/runtime/plugins/viewRegistry";
 import {RuntimePluginViewBoundary} from "./runtime/plugins/RuntimePluginViewBoundary";
 import {useRuntimeWorkspaceAgentRole, type RuntimeWorkspaceAgentRole} from "./runtime/plugins/runtimeWorkspaceAgentRole";
@@ -67,6 +67,8 @@ interface AiSourceInspectionRequest {readonly source: ReadingNoteSource; readonl
 
 const EMPTY_REGISTERED_VIEWS: readonly RegisteredPluginView[] = Object.freeze([]);
 const emptyViews = () => EMPTY_REGISTERED_VIEWS;
+const EMPTY_DEFERRED_VIEWS: readonly DeferredPluginView[] = Object.freeze([]);
+const emptyDeferredViews = () => EMPTY_DEFERRED_VIEWS;
 const noViewSubscription = () => () => undefined;
 const EMPTY_PLUGIN_STATUSES: ReturnType<RuntimePluginWorkbench["getSnapshot"]> = Object.freeze([]);
 const emptyPluginStatuses = () => EMPTY_PLUGIN_STATUSES;
@@ -85,6 +87,8 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
   }) : undefined, [runtimePlugins]);
   const registeredViews = useSyncExternalStore(runtimePlugins?.views.subscribe ?? noViewSubscription,
     runtimePlugins?.views.getSnapshot ?? emptyViews);
+  const deferredViews = useSyncExternalStore(runtimePlugins?.subscribe ?? noViewSubscription,
+    runtimePlugins?.getDeferredViews ?? emptyDeferredViews);
   const pluginStatuses = useSyncExternalStore(runtimePlugins?.subscribe ?? noViewSubscription,
     runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
   const libraryContribution = sourceWorkspaceContribution(registeredViews, pluginStatuses, "reader");
@@ -97,8 +101,8 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
     setFailedViews(previous => [...previous].every(registered => registeredViews.includes(registered))
       ? previous : new Set([...previous].filter(registered => registeredViews.includes(registered))));
   }, [registeredViews]);
-  const NAV_ITEMS = workbenchNavigationItems(composition, registeredViews);
-  const availableViews = [...registeredViews.map(view => view.id), "settings" as const];
+  const NAV_ITEMS = workbenchNavigationItems(composition, registeredViews, deferredViews);
+  const availableViews = [...new Set([...registeredViews.map(view => view.id), ...deferredViews.map(view => view.id)]), "settings" as const];
   const registeredPorts = useRef(new Map<RegisteredPluginView, ReturnType<typeof createRef<NoteWorkspacePort>>>());
   for (const registered of registeredViews) if (!registeredPorts.current.has(registered)) registeredPorts.current.set(registered, createRef<NoteWorkspacePort>());
   useLayoutEffect(() => {
@@ -144,13 +148,18 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
   }, []);
   const chooseView = useCallback((next: WorkspaceView, destination?: string, ready?: () => void, presentation: WorkspacePresentation = "workspace", cancelled?: () => void, signal?: AbortSignal): boolean => {
     if (signal?.aborted) { cancelled?.(); return false; }
-    if (next !== "notes" && !availableViews.includes(next) && !runtimePlugins?.views.getSnapshot().some(view => view.id === next)) { notify.error(`plugin_unavailable：当前装配未提供 ${next} 工作区。原资源和恢复状态已保留。`); cancelled?.(); return false; }
+    if (next !== "notes" && !availableViews.includes(next)
+      && !runtimePlugins?.views.getSnapshot().some(view => view.id === next)
+      && !runtimePlugins?.getDeferredViews().some(view => view.id === next)) { notify.error(`plugin_unavailable：当前装配未提供 ${next} 工作区。原资源和恢复状态已保留。`); cancelled?.(); return false; }
     if (editorOperation.current && next !== "writing") {
       notify.error("稿件提案操作尚未结束，请完成后再切换工作区。"); return false;
     }
+    if (runtimePlugins?.getDeferredViews().some(deferred => deferred.id === next)) {
+      void runtimePlugins.ensureViewActivated(next);
+    }
     const sequence = ++navigationRequest.current, origin = currentLocation.current;
     const targetIsCurrent = captureViewNavigationGuard({view: next, presentation,
-      ...(runtimePlugins ? {registry: runtimePlugins.views} : {})});
+      ...(runtimePlugins ? {registry: runtimePlugins.views, deferred: runtimePlugins.getDeferredViews} : {})});
     const proceed = () => {
       if (signal?.aborted || sequence !== navigationRequest.current || currentLocation.current !== origin || !targetIsCurrent()
         || (editorOperation.current && next !== "writing")) { cancelled?.(); return; }
@@ -166,7 +175,12 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
         .catch((reason: unknown) => { cancelled?.(); notify.error(reason instanceof Error ? reason.message : String(reason)); });
     } else proceed();
     return true;
-  }, [navigation.navigate, textDocuments.deactivate, textDocuments.forgetOwner, composition, runtimePlugins, registeredViews]);
+  }, [navigation.navigate, textDocuments.deactivate, textDocuments.forgetOwner, composition, runtimePlugins, registeredViews, deferredViews]);
+  useEffect(() => {
+    if (deferredViews.some(deferred => deferred.id === view) && !registeredViews.some(registered => registered.id === view)) {
+      void runtimePlugins?.ensureViewActivated(view);
+    }
+  }, [view, deferredViews, registeredViews, runtimePlugins]);
   textNavigation.current = chooseView;
   useLayoutEffect(() => runtimePlugins?.attachNavigation({
     open: (registered, signal) => new Promise<void>((resolve, reject) => {
@@ -306,29 +320,45 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       event.preventDefault();
       pendingEvidencePreparation.current?.reject(new Error("已由新的来源定位请求取代"));
       pendingEvidencePreparation.current = undefined;
-      const owner = currentOwner();
-      if (!owner) {request.reject(new Error("plugin_unavailable：文献管理插件未就绪；来源与原资源已保留。")); return;}
-      const preparing = {owner, reject: request.reject};
-      pendingEvidencePreparation.current = preparing;
-      const cancelled = () => {
-        if (pendingEvidencePreparation.current !== preparing) return;
-        pendingEvidencePreparation.current = undefined;
-        request.reject(new Error("当前操作尚未结束，无法打开来源"));
+      const runWithOwner = (owner: RegisteredPluginView | undefined): void => {
+        if (!owner) {request.reject(new Error("plugin_unavailable：文献管理插件未就绪；来源与原资源已保留。")); return;}
+        const preparing = {owner, reject: request.reject};
+        pendingEvidencePreparation.current = preparing;
+        const cancelled = () => {
+          if (pendingEvidencePreparation.current !== preparing) return;
+          pendingEvidencePreparation.current = undefined;
+          request.reject(new Error("当前操作尚未结束，无法打开来源"));
+        };
+        const ready = () => {
+          if (pendingEvidencePreparation.current !== preparing) return;
+          pendingEvidencePreparation.current = undefined;
+          if (currentOwner() !== owner) {request.reject(new Error("plugin_unavailable：文献管理插件已停止；来源与原资源已保留。")); return;}
+          showReadingSource(request.source);
+          pendingEvidenceNavigation.current = {...request, token: readingSourceSequence.current};
+        };
+        if (!chooseView(owner.id, undefined, ready, "workspace", cancelled)) cancelled();
       };
-      const ready = () => {
-        if (pendingEvidencePreparation.current !== preparing) return;
-        pendingEvidencePreparation.current = undefined;
-        if (currentOwner() !== owner) {request.reject(new Error("plugin_unavailable：文献管理插件已停止；来源与原资源已保留。")); return;}
-        showReadingSource(request.source);
-        pendingEvidenceNavigation.current = {...request, token: readingSourceSequence.current};
-      };
-      if (!chooseView(owner.id, undefined, ready, "workspace", cancelled)) cancelled();
+      const immediate = currentOwner();
+      if (immediate) { runWithOwner(immediate); return; }
+      if (runtimePlugins?.getDeferredViews().some(view => view.sourceRole === "reader")) {
+        void runtimePlugins.ensureSourceRoleActivated("reader").then(() => runWithOwner(currentOwner()), () => runWithOwner(undefined));
+        return;
+      }
+      runWithOwner(undefined);
     };
     const openReadingSource = (event: Event): void => {
       const source = (event as CustomEvent<ReadingNoteSource>).detail;
-      const owner = currentOwner();
-      if (!owner) {notify.error("文献管理插件未就绪，无法打开来源"); return;}
-      chooseView(owner.id, undefined, () => {if (currentOwner() === owner) showReadingSource(source);});
+      const runWithOwner = (owner: RegisteredPluginView | undefined): void => {
+        if (!owner) {notify.error("文献管理插件未就绪，无法打开来源"); return;}
+        chooseView(owner.id, undefined, () => {if (currentOwner() === owner) showReadingSource(source);});
+      };
+      const immediate = currentOwner();
+      if (immediate) { runWithOwner(immediate); return; }
+      if (runtimePlugins?.getDeferredViews().some(view => view.sourceRole === "reader")) {
+        void runtimePlugins.ensureSourceRoleActivated("reader").then(() => runWithOwner(currentOwner()), () => runWithOwner(undefined));
+        return;
+      }
+      runWithOwner(undefined);
     };
     window.addEventListener("research-assistant:open-reading-source", openReadingSource);
     window.addEventListener("research-assistant:inspect-reading-source", inspectReadingSource);
@@ -345,9 +375,17 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       if (!role) return;
       if (role === "reader") {
         const currentOwner = () => sourceRoleProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader");
-        const owner = currentOwner();
-        if (!owner) {notify.error("文献管理插件未就绪，无法打开来源"); return;}
-        chooseView(owner.id, undefined, () => {if (currentOwner() === owner) setOpenResearchTarget({ role, id: target.id });});
+        const runWithOwner = (owner: RegisteredPluginView | undefined): void => {
+          if (!owner) {notify.error("文献管理插件未就绪，无法打开来源"); return;}
+          chooseView(owner.id, undefined, () => {if (currentOwner() === owner) setOpenResearchTarget({ role, id: target.id });});
+        };
+        const immediate = currentOwner();
+        if (immediate) { runWithOwner(immediate); return; }
+        if (runtimePlugins?.getDeferredViews().some(view => view.sourceRole === "reader")) {
+          void runtimePlugins.ensureSourceRoleActivated("reader").then(() => runWithOwner(currentOwner()), () => runWithOwner(undefined));
+          return;
+        }
+        runWithOwner(undefined);
       } else {
         if (!chooseView("writing")) return;
         setOpenResearchTarget({ role, id: target.id });
@@ -510,6 +548,14 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
             {registered.editor || registered.sessionOwner ? Scope ? <Scope>{content}</Scope> : <p role="status">{registered.editor ? "正在准备写作文件拥有者…" : "正在准备插件运行时…"}</p> : content}
           </div>;
         })}
+        {(() => {
+          if (view === "notes" || textDocuments.activeId !== undefined || registeredViews.some(registered => registered.id === view)) return null;
+          const pendingDeferred = deferredViews.find(deferred => deferred.id === view);
+          if (!pendingDeferred) return null;
+          return <div className="registered-workspace-host" key={pendingDeferred.key} role="status">
+            <section className="coming-section"><p>正在载入「{pendingDeferred.title}」…</p></section>
+          </div>;
+        })()}
 
         {textDocuments.surface}
         {(view === "settings" || hasVisitedSettings) && <div className="settings-workspace-host" hidden={view !== "settings" || textDocuments.activeId !== undefined}>

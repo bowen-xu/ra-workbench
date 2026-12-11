@@ -30,6 +30,13 @@ const address = (id: string, version: number): string => `${id}@${version}`;
 const live = (provider: Provider): boolean => provider.runtime === getAppRuntime() && provider.available();
 const listeners = new Set<() => void>();
 let revision = 0;
+let activationTrigger: ((capabilityId: string) => void) | undefined;
+/** Optional host hook notified when a consumer reads a capability so deferred
+ * plugins declaring `onCapability:<id>` can activate on demand. */
+export function setCapabilityActivationTrigger(trigger: ((capabilityId: string) => void) | undefined): () => void {
+  activationTrigger = trigger;
+  return () => { if (activationTrigger === trigger) activationTrigger = undefined; };
+}
 /** Reports that a capability was offered or withdrawn. Liveness also follows its
  * plugin's state, which callers re-read when they are notified. */
 export function subscribeCapabilityServices(listener: () => void): () => void {
@@ -38,6 +45,9 @@ export function subscribeCapabilityServices(listener: () => void): () => void {
 }
 export function getCapabilityServiceRevision(): number { return revision; }
 const publish = (): void => {revision++; for (const listener of [...listeners]) listener();}
+/** Notifies capability subscribers when a plugin's liveness transitions
+ * (e.g. from `activating` to `ready`), so lazy capability consumers re-read. */
+export function notifyCapabilityAvailabilityChanged(): void { publish(); }
 
 /** Binds the finite function members once. A member captured by a consumer
  * rejects after its provider ends, and a later provider never receives it. */
@@ -70,10 +80,13 @@ export function getCapabilityService<T extends object>(id: string, version: numb
   const key = address(id, version);
   if (MERGED_CAPABILITIES.has(key)) {
     const current = (mergedProviders.get(key) ?? []).filter(entry => live(entry.provider));
+    activationTrigger?.(id);
     return current.length === 1 ? current[0]!.provider.service as T : undefined;
   }
   const provider = providers.get(key);
-  return provider && live(provider) ? provider.service as T : undefined;
+  if (provider && live(provider)) return provider.service as T;
+  activationTrigger?.(id);
+  return undefined;
 }
 export interface CapabilityProvider<T extends object> {
   readonly pluginId: string;
@@ -81,6 +94,7 @@ export interface CapabilityProvider<T extends object> {
 }
 /** Every live provider of a merged capability, in activation order. */
 export function getCapabilityProviders<T extends object>(id: string, version: number): readonly CapabilityProvider<T>[] {
+  activationTrigger?.(id);
   return (mergedProviders.get(address(id, version)) ?? []).filter(entry => live(entry.provider))
     .map(entry => ({pluginId: entry.pluginId, service: entry.provider.service as T}));
 }

@@ -5,7 +5,7 @@ import type {PluginConfiguration} from "../../../core/contracts/configuration";
 import type {AgentExtensionFacets} from "../../../core/contracts/agentExtensions";
 import {PluginConfigurationProvider} from "../../../core/configuration/ConfigurationProvider";
 import {AgentExtensionProvider} from "../../../core/extensions/AgentExtensionProvider";
-import type {LoadedRuntimePlugin, RuntimePluginLoadFailure, RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
+import type {DeferredRuntimePlugin, LoadedRuntimePlugin, RuntimePluginLoadFailure, RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
 import {createPluginViewRegistry, type PluginViewRegistry, type PluginViewRegistryEffects} from "../../../core/runtime/plugins/viewRegistry";
 import {bindBuiltinAgentExtensions} from "../../builtinAgentExtensions";
 import {bindRuntimePluginConfigurations} from "./runtimePluginConfiguration";
@@ -14,11 +14,21 @@ import {createPluginTransport, type HostPluginTransport} from "../../../core/run
 import type {PluginTransport} from "@research-assistant/workbench-sdk/transport";
 import {createPluginCache} from "../../../core/runtime/plugins/pluginCache";
 import {createReferenceNotifier} from "../../../core/runtime/plugins/referenceLinks";
-import {provideCapabilityService} from "../../../core/runtime/plugins/capabilityServices";
+import {notifyCapabilityAvailabilityChanged, provideCapabilityService} from "../../../core/runtime/plugins/capabilityServices";
 import {registerCoreReferenceHolders} from "./coreReferenceHolders";
 import {providesCapability} from "./sourceWorkspaceContribution";
 
-export type RuntimePluginState = "discovered" | "activating" | "ready" | "failed" | "deactivating" | "disabled";
+export type RuntimePluginState = "discovered" | "deferred" | "activating" | "ready" | "failed" | "deactivating" | "disabled";
+export interface DeferredPluginView {
+  readonly key: string;
+  readonly pluginId: string;
+  readonly id: string;
+  readonly title: string;
+  readonly icon?: string;
+  readonly priority?: number;
+  readonly sourceRole?: "reader" | "editor";
+  readonly homeTabId?: string;
+}
 export interface RuntimePluginStatus {
   readonly pluginId: string;
   /** Content key supplied by the loader; absent for loader-only failures and
@@ -33,8 +43,15 @@ export interface RuntimePluginStatus {
 }
 export interface RuntimePluginWorkbench {
   readonly views: PluginViewRegistry;
+  readonly getDeferredViews: () => readonly DeferredPluginView[];
   readonly attachNavigation: (navigation: PluginViewRegistryEffects) => () => void;
+  readonly attachDeferredActivator: (activator: (pluginId: string) => Promise<void>) => () => void;
   readonly activate: (result: RuntimePluginLoadResult) => Promise<void>;
+  readonly activateDeferred: (result: RuntimePluginLoadResult) => Promise<void>;
+  readonly ensureViewActivated: (viewId: string) => Promise<void>;
+  readonly ensureCapabilityActivated: (capabilityId: string) => Promise<void>;
+  readonly ensureSourceRoleActivated: (role: "reader" | "editor") => Promise<void>;
+  readonly ensureSessionKindActivated: (kind: string) => Promise<void>;
   readonly deactivate: (pluginId: string) => Promise<void>;
   readonly dispose: () => Promise<void>;
   readonly getSnapshot: () => readonly RuntimePluginStatus[];
@@ -150,11 +167,15 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
   if (!Number.isSafeInteger(lifecycleTimeoutMs) || lifecycleTimeoutMs <= 0 || lifecycleTimeoutMs > 2_147_483_647)
     throw new Error("plugin_lifecycle_timeout_invalid");
   const instances = new Map<string, RuntimePluginInstance>();
+  const deferredPlugins = new Map<string, DeferredRuntimePlugin>();
   const loadFailures = new Map<string, RuntimePluginLoadFailure>();
   const listeners = new Set<() => void>();
   const initialLoadListeners = new Set<() => void>();
   const stopping = new Map<string, Promise<void>>();
+  const pendingDeferredActivations = new Map<string, Promise<void>>();
   let snapshot: readonly RuntimePluginStatus[] = Object.freeze([]);
+  let deferredViewsSnapshot: readonly DeferredPluginView[] = Object.freeze([]);
+  let deferredActivator: ((pluginId: string) => Promise<void>) | undefined;
   let initialLoadComplete = false;
   let navigation: {readonly effects: PluginViewRegistryEffects} | undefined;
   let tail: Promise<void> = Promise.resolve();
@@ -170,8 +191,35 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       version: instance.plugin.manifest.version, provides: instance.plugin.manifest.provides, state: instance.state,
       ...(instance.error === undefined ? {} : {error: instance.error}),
     }));
+    const nextDeferredViews: DeferredPluginView[] = [];
+    for (const [pluginId, deferred] of deferredPlugins) {
+      if (!instances.has(pluginId)) {
+        activeEntries.push(Object.freeze({
+          pluginId,
+          packageKey: deferred.packageKey,
+          entryUrl: deferred.entryUrl,
+          version: deferred.manifest.version,
+          provides: deferred.manifest.provides,
+          state: "deferred",
+        }));
+      }
+      const instance = instances.get(pluginId);
+      if (instance?.state === "ready" || instance?.state === "failed" || instance?.state === "disabled") continue;
+      for (const view of deferred.manifest.contributes?.views ?? []) {
+        nextDeferredViews.push(Object.freeze({
+          key: `deferred:${pluginId}/${view.id}`,
+          pluginId,
+          id: view.id,
+          title: view.title,
+          ...(view.icon === undefined ? {} : {icon: view.icon}),
+          ...(view.priority === undefined ? {} : {priority: view.priority}),
+          ...(view.sourceRole === undefined ? {} : {sourceRole: view.sourceRole}),
+          ...(view.homeTabId === undefined ? {} : {homeTabId: view.homeTabId}),
+        }));
+      }
+    }
     for (const [pluginId, failure] of loadFailures) {
-      if (instances.has(pluginId)) continue;
+      if (instances.has(pluginId) || deferredPlugins.has(pluginId)) continue;
       activeEntries.push(Object.freeze({
         pluginId,
         entryUrl: failure.packageKey ? `ra-workbench://app/plugins/${failure.packageKey}` : "<load>",
@@ -182,6 +230,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       }));
     }
     snapshot = Object.freeze(activeEntries);
+    deferredViewsSnapshot = Object.freeze(nextDeferredViews);
     for (const listener of [...listeners]) listener();
   };
   const subscribe = (listener: () => void) => {
@@ -200,9 +249,11 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
   const wait = (instance: RuntimePluginInstance, work: RuntimePluginWork, deadline: number, phase: string): Promise<void> =>
     awaitRuntimePluginWork(work, deadline, () => error(instance, "plugin_lifecycle_timeout", undefined, phase));
   const transition = (instance: RuntimePluginInstance, state: RuntimePluginState, failure?: RuntimePluginWorkbenchError): void => {
+    const previous = instance.state;
     instance.state = state;
     if (failure === undefined) delete instance.error; else instance.error = failure;
     publish();
+    if (state === "ready" || previous === "ready") notifyCapabilityAvailabilityChanged();
   };
   const requireContext = (instance: RuntimePluginInstance): void => {
     if (disposed || !instance.acceptsContext || instances.get(instance.plugin.manifest.id) !== instance)
@@ -402,6 +453,10 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       failures.push(failure);
     };
     loadFailures.clear();
+    deferredPlugins.clear();
+    for (const deferred of result.deferred ?? []) {
+      deferredPlugins.set(deferred.manifest.id, deferred);
+    }
     if (isolate) for (const failure of result.failures ?? []) {
       loadFailures.set(failure.pluginId, failure);
       record(failure);
@@ -414,6 +469,13 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         continue;
       }
       const next = result.plugins.find(plugin => plugin.manifest.id === pluginId);
+      const nextDeferred = deferredPlugins.get(pluginId);
+      if (nextDeferred && nextDeferred.entryUrl === instance.plugin.entryUrl
+        && nextDeferred.packageKey === instance.plugin.packageKey
+        && nextDeferred.manifest.version === instance.plugin.manifest.version) {
+        deferredPlugins.delete(pluginId);
+        continue;
+      }
       if ((instance.retained && !next) || (next && (next.entryUrl !== instance.plugin.entryUrl
         || next.packageKey !== instance.plugin.packageKey || next.manifest.version !== instance.plugin.manifest.version)))
         throw error(instance, "plugin_restart_required");
@@ -479,6 +541,114 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     // Workbench-level failures above still reject apply() directly. Only this
     // class reports isolated plugin failures after their healthy peers activated.
     if (isolate && failures.length > 0) throw new RuntimePluginFailures(failures);
+  };
+  const applyDeferred = async (result: RuntimePluginLoadResult): Promise<void> => {
+    if (disposed) throw new RuntimePluginWorkbenchError("plugin_workbench_disposed", "<workbench>", "<workbench>");
+    const isolate = isolateActivationFailures;
+    const failures: RuntimePluginFailure[] = [];
+    const failedIds = new Set<string>();
+    const failedErrors = new Map<string, Error>();
+    for (const [id, failure] of loadFailures) {
+      failedIds.add(id);
+      failedErrors.set(id, failure.error);
+    }
+    const record = (failure: RuntimePluginFailure): void => {
+      failedIds.add(failure.pluginId);
+      failedErrors.set(failure.pluginId, failure.error);
+      failures.push(failure);
+      if (isolate) loadFailures.set(failure.pluginId, failure);
+    };
+    if (isolate) for (const failure of result.failures ?? []) {
+      deferredPlugins.delete(failure.pluginId);
+      record(failure);
+    }
+    const allPlugins: LoadedRuntimePlugin[] = [
+      ...[...instances.values()].map(instance => instance.plugin),
+      ...result.plugins.filter(plugin => !instances.has(plugin.manifest.id)),
+    ];
+    const facets = bindBuiltinAgentExtensions(allPlugins.map(plugin => plugin.manifest), result.bindings);
+    const configurations = bindRuntimePluginConfigurations(storage, result.plugins);
+    for (const plugin of result.plugins) {
+      const existing = instances.get(plugin.manifest.id);
+      if (existing?.state === "ready" || (existing?.state === "failed" && existing.retained)) continue;
+      const dependencies = new Set(plugin.manifest.dependencies.required
+        .filter(dependency => (isolate && failedIds.has(dependency.id))
+          || allPlugins.some(candidate => candidate.manifest.id === dependency.id))
+        .map(dependency => dependency.id));
+      for (const binding of result.bindings) {
+        if (binding.pluginId !== plugin.manifest.id || binding.provider === "core" || binding.provider === plugin.manifest.id) continue;
+        const optional = plugin.manifest.consumes.optional.some(requirement => requirement.id === binding.capabilityId
+          && (requirement.provider === undefined || requirement.provider === binding.provider));
+        if (!optional) dependencies.add(binding.provider);
+      }
+      instances.set(plugin.manifest.id, {plugin, dependencies, state: "discovered", cleanups: [],
+        acceptsContext: false, retained: false, cleaning: false});
+    }
+    publish();
+    for (const plugin of result.plugins) {
+      if (disposed) throw new RuntimePluginWorkbenchError("plugin_workbench_disposed", "<workbench>", "<workbench>");
+      const pluginId = plugin.manifest.id;
+      const instance = instances.get(pluginId);
+      if (!instance || instance.state === "ready") continue;
+      if (!isolate) {
+        const extensions = facets.get(pluginId);
+        if (!extensions) throw new Error("agent_extension_consumer_unavailable: " + pluginId);
+        await activatePlugin(instance, extensions, configurations.get(pluginId));
+        deferredPlugins.delete(pluginId);
+        publish();
+        continue;
+      }
+      if (instance.state === "failed") {
+        deferredPlugins.delete(pluginId);
+        publish();
+        continue;
+      }
+      const failedDep = [...instance.dependencies].find(depId => failedIds.has(depId));
+      if (failedDep !== undefined) {
+        const failure = error(instance, "plugin_dependency_failed", {cause: failedErrors.get(failedDep)}, failedDep);
+        deferredPlugins.delete(pluginId);
+        transition(instance, "failed", failure);
+        record({pluginId, error: failure});
+        continue;
+      }
+      try {
+        const extensions = facets.get(pluginId);
+        if (!extensions) throw new Error("agent_extension_consumer_unavailable: " + pluginId);
+        await activatePlugin(instance, extensions, configurations.get(pluginId));
+        deferredPlugins.delete(pluginId);
+        publish();
+      } catch (cause) {
+        deferredPlugins.delete(pluginId);
+        publish();
+        record({pluginId, error: cause instanceof RuntimePluginWorkbenchError ? cause
+          : error(instance, "plugin_activation_failed", {cause})});
+      }
+    }
+    if (isolate && failures.length > 0) throw new RuntimePluginFailures(failures);
+  };
+  const triggerDeferredPlugins = (pluginIds: readonly string[]): Promise<void> => {
+    if (disposed || !deferredActivator || pluginIds.length === 0) return Promise.resolve();
+    const activator = deferredActivator;
+    const tasks: Promise<void>[] = [];
+    for (const pluginId of pluginIds) {
+      if (!deferredPlugins.has(pluginId)) continue;
+      const existing = instances.get(pluginId);
+      if (existing && (existing.state === "ready" || existing.state === "failed")) continue;
+      let pending = pendingDeferredActivations.get(pluginId);
+      if (!pending) {
+        pending = activator(pluginId).finally(() => { pendingDeferredActivations.delete(pluginId); });
+        pendingDeferredActivations.set(pluginId, pending);
+      }
+      tasks.push(pending);
+    }
+    return tasks.length === 0 ? Promise.resolve() : Promise.all(tasks).then(() => undefined);
+  };
+  const matchingDeferredPlugins = (predicate: (deferred: DeferredRuntimePlugin) => boolean): string[] => {
+    const matched: string[] = [];
+    for (const [pluginId, deferred] of deferredPlugins) {
+      if (predicate(deferred)) matched.push(pluginId);
+    }
+    return matched;
   };
   const stopInstance = async (instance: RuntimePluginInstance): Promise<void> => {
     if (!instance.retained) { transition(instance, "disabled"); return; }
@@ -547,6 +717,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
   };
   return {
     views,
+    getDeferredViews: () => deferredViewsSnapshot,
     getSnapshot: () => snapshot,
     subscribe,
     completeInitialLoad,
@@ -560,9 +731,30 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       const attached = {effects}; navigation = attached;
       return () => { if (navigation === attached) navigation = undefined; };
     },
+    attachDeferredActivator(activator) {
+      deferredActivator = activator;
+      return () => { if (deferredActivator === activator) deferredActivator = undefined; };
+    },
     activate: result => enqueue(() => apply(result)).finally(completeInitialLoad),
+    activateDeferred: result => enqueue(() => applyDeferred(result)),
+    ensureViewActivated: viewId => triggerDeferredPlugins(matchingDeferredPlugins(deferred =>
+      deferred.activationEvents.includes(`onView:${viewId}`)
+      || (deferred.manifest.contributes?.views?.some(view => view.id === viewId) ?? false))),
+    ensureCapabilityActivated: capabilityId => triggerDeferredPlugins(matchingDeferredPlugins(deferred =>
+      deferred.activationEvents.includes(`onCapability:${capabilityId}`)
+      || deferred.manifest.provides.some(cap => cap.id === capabilityId))),
+    ensureSourceRoleActivated: role => triggerDeferredPlugins(matchingDeferredPlugins(deferred =>
+      deferred.activationEvents.includes(`onSourceRole:${role}`)
+      || (deferred.manifest.contributes?.views?.some(view => view.sourceRole === role) ?? false))),
+    ensureSessionKindActivated: kind => triggerDeferredPlugins(matchingDeferredPlugins(deferred =>
+      deferred.activationEvents.includes(`onSessionKind:${kind}`))),
     deactivate(pluginId) {
       if (disposed) return Promise.reject(new RuntimePluginWorkbenchError("plugin_workbench_disposed", pluginId, "<workbench>"));
+      if (deferredPlugins.has(pluginId) && !instances.has(pluginId)) {
+        deferredPlugins.delete(pluginId);
+        publish();
+        return Promise.resolve();
+      }
       const current = stopping.get(pluginId); if (current) return current;
       const pending = enqueue(() => stopWithDependents(pluginId));
       stopping.set(pluginId, pending);
