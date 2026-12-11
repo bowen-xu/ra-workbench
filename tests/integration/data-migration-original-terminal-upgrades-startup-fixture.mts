@@ -5,7 +5,7 @@ import {AgentEvent, ConversationProjection} from '@research-assistant/agent-core
 import type {EventPayload, TurnOutcome} from '@research-assistant/agent-core/protocol';
 import {HistoryQuery} from '@research-assistant/agent-core/conversation';
 import type {SubmissionInput, SubmissionRecord} from '@research-assistant/agent-core/submission';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 import {Database} from '../../services/core/src/data-interface/database.mts';
 import {JournalCommand} from '../../services/core/src/data-interface/journal.mts';
 import {journalOperationId} from '../../services/core/src/data-interface/operation-identity.mts';
@@ -30,7 +30,7 @@ export class TerminalStartupFixture {
   constructor(readonly file: string, readonly record: SubmissionRecord, readonly events: readonly AgentEvent[], readonly queue: JsonValue,
     readonly preserved: readonly string[], readonly checksums: readonly unknown[], readonly epoch: string, readonly terminalBatch: string, readonly version: number) {}
   get root(): string {return path.dirname(this.file);}
-  get logPath(): string {return path.join(this.root, 'data-log.sqlite');}
+  get logPath(): string {return path.join(this.root, 'data-log');}
   sql(): Promise<Connection> {return open(this.file);}
   async withSql<Value>(operation: (db: Connection) => Promise<Value>): Promise<Value> {const db = await this.sql(), projection = await openNoteProjectionRuntime(); registerProjectionFunctions(db, projection); try {return await operation(db);} finally {projection.close(); await db.close();}}
   async factory(): Promise<AppStore> {
@@ -46,7 +46,7 @@ export class TerminalStartupFixture {
       assert.equal(await integer(db, sql('startup:assert_pending', 0)), 1n); assert.equal(await integer(db, sql('startup:assert_pending', 1), [this.record.conversation_id]), BigInt(this.events.length - 1));
       assert.deepEqual(await queue(db, this.record.conversation_id), this.queue); assert.deepEqual(await preserved(db), this.preserved); assert.deepEqual(await checksums(db, this.version), this.checksums);
     });
-    const log = await SqliteLog.open(this.logPath, {epoch: this.epoch}); try {const head = await log.head(); assert.equal(head.position, 2n); assert.equal(head.synced, 2n);} finally {await log.close();}
+    const log = await RaftLog.open(this.logPath, {epoch: this.epoch}); try {const head = await log.head(); assert.equal(head.position, 2n); assert.equal(head.synced, 2n);} finally {await log.close();}
   }
   async assertRecovered(db: Connection): Promise<void> {
     assert.equal(await latest(db), latestRegistered()); assert.deepEqual(await checksums(db, this.version), this.checksums); assert.deepEqual(await preserved(db), this.preserved); assert.equal(await integer(db, sql('startup:assert_recovered', 0)), 2n);
@@ -57,7 +57,7 @@ export class TerminalStartupFixture {
   }
   static async create(version: number, snapshotVersion: number, outcome: TurnOutcome): Promise<TerminalStartupFixture> {
     const file = await upgradeFilename('research-assistant.sqlite3'), sql = await open(file), projectionRuntime = await openNoteProjectionRuntime(); await migrateThrough(sql, version, projectionRuntime); await backfillMigrationChecksums(sql); const originalChecksums = await checksums(sql, version), conversation = randomUUID(); await createConversation(sql, conversation, 'Before');
-    const database = await Database.open(sql, path.join(path.dirname(file), 'data-log.sqlite'));
+    const database = await Database.open(sql, path.join(path.dirname(file), 'data-log'));
     const renamed = await database.renameConversation({operation_id: randomUUID(), id: conversation, expected_title: 'Before', title: 'After'}); assert.equal(renamed.sqlFence.position, 0n);
     const inputId = randomUUID(), input: SubmissionInput = {remoteCompactionV2: null, text: 'queued text', userInput: [{type: 'text', text: 'queued text', textElements: []}], skillInstructions: [], instructions: [], instructionConfigs: [], skills: [], model: {providerId: 'fixture', modelId: 'fixture', revision: null}, reasoningEffort: null, serviceTier: null, context: []};
     const prepared = await database.withGuard(async guard => {

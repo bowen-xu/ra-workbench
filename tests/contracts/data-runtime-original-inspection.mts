@@ -5,7 +5,7 @@ import {mkdir,mkdtemp} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Coordinator} from '../../packages/data-runtime/src/coordinator.mts';
-import {SqliteLog} from '../../packages/data-runtime/src/sqlite-log.mts';
+import {RaftLog} from '../../packages/data-runtime/src/raft-log.mts';
 import type {Accepted, ReadFence, CoordinatorConfig} from '../../packages/data-runtime/src/contracts.mts';
 import {command,projector,open,config,FakeProjector} from './data-runtime-original-fixture.mts';
 import type {Command,ResultValue} from './data-runtime-original-fixture.mts';
@@ -21,19 +21,19 @@ class ObservedProjector extends FakeProjector {
  override reclaimFence(fence: ReadFence){this.calls++;return super.reclaimFence(fence);}
 }
 async function observed(dir: string,fake: FakeProjector,configuration: Partial<CoordinatorConfig>=config()){
- const value=new ObservedProjector(fake);const log=await SqliteLog.open(path.join(dir,'log.sqlite'),{epoch:fake.sql.epoch,initialize:'fresh'});return {owner:await Coordinator.open(log,value,configuration),value};
+ const value=new ObservedProjector(fake);const log=await RaftLog.open(path.join(dir,'data-log'),{epoch:fake.sql.epoch,initialize:'fresh'});return {owner:await Coordinator.open(log,value,configuration),value};
 }
 function forbidCallbacks(fake: FakeProjector){fake.faults.state=true;fake.faults.lookup=true;fake.faults.beforeCommit=true;fake.faults.reclaimFailure=true;}
 test('inspection_keeps_pending_suffix_unmaterialized_and_never_calls_any_projector_callback',async()=>{
  const dir=await directory();const fake=projector();const {owner,value}=await observed(dir,fake);await owner.write(command(0n,7n));const pendingBytes=(await owner.inspect()).pendingBytes;assert.ok(pendingBytes>0);const before=value.calls;forbidCallbacks(fake);
  for(let i=0;i<3;i++)await owner.inspectionGuard(async snapshot=>{assert.deepEqual(snapshot,{accepted:{epoch:fake.sql.epoch,position:1n},materialized:0n,pendingRecords:1,pendingBytes,blocked:false,closed:false});assert.deepEqual([fake.sql.position,fake.sql.total],[0n,0n]);assert.equal(fake.sql.receipts.size,0);assert.equal(snapshot.materialized,0n);});
  assert.equal(value.calls,before);assert.equal(fake.faults.applyCalls,0);assert.equal(fake.faults.reclaimChecks,0);await owner.close(false);
- const log=await SqliteLog.open(path.join(dir,'log.sqlite'),{epoch:fake.sql.epoch});const head=await log.head();assert.deepEqual([head.position,head.synced,head.compacted],[1n,0n,0n]);await log.close();
+ const log=await RaftLog.open(path.join(dir,'data-log'),{epoch:fake.sql.epoch});const head=await log.head();assert.deepEqual([head.position,head.synced,head.compacted],[1n,0n,0n]);await log.close();
 });
 test('pending_bytes_match_retained_log_payloads_and_clear_only_after_confirmed_materialization',async()=>{
  const dir=await directory();const fake=projector();const owner=await open(dir,fake);const first={...command(0n,2n),padding:'escaped "text"\n'.repeat(17)};const second={...command(1n,3n),padding:'正文'.repeat(31)};
  await owner.write(first);await owner.write(second);const pending=await owner.inspect();assert.deepEqual([pending.accepted.position,pending.materialized],[2n,0n]);assert.ok(pending.pendingBytes>Buffer.byteLength(first.padding));await owner.write(first);assert.equal((await owner.inspect()).pendingBytes,pending.pendingBytes);await owner.close(false);
- const log=await SqliteLog.open(path.join(dir,'log.sqlite'),{epoch:fake.sql.epoch});const actual=(await log.readRange(1n,10,65536)).reduce((sum,record)=>sum+record.payload.length,0);assert.equal(pending.pendingBytes,actual);
+ const log=await RaftLog.open(path.join(dir,'data-log'),{epoch:fake.sql.epoch});const actual=(await log.readRange(1n,10,65536)).reduce((sum,record)=>sum+record.payload.length,0);assert.equal(pending.pendingBytes,actual);
  const reopened=await Coordinator.open(log,fake,config());assert.equal((await reopened.inspect()).pendingBytes,0);assert.equal(fake.sql.position,2n);await reopened.write(command(2n,5n));assert.ok((await reopened.inspect()).pendingBytes>0);await reopened.query(async()=>undefined);assert.equal((await reopened.inspect()).pendingBytes,0);assert.equal(fake.sql.position,3n);await reopened.close();
 });
 test('blocked_inspection_reports_last_confirmed_heads_without_guessing_sql_commit_outcome',async()=>{

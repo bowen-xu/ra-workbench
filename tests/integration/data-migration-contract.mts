@@ -5,7 +5,7 @@ import {once} from 'node:events';
 import {cp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 import {LegacyRuntimeExporter} from '../../services/core/src/migration/legacy-runtime-exporter.mts';
 import {migrateLegacyEnvironment} from '../../services/core/src/migration/migrate-legacy-environment.mts';
 import {openDataEnvironment} from '../../services/core/src/migration/data-environment.mts';
@@ -36,7 +36,7 @@ await test('real v211 pending rollback pair drains through original startup and 
   await assert.rejects(openDataEnvironment(root), code('data_environment_in_use'));
   await assert.rejects(migrateLegacyEnvironment({root, exporter: exporter()}), code('data_environment_in_use'));
   await runLegacy('probe-old-writer', root, path.join(output, 'old-during-export'));
-  const log = await SqliteLog.open(environment.log, {epoch: manifest.epoch});
+  const log = await RaftLog.open(environment.log, {epoch: manifest.epoch});
   assert.deepEqual(await log.head(), {epoch: manifest.epoch, position: 5n, synced: 5n, compacted: 5n});
   await log.append(6n, Buffer.from('public-new-generation-record'), true); await log.close();
   await environment.close();
@@ -45,7 +45,7 @@ await test('real v211 pending rollback pair drains through original startup and 
   await runLegacy('probe-old-writer', environment.directory, path.join(output, 'old-target'));
   const reopened = await openDataEnvironment(root); assert.equal(reopened.marker.migrationId, environment.marker.migrationId); await reopened.close();
   const again = await migrateLegacyEnvironment({root, exporter: exporter()});
-  const retained = await SqliteLog.open(again.log, {epoch: manifest.epoch}); assert.equal((await retained.head()).position, 6n); await retained.close(); await again.close();
+  const retained = await RaftLog.open(again.log, {epoch: manifest.epoch}); assert.equal((await retained.head()).position, 6n); await retained.close(); await again.close();
   await assert.rejects(migrateLegacyEnvironment({root, exporter: exporter(), migrationId: randomUUID()}), code('data_migration_identity_conflict'));
   // Restore the exact paired pre-drain backup into a second isolated root, then use the same trusted importer.
   const restored = path.join(output, 'restored-backup'); await mkdir(restored);

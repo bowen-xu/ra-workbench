@@ -131,9 +131,9 @@ export async function lookup(database: Connection, state: ReadFence, operationId
   const row = await database.get('select epoch,position,fingerprint,result_json from data_operation_receipts where operation_id=?1', operationId);
   if (!row) return undefined;
   const position = unsigned(row.position);
-  if (row.epoch !== state.epoch || position === 0n || position > state.position || !Buffer.isBuffer(row.fingerprint)
-    || row.fingerprint.length !== 32 || typeof row.result_json !== 'string') throw new JournalError('Corrupt');
-  return {operationId, position, fingerprint: row.fingerprint.toString('hex'), result: unsigned(decodeJsonValue(Buffer.from(row.result_json)))};
+  if (row.epoch !== state.epoch || position === 0n || position > state.position || !(row.fingerprint instanceof Uint8Array)
+    || row.fingerprint.byteLength !== 32 || typeof row.result_json !== 'string') throw new JournalError('Corrupt');
+  return {operationId, position, fingerprint: Buffer.from(row.fingerprint).toString('hex'), result: unsigned(decodeJsonValue(Buffer.from(row.result_json)))};
 }
 export async function legacyReceipt(database: Connection, command: JournalCommand): Promise<bigint | undefined> {
   const row = await database.get('select expected_count,result_count,payload_hash from agent_journal_batches where conversation_id=?1 and batch_id=?2', command.conversation_id, command.batch_id);

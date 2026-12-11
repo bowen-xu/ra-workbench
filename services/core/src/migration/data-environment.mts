@@ -1,7 +1,7 @@
 import path from 'node:path';
 import {realpath} from 'node:fs/promises';
 import sqlite3 from '@appthreat/sqlite3';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 import {acquireEnvironmentLease} from './environment-lease.mts';
 import {decimal, identity, MigrationError, sha256} from './contracts.mts';
 import type {DataEnvironmentMarker} from './contracts.mts';
@@ -42,8 +42,8 @@ export async function resolvePublishedEnvironment(lease: {root: string; close():
       || !decimal(String(state.materialized_position))) throw new MigrationError('data_environment_prefix_mismatch', marker.migrationId);
     materialized = BigInt(String(state.materialized_position));
   } finally {await database.close();}
-  const logFile = path.join(directory, 'data-log.sqlite');
-  const log = await SqliteLog.open(logFile, {epoch: marker.epoch});
+  const logFile = path.join(directory, 'data-log');
+  const log = await RaftLog.open(logFile, {epoch: marker.epoch});
   try {
     const head = await log.head();
     const anchor = await log.importAnchor();

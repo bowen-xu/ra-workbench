@@ -1,5 +1,4 @@
-import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
-import type {Account} from '@research-assistant/data-runtime';
+import type {RaftLog} from '@research-assistant/data-runtime/raft';
 import {Database} from '../data-interface/database.mts';
 import {register as registerOperationIdentity} from '../data-interface/operation-identity.mts';
 import {registerProjectionFunctions} from '../notes/projection-functions.mts';
@@ -11,7 +10,7 @@ import {MIGRATIONS} from './migrations.mts';
 import {registerFunctions} from './schema-compat.mts';
 import * as terminalQueue from './startup-terminal-queue.mts';
 
-export async function prepare(connection: Connection, filename: string, locked?: SqliteLog, extentAccount?: Account, projectionRuntime?: ProjectionRuntime): Promise<{connection: Connection; log?: SqliteLog}> {
+export async function prepare(connection: Connection, filename: string, locked?: RaftLog, projectionRuntime?: ProjectionRuntime): Promise<{connection: Connection; log?: RaftLog}> {
   const versions = await appliedVersions(connection); validateKnownVersions(versions);
   if (!locked) return {connection};
   await validatePairedSchema(connection, versions);
@@ -27,7 +26,7 @@ export async function prepare(connection: Connection, filename: string, locked?:
     if (cause instanceof StorageError) throw cause;
     throw new StorageError('Database', 'DATA_RUNTIME_STARTUP_SETUP_FAILED', cause);
   }
-  return Database.prepareSchemaMigration(connection, filename, locked, extentAccount);
+  return Database.prepareSchemaMigration(connection, filename, locked);
 }
 export async function appliedVersions(connection: Connection): Promise<number[]> {
   if (!await tableExists(connection, 'schema_migrations')) return [];

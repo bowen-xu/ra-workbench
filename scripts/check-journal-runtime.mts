@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {mkdir, mkdtemp} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {prepareRaftLogNative} from './prepare-raft-log-native.mts';
 
 if (process.argv.length !== 2) throw new Error('JOURNAL_RUNTIME_CHECK_ARGUMENT_INVALID');
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -13,6 +14,7 @@ const directory = await mkdtemp(path.join(checks, 'run-')), output = path.join(d
 console.info(JSON.stringify({journalRuntimeEvidence: directory}));
 // The journal sources import the installed-style /file-lock subpath. Build
 // its shared producer before compiling this isolated consumer closure.
+await prepareRaftLogNative({root});
 execFileSync('pnpm', ['--filter', '@research-assistant/node-runtime', 'build'],
   {cwd: root, stdio: 'inherit', timeout: 180000});
 execFileSync('pnpm', ['exec', 'tsc', '-p', 'tests/compatibility/tsconfig.journal.json', '--outDir', output, '--pretty', 'false'],

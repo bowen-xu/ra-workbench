@@ -7,19 +7,19 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {CodecCounters} from '../../packages/data-runtime/src/codec-counters.mts';
 import {Coordinator} from '../../packages/data-runtime/src/coordinator.mts';
-import {SqliteLog} from '../../packages/data-runtime/src/sqlite-log.mts';
+import {RaftLog} from '../../packages/data-runtime/src/raft-log.mts';
 import {commandFingerprint} from '../../packages/data-runtime/src/codec.mts';
 import {command,projector,open,config,failure} from './data-runtime-original-fixture.mts';
 const root=fileURLToPath(new URL('../../.tmp/stages-3/original-coordinator/',import.meta.url));await mkdir(root,{recursive:true});
 async function directory(){return mkdtemp(path.join(root,'case-'));}
 test('codec_observer_counts_actual_write_replay_and_cold_decode_without_owning_the_log',async()=>{
  const dir=await directory();const fake=projector();const input=command(0n,3n);const inputBytes=BigInt(commandFingerprint(input).bytes.length);const counters=new CodecCounters();
- const log=await SqliteLog.open(path.join(dir,'log.sqlite'),{epoch:fake.sql.epoch,initialize:'fresh'});const runtime=await Coordinator.openObserved(log,fake,config(),counters);
+ const log=await RaftLog.open(path.join(dir,'data-log'),{epoch:fake.sql.epoch,initialize:'fresh'});const runtime=await Coordinator.openObserved(log,fake,config(),counters);
  assert.deepEqual(counters.snapshot(),new CodecCounters().snapshot());await runtime.write(input);const first=counters.snapshot();
  assert.deepEqual([first.commandEncodes,first.commandEncodedBytes],[2n,inputBytes*2n]);assert.deepEqual([first.commandRoundTrips,first.commandRoundTripBytes],[1n,inputBytes]);
  assert.deepEqual([first.recordEncodes,first.recordDecodes],[1n,1n]);assert.equal(first.recordEncodedBytes,first.recordDecodedBytes);assert.deepEqual([first.fingerprints,first.fingerprintBytes],[2n,inputBytes*2n]);
  await runtime.write(input);const replay=counters.snapshot();assert.equal(replay.commandEncodes,3n);assert.equal(replay.commandRoundTrips,2n);assert.equal(replay.recordEncodes,1n);assert.equal(replay.recordDecodes,1n);assert.equal(replay.fingerprints,3n);await runtime.close(false);
- const cold=new CodecCounters();const reopened=await Coordinator.openObserved(await SqliteLog.open(path.join(dir,'log.sqlite'),{epoch:fake.sql.epoch}),fake,config(),cold);const recovered=cold.snapshot();
+ const cold=new CodecCounters();const reopened=await Coordinator.openObserved(await RaftLog.open(path.join(dir,'data-log'),{epoch:fake.sql.epoch}),fake,config(),cold);const recovered=cold.snapshot();
  assert.deepEqual([recovered.recordDecodes,recovered.recordDecodedBytes],[1n,first.recordEncodedBytes]);assert.deepEqual([recovered.commandEncodes,recovered.fingerprints],[1n,1n]);assert.deepEqual([recovered.commandRoundTrips,recovered.recordEncodes],[0n,0n]);assert.deepEqual(counters.snapshot(),replay);await reopened.close();
 });
 test('automatic_is_durable_before_sql_and_reopen_preserves_frozen_id_and_receipt',async()=>{
@@ -30,7 +30,7 @@ test('automatic_is_durable_before_sql_and_reopen_preserves_frozen_id_and_receipt
 test('thresholds_and_immediate_materialize_whole_prefix_without_changing_durability_mode',async()=>{
  const dir=await directory();const fake=projector();const runtime=await open(dir,fake,{...config(),materializeRecords:2});await runtime.write(command(0n,1n));assert.equal(fake.sql.position,0n);
  await runtime.write(command(1n,2n));assert.equal(fake.sql.position,2n);assert.equal(fake.faults.applyCalls,1);await runtime.write(command(2n,3n));const last=await runtime.write(command(3n,4n),{mode:'immediate',durability:'device'});
- assert.ok(last.materialized);assert.equal(fake.sql.total,10n);await runtime.close(false);const log=await SqliteLog.open(path.join(dir,'log.sqlite'),{epoch:fake.sql.epoch});assert.equal((await log.head()).synced,4n);await log.close();
+ assert.ok(last.materialized);assert.equal(fake.sql.total,10n);await runtime.close(false);const log=await RaftLog.open(path.join(dir,'data-log'),{epoch:fake.sql.epoch});assert.equal((await log.head()).synced,4n);await log.close();
 });
 test('pending_and_sql_dedup_reject_changed_payload_and_cas_rejection_does_not_poison',async()=>{
  const fake=projector();const runtime=await open(await directory(),fake);const first=command(0n,1n);await runtime.write(first);const changed={...first,delta:9n};

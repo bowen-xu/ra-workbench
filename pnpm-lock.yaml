@@ -304,6 +304,9 @@ importers:
       '@research-assistant/workbench-backend-sdk':
         specifier: file:../../.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
         version: file:.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
+      koffi:
+        specifier: 2.15.2
+        version: 2.15.2
 
   packages/node-runtime:
     dependencies:

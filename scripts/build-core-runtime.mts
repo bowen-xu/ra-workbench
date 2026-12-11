@@ -4,6 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compilerExecutable} from './typescript-compiler.mts';
 import {copyCoreResources, emitIncrementalProject, withCoreBuildLock, writeChanged} from './core-build-cache.mts';
+import {prepareRaftLogNative} from './prepare-raft-log-native.mts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const service = path.join(root, 'services/core');
@@ -68,6 +69,11 @@ const coreConfiguration = testConfigurations.get(arguments_.find(value => testCo
 // the independent Rust daemon; its model contract now lives in Core's own
 // TypeScript source and is emitted with the Core producer.
 await withCoreBuildLock(root, async signal => {
+  const copyNativeRaft = async () => {
+    if (process.env.RESEARCH_ASSISTANT_SKIP_NATIVE_RAFT_BUILD !== '1') {
+      await prepareRaftLogNative({root});
+    }
+  };
   for (const [key, directory, configuration] of [
     ['node-runtime', 'packages/node-runtime', 'packages/node-runtime/tsconfig.json'],
     ['agent-core', 'packages/agent-core', 'packages/agent-core/tsconfig.build.json'],
@@ -85,12 +91,14 @@ await withCoreBuildLock(root, async signal => {
       const result = await emitIncrementalProject({root, key, configuration, outputDirectory,
         sourceDirectories: key === 'core' ? [directory + '/src', directory + '/tests'] : [directory + '/src'],
         compile: buildInfo => {compile(['--incremental', '--tsBuildInfoFile', buildInfo, '--outDir', path.join(root, outputDirectory)]);},
-        ...(key === 'core' ? {prepareResources: copyResources} : {}),
+        ...(key === 'core' ? {prepareResources: copyResources} : key === 'data-runtime' ? {prepareResources: copyNativeRaft} : {}),
       });
+      if (key === 'data-runtime') await copyNativeRaft();
       console.log(`[core-build] ${key}: ${result.reused ? 'incremental' : 'rebuilt'} ${result.elapsedMs.toFixed(0)}ms`);
     } else {
       if (key === 'core') await rm(output, {recursive: true, force: true});
       compile();
+      if (key === 'data-runtime') await copyNativeRaft();
       if (key === 'core') await copyResources();
     }
     signal.throwIfAborted();

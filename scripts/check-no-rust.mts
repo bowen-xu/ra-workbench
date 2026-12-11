@@ -17,7 +17,7 @@ async function executable(name: string): Promise<string> {
   throw new Error(`NO_RUST_VERIFY_TOOL_MISSING: ${name}`);
 }
 const ignoredDirectories = new Set(['.git', '.cache', '.tmp', 'node_modules', 'lib', 'dist', '.generated', 'target']);
-const approvedRustPrefixes = ['apps/desktop/docling-daemon/', 'packages/docling-runtime/'];
+const approvedRustPrefixes = ['apps/desktop/docling-daemon/', 'packages/docling-runtime/', 'packages/data-runtime/native/'];
 async function ownedRustArtifacts(): Promise<string[]> {
   const roots = ['apps', 'packages', 'services', 'scripts'];
   const found: string[] = [];
@@ -45,7 +45,7 @@ await mkdir(bin, {recursive: true});
 try {
   await symlink(process.execPath, path.join(bin, 'node'));
   for (const name of ['npm', 'pnpm']) await symlink(await executable(name), path.join(bin, name));
-  const environment = {...process.env, PATH: bin};
+  const environment = {...process.env, PATH: bin, RESEARCH_ASSISTANT_SKIP_NATIVE_RAFT_BUILD: '1'};
   for (const name of ['cargo', 'rustc', 'wasm-bindgen']) {
     const probe = execFileSync('node', ['-e', `process.exit(require('node:child_process').spawnSync(${JSON.stringify(name)}, ['--version']).error?.code === 'ENOENT' ? 0 : 1)`], {cwd: root, env: environment});
     void probe;
@@ -64,7 +64,7 @@ try {
     completed.push(name);
   }
   const result = {status: 'passed', platform: process.platform, arch: process.arch,
-    node: process.version, unavailable: ['cargo', 'rustc', 'wasm-bindgen'], approvedRustException: 'Docling Rust daemon',
+    node: process.version, unavailable: ['cargo', 'rustc', 'wasm-bindgen'], approvedRustException: 'Docling Rust daemon and Raft Engine native log',
     approvedRustArtifacts, ownedRustArtifacts: rustArtifacts, completed};
   await writeFile(path.join(evidence, 'workbench-no-rust-result.json'), JSON.stringify(result, null, 2) + '\n');
   console.log(JSON.stringify(result));

@@ -19,3 +19,6 @@ export type {LogErrorKind} from './error.mts';
 
 export {LOG_SCHEMA_VERSION, MAX_POSITION} from './envelope.mts';
 export type {LogEnvelope, LogState} from './envelope.mts';
+
+export {RaftLog} from './raft-log.mts';
+export type {LogFaultPhase, MaterializedPrefixAnchor, MaterializedPrefixProof, RaftLogOptions} from './raft-log.mts';

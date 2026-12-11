@@ -10,7 +10,7 @@ import {AgentEvent} from '@research-assistant/agent-core/protocol';
 import {register,journalOperationId} from '../../services/core/src/data-interface/operation-identity.mts';
 import {Database} from '../../services/core/src/data-interface/database.mts';
 import {JournalCommand} from '../../services/core/src/data-interface/journal/command.mts';
-import {SqliteLog} from '../../packages/data-runtime/src/sqlite-log.mts';
+import {RaftLog} from '../../packages/data-runtime/src/sqlite-log.mts';
 import {migrate} from '../../services/core/src/storage/testing-migrations.mts';
 import type {Connection} from '../../services/core/src/storage/connection.mts';
 async function fn(db: Connection,conversation: string,batch: string){return (await db.get('select data_journal_operation_id(?1,?2) as value',conversation,batch))?.value;}
@@ -33,10 +33,10 @@ test('trusted_schema_off_keeps_identity_triggers_atomic_and_tombstones_survive_d
 });
 function event(conversationId: string,request: string,seq: bigint){return AgentEvent.new(conversationId,seq,seq,request,{type:'itemAccepted',turnId:randomUUID(),itemId:randomUUID(),kind:'assistantMessage',text:'identity fixture',phase:null,source:null});}
 test('sql_collision_rejects_before_log_accept_but_raw_batch_and_request_are_separate_domains',async()=>{
- const root=fileURLToPath(new URL('../../.tmp/stages-3/original-identity/',import.meta.url));await mkdir(root,{recursive:true});const dir=await mkdtemp(path.join(root,'case-'));const sql=await sqlite3.open(path.join(dir,'fixture.sqlite3'));await migrate(sql);const logPath=path.join(dir,'data-log.sqlite');const db=await Database.open(sql,logPath);
+ const root=fileURLToPath(new URL('../../.tmp/stages-3/original-identity/',import.meta.url));await mkdir(root,{recursive:true});const dir=await mkdtemp(path.join(root,'case-'));const sql=await sqlite3.open(path.join(dir,'fixture.sqlite3'));await migrate(sql);const logPath=path.join(dir,'data-log');const db=await Database.open(sql,logPath);
  const initial=await db.lock();const epoch=(await initial.raw.get('select epoch from data_runtime_state'))?.epoch;await initial.close();const rejectedConversation=randomUUID();const rejectedBatch=randomUUID();const request=randomUUID();
  await db.withGuard(async guard=>sqlReceipt(guard.raw,journalOperationId(rejectedConversation,rejectedBatch)));
  await assert.rejects(db.write(JournalCommand.new(rejectedConversation,rejectedBatch,0n,[event(rejectedConversation,request,1n)],'rejected',1n),{}));const batch=randomUUID();await db.withGuard(async guard=>{await sqlReceipt(guard.raw,batch);await sqlReceipt(guard.raw,request);});
  for(let position=1n;position<=2n;position++){const conversation=randomUUID();const receipt=await db.write(JournalCommand.new(conversation,batch,0n,[event(conversation,request,1n)],'accepted',1n),{});assert.equal(receipt.position,position);assert.equal(receipt.operationId,journalOperationId(conversation,batch));assert.equal(receipt.epoch,epoch);}
- await db.withGuard(async guard=>{assert.equal((await guard.raw.get('select count(*) as count from agent_conversations'))?.count,2);assert.equal((await guard.raw.get('select count(*) as count from data_journal_operation_ids'))?.count,2);});await db.shutdown();await db.owner?.close(false);await sql.close();const log=await SqliteLog.open(logPath,{epoch});assert.equal((await log.head()).position,2n);await log.close();
+ await db.withGuard(async guard=>{assert.equal((await guard.raw.get('select count(*) as count from agent_conversations'))?.count,2);assert.equal((await guard.raw.get('select count(*) as count from data_journal_operation_ids'))?.count,2);});await db.shutdown();await db.owner?.close(false);await sql.close();const log=await RaftLog.open(logPath,{epoch});assert.equal((await log.head()).position,2n);await log.close();
 });

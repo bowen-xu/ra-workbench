@@ -1,9 +1,9 @@
 // Direct port of tests/coordinator_fixture.rs. The SQL fake is the original test projector.
 import {randomUUID} from 'node:crypto';
-import {stat} from 'node:fs/promises';
+import {readdir, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {Coordinator} from '../../packages/data-runtime/src/coordinator.mts';
-import {SqliteLog} from '../../packages/data-runtime/src/sqlite-log.mts';
+import {RaftLog} from '../../packages/data-runtime/src/raft-log.mts';
 import {commandFingerprint} from '../../packages/data-runtime/src/codec.mts';
 import type {Accepted, Admission, CoordinatorConfig, OperationReceipt, Projector, ReadFence, ReclaimFence} from '../../packages/data-runtime/src/contracts.mts';
 export interface Command {operation: string; expected_revision: bigint; expected_external: bigint; delta: bigint; padding: string;}
@@ -61,6 +61,6 @@ export class FakeProjector implements Projector<Command,ResultValue> {
  }
 }
 export async function open(directory: string,fake: FakeProjector,configuration: Partial<CoordinatorConfig>=config()) {
- const filename=path.join(directory,'log.sqlite');const exists=await stat(filename).then(()=>true,cause=>{if(cause.code==='ENOENT')return false;throw cause;});
- const log=await SqliteLog.open(filename,{epoch:fake.sql.epoch,...(exists?{}:{initialize:'fresh' as const})});return Coordinator.open(log,fake,configuration);
+ const logDir=path.join(directory,'data-log');const exists=await stat(logDir).then(async info=>info.isDirectory()&&(await readdir(logDir)).length>0,cause=>{if(cause.code==='ENOENT')return false;throw cause;});
+ const log=await RaftLog.open(logDir,{epoch:fake.sql.epoch,...(exists?{}:{initialize:'fresh' as const})});return Coordinator.open(log,fake,configuration);
 }

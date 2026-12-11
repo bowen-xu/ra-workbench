@@ -12,7 +12,7 @@ import type {Connection} from '../../services/core/src/storage/connection.mts';
 const root=fileURLToPath(new URL('../../.tmp/stages-3/original-archive/',import.meta.url));await mkdir(root,{recursive:true});
 export class ArchiveFixture {
  private constructor(readonly directory:string,readonly sql:Connection,readonly db:Database,readonly command:ArchiveConversation){}
- static async open(directory:string,command:ArchiveConversation){const sql=await openFixtureConnection(path.join(directory,'archive.sqlite3'));sql.configure('integerMode','mixed');await migrate(sql);return new ArchiveFixture(directory,sql,await Database.open(sql,path.join(directory,'data-log.sqlite')),command);}
+ static async open(directory:string,command:ArchiveConversation){const sql=await openFixtureConnection(path.join(directory,'archive.sqlite3'));sql.configure('integerMode','mixed');await migrate(sql);return new ArchiveFixture(directory,sql,await Database.open(sql,path.join(directory,'data-log')),command);}
  static async create(){const command:ArchiveConversation={operation_id:randomUUID(),id:randomUUID(),archived:true,expected_watermark:0n};const value=await ArchiveFixture.open(await mkdtemp(path.join(root,'case-')),command);await value.db.withGuard(guard=>guard.raw.run("insert into agent_conversations(id,title) values(?1,'Archive fixture')",command.id));return value;}
  catalog(){return new SqliteConversationCatalog(this.db);}
  prepared(){return this.catalog().validateArchive(this.command);}

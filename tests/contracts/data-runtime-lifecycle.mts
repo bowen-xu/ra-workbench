@@ -105,9 +105,9 @@ await check('original codec observer counts actual write, replay and cold decode
   const opened = await openFixture(path.join(directory, 'codec'));
   // The ordinary fixture already performed cold recovery; isolate the original retained suffix with a second accepted write.
   await opened.owner.write(command(2)); await opened.owner.close(false);
-  const {SqliteLog} = await import('@research-assistant/data-runtime/sqlite');
+  const {RaftLog} = await import('@research-assistant/data-runtime/raft');
   const cold = new CodecCounters();
-  const log = await SqliteLog.open(path.join(directory, 'codec', 'journal.sqlite'), {epoch: (await opened.projector.state()).epoch});
+  const log = await RaftLog.open(path.join(directory, 'codec', 'journal-raft'), {epoch: (await opened.projector.state()).epoch});
   const recovered = await Coordinator.openObserved(log, opened.projector, {}, cold);
   assert.equal(cold.snapshot().recordDecodes, 1n); assert.equal(cold.snapshot().commandEncodes, 1n);
   assert.equal(cold.snapshot().commandRoundTrips, 0n); assert.equal(cold.snapshot().recordEncodes, 0n);

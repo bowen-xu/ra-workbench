@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import path from 'node:path';
 import {readdir} from 'node:fs/promises';
 import {HistoryQuery} from '@research-assistant/agent-core/conversation';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 import {appliedVersions, validateKnownVersionsAgainst} from '../../services/core/src/storage/startup.mts';
 import {deployedTrigger} from '../../services/core/src/storage/startup-terminal-queue.mts';
 import {MIGRATIONS} from '../../services/core/src/storage/migrations.mts';
@@ -40,10 +40,10 @@ test('deployed_215_pending_log_replays_before_216_backfill_and_survives_reopen',
 });
 test('actual_213_pending_terminal_v3_v4_replays_through_registered_215_and_reopens', async () => {
   for (const snapshot of [3, 4]) for (const outcome of ['failed', 'canceled', 'interrupted'] as const) {
-    const owner = 'startup:actual_213_pending_terminal_v3_v4_replays_through_registered_215_and_reopens', f = await TerminalStartupFixture.create(213, snapshot, outcome), store = await f.factory(); await store.sharedAgentConnection().withGuard(guard => f.assertRecovered(guard.raw)); await assert.rejects(SqliteLog.open(f.logPath, {epoch: f.epoch}));
+    const owner = 'startup:actual_213_pending_terminal_v3_v4_replays_through_registered_215_and_reopens', f = await TerminalStartupFixture.create(213, snapshot, outcome), store = await f.factory(); await store.sharedAgentConnection().withGuard(guard => f.assertRecovered(guard.raw)); await assert.rejects(RaftLog.open(f.logPath, {epoch: f.epoch}));
     const backup = (await readdir(path.join(f.root, 'backups'))).map(file => path.join(f.root, 'backups', file)).find(file => path.extname(file) === '.sqlite3'); assert.ok(backup); const old = await open(backup);
     try {assert.equal(await latest(old), 213n); assert.deepEqual(await queue(old, f.record.conversation_id), f.queue); assert.deepEqual(await preserved(old), f.preserved); assert.equal(await integer(old, sql(owner, 0)), 1n);} finally {await old.close();}
-    const backupLog = await SqliteLog.open(backup.slice(0, -path.extname(backup).length) + '.journal.sqlite', {epoch: f.epoch}); try {assert.equal((await backupLog.head()).position, 2n);} finally {await backupLog.close();}
+    const backupLog = await RaftLog.open(backup.slice(0, -path.extname(backup).length) + '.raft', {epoch: f.epoch}); try {assert.equal((await backupLog.head()).position, 2n);} finally {await backupLog.close();}
     await closeStore(store); const reopened = await f.factory(); await reopened.sharedAgentConnection().withGuard(guard => f.assertRecovered(guard.raw)); await closeStore(reopened);
   }
 });

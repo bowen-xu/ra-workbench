@@ -4,7 +4,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {DataRuntimeError} from '@research-assistant/data-runtime';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts, type AppStoreSources} from '../../src/storage/ports.mts';
 import type {Connection} from '../../src/storage/connection.mts';
@@ -19,12 +20,12 @@ import {register as registerIdentity} from '../../src/data-interface/operation-i
 import {register as registerValues} from '../../src/data-interface/value-functions.mts';
 import {registerFunctions} from '../../src/storage/schema-compat.mts';
 
-interface Attempt {readonly connection: Connection; log: SqliteLog | undefined}
+interface Attempt {readonly connection: Connection; log: RaftLog | undefined}
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(fileURLToPath(new URL('../../../../.tmp/startup-cleanup-', import.meta.url)));
   const runtime = await openNoteProjectionRuntime();
   const dataDirectory = path.join(directory, 'data');
-  const filename = path.join(dataDirectory, 'research-assistant.sqlite3'), logPath = path.join(dataDirectory, 'data-log.sqlite');
+  const filename = path.join(dataDirectory, 'research-assistant.sqlite3'), logPath = path.join(dataDirectory, 'data-log');
   const paths = {dataDirectory, agentConfigurationDirectory: path.join(directory, 'configuration')};
   const attempts: Attempt[] = [], stores: AppStore[] = [];
   const lock = Database.lockExistingPair.bind(Database);
@@ -63,7 +64,7 @@ async function fixture(t: TestContext) {
     const attempt = attempts.at(-1); assert.ok(attempt !== undefined);
     assert.equal(attempt.connection.open, false);
     assert.equal(runtime.text.fold('A'), 'a', 'startup failure must not close the borrowed query owner');
-    const log = await SqliteLog.open(logPath, {epoch}); await log.close();
+    const log = await RaftLog.open(logPath, {epoch}); await log.close();
   }
   return {open, inspect, attempts, epoch, logPath, assertReleased};
 }
@@ -113,7 +114,7 @@ test('unknown SQL cleanup keeps log exclusion and both startup and cleanup error
   });
   const attempt = f.attempts.at(-1); assert.ok(attempt !== undefined);
   assert.equal(attempt.connection.open, true);
-  await assert.rejects(SqliteLog.open(f.logPath, {epoch: f.epoch}), cause => cause instanceof Error && 'underlyingCode' in cause && cause.underlyingCode === 'SQLITE_BUSY');
+  await assert.rejects(RaftLog.open(f.logPath, {epoch: f.epoch}), cause => cause instanceof DataRuntimeError && cause.code === 'data_log_open_failed');
 });
 
 test('log cleanup failure keeps the original startup cause after SQL is confirmed closed', async t => {
@@ -129,5 +130,5 @@ test('log cleanup failure keeps the original startup cause after SQL is confirme
     return true;
   });
   assert.equal(f.attempts.at(-1)?.connection.open, false);
-  await assert.rejects(SqliteLog.open(f.logPath, {epoch: f.epoch}), cause => cause instanceof Error && 'underlyingCode' in cause && cause.underlyingCode === 'SQLITE_BUSY');
+  await assert.rejects(RaftLog.open(f.logPath, {epoch: f.epoch}), cause => cause instanceof DataRuntimeError && cause.code === 'data_log_open_failed');
 });

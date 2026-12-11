@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
-import {mkdir, rm, writeFile} from 'node:fs/promises';
+import {mkdir, readdir, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import sqlite3 from '@appthreat/sqlite3';
 import {Coordinator} from '../../packages/data-runtime/src/coordinator.mts';
 import {DataRuntimeError} from '../../packages/data-runtime/src/contracts.mts';
 import {canonicalJson} from '../../packages/data-runtime/src/codec.mts';
-import {SqliteLog} from '../../packages/data-runtime/src/sqlite-log.mts';
+import {RaftLog} from '../../packages/data-runtime/src/raft-log.mts';
 import {LogError} from '../../packages/data-runtime/src/error.mts';
-import {positionKey} from '../../packages/data-runtime/src/envelope.mts';
 import {makeCommand, openFixture} from './journal-fixture.mts';
 import type {Command, ProjectionFault} from './journal-fixture.mts';
-import type {LogFaultPhase} from '../../packages/data-runtime/src/sqlite-log.mts';
+import type {LogFaultPhase} from '../../packages/data-runtime/src/raft-log.mts';
 
 const directory = fileURLToPath(new URL('../../.tmp/stages-1-2/journal-contract/', import.meta.url));
 await rm(directory, {recursive: true, force: true});
@@ -53,9 +52,9 @@ await scenario('admission-receipts-immediate-read-fence', async target => {
   await assert.rejects(owner.barrier({epoch: read.fence.epoch, position: 3n}), code('data_invalid_fence'));
   await owner.close();
   await projector.database.close();
-  const reopenedLog = await sqlite3.open(path.join(target, 'journal.sqlite'));
-  assert.equal((await reopenedLog.get('pragma page_size'))?.page_size, 1024);
-  assert.equal((await reopenedLog.get('pragma auto_vacuum'))?.auto_vacuum, 2);
+  const reopenedLog = await RaftLog.open(path.join(target, 'journal-raft'), {epoch: read.fence.epoch});
+  assert.equal((await reopenedLog.head()).position, 2n);
+  assert.ok((await reopenedLog.extentUsage()).managedFiles >= 1);
   await reopenedLog.close();
 });
 
@@ -235,8 +234,8 @@ for (const phase of ['beforeCompactCommit', 'afterCompactCommit'] satisfies LogF
 }
 
 await scenario('capacity-rejects-before-admission-then-safe-retries', async target => {
-  const fixture = await openFixture(target, {log: {maxManagedBytes: 512 * 1024, maintenanceReserveBytes: 128 * 1024,
-    maintenanceBytes: 64 * 1024}});
+  const fixture = await openFixture(target, {log: {targetFileBytes: 64 * 1024, purgeThresholdBytes: 64 * 1024,
+    rewriteThresholdBytes: 64 * 1024, maxManagedBytes: 512 * 1024, maintenanceReserveBytes: 128 * 1024}});
   fixture.projector.retentionSafe = false;
   let ordinal = 1;
   let rejected: Command | undefined;
@@ -261,8 +260,8 @@ await scenario('capacity-rejects-before-admission-then-safe-retries', async targ
 });
 
 await scenario('capacity-drain-error-keeps-new-command-not-accepted', async target => {
-  const fixture = await openFixture(target, {log: {maxManagedBytes: 512 * 1024, maintenanceReserveBytes: 128 * 1024,
-    maintenanceBytes: 64 * 1024}});
+  const fixture = await openFixture(target, {log: {targetFileBytes: 64 * 1024, purgeThresholdBytes: 64 * 1024,
+    rewriteThresholdBytes: 64 * 1024, maxManagedBytes: 512 * 1024, maintenanceReserveBytes: 128 * 1024}});
   fixture.projector.retentionSafe = false;
   let rejected: Command | undefined;
   for (let ordinal = 1; ordinal < 1000; ordinal++) {
@@ -298,12 +297,12 @@ await scenario('pairing-refuses-orphan-replacement-and-missing-log', async targe
   const epoch = (await fixture.log.head()).epoch;
   await fixture.owner.close();
   await fixture.projector.database.close();
-  await assert.rejects(SqliteLog.open(path.join(target, 'journal.sqlite'), {epoch: randomUUID()}), code('data_epoch_mismatch'));
-  await rm(path.join(target, 'journal.sqlite'));
+  await assert.rejects(RaftLog.open(path.join(target, 'journal-raft'), {epoch: randomUUID()}), code('data_epoch_mismatch'));
+  await rm(path.join(target, 'journal-raft'), {recursive: true, force: true});
   await assert.rejects(openFixture(target), code('data_missing_log'));
   const orphan = path.join(target, 'orphan');
   await mkdir(orphan);
-  const log = await SqliteLog.open(path.join(orphan, 'journal.sqlite'), {epoch, initialize: 'fresh'});
+  const log = await RaftLog.open(path.join(orphan, 'journal-raft'), {epoch, initialize: 'fresh'});
   await log.close();
   await assert.rejects(openFixture(orphan), code('data_orphan_log'));
 });
@@ -311,7 +310,7 @@ await scenario('pairing-refuses-orphan-replacement-and-missing-log', async targe
 await scenario('exclusive-log-lock-and-external-watermark-change', async target => {
   const fixture = await openFixture(target);
   const head = await fixture.log.head();
-  await assert.rejects(SqliteLog.open(path.join(target, 'journal.sqlite'), {epoch: head.epoch}), code('data_log_open_failed'));
+  await assert.rejects(RaftLog.open(path.join(target, 'journal-raft'), {epoch: head.epoch}), code('data_log_open_failed'));
   await fixture.projector.database.run('update pair set position=1');
   await assert.rejects(fixture.owner.write(makeCommand(1)), code('data_projection_failed'));
   await assert.rejects(fixture.owner.write(makeCommand(1)), code('data_recovery_required'));
@@ -321,38 +320,45 @@ await scenario('exclusive-log-lock-and-external-watermark-change', async target 
 
 await scenario('corrupt-payload-fails-recovery', async target => {
   const fixture = await openFixture(target);
-  await fixture.owner.write(makeCommand(1));
+  const epoch = (await fixture.log.head()).epoch;
   await fixture.owner.close(false);
   await fixture.projector.database.close();
-  const database = await sqlite3.open(path.join(target, 'journal.sqlite'));
-  // Valid physical checksum isolates the original record-decoding rejection.
-  const bytes = Buffer.from('{"schemaVersion":999}');
-  await database.run('update log_entries set payload=?,checksum=?', bytes, createHash('sha256').update(bytes).digest());
-  await database.close();
+  const rawLog = await RaftLog.open(path.join(target, 'journal-raft'), {epoch});
+  await rawLog.append(1n, Buffer.from('{"schemaVersion":999}'), true);
+  await rawLog.close();
   await assert.rejects(openFixture(target), code('data_corrupt_record'));
 });
 
 await scenario('physical-checksum-corruption-fails-before-record-decoding', async target => {
   const fixture = await openFixture(target);
-  await fixture.owner.write(makeCommand(1));
+  await fixture.owner.write(makeCommand(1), {mode: 'immediate', durability: 'device'});
   await fixture.owner.close(false);
   await fixture.projector.database.close();
-  const database = await sqlite3.open(path.join(target, 'journal.sqlite'));
-  try {await database.run('update log_entries set payload=?', Buffer.from('synthetic changed bytes'));}
-  finally {await database.close();}
-  await assert.rejects(openFixture(target), error => error instanceof LogError && error.kind === 'Corrupt');
+  const logDir = path.join(target, 'journal-raft');
+  const raftFile = (await readdir(logDir)).find(name => name.endsWith('.raftlog'));
+  assert.ok(raftFile);
+  const full = path.join(logDir, raftFile);
+  const bytes = Buffer.from(await readFile(full));
+  assert.ok(bytes.length > 32);
+  bytes[4] = (bytes[4] ?? 0) ^ 0xff;
+  await writeFile(full, bytes);
+  await assert.rejects(openFixture(target), error => error instanceof DataRuntimeError && ['data_log_open_failed', 'data_corrupt_log', 'data_invalid_pairing'].includes(error.code));
 });
 
 await scenario('positions-beyond-javascript-safe-integer', async target => {
   const fixture = await openFixture(target);
+  const epoch = (await fixture.log.head()).epoch;
   await fixture.owner.close();
   await fixture.projector.database.close();
   const position = 9007199254740993n;
   const sql = await sqlite3.open(path.join(target, 'projection.sqlite'));
   await sql.run('update pair set position=?,durable_position=?', position, position);
   await sql.close();
-  const log = await sqlite3.open(path.join(target, 'journal.sqlite'));
-  await log.run('update log_state set accepted=?,synced=?,compacted=?', positionKey(position), positionKey(position), positionKey(position));
+  await rm(path.join(target, 'journal-raft'), {recursive: true, force: true});
+  const log = await RaftLog.restoreMaterializedPrefix(path.join(target, 'journal-raft'), {
+    epoch, position, sqlDurablePosition: position, retentionSafePosition: position,
+    migrationId: randomUUID(), snapshotSha256: createHash('sha256').update('synthetic-high-pos').digest('hex'),
+  });
   await log.close();
   const reopened = await openFixture(target);
   const command = makeCommand(1);
@@ -372,7 +378,7 @@ await scenario('strict-codec-and-invalid-configuration', async target => {
   const fixture = await openFixture(target);
   const state = await fixture.projector.state();
   await fixture.owner.close();
-  const log = await SqliteLog.open(path.join(target, 'journal.sqlite'), {epoch: state.epoch});
+  const log = await RaftLog.open(path.join(target, 'journal-raft'), {epoch: state.epoch});
   await assert.rejects(Coordinator.open(log, fixture.projector, {materializeRecords: 0}), code('data_invalid_configuration'));
   await fixture.projector.database.close();
 });

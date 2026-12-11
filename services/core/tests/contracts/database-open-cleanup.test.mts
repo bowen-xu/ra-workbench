@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
 import {Coordinator, DataRuntimeError} from '@research-assistant/data-runtime';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 import {Database} from '../../src/data-interface/database.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {SqlProjector} from '../../src/data-interface/journal.mts';
@@ -16,7 +16,7 @@ async function fixture(t: TestContext) {
   const temporary = fileURLToPath(new URL('../../../../.tmp/', import.meta.url));
   await mkdir(temporary, {recursive: true});
   const directory = await mkdtemp(join(temporary, 'database-open-'));
-  const filename = join(directory, 'data.sqlite'), logPath = join(directory, 'log.sqlite');
+  const filename = join(directory, 'data.sqlite'), logPath = join(directory, 'data-log');
   const sql = await sqlite3.open(filename);
   const connections = [sql];
   // Minimal synthetic projection, not a deployed-schema upgrade fixture.
@@ -24,10 +24,10 @@ async function fixture(t: TestContext) {
     create table data_projection_control(singleton primary key, coalesce_text);
     insert into data_projection_control values(1,0);
     create table fixture_data(value); insert into fixture_data values('原始资料');`);
-  const logs: SqliteLog[] = [];
-  const open = SqliteLog.open;
-  const capture = t.mock.method(SqliteLog, 'open', async (...args: Parameters<typeof open>) => {
-    const log = await open.apply(SqliteLog, args); logs.push(log); return log;
+  const logs: RaftLog[] = [];
+  const open = RaftLog.open;
+  const capture = t.mock.method(RaftLog, 'open', async (...args: Parameters<typeof open>) => {
+    const log = await open.apply(RaftLog, args); logs.push(log); return log;
   });
   t.after(async () => {
     capture.mock.restore();
@@ -88,11 +88,11 @@ test('bootstrap publication failure closes the new log while retaining the prepa
 
 test('a mismatched supplied log is released without changing the original SQL epoch', async t => {
   const item = await fixture(t), {sql, epoch} = await item.seed();
-  const otherPath = join(item.filename, '..', 'other-log.sqlite'), otherEpoch = randomUUID();
-  const locked = await SqliteLog.open(otherPath, {epoch: otherEpoch, initialize: 'fresh'});
+  const otherPath = join(item.filename, '..', 'other-log'), otherEpoch = randomUUID();
+  const locked = await RaftLog.open(otherPath, {epoch: otherEpoch, initialize: 'fresh'});
   await assert.rejects(Database.open(sql, item.logPath, locked), cause => cause instanceof DataError && cause.kind === 'Pair' && /startup log epoch changed/u.test(cause.message));
   assert.equal(sql.open, false);
-  const reopened = await SqliteLog.open(otherPath, {epoch: otherEpoch}); await reopened.close();
+  const reopened = await RaftLog.open(otherPath, {epoch: otherEpoch}); await reopened.close();
   const before = await verifyReopen(item.filename, item.logPath);
   assert.equal(before?.epoch, epoch);
 });
@@ -100,7 +100,7 @@ test('a mismatched supplied log is released without changing the original SQL ep
 for (const stage of ['registration', 'pragma'] as const) {
   test(`${stage} failure releases the consumed SQL connection and prelocked log`, async t => {
     const item = await fixture(t), {sql, epoch} = await item.seed();
-    const locked = await SqliteLog.open(item.logPath, {epoch});
+    const locked = await RaftLog.open(item.logPath, {epoch});
     const original = new Error(`synthetic ${stage} failure`);
     const fail = stage === 'registration'
       ? t.mock.method(sql, 'function', () => {throw original;})
@@ -108,7 +108,7 @@ for (const stage of ['registration', 'pragma'] as const) {
     try {await assert.rejects(Database.open(sql, item.logPath, locked), cause => cause === original);}
     finally {fail.mock.restore();}
     assert.equal(sql.open, false);
-    const reopened = await SqliteLog.open(item.logPath, {epoch}); await reopened.close();
+    const reopened = await RaftLog.open(item.logPath, {epoch}); await reopened.close();
     await verifyReopen(item.filename, item.logPath);
   });
 }
@@ -116,7 +116,7 @@ for (const stage of ['registration', 'pragma'] as const) {
 test('coordinator rejection closes SQL before releasing the supplied log', async t => {
   const item = await fixture(t), {sql, epoch} = await item.seed();
   await sql.exec('update data_runtime_state set materialized_position=1');
-  const locked = await SqliteLog.open(item.logPath, {epoch});
+  const locked = await RaftLog.open(item.logPath, {epoch});
   const close = locked.close.bind(locked), sqlOpenWhenReleased: boolean[] = [];
   const observe = t.mock.method(locked, 'close', async () => {sqlOpenWhenReleased.push(sql.open); await close();});
   try {
@@ -130,7 +130,7 @@ test('coordinator rejection closes SQL before releasing the supplied log', async
 test('unknown SQL close preserves startup diagnostics and retains log exclusion', async t => {
   const item = await fixture(t), {sql, epoch} = await item.seed();
   await sql.exec('update data_runtime_state set materialized_position=1');
-  const locked = await SqliteLog.open(item.logPath, {epoch});
+  const locked = await RaftLog.open(item.logPath, {epoch});
   const original = new Error('synthetic SQL close result unknown');
   const fail = t.mock.method(sql, 'close', async () => {throw original;});
   try {
@@ -145,14 +145,14 @@ test('unknown SQL close preserves startup diagnostics and retains log exclusion'
       return true;
     });
     assert.equal(sql.open, true);
-    await assert.rejects(SqliteLog.open(item.logPath, {epoch}), cause => cause instanceof DataRuntimeError && cause.underlyingCode === 'SQLITE_BUSY');
+    await assert.rejects(RaftLog.open(item.logPath, {epoch}), cause => cause instanceof DataRuntimeError && cause.code === 'data_log_open_failed');
   } finally {fail.mock.restore();}
 });
 
 test('pair rejection and log close failure retain both original causes after SQL closure', async t => {
   const item = await fixture(t), {sql, epoch} = await item.seed();
   await sql.exec('update data_projection_control set coalesce_text=1');
-  const locked = await SqliteLog.open(item.logPath, {epoch});
+  const locked = await RaftLog.open(item.logPath, {epoch});
   const original = new Error('synthetic log close result unknown');
   const fail = t.mock.method(locked, 'close', async () => {throw original;});
   try {
@@ -166,29 +166,29 @@ test('pair rejection and log close failure retain both original causes after SQL
       return true;
     });
     assert.equal(sql.open, false);
-    await assert.rejects(SqliteLog.open(item.logPath, {epoch}), cause => cause instanceof DataRuntimeError && cause.underlyingCode === 'SQLITE_BUSY');
+    await assert.rejects(RaftLog.open(item.logPath, {epoch}), cause => cause instanceof DataRuntimeError && cause.code === 'data_log_open_failed');
   } finally {fail.mock.restore();}
 });
 
 for (const ownership of ['coordinator', 'caller'] as const) {
   test(`coordinator startup failure honors ${ownership} cleanup ownership`, async t => {
     const item = await fixture(t), {sql, epoch} = await item.seed();
-    const log = await SqliteLog.open(item.logPath, {epoch});
+    const log = await RaftLog.open(item.logPath, {epoch});
     const projector = new SqlProjector(new AsyncMutex(sql));
     const original = new Error('synthetic projector state read failure');
     t.mock.method(projector, 'state', async () => {throw original;});
     await assert.rejects(Coordinator.openObserved(log, projector, {}, undefined, ownership), cause => cause === original);
     if (ownership === 'caller') {
-      await assert.rejects(SqliteLog.open(item.logPath, {epoch}), cause => cause instanceof DataRuntimeError && cause.underlyingCode === 'SQLITE_BUSY');
+      await assert.rejects(RaftLog.open(item.logPath, {epoch}), cause => cause instanceof DataRuntimeError && cause.code === 'data_log_open_failed');
       await sql.close(); await log.close();
     }
-    const reopened = await SqliteLog.open(item.logPath, {epoch}); await reopened.close();
+    const reopened = await RaftLog.open(item.logPath, {epoch}); await reopened.close();
   });
 }
 
 test('default coordinator cleanup retains both initialization and log close failure', async t => {
   const item = await fixture(t), {sql, epoch} = await item.seed();
-  const log = await SqliteLog.open(item.logPath, {epoch});
+  const log = await RaftLog.open(item.logPath, {epoch});
   const projector = new SqlProjector(new AsyncMutex(sql));
   const original = new Error('synthetic projector state read failure'), cleanup = new Error('synthetic log close failure');
   t.mock.method(projector, 'state', async () => {throw original;});
@@ -200,6 +200,6 @@ test('default coordinator cleanup retains both initialization and log close fail
       assert.deepEqual(cause.cause.errors, [original, cleanup]);
       return true;
     });
-    await assert.rejects(SqliteLog.open(item.logPath, {epoch}), cause => cause instanceof DataRuntimeError && cause.underlyingCode === 'SQLITE_BUSY');
+    await assert.rejects(RaftLog.open(item.logPath, {epoch}), cause => cause instanceof DataRuntimeError && cause.code === 'data_log_open_failed');
   } finally {fail.mock.restore();}
 });

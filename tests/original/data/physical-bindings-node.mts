@@ -1,15 +1,15 @@
 /**
  * Node owner for the paired migration fixtures.
  *
- * The production pair is the TypeScript `SqliteLog`; this adapter deliberately
+ * The production pair is the TypeScript `RaftLog`; this adapter deliberately
  * exposes only that public owner for upgrade/backup tests.  The old raw
  * engine's injected filesystem and protobuf tests remain a separate gate and
  * are not represented by a fake implementation here.
  */
 import {randomUUID} from 'node:crypto';
-import {stat} from 'node:fs/promises';
+import {readdir, stat} from 'node:fs/promises';
 import path from 'node:path';
-import {SqliteLog} from '../../../packages/data-runtime/src/sqlite-log.mts';
+import {RaftLog} from '../../../packages/data-runtime/src/raft-log.mts';
 import {LogIoCounters} from '../../../packages/data-runtime/src/io-counters.mts';
 import {LogError} from '../../../packages/data-runtime/src/error.mts';
 import type {LogConfig} from '../../../packages/data-runtime/src/config.mts';
@@ -20,7 +20,7 @@ import type {OriginalPhysicalBindings, OriginalPhysicalLog} from './physical-typ
 import {NativeFileSystem} from '../../contracts/data-runtime-native-filesystem.mts';
 import {ProbePanic} from './physical-types.mts';
 
-type NodeLog = SqliteLog;
+type NodeLog = RaftLog;
 
 function unsupported(operation: string): Error {
   return new Error(`PHYSICAL_BINDINGS_NODE_UNSUPPORTED: ${operation}`);
@@ -42,13 +42,14 @@ async function exists(value: string): Promise<boolean> {
   }
 }
 
-/** `.raft` is the retained compatibility spelling for the paired journal. */
-async function physicalFile(requested: string): Promise<string> {
-  if (requested.endsWith('.raft')) {
-    const candidate = requested.slice(0, -'.raft'.length) + '.journal.sqlite';
-    if (await exists(candidate)) return candidate;
+async function directoryHasFiles(value: string): Promise<boolean> {
+  try {
+    const info = await stat(value);
+    return info.isDirectory() && (await readdir(value)).length > 0;
+  } catch (cause) {
+    if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') return false;
+    throw cause;
   }
-  return await isDirectory(requested) ? path.join(requested, 'data-log.sqlite') : requested;
 }
 
 class NodePhysicalLog implements OriginalPhysicalLog {
@@ -285,15 +286,14 @@ class RawPhysicalLog implements OriginalPhysicalLog {
 }
 
 async function open(requested: string, epoch: string | null): Promise<NodePhysicalLog> {
-  if (await isDirectory(requested)) {
+  if (await isDirectory(requested) && await exists(path.join(requested, 'log.bin'))) {
     const fs = new NativeFileSystem(); const config = {path: requested, targetFileBytes: 4n * 1024n * 1024n, purgeThresholdBytes: 4n * 1024n * 1024n,
       rewriteThresholdBytes: 4n * 1024n * 1024n, maxManagedFileBytes: 256n * 1024n * 1024n, maintenanceReserveBytes: 16n * 1024n * 1024n} as unknown as LogConfig;
     return await RawPhysicalLog.open(fs, path.join(requested, 'log.bin'), epoch, new LogIoCounters(), config) as unknown as NodePhysicalLog;
   }
-  const filename = await physicalFile(requested);
   const identity = epoch ?? randomUUID();
-  const initialize = await exists(filename) ? undefined : 'fresh' as const;
-  return new NodePhysicalLog(await SqliteLog.open(filename, {epoch: identity, ...(initialize === undefined ? {} : {initialize})}));
+  const initialize = await directoryHasFiles(requested) ? undefined : 'fresh' as const;
+  return new NodePhysicalLog(await RaftLog.open(requested, {epoch: identity, ...(initialize === undefined ? {} : {initialize})}));
 }
 
 export const originalPhysicalBindings: OriginalPhysicalBindings = {

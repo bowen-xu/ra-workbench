@@ -13,7 +13,7 @@ import type {Connection} from '../../services/core/src/storage/connection.mts';
 const root=fileURLToPath(new URL('../../.tmp/stages-3/original-rename/',import.meta.url));await mkdir(root,{recursive:true});
 export class RenameFixture {
  private constructor(readonly directory:string,readonly sql:Connection,readonly db:Database,readonly command:RenameConversation){}
- static async open(directory:string,command:RenameConversation){const sql=await openFixtureConnection(path.join(directory,'rename.sqlite3'));sql.configure('integerMode','mixed');await migrate(sql);return new RenameFixture(directory,sql,await Database.open(sql,path.join(directory,'data-log.sqlite')),command);}
+ static async open(directory:string,command:RenameConversation){const sql=await openFixtureConnection(path.join(directory,'rename.sqlite3'));sql.configure('integerMode','mixed');await migrate(sql);return new RenameFixture(directory,sql,await Database.open(sql,path.join(directory,'data-log')),command);}
  static async create(){const command:RenameConversation={operation_id:randomUUID(),id:randomUUID(),expected_title:'A',title:'B'};const value=await RenameFixture.open(await mkdtemp(path.join(root,'case-')),command);await value.db.withGuard(guard=>guard.raw.run("insert into agent_conversations(id,title) values(?1,'A')",command.id));return value;}
  async close(){await this.db.owner?.close(false);await this.sql.close();}
  async reopen(){await this.close();return RenameFixture.open(this.directory,this.command);}

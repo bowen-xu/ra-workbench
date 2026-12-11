@@ -7,4 +7,4 @@ import type {CancelPreviewIntent} from '../../services/core/src/data-interface/s
 import {Database} from '../../services/core/src/data-interface/database.mts';
 import type {CompactionFixture} from './data-migration-original-compaction-fixture.mts';
 export async function cancellation(f:CompactionFixture,command:PrepareIntent):Promise<CancelPreviewIntent>{return {conversationId:f.conversation,manuscriptId:f.manuscript,requestId:randomUUID(),expectedQueueRevision:(await f.q()).revision(),inputId:f.input,previewRequestId:command.requestId};}
-export async function coldCompactionDatabase(f:CompactionFixture){await f.close();const sql=await sqlite3.open(f.file),db=await Database.open(sql,path.join(f.root,'data-log.sqlite'));return {sql,db,async close(){await db.owner!.close(false);await sql.close();}};}
+export async function coldCompactionDatabase(f:CompactionFixture){await f.close();const sql=await sqlite3.open(f.file),db=await Database.open(sql,path.join(f.root,'data-log'));return {sql,db,async close(){await db.owner!.close(false);await sql.close();}};}

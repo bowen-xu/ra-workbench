@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {mkdir, stat} from 'node:fs/promises';
+import {mkdir, readdir, stat} from 'node:fs/promises';
 import path from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
 import {Coordinator} from '../../packages/data-runtime/src/coordinator.mts';
 import {DataRuntimeError} from '../../packages/data-runtime/src/contracts.mts';
 import type {Accepted, Admission, CoordinatorConfig, OperationReceipt, Projector, ReadFence, ReclaimFence} from '../../packages/data-runtime/src/contracts.mts';
-import {SqliteLog} from '../../packages/data-runtime/src/sqlite-log.mts';
-import type {SqliteLogOptions} from '../../packages/data-runtime/src/sqlite-log.mts';
+import {RaftLog} from '../../packages/data-runtime/src/raft-log.mts';
+import type {RaftLogOptions} from '../../packages/data-runtime/src/raft-log.mts';
 
 type Connection = Awaited<ReturnType<typeof sqlite3.open>>;
 export interface Command {
@@ -126,16 +126,16 @@ export class SyntheticProjector implements Projector<Command, Result> {
 }
 
 export async function openFixture(directory: string, options: {
-  log?: Omit<SqliteLogOptions, 'epoch' | 'initialize'>;
+  log?: Omit<RaftLogOptions, 'epoch' | 'initialize'>;
   coordinator?: Partial<CoordinatorConfig>;
   bootstrapFault?: 'afterPreparing' | 'afterLog';
   bootstrapHook?: (phase: 'afterPreparing' | 'afterLog') => Promise<void>;
-} = {}): Promise<{owner: Coordinator<Command, Result>; projector: SyntheticProjector; log: SqliteLog}> {
+} = {}): Promise<{owner: Coordinator<Command, Result>; projector: SyntheticProjector; log: RaftLog}> {
   await mkdir(directory, {recursive: true});
   const sqlFile = path.join(directory, 'projection.sqlite');
-  const logFile = path.join(directory, 'journal.sqlite');
+  const logFile = path.join(directory, 'journal-raft');
   const sqlExists = await exists(sqlFile);
-  const logExists = await exists(logFile);
+  const logExists = await directoryHasFiles(logFile);
   if (!sqlExists && logExists) throw new DataRuntimeError('data_orphan_log');
   const database = await sqlite3.open(sqlFile);
   database.configure('integerMode', 'mixed');
@@ -159,7 +159,7 @@ export async function openFixture(directory: string, options: {
     if (options.bootstrapFault === 'afterPreparing') throw new Error('synthetic bootstrap stop');
     const preparing = pair.bootstrap === 'preparing' && pair.position === 0;
     if (!preparing && pair.bootstrap !== 'ready') throw new DataRuntimeError('data_invalid_pairing');
-    const log = await SqliteLog.open(logFile, {...options.log, epoch: pair.epoch,
+    const log = await RaftLog.open(logFile, {...options.log, epoch: pair.epoch,
       ...(preparing ? {initialize: 'preparing' as const} : {})});
     try {
       await options.bootstrapHook?.('afterLog');
@@ -185,6 +185,17 @@ export function makeCommand(ordinal: number, text = '合成🙂\u0000fragment', 
 
 async function exists(filename: string): Promise<boolean> {
   try {await stat(filename); return true;} catch (cause) {
+    if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') return false;
+    throw cause;
+  }
+}
+
+async function directoryHasFiles(directory: string): Promise<boolean> {
+  try {
+    const info = await stat(directory);
+    if (!info.isDirectory()) return true;
+    return (await readdir(directory)).length > 0;
+  } catch (cause) {
     if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') return false;
     throw cause;
   }

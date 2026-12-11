@@ -10,6 +10,7 @@ artifacts/
 .cache/
 .tmp/
 apps/desktop/docling-daemon/target/
+packages/data-runtime/native/target/
 apps/web/src/.generated/
 *.tsbuildinfo
 *.log

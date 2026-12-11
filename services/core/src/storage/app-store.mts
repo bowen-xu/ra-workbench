@@ -30,11 +30,11 @@ import {AsyncMutex, AsyncRwLock} from './synchronization.mts';
 import {AppStorePorts} from './ports.mts';
 import type {AiTaskProviders, AppStorePaths, AppStoreSources, ContextSourceProviders, PluginToolSource, SessionKindProviders} from './ports.mts';
 import type {Connection} from './connection.mts';
-import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import type {RaftLog} from '@research-assistant/data-runtime/raft';
+import {logHasFiles} from '../data-interface/bootstrap.mts';
 import {registerProjectionFunctions} from '../notes/projection-functions.mts';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PdfObjectStore} from '../content/pdf-objects.mts';
-import {Account} from '@research-assistant/data-runtime';
 import {runCpuTask, type CpuTask} from '@research-assistant/node-runtime/cpu-worker';
 import {openDataEnvironment, type DataEnvironmentLease} from '../migration/data-environment.mts';
 import {hasPendingPluginMigrations, migratePluginData, type PluginSchemaStatus} from '../plugin-data/migrations.mts';
@@ -113,14 +113,7 @@ export class AppStore {
     try {for (const directory of directories) await mkdir(directory, {recursive: true});}
     catch (cause) {throw new StorageError('CreateDirectory', '', cause);}
     const databasePath = path.join(paths.dataDirectory, 'research-assistant.sqlite3');
-    const logPath = path.join(paths.dataDirectory, 'data-log.sqlite');
-    // Bound only the rolling data log (256 MiB, matching v0.7.6); the primary
-    // user SQLite database is never artificially capped by log quota.
-    const logExtentAccount = await Account.inventoryFiles(
-      [logPath, logPath + '-wal', logPath + '-shm'],
-      256n * 1024n * 1024n,
-      16n * 1024n * 1024n,
-    );
+    const logPath = path.join(paths.dataDirectory, 'data-log');
     const exists = async (filename: string): Promise<boolean> => {
       try {await stat(filename); return true;} catch (cause) {
         if (typeof cause === 'object' && cause !== null && 'code' in cause && cause.code === 'ENOENT') return false;
@@ -128,16 +121,16 @@ export class AppStore {
       }
     };
     const databaseExisted = await exists(databasePath);
-    if (!databaseExisted && await exists(logPath)) throw new DataError('Pair', 'SQL database missing beside existing log');
+    if (!databaseExisted && await logHasFiles(logPath)) throw new DataError('Pair', 'SQL database missing beside existing log');
     const connection: Connection = ports.sqlConnectionFactory === undefined
       ? await sqlite3.open(databasePath) : await ports.sqlConnectionFactory(databasePath);
-    let startupLog: SqliteLog | undefined, database: Database | undefined;
+    let startupLog: RaftLog | undefined, database: Database | undefined;
     try {
       connection.configure('integerMode', 'mixed');
       registerProjectionFunctions(connection, projectionRuntime);
-      startupLog = await Database.lockExistingPair(connection, logPath, logExtentAccount);
+      startupLog = await Database.lockExistingPair(connection, logPath);
       const coreBackup = databaseExisted ? await backupBeforePendingMigrationsLocked(connection, path.join(paths.dataDirectory, 'backups'), startupLog) : undefined;
-      const prepared = await prepare(connection, logPath, startupLog, logExtentAccount);
+      const prepared = await prepare(connection, logPath, startupLog);
       startupLog = prepared.log ?? startupLog;
       await migrateWithRecoverySources(prepared.connection, {
         ...(ports.startupRecoveryHook === undefined ? {} : {startupRecoveryHook: ports.startupRecoveryHook}),
@@ -147,7 +140,7 @@ export class AppStore {
         await backupBeforePluginMigrationsLocked(prepared.connection, path.join(paths.dataDirectory, 'backups'), startupLog, 'plugins');
       const pluginSchemas = await migratePluginData(prepared.connection, plugins);
       registerDeleteListeners(prepared.connection, plugins, pluginSchemas);
-      database = await Database.open(prepared.connection, logPath, prepared.log, undefined, logExtentAccount);
+      database = await Database.open(prepared.connection, logPath, prepared.log);
       return new AppStore(paths, ports, {connection: database, pluginSchemas, pluginDataSelection, contentIo: new AsyncRwLock(), retained: new Set(),
         publicationIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment});
     } catch (cause) {

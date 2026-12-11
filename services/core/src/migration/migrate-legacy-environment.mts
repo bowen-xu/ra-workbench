@@ -1,7 +1,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 import {acquireEnvironmentLease} from './environment-lease.mts';
 import {atomicJson, copyVerifiedFile, hashFile, readJson} from './files.mts';
 import {identity, MigrationError} from './contracts.mts';
@@ -95,7 +95,7 @@ export async function migrateLegacyEnvironment(options: {
       await applyEnvironmentMigration(sql, manifest, generation);
       await checkpoint('sql-ready');
     }
-    const log = await SqliteLog.restoreMaterializedPrefix(path.join(destination, 'data-log.sqlite'), {
+    const log = await RaftLog.restoreMaterializedPrefix(path.join(destination, 'data-log'), {
       epoch: manifest.epoch, position: BigInt(manifest.accepted), sqlDurablePosition: BigInt(manifest.materialized),
       retentionSafePosition: BigInt(manifest.accepted), migrationId, snapshotSha256: manifest.snapshot.sha256,
     });

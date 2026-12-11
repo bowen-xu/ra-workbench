@@ -36,8 +36,7 @@ import {executeSql, sqlOperationStatus} from './sql-immediate/kernel.mts';
 import * as receipts from './sql-immediate/receipts.mts';
 import {Coordinator} from '@research-assistant/data-runtime';
 import type {AdmissionGuard, CodecCounters, ReadFence, WriteOptions, WriteReceipt} from '@research-assistant/data-runtime';
-import type {SqliteLog} from '@research-assistant/data-runtime/sqlite';
-import type {Account} from '@research-assistant/data-runtime';
+import type {RaftLog} from '@research-assistant/data-runtime/raft';
 import {AsyncMutex} from '../storage/synchronization.mts';
 import type {Connection} from '../storage/connection.mts';
 import {DataError} from './error.mts';
@@ -72,13 +71,13 @@ export class Database implements AsyncDisposable {
   private shared = false;
   private closeTask: Promise<void> | undefined;
   private constructor(readonly raw: AsyncMutex<Connection>, readonly owner: Coordinator<JournalCommand, bigint> | undefined) {}
-  static async open(connection: Connection, filename: string, locked?: SqliteLog, counters?: CodecCounters, extentAccount?: Account): Promise<Database> {
+  static async open(connection: Connection, filename: string, locked?: RaftLog, counters?: CodecCounters): Promise<Database> {
     // This factory consumes SQL and any prelocked log, including setup failures.
     let log = locked;
     try {
       register(connection); await connection.exec('pragma synchronous=full;');
       const raw = new AsyncMutex(connection);
-      log = await bootstrap.openPair(connection, filename, acquired => {log = acquired;}, locked, extentAccount === undefined ? {} : {extentAccount});
+      log = await bootstrap.openPair(connection, filename, acquired => {log = acquired;}, locked);
       let owner: Coordinator<JournalCommand, bigint>;
       try {owner = await Coordinator.openObserved(log, new SqlProjector(raw), {}, counters, 'caller');}
       catch (cause) {throw new DataError('Admission', String(cause), cause);}
@@ -101,19 +100,19 @@ export class Database implements AsyncDisposable {
     }
   }
   /** Compatibility spelling retained by the original paired-backup tests. */
-  static openWithLog(connection: Connection, filename: string, locked: SqliteLog): Promise<Database> {
+  static openWithLog(connection: Connection, filename: string, locked: RaftLog): Promise<Database> {
     return Database.open(connection, filename, locked);
   }
   static forCompatibilityFixture(connection: Connection): Database {return new Database(new AsyncMutex(connection), undefined);}
-  static lockExistingPair(connection: Connection, filename: string, extentAccount?: Account): Promise<SqliteLog | undefined> {return bootstrap.lockExistingPair(connection, filename, extentAccount);}
+  static lockExistingPair(connection: Connection, filename: string): Promise<RaftLog | undefined> {return bootstrap.lockExistingPair(connection, filename);}
   share(): SharedDatabase {this.shared = true; return this;}
-  static async prepareSchemaMigration(connection: Connection, filename: string, locked: SqliteLog, extentAccount?: Account): Promise<{connection: Connection; log: SqliteLog}> {
-    const database = await Database.open(connection, filename, locked, undefined, extentAccount);
+  static async prepareSchemaMigration(connection: Connection, filename: string, locked: RaftLog): Promise<{connection: Connection; log: RaftLog}> {
+    const database = await Database.open(connection, filename, locked);
     if (database.shared) throw new DataError('Pair', 'startup database was shared before migration');
     if (!database.owner) throw new DataError('Unavailable');
     const {log} = await database.owner.shutdownIntoParts();
     if (database.shared) throw new DataError('Pair', 'startup SQL handle was shared before migration');
-    return {connection, log: log as SqliteLog};
+    return {connection, log: log as RaftLog};
   }
   async lock(): Promise<DatabaseGuard> {
     if (this.closeTask !== undefined) throw new DataError('Unavailable');

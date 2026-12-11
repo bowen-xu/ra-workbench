@@ -16,15 +16,15 @@ await writeFile(path.join(consumer, 'package.json'), JSON.stringify({name: 'data
 await run('pnpm', ['install', '--ignore-workspace', '--offline', '--ignore-scripts', '--lockfile=false'], consumer);
 await writeFile(path.join(consumer, 'consumer.mts'), `import {Coordinator, CodecCounters, DataRuntimeError} from '@research-assistant/data-runtime';
 import type {DurableLog, Projector, InspectionSnapshot, AdmissionGuard} from '@research-assistant/data-runtime';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
-import type {MaterializedPrefixProof} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
+import type {MaterializedPrefixProof} from '@research-assistant/data-runtime/raft';
 import {randomUUID} from 'node:crypto';
 import {createHash} from 'node:crypto';
 const epoch = randomUUID();
 const proof: MaterializedPrefixProof = {epoch, migrationId: randomUUID(), position: 9007199254740993n,
   sqlDurablePosition: 9007199254740993n, retentionSafePosition: 9007199254740993n,
   snapshotSha256: createHash('sha256').update('public-consumer-synthetic').digest('hex')};
-const log: DurableLog = await SqliteLog.restoreMaterializedPrefix('./consumer.sqlite', proof);
+const log: DurableLog = await RaftLog.restoreMaterializedPrefix('./consumer-raft', proof);
 if ((await log.head()).position !== proof.position) throw new Error('EXTERNAL_EXACT_INT64_FAILED');
 await log.close();
 if (typeof Coordinator.openObserved !== 'function' || new CodecCounters().snapshot().recordDecodes !== 0n

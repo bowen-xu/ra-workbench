@@ -15,7 +15,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {randomUUID} from 'node:crypto';
 import sqlite3 from '@appthreat/sqlite3';
 import {JournalCommand} from '../../src/data-interface/journal/command.mts';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 
 async function closeStore(store: AppStore): Promise<void> {
   await store.sharedAgentConnection().close();
@@ -90,7 +90,7 @@ test('production AppStore consumes the published data environment generation', a
     const state = await target.query(sql => sql.get('select epoch from data_runtime_state where singleton=1'));
     const epoch = String(state?.epoch), snapshotSha256 = 'a'.repeat(64);
     await target.sharedAgentConnection().close(); target = undefined;
-    const log = await SqliteLog.restoreMaterializedPrefix(path.join(generation, 'data-log.sqlite'), {epoch, position: 0n, sqlDurablePosition: 0n, retentionSafePosition: 0n, migrationId, snapshotSha256});
+    const log = await RaftLog.restoreMaterializedPrefix(path.join(generation, 'data-log'), {epoch, position: 0n, sqlDurablePosition: 0n, retentionSafePosition: 0n, migrationId, snapshotSha256});
     await log.close();
     const environmentDatabase = await sqlite3.open(path.join(generation, 'research-assistant.sqlite3'));
     try {await environmentDatabase.run('insert into data_runtime_environments values(1,1,1,?1,?2,234,0,?3,?4,\'active\')', migrationId, epoch, snapshotSha256, `generations/${migrationId}`);}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import koffi from 'koffi';
-import {SqliteLog} from '../../packages/data-runtime/src/sqlite-log.mts';
+import {RaftLog} from '../../packages/data-runtime/src/raft-log.mts';
 import {SharedQuota, SharedQuotaError} from '../../packages/data-runtime/src/shared-quota.mts';
 
 const [mode, filename, epoch] = process.argv.slice(2);
@@ -24,8 +25,9 @@ if (mode === 'shared-log') {
   const quota = await SharedQuota.open({filename: ledger, hardLimitBytes: BigInt(hard), maintenanceReserveBytes: 0n});
   let code: string | null = null;
   try {
-    const log = await SqliteLog.open(logFilename, {epoch: logEpoch, initialize: 'fresh', sharedQuota: quota});
-    try { await log.append(1n, Buffer.alloc(payloadBytes, 0x61), false); }
+    const log = await RaftLog.open(logFilename, {epoch: logEpoch, initialize: 'fresh', sharedQuota: quota,
+      targetFileBytes: 64 * 1024, purgeThresholdBytes: 64 * 1024, rewriteThresholdBytes: 64 * 1024, maintenanceReserveBytes: 128 * 1024});
+    try { await log.append(1n, randomBytes(payloadBytes), false); }
     catch (error) { code = error && typeof error === 'object' && 'code' in error ? String(error.code) : null; }
     finally { await log.close(); }
   } catch (error) { code = error && typeof error === 'object' && 'code' in error ? String(error.code) : null; }
@@ -37,7 +39,7 @@ assert.ok((mode === 'owner' || mode === 'device') && filename && epoch);
 
 if (mode === 'owner') {
   try {
-    const log = await SqliteLog.open(filename, {epoch});
+    const log = await RaftLog.open(filename, {epoch});
     await log.close();
     console.log(JSON.stringify({opened: true}));
   } catch (error) {
@@ -52,12 +54,12 @@ if (mode === 'owner') {
   const set = system.func('setrlimit', 'int', ['int', koffi.pointer(Limit)]);
   const original: {current: number | bigint; maximum: number | bigint} = {current: 0, maximum: 0};
   assert.equal(get(1, original), 0);
-  const log = await SqliteLog.open(filename, {epoch});
+  const log = await RaftLog.open(filename, {epoch});
   let code: unknown;
   try {
     assert.equal(set(1, {current: 16384n, maximum: original.maximum}), 0);
     try {
-      await log.append(1n, Buffer.alloc(262144, 0x61), true);
+      await log.append(1n, randomBytes(262144), true);
     } catch (error) {
       code = error && typeof error === 'object' && 'code' in error ? error.code : null;
     }
@@ -65,7 +67,7 @@ if (mode === 'owner') {
     assert.equal(set(1, original), 0);
     await log.close();
   }
-  const reopened = await SqliteLog.open(filename, {epoch});
+  const reopened = await RaftLog.open(filename, {epoch});
   try {
     console.log(JSON.stringify({code, position: (await reopened.head()).position.toString()}));
   } finally {

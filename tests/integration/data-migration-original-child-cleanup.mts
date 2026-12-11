@@ -14,7 +14,7 @@ import {uuidV5,rawUuidBytes} from '../../services/core/src/data-interface/operat
 import {migrate} from '../../services/core/src/storage/testing-migrations.mts';
 const root=fileURLToPath(new URL('../../.tmp/stages-3/original-child-cleanup/',import.meta.url));await mkdir(root,{recursive:true});
 function intent(child: string,request: string,watermark: bigint){return new ChildCleanupIntent(request,{operation_id:uuidV5(child,Buffer.concat([Buffer.from('agent.child.cleanup.archive:v1:'),rawUuidBytes(request)])),id:child,archived:true,expected_watermark:watermark});}
-async function fixture(){const dir=await mkdtemp(path.join(root,'case-'));const filename=path.join(dir,'cleanup.sqlite3');const log=path.join(dir,'data-log.sqlite');const sql=await openFixtureConnection(filename);await migrate(sql);return {dir,filename,log,sql,db:await Database.open(sql,log)};}
+async function fixture(){const dir=await mkdtemp(path.join(root,'case-'));const filename=path.join(dir,'cleanup.sqlite3');const log=path.join(dir,'data-log');const sql=await openFixtureConnection(filename);await migrate(sql);return {dir,filename,log,sql,db:await Database.open(sql,log)};}
 async function close(value: Awaited<ReturnType<typeof fixture>>){await value.db.owner?.close(false);await value.sql.close();}
 test('prepared_intent_is_atomic_idempotent_and_bound_to_epoch',async()=>{
  const value=await fixture();const child=randomUUID();const request=randomUUID();const original=intent(child,request,0n);const receipt=await value.db.prepareChildCleanup(original);assert.equal(receipt.replayed,false);

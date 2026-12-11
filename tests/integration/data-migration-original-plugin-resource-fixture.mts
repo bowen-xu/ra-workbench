@@ -21,7 +21,7 @@ async function directory(){return mkdtemp(path.join(root,'case-'));}
 export class DatabaseFixture {
  private constructor(readonly directory: string,readonly sql: Connection,readonly db: Database){}
  static async create(): Promise<DatabaseFixture>{const dir=await directory();const value=await DatabaseFixture.open(dir);await value.db.withGuard(guard=>guard.raw.run("insert into concepts(id,label,explanation,created_at,updated_at) values('concept','Synthetic concept','','now','now')"));return value;}
- static async open(dir: string): Promise<DatabaseFixture>{const sql=await sqlite3.open(path.join(dir,'fixture.sqlite3'));await migrate(sql);return new DatabaseFixture(dir,sql,await Database.open(sql,path.join(dir,'data-log.sqlite')));}
+ static async open(dir: string): Promise<DatabaseFixture>{const sql=await sqlite3.open(path.join(dir,'fixture.sqlite3'));await migrate(sql);return new DatabaseFixture(dir,sql,await Database.open(sql,path.join(dir,'data-log')));}
  async reopen(): Promise<DatabaseFixture>{await this.close();return DatabaseFixture.open(this.directory);}
  async close(): Promise<void>{await this.db.owner?.close(false);await this.sql.close();}
 }

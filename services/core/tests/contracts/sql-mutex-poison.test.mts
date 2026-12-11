@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import path from 'node:path';
 import {DataRuntimeError} from '@research-assistant/data-runtime';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 import {AsyncMutex, MutexPoisonedError, MutexUnwind} from '../../src/storage/synchronization.mts';
 import {AuthorizeRollback, SqlImmediateFailure} from '../../src/data-interface/sql-immediate/types.mts';
 import {executeSql} from '../../src/data-interface/sql-immediate/kernel.mts';
@@ -155,7 +155,7 @@ test('unknown physical close after poison retains log exclusion and both origina
       assert.ok(failures[1] instanceof DataError && failures[1].kind === 'Sql' && failures[1].cause === original);
       return true;
     });
-    await assert.rejects(SqliteLog.open(logfile, {epoch: before.accepted.epoch}), cause => cause instanceof DataRuntimeError && cause.code === 'data_log_open_failed');
+    await assert.rejects(RaftLog.open(logfile, {epoch: before.accepted.epoch}), cause => cause instanceof DataRuntimeError && cause.code === 'data_log_open_failed');
     await assert.rejects(database.raw.acquire(), poisoned);
   } finally {close.mock.restore();}
 });

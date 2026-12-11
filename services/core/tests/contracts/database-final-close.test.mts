@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {test, type TestContext} from 'node:test';
 import sqlite3 from '@appthreat/sqlite3';
 import {DataRuntimeError} from '@research-assistant/data-runtime';
-import {SqliteLog} from '@research-assistant/data-runtime/sqlite';
+import {RaftLog} from '@research-assistant/data-runtime/raft';
 import {Database, type DatabaseGuard} from '../../src/data-interface/database.mts';
 import {DataError} from '../../src/data-interface/error.mts';
 import {confirmAppQuit, type QuitOwners, type QuitPlatform} from '../../src/app/desktop-lifecycle.mts';
@@ -14,7 +14,7 @@ async function fixture(t: TestContext, paired = true) {
   const temporary = fileURLToPath(new URL('../../../../.tmp/', import.meta.url));
   await mkdir(temporary, {recursive: true});
   const directory = await mkdtemp(join(temporary, 'database-close-'));
-  const filename = join(directory, 'data.sqlite'), log = join(directory, 'log.sqlite');
+  const filename = join(directory, 'data.sqlite'), log = join(directory, 'data-log');
   const sql = await sqlite3.open(filename);
   // Synthetic coordinator projection, not an original schema upgrade fixture.
   await sql.exec(`create table data_runtime_state(singleton primary key, schema_version, epoch, materialized_position, bootstrap_state);
@@ -94,7 +94,7 @@ test('recovery failure remains visible while known SQL closure releases the old 
   await assert.rejects(database.lock(), unavailable);
   await assert.rejects(sql.get('select 1'), /closed|misuse/iu);
   assert.ok(typeof epoch === 'string');
-  const reopenedLog = await SqliteLog.open(log, {epoch});
+  const reopenedLog = await RaftLog.open(log, {epoch});
   await reopenedLog.close();
 });
 
@@ -110,7 +110,7 @@ test('unknown SQL closure retains log exclusion and the exact original close fai
     assert.equal(database.close(), closing);
     assert.equal(close.mock.callCount(), 1);
     await assert.rejects(database.lock(), unavailable);
-    await assert.rejects(SqliteLog.open(log, {epoch}), cause => cause instanceof Error && 'code' in cause && cause.code === 'data_log_open_failed');
+    await assert.rejects(RaftLog.open(log, {epoch}), cause => cause instanceof Error && 'code' in cause && cause.code === 'data_log_open_failed');
   } finally {close.mock.restore();}
 });
 
@@ -146,7 +146,7 @@ test('log close failure retains the original cause and prevents another log owne
     assert.equal(database.close(), closing);
     assert.equal(close.mock.callCount(), 1);
     await assert.rejects(sql.get('select 1'), /closed|misuse/iu);
-    await assert.rejects(SqliteLog.open(log, {epoch}), cause => cause instanceof Error && 'code' in cause && cause.code === 'data_log_open_failed');
+    await assert.rejects(RaftLog.open(log, {epoch}), cause => cause instanceof Error && 'code' in cause && cause.code === 'data_log_open_failed');
   } finally {close.mock.restore();}
 });
 
@@ -202,7 +202,7 @@ test('recovery-required data drain closes confirmed handles and permits safe pro
   await confirmAppQuit(platform, owners);
   assert.equal(order.includes('exit'), true);
   await assert.rejects(sql.get('select 1'), /closed|misuse/iu);
-  const reopened = await SqliteLog.open(log, {epoch});
+  const reopened = await RaftLog.open(log, {epoch});
   await reopened.close();
 });
 
@@ -230,7 +230,7 @@ test('projection IO failure after confirmed pair close still permits safe proces
     assert.deepEqual(reports, ['数据库关闭时遇到可恢复的 SQLite I/O 错误；应用将退出并在下次启动时检查和恢复。']);
     assert.equal(shutdown.mock.callCount(), 1);
     await assert.rejects(sql.get('select 1'), /closed|misuse/iu);
-    const reopened = await SqliteLog.open(log, {epoch});
+    const reopened = await RaftLog.open(log, {epoch});
     await reopened.close();
   } finally {shutdown.mock.restore();}
 });

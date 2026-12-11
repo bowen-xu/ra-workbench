@@ -23,12 +23,12 @@ export async function factory(root:string):Promise<AppStore>{
 export async function sql207(file:string):Promise<Connection>{const sql=await sqlite3.open(file),projection=await openNoteProjectionRuntime();try{await migrateThrough(sql,207,projection);await backfillMigrationChecksums(sql);await sql.exec('pragma journal_mode=wal');return sql;}finally{projection.close();}}
 export class Deployed{
  constructor(readonly root:string,readonly id:string,readonly oldItem:string,readonly epoch:string,readonly expected:AgentEvent[]){}
- sqlPath():string{return path.join(this.root,'research-assistant.sqlite3');}logPath():string{return path.join(this.root,'data-log.sqlite');}
+ sqlPath():string{return path.join(this.root,'research-assistant.sqlite3');}logPath():string{return path.join(this.root,'data-log');}
  async sql():Promise<Connection>{const sql=await sqlite3.open(this.sqlPath()),projection=await openNoteProjectionRuntime();registerProjectionFunctions(sql,projection);await sql.exec('pragma foreign_keys=on');return sql;}
  factory():Promise<AppStore>{return factory(this.root);}
 }
 export async function deployed():Promise<Deployed>{
- const root=await rootDir(),sql=await sql207(path.join(root,'research-assistant.sqlite3')),database=await Database.open(sql,path.join(root,'data-log.sqlite')),id=randomUUID(),turn=randomUUID(),oldItem=randomUUID();
+ const root=await rootDir(),sql=await sql207(path.join(root,'research-assistant.sqlite3')),database=await Database.open(sql,path.join(root,'data-log')),id=randomUUID(),turn=randomUUID(),oldItem=randomUUID();
  const expected=await write(database,id,0n,[{type:'itemStarted',turnId:turn,itemId:oldItem,kind:{type:'assistantMessage'}},{type:'textDelta',turnId:turn,itemId:oldItem,text:'旧🙂\0'}],'deployed 207','immediate');
  const epoch=await database.withGuard(async guard=>String(await scalar(guard.raw,'select epoch from data_runtime_state')));
  expected.push(...await write(database,id,2n,[{type:'textDelta',turnId:turn,itemId:oldItem,text:'\n保真'},{type:'itemAccepted',turnId:turn,itemId:oldItem,kind:{type:'assistantMessage'},text:OLD_BODY,phase:null,source:null}],null,'automatic'));

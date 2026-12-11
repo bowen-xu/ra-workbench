@@ -20,6 +20,13 @@ export class LogIoCounters {
   recordWriteError(): void {Atomics.add(this.counters, 2, 1n);}
   recordSyncAttempt(): void {Atomics.add(this.counters, 3, 1n);}
   recordSyncError(): void {Atomics.add(this.counters, 4, 1n);}
+  syncFrom(snapshot: LogIoSnapshot): void {
+    Atomics.store(this.counters, 0, snapshot.writeCalls);
+    Atomics.store(this.counters, 1, snapshot.writeBytes);
+    Atomics.store(this.counters, 2, snapshot.writeErrors);
+    Atomics.store(this.counters, 3, snapshot.syncCalls);
+    Atomics.store(this.counters, 4, snapshot.syncErrors);
+  }
   async write(action: () => Promise<number>): Promise<number> {
     Atomics.add(this.counters, 0, 1n);
     try {const count = await action(); Atomics.add(this.counters, 1, BigInt(count)); return count;}
