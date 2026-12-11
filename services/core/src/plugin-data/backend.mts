@@ -4,6 +4,11 @@ import path from 'node:path';
 import {decodeBackendMessage, encodeFrame, FrameReader, type BackendMessage, type ExactJsonValue, type HostMessage}
   from '@research-assistant/workbench-backend-sdk/plugin-backend';
 import {OutputStream, PipeProcess, type PipeInput} from '../agent/process.mts';
+import {
+  resolvePluginBackendMode,
+  WorkerBackendTransport,
+  type BackendTransport,
+} from './plugin-backend-worker-host.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import {digest} from '../runtime-plugins/files.mts';
 import {forCatalog, TemporaryDirectory, type StagingSession} from '../runtime-plugins/native/staging.mts';
@@ -39,7 +44,17 @@ function requireExactProtocol(): void {
  * repeat launches avoid writing/fsyncing 1-2 MiB scripts and hit Node's
  * `NODE_COMPILE_CACHE` consistently across restarts.
  */
-async function stageCachedNodeBackend(managedRoot: string, packageKey: string, bytes: Uint8Array, expectedDigest: string): Promise<string> {
+class ProcessBackendTransport implements BackendTransport {
+  constructor(private readonly child: PipeProcess, private readonly input: PipeInput) {}
+  write(bytes: Uint8Array, signal?: AbortSignal): Promise<number> {return this.input.write(bytes, signal);}
+  closeInput(): void {this.input.close();}
+  nextOutput(signal?: AbortSignal) {return this.child.nextOutput(signal);}
+  exit() {return this.child.exit();}
+  terminate(): void {this.input.close(); this.child.terminate();}
+  [Symbol.asyncDispose](): Promise<void> {this.input.close(); return this.child[Symbol.asyncDispose]();}
+}
+
+async function stageCachedNodeBackend(managedRoot: string, packageKey: string, bytes: Uint8Array, expectedDigest: string, filename: string): Promise<string> {
   const cacheRoot = path.join(managedRoot, 'backend-cache');
   const packageDir = path.join(cacheRoot, packageKey);
   const versionDir = path.join(packageDir, expectedDigest);
@@ -49,7 +64,7 @@ async function stageCachedNodeBackend(managedRoot: string, packageKey: string, b
   if (!canonicalVersion.startsWith(canonicalRoot + path.sep)) {
     throw new PluginDataError('plugin_backend_resource_changed', '插件后台缓存目录超出受控路径。', 'notStarted');
   }
-  const executable = path.join(canonicalVersion, 'plugin-backend');
+  const executable = path.join(canonicalVersion, filename);
   const uid = process.geteuid?.();
   try {
     const existingStat = await lstat(executable);
@@ -96,8 +111,7 @@ export class PluginBackend implements AsyncDisposable {
   private ended = false;
   private ready = false;
   private spawnAttempted = false;
-  private process: PipeProcess | undefined;
-  private input: PipeInput | undefined;
+  private transport: BackendTransport | undefined;
   private disposed = false;
   private disposing: Promise<void> | undefined;
   private constructor(readonly data: PluginData, private readonly directory: TemporaryDirectory,
@@ -123,11 +137,13 @@ export class PluginBackend implements AsyncDisposable {
       directory = await TemporaryDirectory.create(session.path(), BACKEND_DIRECTORY_PREFIX);
       await chmod(directory.path(), 0o700);
       const managedRoot = catalog.shared.management?.root;
+      const isEsmNodeBackend = nodeScript && data.backend.endsWith('.mjs');
+      const stagedFilename = isEsmNodeBackend ? 'plugin-backend.mjs' : 'plugin-backend';
       let executable: string;
       if (nodeScript && managedRoot !== undefined) {
-        executable = await stageCachedNodeBackend(managedRoot, data.packageKey, bytes, expectedDigest);
+        executable = await stageCachedNodeBackend(managedRoot, data.packageKey, bytes, expectedDigest, stagedFilename);
       } else {
-        executable = path.join(directory.path(), 'plugin-backend');
+        executable = path.join(directory.path(), stagedFilename);
         const file = await open(executable, 'wx', 0o600);
         try {await file.writeFile(bytes); await file.sync(); await file.chmod(0o500);} finally {await file.close();}
         if (digest(await readFile(executable)) !== expectedDigest) throw new PluginDataError('plugin_backend_resource_changed', '插件后台程序的私有副本与已验证字节不一致。', 'notStarted');
@@ -143,6 +159,7 @@ export class PluginBackend implements AsyncDisposable {
         childEnvironment.set('NODE_COMPILE_CACHE', process.env.NODE_COMPILE_CACHE);
       }
       for (const [key, value] of environment) childEnvironment.set(key, value);
+      const useWorkerHost = isEsmNodeBackend && resolvePluginBackendMode() === 'worker';
       stagingOwner = await BackendStagingOwner.create(directory.path());
       check();
       backend = new PluginBackend(data, directory, session, stagingOwner);
@@ -150,14 +167,19 @@ export class PluginBackend implements AsyncDisposable {
         // The existing slot owns startup cleanup even before hello/ready. A
         // rejected start must not lose a child whose close also failed.
         onCreated?.(backend); check(); backend.spawnAttempted = true;
-        const [child, input] = PipeProcess.spawn({
-          program: nodeScript ? process.execPath : executable,
-          arguments: nodeScript ? [executable] : [],
-          directory: directory.path(),
-          environment: childEnvironment,
-        });
-        backend.process = child; backend.input = input;
-        await stagingOwner.markRunning(child.processId());
+        if (useWorkerHost) {
+          backend.transport = await WorkerBackendTransport.launch(executable, childEnvironment, signal);
+          await stagingOwner.markRunning(process.pid);
+        } else {
+          const [child, input] = PipeProcess.spawn({
+            program: nodeScript ? process.execPath : executable,
+            arguments: nodeScript ? [executable] : [],
+            directory: directory.path(),
+            environment: childEnvironment,
+          });
+          backend.transport = new ProcessBackendTransport(child, input);
+          await stagingOwner.markRunning(child.processId());
+        }
         await backend.send({type: 'hello', protocolVersion: data.backendProtocol!, pluginId: data.pluginId, packageKey: data.packageKey}, signal);
         const ready = await backend.receive(Date.now() + START_MS, signal);
         if (ready.type !== 'ready' || ready.protocolVersion !== data.backendProtocol) throw backend.failure('plugin_backend_protocol_invalid', '插件后台进程没有按协议启动。');
@@ -176,32 +198,32 @@ export class PluginBackend implements AsyncDisposable {
     }
   }
 
-  get usable(): boolean {return this.ready && !this.ended && this.disposing === undefined && this.process?.exit() === null;}
+  get usable(): boolean {return this.ready && !this.ended && this.disposing === undefined && this.transport?.exit() === null;}
 
   failure(code: string, message: string): PluginDataError {
-    const exit = this.process?.exit() ?? null;
+    const exit = this.transport?.exit() ?? null;
     return new PluginDataError(code, message, 'notStarted', {pluginId: this.data.pluginId, packageKey: this.data.packageKey,
       ...(exit === null ? {} : {exitCode: exit.code ?? null, signal: exit.signal ?? null}),
       ...(this.stderr.length === 0 ? {} : {diagnostic: this.stderr.toString('utf8')})});
   }
 
   async send(message: HostMessage<ExactJsonValue>, signal?: AbortSignal): Promise<void> {
-    const input = this.input;
-    if (input === undefined) throw this.unsettledSpawn();
+    const transport = this.transport;
+    if (transport === undefined) throw this.unsettledSpawn();
     const bytes = encodeFrame(message, this.data.backendProtocol!);
-    try {for (let written = 0; written < bytes.length;) written += await input.write(bytes.subarray(written), signal);}
+    try {for (let written = 0; written < bytes.length;) written += await transport.write(bytes.subarray(written), signal);}
     catch (cause) {this.end(); throw this.failure('plugin_backend_exited', '插件后台进程已结束。');}
   }
 
   /** The next frame, or a failure once `deadline` passes or the process ends. */
   async receive(deadline: number, signal?: AbortSignal): Promise<BackendMessage<ExactJsonValue>> {
-    const process = this.process;
-    if (process === undefined) throw this.unsettledSpawn();
+    const transport = this.transport;
+    if (transport === undefined) throw this.unsettledSpawn();
     while (this.frames.length === 0) {
       if (Date.now() > deadline) {this.end(); throw this.failure('plugin_backend_timeout', '插件后台进程未在期限内回复。');}
       const timeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
       let chunk;
-      try {chunk = await process.nextOutput(signal === undefined ? timeout : AbortSignal.any([signal, timeout]));}
+      try {chunk = await transport.nextOutput(signal === undefined ? timeout : AbortSignal.any([signal, timeout]));}
       catch (cause) {
         if (signal?.aborted) {this.end(); throw this.failure('plugin_backend_cancelled', '插件操作已取消。');}
         if (timeout.aborted) continue;
@@ -221,17 +243,17 @@ export class PluginBackend implements AsyncDisposable {
   /** Requests termination; replacement still requires confirmed closure. */
   end(): void {
     if (this.ended) return;
-    this.ended = true; this.input?.close();
-    try {this.process?.terminate();} catch {/* Closure must still be confirmed by dispose. */}
+    this.ended = true; this.transport?.closeInput();
+    try {this.transport?.terminate();} catch {/* Closure must still be confirmed by dispose. */}
   }
 
   async shutdown(): Promise<void> {
     if (!this.ended) {
       try {await this.send({type: 'shutdown'});} catch {/* Ended below. */}
-      this.input?.close();
+      this.transport?.closeInput();
       const deadline = Date.now() + SHUTDOWN_MS;
-      while (this.process?.exit() === null && Date.now() < deadline) {
-        try {if (await this.process.nextOutput(AbortSignal.timeout(Math.max(1, deadline - Date.now()))) === null) break;} catch {break;}
+      while (this.transport?.exit() === null && Date.now() < deadline) {
+        try {if (await this.transport.nextOutput(AbortSignal.timeout(Math.max(1, deadline - Date.now()))) === null) break;} catch {break;}
       }
       this.end();
     }
@@ -251,8 +273,8 @@ export class PluginBackend implements AsyncDisposable {
     // A failed close is not proof that the child or its group has stopped.
     // Keep the directory and retained session lock. Lower owners cache close
     // failures, so another close may still fail and require manual handling.
-    if (this.process === undefined && this.spawnAttempted) throw this.unsettledSpawn();
-    await this.process?.[Symbol.asyncDispose]();
+    if (this.transport === undefined && this.spawnAttempted) throw this.unsettledSpawn();
+    await this.transport?.[Symbol.asyncDispose]();
     await this.stagingOwner.markClosed();
     try {await this.directory[Symbol.asyncDispose]();} finally {await this.session[Symbol.asyncDispose]();}
     this.disposed = true;

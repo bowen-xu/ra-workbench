@@ -46,8 +46,14 @@ export async function captureBackend(t: TestContext, action: () => Promise<Plugi
   const capture = t.mock.method(PipeProcess, 'spawn', (spec: ProcessSpec) => {
     const tuple = original(spec); spawned.push({child: tuple[0], directory: spec.directory}); return tuple;
   });
+  const previousMode = process.env.RESEARCH_ASSISTANT_PLUGIN_BACKEND_MODE;
+  process.env.RESEARCH_ASSISTANT_PLUGIN_BACKEND_MODE = 'process';
   let backend: PluginBackend;
-  try {backend = await action();} finally {capture.mock.restore();}
+  try {backend = await action();} finally {
+    capture.mock.restore();
+    if (previousMode === undefined) delete process.env.RESEARCH_ASSISTANT_PLUGIN_BACKEND_MODE;
+    else process.env.RESEARCH_ASSISTANT_PLUGIN_BACKEND_MODE = previousMode;
+  }
   assert.equal(spawned.length, 1); const observed = spawned[0]; assert.ok(observed);
   return {backend, process: observed};
 }
