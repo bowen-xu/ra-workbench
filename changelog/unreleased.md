@@ -10,3 +10,6 @@
 - Node 插件后端启用内容寻址只读缓存目录复用并透传 `NODE_COMPILE_CACHE`（V8 编译缓存），缩短插件后端冷启动耗时。
 - 笔记排序键改由跨平台自包含的 ICU4X WASM 模块（`icu_collator.wasm`，约 1.15 MiB，`icu4x-2.4.1/zh-CN/kn-primary/v1`）统一生成，替代原系统 ICU 动态库（`libicucore`）与浏览器预览残留的 81 MB DuckDB-WASM 资产，四端排序逐字节一致且冷初始化仅约 2 ms；旧库首次打开会自动平滑重算升级排序键。
 - 笔记排序键版本对账改用列签名自动发现派生目录表，保持 Core 100% 插件中立。
+- 语义检索引擎（`@lancedb/lancedb`）移出 Core 启动关键路径：启动期仅做轻量入口可读性校验，真正加载延后到首次语义检索或启动完成后的可取消空闲预热。
+- 新增 Core 1 号数据库迁移（`1_plugin_schema_verification_state.sql`），将已验证通过的插件表边界状态与 Core 迁移版本、SQLite 原生 `PRAGMA schema_version` 及插件集合指纹绑定，并在启动期按需懒加载插件 `statements.bundle.json` 与已执行过的迁移 SQL。
+- 纯 Node ESM 插件后端改由受控 `worker_threads` 宿主承载（带每插件独立环境隔离、堆内存上限、超时强杀自动重建以及启动后单空热备 Worker 预热），原生二进制后端维持独立进程，并支持通过 `RESEARCH_ASSISTANT_PLUGIN_BACKEND_MODE=process` 一键回退进程模式。
