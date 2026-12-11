@@ -314,45 +314,94 @@ export function createRuntimePluginLoader(options: RuntimePluginLoaderOptions): 
     const activeUrls = new Set(resolution.packages.flatMap(pkg =>
       hasPluginFrontend(pkg.manifest) ? [resourceUrl(pkg, pkg.manifest.entry)] : []));
     for (const url of modules.keys()) if (!activeUrls.has(url)) modules.delete(url);
-    const plugins: LoadedRuntimePlugin[] = [];
-    for (const pkg of resolution.packages) {
-      const {manifest} = pkg;
-      if (!hasPluginFrontend(manifest)) continue;
-      if (isolate) {
-        const failedDependency = requiredProvidersOf(manifest, resolution.bindings).find(depId => failedErrors.has(depId));
-        if (failedDependency !== undefined) {
-          const error = new RuntimePluginLoadError({
-            code: "plugin_dependency_failed", pluginId: manifest.id, packageKey: pkg.packageKey, field: failedDependency,
-          }, {cause: failedErrors.get(failedDependency)});
-          failedErrors.set(manifest.id, error);
-          failures.push({pluginId: manifest.id, packageKey: pkg.packageKey, error});
-          continue;
+    const frontendPackages = resolution.packages.filter(
+      (pkg): pkg is ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest} => hasPluginFrontend(pkg.manifest),
+    );
+    const frontendIds = new Set(frontendPackages.map(pkg => pkg.manifest.id));
+    const providersByPlugin = new Map<string, readonly string[]>();
+    for (const pkg of frontendPackages) {
+      const deps = new Set<string>();
+      for (const dep of pkg.manifest.dependencies.required) if (frontendIds.has(dep.id)) deps.add(dep.id);
+      for (const dep of pkg.manifest.dependencies.optional) if (frontendIds.has(dep.id)) deps.add(dep.id);
+      for (const binding of resolution.bindings) {
+        if (binding.pluginId === pkg.manifest.id && binding.provider !== "core" && binding.provider !== pkg.manifest.id && frontendIds.has(binding.provider)) {
+          deps.add(binding.provider);
         }
       }
-      const entryUrl = resourceUrl(pkg, manifest.entry);
-      let loaded = modules.get(entryUrl);
-      if (!loaded) {
-        loaded = (async () => {
-          let value: unknown;
-          try { value = await importModule(entryUrl); }
-          catch (cause) {
-            throw new RuntimePluginLoadError({code: "plugin_import_failed", pluginId: manifest.id, packageKey: pkg.packageKey}, {cause});
+      providersByPlugin.set(pkg.manifest.id, [...deps]);
+    }
+    const waveDepth = new Map<string, number>();
+    const depthOf = (id: string): number => {
+      const cached = waveDepth.get(id);
+      if (cached !== undefined) return cached;
+      const deps = providersByPlugin.get(id) ?? [];
+      const depth = deps.length === 0 ? 0 : Math.max(...deps.map(depthOf)) + 1;
+      waveDepth.set(id, depth);
+      return depth;
+    };
+    const waves: (ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest})[][] = [];
+    for (const pkg of frontendPackages) {
+      const depth = depthOf(pkg.manifest.id);
+      const bucket = waves[depth] ?? (waves[depth] = []);
+      bucket.push(pkg);
+    }
+    const loadedById = new Map<string, LoadedRuntimePlugin>();
+    for (const wave of waves) {
+      const toImport: {readonly pkg: ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest}; readonly entryUrl: string; readonly promise: Promise<RuntimePluginModule>}[] = [];
+      for (const pkg of wave) {
+        const {manifest} = pkg;
+        if (isolate) {
+          const failedDependency = requiredProvidersOf(manifest, resolution.bindings).find(depId => failedErrors.has(depId));
+          if (failedDependency !== undefined) {
+            const error = new RuntimePluginLoadError({
+              code: "plugin_dependency_failed", pluginId: manifest.id, packageKey: pkg.packageKey, field: failedDependency,
+            }, {cause: failedErrors.get(failedDependency)});
+            failedErrors.set(manifest.id, error);
+            failures.push({pluginId: manifest.id, packageKey: pkg.packageKey, error});
+            continue;
           }
-          return decodeModule(value, pkg);
-        })();
-        modules.set(entryUrl, loaded);
+        }
+        const entryUrl = resourceUrl(pkg, manifest.entry);
+        let loaded = modules.get(entryUrl);
+        if (!loaded) {
+          loaded = (async () => {
+            let value: unknown;
+            try { value = await importModule(entryUrl); }
+            catch (cause) {
+              throw new RuntimePluginLoadError({code: "plugin_import_failed", pluginId: manifest.id, packageKey: pkg.packageKey}, {cause});
+            }
+            return decodeModule(value, pkg);
+          })();
+          modules.set(entryUrl, loaded);
+        }
+        toImport.push({pkg, entryUrl, promise: loaded});
       }
-      let module: RuntimePluginModule;
-      try { module = await loaded; }
-      catch (error) {
-        modules.delete(entryUrl);
-        if (!isolate) throw error;
-        const normalized = asError(error);
-        failedErrors.set(manifest.id, normalized);
-        failures.push({pluginId: manifest.id, packageKey: pkg.packageKey, error: normalized});
-        continue;
+      const settled = await Promise.allSettled(toImport.map(item => item.promise));
+      let firstStrictError: unknown;
+      for (const [index, outcome] of settled.entries()) {
+        const {pkg, entryUrl} = toImport[index]!;
+        if (outcome.status === "fulfilled") {
+          loadedById.set(pkg.manifest.id, {
+            packageKey: pkg.packageKey, manifest: pkg.manifest, module: outcome.value, entryUrl,
+            styles: pkg.manifest.styles.map(path => resourceUrl(pkg, path)),
+          });
+        } else {
+          modules.delete(entryUrl);
+          if (!isolate) {
+            if (firstStrictError === undefined) firstStrictError = outcome.reason;
+            continue;
+          }
+          const normalized = asError(outcome.reason);
+          failedErrors.set(pkg.manifest.id, normalized);
+          failures.push({pluginId: pkg.manifest.id, packageKey: pkg.packageKey, error: normalized});
+        }
       }
-      plugins.push({packageKey: pkg.packageKey, manifest, module, entryUrl, styles: manifest.styles.map(path => resourceUrl(pkg, path))});
+      if (!isolate && firstStrictError !== undefined) throw firstStrictError;
+    }
+    const plugins: LoadedRuntimePlugin[] = [];
+    for (const pkg of frontendPackages) {
+      const loaded = loadedById.get(pkg.manifest.id);
+      if (loaded) plugins.push(loaded);
     }
     const survivedIds = new Set(plugins.map(plugin => plugin.manifest.id));
     const bindings = isolate ? resolution.bindings.filter(binding => survivedIds.has(binding.pluginId)

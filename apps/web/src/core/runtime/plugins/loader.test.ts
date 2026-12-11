@@ -454,3 +454,31 @@ it("requires the resolution capability before loading a plugin that uses the new
   const current = createRuntimePluginLoader({gateway:{discover:async()=>catalog(manifest("old_fixture"),candidate)},importModule:imported,coreCapabilities:[required]});
   expect((await current.load()).plugins.map(plugin=>plugin.manifest.id)).toEqual(["old_fixture","resolution_fixture"]);
 });
+
+it("imports independent plugins concurrently by topological wave while waiting for required providers", async () => {
+  const alpha = manifest("alpha");
+  const beta = manifest("beta");
+  const dependent = manifest("dependent", {dependencies: {required: [{id: "alpha", apiVersion: 1}], optional: []}});
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const started: string[] = [];
+  const resolvers = new Map<string, () => void>();
+  const importModule = vi.fn(async (url: string) => {
+    started.push(url);
+    inFlight += 1;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    await new Promise<void>(resolve => { resolvers.set(url, resolve); });
+    inFlight -= 1;
+    return {activate() {}};
+  });
+  const loader = createRuntimePluginLoader({gateway: {discover: async () => catalog(alpha, beta, dependent)}, importModule, coreCapabilities: []});
+  const loading = loader.load();
+  await vi.waitFor(() => expect(started).toHaveLength(2));
+  expect(maxInFlight).toBe(2);
+  expect(started.every(url => !url.includes(key(3)))).toBe(true);
+  for (const resolve of [...resolvers.values()]) resolve();
+  await vi.waitFor(() => expect(started).toHaveLength(3));
+  resolvers.get(started[2]!)?.();
+  const result = await loading;
+  expect(result.plugins.map(plugin => plugin.manifest.id)).toEqual(["alpha", "beta", "dependent"]);
+});
