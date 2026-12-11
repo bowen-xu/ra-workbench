@@ -130,6 +130,7 @@ export class RegistryGuard implements AsyncDisposable {
       // Node FileHandle has no user-space buffered writer; sync is the original sync_all boundary.
       try {await file.sync();} catch (cause) {throw files.io('安装记录落盘', cause);}
       try {await rename(temporary, join(this.root, 'registry.json'));} catch (cause) {throw files.io('安装记录提交', cause);}
+      await unlink(join(this.root, 'startup-index.json')).catch(() => {});
       if (process.platform !== 'win32') {
         let parent: FileHandle | undefined;
         try {parent = await open(this.root, 'r'); await parent.sync();} catch (cause) {throw files.io('安装目录落盘', cause);} finally {await parent?.close();}

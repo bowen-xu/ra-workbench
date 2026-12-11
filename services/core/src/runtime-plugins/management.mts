@@ -8,12 +8,13 @@ import {requiredRequirements} from './requirements.mts';
 import * as files from './files.mts';
 import * as scan from './scan.mts';
 import * as store from './management/store.mts';
+import * as startupIndex from './management/startup-index.mts';
 import * as install from './management/install.mts';
 import {requireCoreCapabilities} from './management/capabilities.mts';
 import type {ManagedPluginListing, ManagedPluginRow} from './management.wire.mts';
 export type {ManagedPluginListing, ManagedPluginRow} from './management.wire.mts';
 export {ManagedPluginListingSerde, ManagedPluginRowSerde} from './management.wire.mts';
-type Startup = {Ok: store.Registry} | {Err: RuntimePluginError};
+type Startup = {Ok: {readonly registry: store.Registry; readonly revision: string}} | {Err: RuntimePluginError};
 export class ManagedPlugins implements AsyncDisposable {
   private disposed = false;
   private constructor(readonly root: string, readonly startup: Startup, private readonly leases: readonly FileHandle[]) {}
@@ -41,7 +42,7 @@ export class ManagedPlugins implements AsyncDisposable {
       // Keep the manager on the same canonical path used by the filesystem
       // guards. Temporary upgrade paths may otherwise mix /var and /private/var
       // aliases on macOS and fail the recovery-journal boundary check.
-      return new ManagedPlugins(guard.root, {Ok: store.cloneRegistry(guard.state)}, leases);
+      return new ManagedPlugins(guard.root, {Ok: {registry: store.cloneRegistry(guard.state), revision: guard.revision}}, leases);
     } catch (cause) {return new ManagedPlugins(root, {Err: cause as RuntimePluginError}, leases);}
     finally {await guard?.[Symbol.asyncDispose]();}
   }
@@ -62,7 +63,7 @@ export class ManagedPlugins implements AsyncDisposable {
   /** A failed selected package is not evidence that it declared no kinds. */
   async selectWithCompleteness(base: Discovered): Promise<{readonly packages: Discovered; readonly complete: boolean}> {
     if ('Err' in this.startup) throw this.startup.Err.clone();
-    const registry = this.startup.Ok;
+    const {registry, revision} = this.startup.Ok;
     const selected = base.filter(([package_]) => {
       const id = (package_.manifest as Record<string, unknown>)?.id, row = typeof id === 'string' ? registry.plugins.get(id) : undefined;
       return row === undefined || !row.removed && row.enabled && row.packageKey === null;
@@ -77,19 +78,44 @@ export class ManagedPlugins implements AsyncDisposable {
       }
       activeInstalled.push([id, row.packageKey]);
     }
+    if (activeInstalled.length === 0) return {packages: selected, complete};
+    let packagesRoot: string | undefined;
+    try {packagesRoot = await files.controlledRoot(join(this.root, 'packages'));} catch {packagesRoot = undefined;}
+    const cachedIndex = packagesRoot === undefined
+      ? undefined
+      : await startupIndex.loadStartupIndex(this.root, revision, packagesRoot);
+    let missedIndex = cachedIndex === undefined;
+    const verifiedForIndex: {readonly id: string; readonly discovered: Discovered[number]}[] = [];
     const readInstalled = await Promise.all(activeInstalled.map(async ([id, key]) => {
-      try {return {ok: true as const, value: await this.read(id, key)};}
-      catch (cause) {return {ok: false as const, id, cause};}
+      const indexed = cachedIndex?.get(key);
+      if (indexed !== undefined && indexed.id === id && packagesRoot !== undefined) {
+        try {
+          const actualDir = await files.directory(join(packagesRoot, key), packagesRoot);
+          if (actualDir === indexed.discovered[1].realDirectory) {
+            return {ok: true as const, id, value: indexed.discovered, fromIndex: true};
+          }
+        } catch {
+          // Directory disappeared or changed; fall back to full read/error path.
+        }
+      }
+      missedIndex = true;
+      try {return {ok: true as const, id, value: await this.read(id, key), fromIndex: false};}
+      catch (cause) {return {ok: false as const, id, cause, fromIndex: false};}
     }));
     for (const item of readInstalled) {
-      if (item.ok) selected.push(item.value);
-      else {
+      if (item.ok) {
+        selected.push(item.value);
+        verifiedForIndex.push({id: item.id, discovered: item.value});
+      } else {
         complete = false;
         const failure = item.cause as RuntimePluginError;
         console.error(`已安装插件 ${item.id} 无法加载 [${failure.code ?? 'runtime_plugin_unavailable'}]：${failure.message ?? String(item.cause)}`);
       }
     }
-    return {packages:selected, complete};
+    if (missedIndex && complete && packagesRoot !== undefined && verifiedForIndex.length === activeInstalled.length) {
+      await startupIndex.writeStartupIndex(this.root, revision, packagesRoot, verifiedForIndex);
+    }
+    return {packages: selected, complete};
   }
   async read(id: string, key: string): Promise<Discovered[number]> {
     const root = await files.controlledRoot(join(this.root, 'packages')); let discovered: Discovered[number];

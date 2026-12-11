@@ -53,11 +53,7 @@ export async function readPackage(directory: string, controlledRoot: string, con
     if (!Array.isArray(styles)) throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件包styles必须是资源路径数组。');
     for (const style of styles) {if (typeof style !== 'string') throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件样式必须使用资源路径。'); declaredResource(snapshot, style);}
   }
-  const key = createHash('sha256').update('research-assistant-runtime-package-v1\0');
-  for (const [name, file] of [...snapshot.files].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) {
-    const bytes = Buffer.from(name), length = Buffer.alloc(8); length.writeBigUInt64BE(BigInt(bytes.length)); key.update(length).update(bytes).update(Buffer.from(file.sha256, 'hex'));
-  }
-  return [{packageKey: key.digest('hex'), manifest}, snapshot];
+  return [{packageKey: computePackageKey(snapshot.files), manifest}, snapshot];
 }
 /** Paths a version 3 package declares for its backend and data. Their bytes
  * are checked against the declared digests before use. */
@@ -114,5 +110,16 @@ async function collect(snapshot: PackageSnapshot, relative: string, depth: numbe
     }
     for (const child of subdirectories) await collect(snapshot, child, depth + 1, budget);
   } catch (cause) {if (cause instanceof RuntimePluginError) throw cause; throw files.io('资源目录枚举', cause);}
+}
+/** Computes the canonical Merkle-like SHA-256 identity of a plugin package from
+ * every file's relative path and SHA-256 digest. Shared by full scanning and
+ * persistent startup-index validation as a single source of truth. */
+export function computePackageKey(packageFiles: ReadonlyMap<string, {readonly sha256: string}>): string {
+  const key = createHash('sha256').update('research-assistant-runtime-package-v1\0');
+  for (const [name, file] of [...packageFiles].sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))) {
+    const bytes = Buffer.from(name), length = Buffer.alloc(8); length.writeBigUInt64BE(BigInt(bytes.length));
+    key.update(length).update(bytes).update(Buffer.from(file.sha256, 'hex'));
+  }
+  return key.digest('hex');
 }
 function limit(): RuntimePluginError {return RuntimePluginError.new('runtime_plugin_package_limit', '插件包超过4096个资源条目、256 MiB总量或32层目录限制。');}
