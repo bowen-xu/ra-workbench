@@ -1,5 +1,6 @@
-import {randomUUID} from 'node:crypto';
-import {stat} from 'node:fs/promises';
+import {createHash, randomUUID} from 'node:crypto';
+import {readdir, stat} from 'node:fs/promises';
+import path from 'node:path';
 import {SqliteLog, type SqliteLogOptions} from '@research-assistant/data-runtime/sqlite';
 import type {Account} from '@research-assistant/data-runtime';
 import type {LogIoCounters} from '@research-assistant/data-runtime';
@@ -28,6 +29,46 @@ function epoch(value: unknown): string {
     || value === '00000000-0000-0000-0000-000000000000') throw new DataError('Pair', 'invalid SQL epoch');
   return value;
 }
+async function hasLegacyRaftLogDirectory(filename: string): Promise<string | undefined> {
+  if (path.basename(filename) !== 'data-log.sqlite') return undefined;
+  const legacyDirectory = path.join(path.dirname(filename), 'data-log');
+  try {
+    if (!(await stat(legacyDirectory)).isDirectory()) return undefined;
+    const entries = await readdir(legacyDirectory);
+    if (entries.some(name => name.endsWith('.raftlog') || name.endsWith('.rewrite'))) return legacyDirectory;
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function adoptLegacyRaftLogPair(
+  database: Connection,
+  filename: string,
+  identity: string,
+  materialized: bigint,
+  extentAccount?: Account,
+): Promise<SqliteLog | undefined> {
+  const legacyDirectory = await hasLegacyRaftLogDirectory(filename);
+  if (legacyDirectory === undefined) return undefined;
+  const control = await database.get('select coalesce_text from data_projection_control where singleton=1');
+  if (control?.coalesce_text !== 0) throw new DataError('Pair', 'unfinished projection control');
+  const entries = (await readdir(legacyDirectory)).sort();
+  const snapshotSha256 = createHash('sha256')
+    .update(`legacy-raft-log-v1\0${identity}\0${materialized}\0${entries.join('\0')}`)
+    .digest('hex');
+  const restored = await SqliteLog.restoreMaterializedPrefix(filename, {
+    epoch: identity,
+    position: materialized,
+    sqlDurablePosition: materialized,
+    retentionSafePosition: materialized,
+    migrationId: randomUUID(),
+    snapshotSha256,
+  });
+  await restored.close();
+  return SqliteLog.open(filename, {epoch: identity, ...(extentAccount === undefined ? {} : {extentAccount})});
+}
+
 export async function lockExistingPair(database: Connection, filename: string, extentAccount?: Account): Promise<SqliteLog | undefined> {
   const resolvedFilename = await pairedFilename(filename);
   const paired = await database.get("select exists(select 1 from sqlite_master where name='data_runtime_state') as paired");
@@ -46,7 +87,11 @@ export async function lockExistingPair(database: Connection, filename: string, e
     return SqliteLog.open(resolvedFilename, {epoch: identity, initialize: 'preparing', ...(extentAccount === undefined ? {} : {extentAccount})});
   }
   if (row.bootstrap_state === 'ready') {
-    if (!await logHasFiles(resolvedFilename)) throw new DataError('Pair', 'paired database log is missing before migration');
+    if (!await logHasFiles(resolvedFilename)) {
+      const adopted = await adoptLegacyRaftLogPair(database, resolvedFilename, identity, BigInt(String(row.materialized_position)), extentAccount);
+      if (adopted !== undefined) return adopted;
+      throw new DataError('Pair', 'paired database log is missing before migration');
+    }
     return SqliteLog.open(resolvedFilename, {epoch: identity, ...(extentAccount === undefined ? {} : {extentAccount})});
   }
   throw new DataError('Pair', 'invalid incomplete pair bootstrap');

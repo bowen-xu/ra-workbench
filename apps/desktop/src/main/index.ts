@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {CoreProcess} from './core-process.js';
 import type {DesktopProbe} from '../shared/desktop-protocol.js';
-import {desktopEnvironment} from './desktop-environment.js';
+import {desktopEnvironment, isProductionDistribution} from './desktop-environment.js';
 
 const applicationRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const rendererRoot = path.join(applicationRoot, 'renderer');
@@ -17,7 +17,7 @@ const verifyingCore = process.argv.includes('--verify-core-bootstrap');
 // application-owned profile instead of failing before Electron is ready. A
 // packaged Electron build must retain the old Tauri identifier directory so
 // its existing database, log and content objects are opened in place.
-const environment = desktopEnvironment({isPackaged: app.isPackaged, appDataDirectory: app.getPath('appData'),
+const environment = desktopEnvironment({isPackaged: app.isPackaged || isProductionDistribution(applicationRoot), appDataDirectory: app.getPath('appData'),
   developmentDataDirectory: process.env.RA_DEVELOPMENT_DATA_DIRECTORY});
 app.setPath('userData', environment.userDataDirectory);
 app.setName(environment.name);

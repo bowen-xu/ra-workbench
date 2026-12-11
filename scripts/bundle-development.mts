@@ -55,6 +55,7 @@ await cp(path.join(application, 'tests/compatibility/query-browser-worker.js'),
 await writeFile(path.join(application, 'package.json'), JSON.stringify({
   name: 'research-assistant-development', version: packageJson.version, type: 'module',
   main: 'apps/desktop/src/main/index.js',
+  researchAssistantDistribution: 'development',
 }, null, 2) + '\n');
 await rm(path.join(resources, 'default_app.asar'), {force: true});
 
@@ -117,7 +118,7 @@ async function copyDependency(name: string, base: string): Promise<string> {
   return destination;
 }
 
-for (const dependency of ['@appthreat/sqlite3', '@lancedb/lancedb', 'node-pty', 'onnxruntime-node', 'koffi']) {
+for (const dependency of ['@appthreat/sqlite3', '@lancedb/lancedb', 'apache-arrow', 'node-pty', 'onnxruntime-node', 'koffi']) {
   await linkDependency(dependency, path.join(application, 'node_modules'), await copyDependency(dependency, path.join(root, 'package.json')));
 }
 const coreManifestPath = path.join(root, 'services/core/package.json');

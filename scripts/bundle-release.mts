@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {cp, mkdir, readdir, rename, rm, readFile, stat, writeFile} from 'node:fs/promises';
+import {cp, mkdir, readdir, rename, rm, readFile, stat, symlink, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -25,6 +25,7 @@ await pruneDevelopmentFiles(path.join(application, 'node_modules'));
 const appManifestPath = path.join(application, 'package.json');
 const appManifest = JSON.parse(await readFile(appManifestPath, 'utf8')) as Record<string, unknown>;
 appManifest.name = 'research-assistant'; appManifest.version = packageJson.version;
+appManifest.researchAssistantDistribution = 'production';
 await writeFile(appManifestPath, `${JSON.stringify(appManifest, null, 2)}\n`);
 
 const plist = path.join(releaseBundle, 'Contents/Info.plist');
@@ -47,9 +48,14 @@ execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', releaseBund
 
 await rm(output, {recursive: true, force: true});
 await mkdir(output, {recursive: true});
+const dmgStaging = path.join(output, 'dmg-staging');
+await mkdir(dmgStaging, {recursive: true});
+await cp(releaseBundle, path.join(dmgStaging, 'Research Assistant.app'), {recursive: true, verbatimSymlinks: true});
+await symlink('/Applications', path.join(dmgStaging, 'Applications'));
 const dmg = path.join(output, `Research Assistant-${packageJson.version}-arm64.dmg`);
-execFileSync('/usr/bin/hdiutil', ['create', '-volname', 'Research Assistant', '-srcfolder', releaseBundle,
+execFileSync('/usr/bin/hdiutil', ['create', '-volname', 'Research Assistant', '-srcfolder', dmgStaging,
   '-ov', '-format', 'UDZO', dmg], {stdio: 'inherit'});
+await rm(dmgStaging, {recursive: true, force: true});
 const receipt = {status: 'passed', kind: 'electron-production-bundle', version: packageJson.version,
   platform: 'darwin-arm64', bundle: releaseBundle, dmg, identifier: 'com.bowenxu.research-assistant',
   sizes: {bundleBytes: await directorySize(releaseBundle), dmgBytes: (await stat(dmg)).size},
