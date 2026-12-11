@@ -67,10 +67,23 @@ function declaredDataResources(snapshot: PackageSnapshot, backend: JsonValue | u
     declaredResource(snapshot, value);
   };
   if (backend !== undefined) path(field(backend, 'entry'));
-  for (const list of [field(data ?? null, 'migrations'), field(data ?? null, 'statements')]) {
-    if (list === undefined) continue;
-    if (!Array.isArray(list)) throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件数据声明必须是数组。');
-    for (const item of list) path(field(item, 'path'));
+  const bundle = field(data ?? null, 'statementsBundle');
+  if (bundle !== undefined) {
+    if (!isJsonObject(bundle)) throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件数据 statementsBundle 声明必须是对象。');
+    path(field(bundle, 'path'));
+  }
+  const migrations = field(data ?? null, 'migrations');
+  if (migrations !== undefined) {
+    if (!Array.isArray(migrations)) throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件数据声明必须是数组。');
+    for (const item of migrations) path(field(item, 'path'));
+  }
+  const statements = field(data ?? null, 'statements');
+  if (statements !== undefined) {
+    if (!Array.isArray(statements)) throw RuntimePluginError.new('runtime_plugin_path_invalid', '插件数据声明必须是数组。');
+    for (const item of statements) {
+      const itemPath = field(item, 'path');
+      if (bundle === undefined || itemPath !== undefined) path(itemPath);
+    }
   }
 }
 function declaredResource(snapshot: PackageSnapshot, relative: string): void {files.relativePath(relative); if (!snapshot.files.has(relative)) throw RuntimePluginError.new('runtime_plugin_resource_missing', '插件包声明的构建资源不存在或不是常规文件。').resource(relative);}

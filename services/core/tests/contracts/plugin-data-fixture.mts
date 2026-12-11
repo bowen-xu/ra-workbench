@@ -90,6 +90,8 @@ export interface PackageOptions {
   readonly backendProtocolVersion?: 1 | 2;
   /** The capability this package provides; operations are declared under it. */
   readonly capability?: string;
+  /** When true, pack declared SQL statements into one `data/statements.bundle.json`. */
+  readonly bundleStatements?: boolean;
 }
 export async function writePackage(directory: string, id: string, migrations: readonly string[], options: PackageOptions = {}): Promise<void> {
   const backend = options.backend ?? BACKEND, statements = options.statements ?? STATEMENTS;
@@ -97,7 +99,17 @@ export async function writePackage(directory: string, id: string, migrations: re
     ['crash', 'write'], ['stall', 'write'], ['list_legacy', 'read']] as const;
   const files: Record<string, string> = {'backend/main.mjs': backend};
   migrations.forEach((sql, index) => {files[`data/${String(index + 1).padStart(4, '0')}.sql`] = sql;});
-  for (const [name, [, sql]] of Object.entries(statements)) files[`data/${name}.sql`] = sql;
+  let statementsBundle: {readonly path: string; readonly sha256: string} | undefined;
+  if (options.bundleStatements) {
+    const bundleText = JSON.stringify({
+      formatVersion: 1,
+      statements: Object.fromEntries(Object.entries(statements).map(([name, [, sql]]) => [name, sql])),
+    }) + '\n';
+    files['data/statements.bundle.json'] = bundleText;
+    statementsBundle = {path: 'data/statements.bundle.json', sha256: sha(bundleText)};
+  } else {
+    for (const [name, [, sql]] of Object.entries(statements)) files[`data/${name}.sql`] = sql;
+  }
   const manifest = {formatVersion: 3, id, version: '1.0.0', apiVersion: 1, dependencies: {required: [], optional: []},
     provides: [{id: options.capability ?? 'sample.storage', version: 1}], consumes: {required: [], optional: []},
     backend: {protocolVersion: options.backendProtocolVersion ?? 1, entry: 'backend/main.mjs'},
@@ -107,8 +119,9 @@ export async function writePackage(directory: string, id: string, migrations: re
       ...(options.onDelete === undefined ? {} : {onDelete: options.onDelete}),
       ...(options.participants === undefined ? {} : {participants: options.participants}),
       migrations: migrations.map((sql, index) => ({version: index + 1, path: `data/${String(index + 1).padStart(4, '0')}.sql`, sha256: sha(sql)})),
+      ...(statementsBundle === undefined ? {} : {statementsBundle}),
       statements: Object.entries(statements).map(([name, [access, sql, parameters, columns]]) =>
-        ({id: name, path: `data/${name}.sql`, sha256: sha(sql), access, parameters: fields(parameters), columns: fields(columns)})),
+        ({id: name, ...(statementsBundle === undefined ? {path: `data/${name}.sql`} : {}), sha256: sha(sql), access, parameters: fields(parameters), columns: fields(columns)})),
       operations: operations.map(([name, access, encoding]) => ({name, capability: options.capability ?? 'sample.storage', access, ...(encoding === undefined ? {} : {encoding})})),
     }};
   files['manifest.json'] = JSON.stringify(manifest);

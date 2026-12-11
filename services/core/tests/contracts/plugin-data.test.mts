@@ -206,5 +206,32 @@ test('a node plugin backend starts even when PATH lacks node (packaged macOS GUI
   }
 });
 
+test('statementsBundle loads verified SQL from one file and rejects per-statement tampering', async t => {
+  const f = await fixture(t);
+  await writePackage(join(f.packages, 'sample-notes'), 'sample-notes', MIGRATIONS, {bundleStatements: true});
+  const app = await start(t, f);
+  assert.deepEqual(app.store.pluginSchema('sample-notes'), {kind: 'ready', version: 2, objects: [], hostTriggers: [], references: [], crossings: []});
+  assert.deepEqual(json(await app.run('put_note', {id: 'b1', body: 'bundled', expectedRevision: 0}, 'b-1')), {id: 'b1', revision: 1});
+  assert.deepEqual(json(await app.run('list_notes')), {notes: [{id: 'b1', body: 'bundled', revision: 1}]});
+  await app.close();
+
+  // Tampering a single statement inside the bundle (even if bundle sha256 were recomputed)
+  // must still be caught by the individual statement sha256.
+  const {readFile, writeFile} = await import('node:fs/promises');
+  const {createHash} = await import('node:crypto');
+  const pkgDir = join(f.packages, 'sample-notes');
+  const bundlePath = join(pkgDir, 'data/statements.bundle.json');
+  const bundle = JSON.parse(await readFile(bundlePath, 'utf8')) as {formatVersion: 1; statements: Record<string, string>};
+  bundle.statements.list = 'select id, body, revision from sample_notes__notes /* tampered */';
+  const tamperedBundle = JSON.stringify(bundle) + '\n';
+  await writeFile(bundlePath, tamperedBundle);
+  const manifestPath = join(pkgDir, 'manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as {data: {statementsBundle: {sha256: string}}};
+  manifest.data.statementsBundle.sha256 = createHash('sha256').update(tamperedBundle).digest('hex');
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(() => start(t, f), (cause: unknown) =>
+    cause instanceof Error && 'code' in cause && (cause as {code: unknown}).code === 'runtime_plugin_data_digest_mismatch');
+});
+
 
 

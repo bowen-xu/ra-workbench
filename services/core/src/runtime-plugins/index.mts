@@ -145,8 +145,9 @@ export class RuntimePluginCatalog implements AsyncDisposable {
 
 /**
  * Strips heavy backend-only declarations (`data.statements`, `data.operations`,
- * `data.adopts`, `agent`, etc.) before sending package manifests over IPC to
- * the renderer, keeping only frontend-needed metadata and `data.backgroundWork`.
+ * `data.adopts`, `agent.tools`, `agent.contextSources`, etc.) before sending
+ * package manifests over IPC to the renderer, keeping only frontend-needed
+ * metadata (`data.backgroundWork` and `agent.submissionKinds`).
  * Reduces IPC payload size by >95% at scale (e.g. 476 KB -> ~4 KB per plugin).
  */
 function slimManifestForFrontend(manifest: JsonValue): JsonValue {
@@ -155,7 +156,15 @@ function slimManifestForFrontend(manifest: JsonValue): JsonValue {
   if (!('data' in record) && !('agent' in record)) return manifest;
   const next: Record<string, JsonValue> = {};
   for (const [key, value] of Object.entries(record)) {
-    if (key === 'agent') continue;
+    if (key === 'agent') {
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        const submissionKinds = (value as Record<string, JsonValue>).submissionKinds;
+        if (Array.isArray(submissionKinds) && submissionKinds.length > 0) {
+          next.agent = {submissionKinds};
+        }
+      }
+      continue;
+    }
     if (key === 'data') {
       if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
         const backgroundWork = (value as Record<string, JsonValue>).backgroundWork;

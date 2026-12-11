@@ -156,14 +156,51 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
       }));
       migrations.push(...loadedBatch);
     }
-    for (let index = 0; index < declaration.statements.length; index += SQL_READ_CONCURRENCY) {
-      const batch = declaration.statements.slice(index, index + SQL_READ_CONCURRENCY);
-      const loadedBatch = await Promise.all(batch.map(async statement => {
+    const statementsBundle = 'statementsBundle' in declaration ? declaration.statementsBundle : undefined;
+    if (statementsBundle !== undefined && declaration.statements.length > 0) {
+      const bundleText = await loader.loadText(statementsBundle.path, statementsBundle.sha256);
+      let parsed: unknown;
+      try {parsed = JSON.parse(bundleText);} catch {
+        throw RuntimePluginError.new('runtime_plugin_data_bundle_invalid', 'SQL 语句打包文件不是有效 JSON。').package(package_.packageKey).resource(statementsBundle.path);
+      }
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        throw RuntimePluginError.new('runtime_plugin_data_bundle_invalid', 'SQL 语句打包文件必须是对象。').package(package_.packageKey).resource(statementsBundle.path);
+      }
+      const record = parsed as Record<string, unknown>;
+      if (Object.keys(record).some(key => key !== 'formatVersion' && key !== 'statements')
+        || record.formatVersion !== 1
+        || typeof record.statements !== 'object' || record.statements === null || Array.isArray(record.statements)) {
+        throw RuntimePluginError.new('runtime_plugin_data_bundle_invalid', 'SQL 语句打包文件格式或版本无效。').package(package_.packageKey).resource(statementsBundle.path);
+      }
+      const bundleMap = record.statements as Record<string, unknown>;
+      const encoder = new TextEncoder();
+      for (const statement of declaration.statements) {
+        const sql = Object.prototype.hasOwnProperty.call(bundleMap, statement.id) ? bundleMap[statement.id] : undefined;
+        if (typeof sql !== 'string') {
+          throw RuntimePluginError.new('runtime_plugin_data_statement_missing', `SQL 语句打包文件缺少已声明语句「${statement.id}」。`).package(package_.packageKey).resource(statementsBundle.path);
+        }
+        if (sql.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '') === '' || sql.includes('\0')) {
+          throw RuntimePluginError.new('runtime_plugin_data_sql_invalid', 'SQL资源必须是非空且不含NUL的UTF-8文本。').package(package_.packageKey).resource(statementsBundle.path);
+        }
+        if (digest(encoder.encode(sql)) !== statement.sha256) {
+          throw RuntimePluginError.new('runtime_plugin_data_digest_mismatch', `SQL语句「${statement.id}」的摘要与Core授权的固定摘要不符。`).package(package_.packageKey).resource(statementsBundle.path);
+        }
         const grant: DataResourceGrant = {id: statement.id, version: 1, sha256: statement.sha256, access: statement.access as PluginDataAccess,
           parameters: statement.parameters, columns: statement.columns};
-        return [statement.id, await loader.loadResource(statement.path, grant)] as const;
-      }));
-      for (const [id, resource] of loadedBatch) statements.set(id, resource);
+        statements.set(statement.id, AcceptedDataResource.fromVerifiedText(package_.packageKey, pluginId, statement.path ?? statementsBundle.path, grant, sql));
+      }
+    } else {
+      for (let index = 0; index < declaration.statements.length; index += SQL_READ_CONCURRENCY) {
+        const batch = declaration.statements.slice(index, index + SQL_READ_CONCURRENCY);
+        const loadedBatch = await Promise.all(batch.map(async statement => {
+          const statementPath = statement.path;
+          if (statementPath === undefined) return fail(`data.statements[${index}].path`);
+          const grant: DataResourceGrant = {id: statement.id, version: 1, sha256: statement.sha256, access: statement.access as PluginDataAccess,
+            parameters: statement.parameters, columns: statement.columns};
+          return [statement.id, await loader.loadResource(statementPath, grant)] as const;
+        }));
+        for (const [id, resource] of loadedBatch) statements.set(id, resource);
+      }
     }
   }
   const reserved = new Set(('modelTransforms' in declaration ? declaration.modelTransforms ?? [] : []).flatMap(value => [value.prepare, value.parse]));
