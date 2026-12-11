@@ -424,4 +424,50 @@ describe("local plugin management adapter", () => {
     invoke.mockRejectedValueOnce({code: "plugin_registry_conflict", message: "请刷新后重试"});
     await expect(gateway.uninstall("notes_fixture")).rejects.toThrow("plugin_registry_conflict：请刷新后重试");
   });
+  it("decodes presentation metadata, markdown docs, and safe manifest resources", async () => {
+    const row = {
+      ...plugin("meta_fixture", true),
+      updatedAt: "2026-12-11",
+      sizeBytes: 2048,
+      readmeMarkdown: "# Meta Fixture\n\nOverview text.",
+      changelogMarkdown: "## v0.1.0\n\n- Added feature.",
+    };
+    (row.package.manifest as Record<string, unknown>).resources = [
+      {kind: "repository", label: "GitHub", url: "https://example.com/repo"},
+      {kind: "link", label: "Unsafe", url: "javascript:alert(1)"},
+    ];
+    const {gateway} = fixture([row]);
+    const [view] = await gateway.list();
+    expect(view).toMatchObject({
+      id: "meta_fixture",
+      updatedAt: "2026-12-11",
+      sizeBytes: 2048,
+      readmeMarkdown: "# Meta Fixture\n\nOverview text.",
+      changelogMarkdown: "## v0.1.0\n\n- Added feature.",
+      resources: [{kind: "repository", label: "GitHub", url: "https://example.com/repo"}],
+    });
+  });
+  it("exports a plugin package via export_managed_plugin and respects save dialog cancellation", async () => {
+    const rows = [plugin("export_fixture", true)];
+    const invoke = vi.fn(async (command: string, args?: Record<string, unknown>): Promise<unknown> => {
+      if (command === "list_managed_plugins") return {revision, plugins: rows};
+      if (command === "export_managed_plugin") return {destination: args?.destination, bytes: 512};
+      return undefined;
+    });
+    const chooseExportDestination = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("/tmp/export_fixture-0.1.0.rax");
+    const gateway = createPluginManagementGateway(
+      {coreCapabilities: [], readRuntime: () => [], isInitialLoadComplete: () => true},
+      {invoke, choosePackage: async () => null, chooseExportDestination},
+    );
+    await gateway.list();
+    expect(await gateway.exportPackage?.("export_fixture")).toBeNull();
+    expect(await gateway.exportPackage?.("export_fixture")).toBe("/tmp/export_fixture-0.1.0.rax");
+    expect(chooseExportDestination).toHaveBeenCalledWith("export_fixture-0.1.0.rax");
+    expect(invoke).toHaveBeenLastCalledWith("export_managed_plugin", {
+      pluginId: "export_fixture",
+      destination: "/tmp/export_fixture-0.1.0.rax",
+    });
+  });
 });

@@ -288,6 +288,7 @@ export function PluginHubWorkspace({
     await runAction(target.id, async () => {
       for (const dep of dependents) {
         await gateway.setEnabled(dep.id, false);
+        await gateway.list();
       }
       await gateway.setEnabled(target.id, false);
       notify.success(`已一并禁用 ${target.name} 及 ${dependents.length} 个受影响插件，重启工作台后生效`);
@@ -299,6 +300,7 @@ export function PluginHubWorkspace({
     await runAction(target.id, async () => {
       for (const dep of dependents) {
         await gateway.uninstall(dep.id);
+        await gateway.list();
       }
       await gateway.uninstall(target.id);
       notify.success(

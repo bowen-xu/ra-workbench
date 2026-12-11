@@ -29,6 +29,32 @@ const pages = [
 ] as const;
 type SettingsPage = typeof pages[number]["id"];
 
+const PLUGIN_SETTINGS_STORAGE_PREFIX = "research-assistant:plugin-settings.v1:";
+
+function readPersistedPluginSettings(pluginId: string): Record<string, boolean | string> {
+  try {
+    const raw = getAppRuntime().storage.getItem(`${PLUGIN_SETTINGS_STORAGE_PREFIX}${pluginId}`);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const result: Record<string, boolean | string> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === "boolean" || typeof value === "string") result[key] = value;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writePersistedPluginSettings(pluginId: string, values: Readonly<Record<string, boolean | string>>): void {
+  try {
+    getAppRuntime().storage.setItem(`${PLUGIN_SETTINGS_STORAGE_PREFIX}${pluginId}`, JSON.stringify(values));
+  } catch {
+    // Storage quota or unavailable storage should never crash the settings UI.
+  }
+}
+
 function PluginSettingsDirectory({
   gateway,
   active,
@@ -53,13 +79,35 @@ function PluginSettingsDirectory({
     let disposed = false;
     const load = (): void => {
       void gateway.list().then(items => {
-        if (!disposed) setPlugins(items);
+        if (disposed) return;
+        setPlugins(items);
+        setValues(prev => {
+          const next: Record<string, boolean | string> = {...prev};
+          for (const plugin of items) {
+            const persisted = readPersistedPluginSettings(plugin.id);
+            for (const [key, value] of Object.entries(persisted)) {
+              const stateKey = `${plugin.id}:${key}`;
+              if (!(stateKey in next)) next[stateKey] = value;
+            }
+          }
+          return next;
+        });
       }).catch(() => undefined);
     };
     load();
     const unsubscribe = gateway.subscribe?.(load);
     return () => {disposed = true; unsubscribe?.();};
   }, [active, gateway]);
+
+  const updatePluginSetting = (pluginId: string, settingKey: string, nextValue: boolean | string): void => {
+    const stateKey = `${pluginId}:${settingKey}`;
+    setValues(prev => {
+      const updated = {...prev, [stateKey]: nextValue};
+      const pluginPayload: Record<string, boolean | string> = {...readPersistedPluginSettings(pluginId), [settingKey]: nextValue};
+      writePersistedPluginSettings(pluginId, pluginPayload);
+      return updated;
+    });
+  };
 
   const trimmed = query.trim();
   const exactMatch = /^@ext:([^\s]+)$/iu.exec(trimmed);
@@ -111,13 +159,13 @@ function PluginSettingsDirectory({
                     <Switch
                       checked={Boolean(current)}
                       aria-label={item.title}
-                      onChange={event => setValues(prev => ({...prev, [stateKey]: event.target.checked}))}
+                      onChange={event => updatePluginSetting(plugin.id, item.key, event.target.checked)}
                     />
                   ) : (
                     <input
                       aria-label={item.title}
                       value={String(current)}
-                      onChange={event => setValues(prev => ({...prev, [stateKey]: event.target.value}))}
+                      onChange={event => updatePluginSetting(plugin.id, item.key, event.target.value)}
                     />
                   )}
                 </SettingRow>
