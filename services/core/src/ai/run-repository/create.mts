@@ -1,95 +1,225 @@
 // Original core/ai/run_repository/create.rs. Preserve guarded uncertainty and preselected identities.
-import {createHash, randomUUID} from 'node:crypto';
-import {encodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import {writeShape} from '@research-assistant/workbench-backend-sdk/serde';
-import {AiTaskSpecDraftSerde} from '@research-assistant/workbench-backend-sdk/generation';
-import type {Connection} from '../../storage/connection.mts';
-import type {DatabaseGuard} from '../../data-interface/database.mts';
-import {run as guardedRun} from '../../data-interface/guarded-transaction.mts';
-import {SafeDatabaseError} from '../../runtime-plugins/native/safe-database-error.mts';
-import {OwnedTransaction, type Outcome} from '../../hbs-storage/boundary.mts';
-import type {JsonCredentialStore} from '../credential.mts';
-import type {AiRun, AiTaskPreview, AiTaskSpecDraft} from '../model.mts';
-import {AiError} from '../error.mts';
-import {aiTaskRegistry} from '../task-registry.mts';
-import {previewTask} from './preview.mts';
-import {insertRunRecords} from './create/records.mts';
-const CLOUD_CONSENT_VERSION = 'ai-cloud-consent-v1', NIL = '00000000-0000-0000-0000-000000000000';
+import { createHash, randomUUID } from 'node:crypto';
+import { encodeJsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
+import { writeShape } from '@research-assistant/workbench-backend-sdk/serde';
+import { AiTaskSpecDraftSerde } from '@research-assistant/workbench-backend-sdk/generation';
+import type { Connection } from '../../storage/connection.mts';
+import type { DatabaseGuard } from '../../data-interface/database.mts';
+import { run as guardedRun } from '../../data-interface/guarded-transaction.mts';
+import { SafeDatabaseError } from '../../runtime-plugins/native/safe-database-error.mts';
+import { OwnedTransaction, type Outcome } from '../../hbs-storage/boundary.mts';
+import type { JsonCredentialStore } from '../credential.mts';
+import type { AiRun, AiTaskPreview, AiTaskSpecDraft } from '../model.mts';
+import { AiError } from '../error.mts';
+import { aiTaskRegistry } from '../task-registry.mts';
+import { previewTask } from './preview.mts';
+import { insertRunRecords } from './create/records.mts';
+
+const CLOUD_CONSENT_VERSION = 'ai-cloud-consent-v1';
+const NIL = '00000000-0000-0000-0000-000000000000';
 type SharedSubmission = readonly [string, string] | null;
-interface ResolvedModel {readonly providerId: string; readonly modelId: string; readonly reasoningEffort: string | null; readonly isCloud: boolean}
+
+interface ResolvedModel {
+  readonly providerId: string;
+  readonly modelId: string;
+  readonly reasoningEffort: string | null;
+  readonly isCloud: boolean;
+}
+
 export class RunCreateIdentities {
-  readonly scopeItems: readonly string[]; readonly conversationCandidate: string; readonly request: string;
-  private readonly intent: Uint8Array; private resolvedModel: ResolvedModel | null = null;
+  readonly scopeItems: readonly string[];
+  readonly conversationCandidate: string;
+  readonly request: string;
+  private readonly intent: Uint8Array;
+  private resolvedModel: ResolvedModel | null = null;
   constructor(draft: AiTaskSpecDraft, readonly run: string, sharedSubmission: SharedSubmission) {
-    if (run === NIL || draft.scopeItems.length > 32) throw new AiError('InvalidInput', 'AI 运行身份或范围无效');
-    this.scopeItems = draft.scopeItems.map(() => randomUUID()); this.conversationCandidate = randomUUID(); this.request = randomUUID(); this.intent = intentHash(draft, sharedSubmission);
+    if (run === NIL || draft.scopeItems.length > 32) {
+      throw new AiError('InvalidInput', 'AI 运行身份或范围无效');
+    }
+    this.scopeItems = draft.scopeItems.map(() => randomUUID());
+    this.conversationCandidate = randomUUID();
+    this.request = randomUUID();
+    this.intent = intentHash(draft, sharedSubmission);
   }
   validate(draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission): void {
     const ids = [this.run, this.conversationCandidate, this.request, ...this.scopeItems];
-    if (this.scopeItems.length !== draft.scopeItems.length || ids.some(id => id === NIL) || new Set(ids).size !== ids.length) throw new AiError('InvalidInput', 'AI 运行身份或范围无效');
-    if (!Buffer.from(this.intent).equals(intentHash(draft, sharedSubmission))) throw new AiError('InvalidInput', 'AI 运行请求已变化，请重新准备');
+    if (this.scopeItems.length !== draft.scopeItems.length || ids.some(id => id === NIL) || new Set(ids).size !== ids.length) {
+      throw new AiError('InvalidInput', 'AI 运行身份或范围无效');
+    }
+    if (!Buffer.from(this.intent).equals(intentHash(draft, sharedSubmission))) {
+      throw new AiError('InvalidInput', 'AI 运行请求已变化，请重新准备');
+    }
   }
   bindModel(preview: AiTaskPreview): void {
-    const resolved = {providerId: preview.providerId, modelId: preview.modelId, reasoningEffort: preview.reasoningEffort, isCloud: preview.isCloud};
-    if (this.resolvedModel !== null && (this.resolvedModel.providerId !== resolved.providerId || this.resolvedModel.modelId !== resolved.modelId || this.resolvedModel.reasoningEffort !== resolved.reasoningEffort || this.resolvedModel.isCloud !== resolved.isCloud)) throw new AiError('InvalidInput', 'AI 模型配置已变化，请重新准备');
+    const resolved = {
+      providerId: preview.providerId,
+      modelId: preview.modelId,
+      reasoningEffort: preview.reasoningEffort,
+      isCloud: preview.isCloud,
+    };
+    if (this.resolvedModel !== null && (this.resolvedModel.providerId !== resolved.providerId || this.resolvedModel.modelId !== resolved.modelId || this.resolvedModel.reasoningEffort !== resolved.reasoningEffort || this.resolvedModel.isCloud !== resolved.isCloud)) {
+      throw new AiError('InvalidInput', 'AI 模型配置已变化，请重新准备');
+    }
     this.resolvedModel ??= resolved;
   }
 }
+
 function intentHash(draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission): Uint8Array {
-  try {return createHash('sha256').update(encodeJsonValue({version: 1, draft: writeShape(AiTaskSpecDraftSerde.shape, draft), shared_submission: sharedSubmission === null ? null : [...sharedSubmission]})).digest();}
-  catch {throw new AiError('InvalidInput', 'AI 运行请求无法准备');}
+  try {
+    return createHash('sha256').update(encodeJsonValue({
+      version: 1,
+      draft: writeShape(AiTaskSpecDraftSerde.shape, draft),
+      shared_submission: sharedSubmission === null ? null : [...sharedSubmission],
+    })).digest();
+  } catch {
+    throw new AiError('InvalidInput', 'AI 运行请求无法准备');
+  }
 }
-function fromDatabase(cause: unknown): AiError {return cause instanceof AiError ? cause : AiError.fromDatabase(cause instanceof Error ? cause : new Error(String(cause)));}
+
+function fromDatabase(cause: unknown): AiError {
+  return cause instanceof AiError ? cause : AiError.fromDatabase(cause instanceof Error ? cause : new Error(String(cause)));
+}
+
 export async function insertRunGuarded(connection: DatabaseGuard, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission): Promise<AiRun> {
-  const identities = new RunCreateIdentities(draft, randomUUID(), sharedSubmission), runId = identities.run;
-  if (connection.raw.inTransaction) {connection.requireRecovery(); throw creationUnknown(runId, 'begin', 'sql_transaction_already_open', null, null);}
+  const identities = new RunCreateIdentities(draft, randomUUID(), sharedSubmission);
+  const runId = identities.run;
+  if (connection.raw.inTransaction) {
+    connection.requireRecovery();
+    throw creationUnknown(runId, 'begin', 'sql_transaction_already_open', null, null);
+  }
   const result = await guardedRun(connection, db => insertRunGuardedTransaction(db, credentials, draft, sharedSubmission, identities));
-  if (!result.ok) throw result.error; return result.value;
+  if (!result.ok)
+    throw result.error;
+  return result.value;
 }
-function insertRunGuardedTransaction(connection: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities): Promise<{readonly value: Outcome<AiRun, AiError>; readonly unknown: boolean}> {
+
+function insertRunGuardedTransaction(connection: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities): Promise<{
+  readonly value: Outcome<AiRun, AiError>;
+  readonly unknown: boolean;
+}> {
   return settleRunTransaction(connection, identities.run, tx => insertRunIn(tx, credentials, draft, sharedSubmission, identities));
 }
-async function settleRunTransaction(connection: Connection, runId: string, operation: (tx: Connection) => Promise<AiRun>): Promise<{readonly value: Outcome<AiRun, AiError>; readonly unknown: boolean}> {
+
+async function settleRunTransaction(connection: Connection, runId: string, operation: (tx: Connection) => Promise<AiRun>): Promise<{
+  readonly value: Outcome<AiRun, AiError>;
+  readonly unknown: boolean;
+}> {
   let tx: OwnedTransaction;
-  try {tx = await OwnedTransaction.begin(connection);} catch (cause) {return connection.inTransaction ? {value: {ok: false, error: creationUnknown(runId, 'begin', 'sql_begin_failed', cause, null)}, unknown: true} : {value: {ok: false, error: fromDatabase(cause)}, unknown: false};}
-  tx.ignoreDrop(); let run: AiRun;
-  try {run = await operation(tx.connection);} catch (error) {
-    const cause = fromDatabase(error); let rollbackError: unknown = null; try {await tx.rollback();} catch (failure) {rollbackError = failure;}
-    if (rollbackError !== null || connection.inTransaction) return {value: {ok: false, error: creationUnknown(runId, 'rollback', rollbackError !== null ? 'sql_rollback_failed' : 'sql_transaction_remains_open', rollbackError, cause.code())}, unknown: true};
-    return {value: {ok: false, error: cause}, unknown: false};
+  try {
+    tx = await OwnedTransaction.begin(connection);
+  } catch (cause) {
+    return connection.inTransaction ? {
+      value: {
+        ok: false,
+        error: creationUnknown(runId, 'begin', 'sql_begin_failed', cause, null),
+      },
+      unknown: true,
+    } : { value: { ok: false, error: fromDatabase(cause) }, unknown: false };
   }
-  try {await tx.commit();} catch (cause) {
+  tx.ignoreDrop();
+  let run: AiRun;
+  try {
+    run = await operation(tx.connection);
+  } catch (error) {
+    const cause = fromDatabase(error);
+    let rollbackError: unknown = null;
+    try {
+      await tx.rollback();
+    } catch (failure) {
+      rollbackError = failure;
+    }
+    if (rollbackError !== null || connection.inTransaction) {
+      return {
+        value: {
+          ok: false,
+          error: creationUnknown(runId, 'rollback', rollbackError !== null ? 'sql_rollback_failed' : 'sql_transaction_remains_open', rollbackError, cause.code()),
+        },
+        unknown: true,
+      };
+    }
+    return { value: { ok: false, error: cause }, unknown: false };
+  }
+  try {
+    await tx.commit();
+  } catch (cause) {
     let cleanupFailed = false;
-    if (connection.inTransaction) {try {await connection.exec('rollback'); cleanupFailed = connection.inTransaction;} catch {cleanupFailed = true;}}
-    return {value: {ok: false, error: creationUnknown(runId, 'commit', cleanupFailed ? 'sql_commit_unknown_cleanup_failed' : 'sql_commit_outcome_unknown', cause, null)}, unknown: true};
+    if (connection.inTransaction) {
+      try {
+        await connection.exec('rollback');
+        cleanupFailed = connection.inTransaction;
+      } catch {
+        cleanupFailed = true;
+      }
+    }
+    return {
+      value: {
+        ok: false,
+        error: creationUnknown(runId, 'commit', cleanupFailed ? 'sql_commit_unknown_cleanup_failed' : 'sql_commit_outcome_unknown', cause, null),
+      },
+      unknown: true,
+    };
   }
-  if (connection.inTransaction) return {value: {ok: false, error: creationUnknown(runId, 'commit', 'sql_commit_left_transaction_open', null, null)}, unknown: true};
-  return {value: {ok: true, value: run}, unknown: false};
+  if (connection.inTransaction) {
+    return {
+      value: {
+        ok: false,
+        error: creationUnknown(runId, 'commit', 'sql_commit_left_transaction_open', null, null),
+      },
+      unknown: true,
+    };
+  }
+  return { value: { ok: true, value: run }, unknown: false };
 }
+
 function creationUnknown(runId: string, phase: string, safeCause: string, cause: unknown, priorCode: string | null): AiError {
   const safe = cause === null ? null : SafeDatabaseError.sql(phase, cause);
-  return new AiError('RunCreationUnknown', {runId, phase, safeCause, priorCode, sqliteCode: safe?.sqliteCode ?? null, sqliteExtendedCode: safe?.sqliteExtendedCode ?? null});
+  return new AiError('RunCreationUnknown', {
+    runId,
+    phase,
+    safeCause,
+    priorCode,
+    sqliteCode: safe?.sqliteCode ?? null,
+    sqliteExtendedCode: safe?.sqliteExtendedCode ?? null,
+  });
 }
+
 export async function insertRunIn(tx: Connection, credentials: JsonCredentialStore, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities): Promise<AiRun> {
-  identities.validate(draft, sharedSubmission); const preview = bindConfirmedPreview(draft, identities, await previewTask(tx, credentials, draft));
+  identities.validate(draft, sharedSubmission);
+  const preview = bindConfirmedPreview(draft, identities, await previewTask(tx, credentials, draft));
   return insertRunRecords(tx, draft, sharedSubmission, identities, preview, null);
 }
+
 export function usesSharedAgentCompatibility(taskKind: string): boolean {
   return aiTaskRegistry.usesSharedAgentCompatibility(taskKind) ?? false;
 }
+
 function bindConfirmedPreview(draft: AiTaskSpecDraft, identities: RunCreateIdentities, preview: AiTaskPreview): AiTaskPreview {
-  if (draft.confirmedScopeHash !== preview.scopeHash) throw new AiError('InvalidInput', '任务范围已变化，请重新确认外发预览');
-  if (preview.isCloud && draft.cloudConsentVersion !== CLOUD_CONSENT_VERSION) throw new AiError('InvalidInput', '启动云端任务前必须确认本次外发范围');
-  identities.bindModel(preview); return {...preview, scopeItems: preview.scopeItems.map((item, index) => index < identities.scopeItems.length ? {...item, id: identities.scopeItems[index]!} : item)};
-}
-export async function insertPreparedRunGuarded(connection: DatabaseGuard, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities, prepare: (db: Connection) => Promise<AiTaskPreview>): Promise<AiRun> {
-  if (connection.raw.inTransaction) {connection.requireRecovery(); throw creationUnknown(identities.run, 'begin', 'sql_transaction_already_open', null, null);}
-  const result = await guardedRun(connection, db => settleRunTransaction(db, identities.run, async tx => {
-    identities.validate(draft, sharedSubmission); const preview = bindConfirmedPreview(draft, identities, await prepare(tx));
-    return insertRunRecords(tx, draft, sharedSubmission, identities, preview, null);
-  }));
-  if (!result.ok) throw result.error; return result.value;
+  if (draft.confirmedScopeHash !== preview.scopeHash) {
+    throw new AiError('InvalidInput', '任务范围已变化，请重新确认外发预览');
+  }
+  if (preview.isCloud && draft.cloudConsentVersion !== CLOUD_CONSENT_VERSION) {
+    throw new AiError('InvalidInput', '启动云端任务前必须确认本次外发范围');
+  }
+  identities.bindModel(preview);
+  return {
+    ...preview,
+    scopeItems: preview.scopeItems.map((item, index) => index < identities.scopeItems.length ? { ...item, id: identities.scopeItems[index]! } : item),
+  };
 }
 
+export async function insertPreparedRunGuarded(connection: DatabaseGuard, draft: AiTaskSpecDraft, sharedSubmission: SharedSubmission, identities: RunCreateIdentities, prepare: (db: Connection) => Promise<AiTaskPreview>): Promise<AiRun> {
+  if (connection.raw.inTransaction) {
+    connection.requireRecovery();
+    throw creationUnknown(identities.run, 'begin', 'sql_transaction_already_open', null, null);
+  }
+  const result = await guardedRun(connection, db => settleRunTransaction(db, identities.run, async (tx) => {
+    identities.validate(draft, sharedSubmission);
+    const preview = bindConfirmedPreview(draft, identities, await prepare(tx));
+    return insertRunRecords(tx, draft, sharedSubmission, identities, preview, null);
+  }));
+  if (!result.ok)
+    throw result.error;
+  return result.value;
+}
 // Same Core bindings used by the original in-module regression tests.
-export {bindConfirmedPreview};
+export { bindConfirmedPreview };
