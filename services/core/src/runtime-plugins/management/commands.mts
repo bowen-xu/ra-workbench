@@ -27,3 +27,4 @@ export const installManagedPlugin = (catalog: RuntimePluginCatalog, source: stri
 export const setManagedPluginEnabled = (catalog: RuntimePluginCatalog, pluginId: string, enabled: boolean, expectedRevision: string) => worker(() => enabled
   ? catalog.enableManagedPlugin(pluginId, expectedRevision) : catalog.setManagedPlugin(pluginId, false, false, expectedRevision));
 export const uninstallManagedPlugin = (catalog: RuntimePluginCatalog, pluginId: string, expectedRevision: string) => worker(() => catalog.setManagedPlugin(pluginId, false, true, expectedRevision));
+export const exportManagedPlugin = (catalog: RuntimePluginCatalog, pluginId: string, destination: string) => worker(() => catalog.exportManagedPlugin(pluginId, destination));

@@ -102,6 +102,7 @@ export const commandExecutors = {
     // The cache is disposable; a plugin scheduled for removal never reads it again.
     await context.application.tryState('PluginCacheService')?.removePlugin(args.pluginId).catch((cause: unknown) => console.error(`plugin cache removal failed: ${args.pluginId}: ${cause instanceof Error ? cause.message : String(cause)}`));
     return result;});},
+  "export_managed_plugin": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("export_managed_plugin", payload); return source1.exportManagedPlugin(context.application.state("RuntimePluginCatalog"), args.pluginId, args.destination);},
   "hbs_read_document": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("hbs_read_document", payload); return source55.hbsReadDocument(context.application.state("AppStore"), args.kind, args.resourceId);},
   "hbs_commit_document": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("hbs_commit_document", payload); return source55.hbsCommitDocument(context.application.state("AppStore"), args.kind, args.resourceId, args.request);},
   "publish_note_draft": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("publish_note_draft", payload); return source56.publishNoteDraft(context.application.state("AppStore"), args.resourceId, args.request);},

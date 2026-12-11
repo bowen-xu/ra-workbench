@@ -4,7 +4,7 @@ import {decodeJsonValue} from '@research-assistant/workbench-backend-sdk/json-wi
 import {AsyncMutex} from '../storage/synchronization.mts';
 import type {StagingSession} from './native/staging.mts';
 import {OwnedTask} from './native/owned-task.mts';
-import {ManagedPlugins, managedPlugins, installManagedPlugin, setManagedPlugin, enableManagedPlugin} from './management.mts';
+import {ManagedPlugins, managedPlugins, installManagedPlugin, setManagedPlugin, enableManagedPlugin, exportManagedPlugin} from './management.mts';
 import * as files from './files.mts';
 import {discover} from './scan.mts';
 export type {RuntimePluginPackage, RuntimePluginListing} from './index.wire.mts';
@@ -135,6 +135,9 @@ export class RuntimePluginCatalog implements AsyncDisposable {
   }
   async enableManagedPlugin(id: string, expectedRevision: string) {
     try {return await enableManagedPlugin(this, id, expectedRevision);} finally {this.invalidateStartupListing();}
+  }
+  exportManagedPlugin(id: string, destination: string) {
+    return exportManagedPlugin(this, id, destination);
   }
   async [Symbol.asyncDispose](): Promise<void> {
     if (this.disposed) return; this.disposed = true;

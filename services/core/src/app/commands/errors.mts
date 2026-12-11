@@ -135,6 +135,7 @@ export const commandErrorEncoders = {
   "install_managed_plugin": [errorOwners.error0],
   "set_managed_plugin_enabled": [errorOwners.error0],
   "uninstall_managed_plugin": [errorOwners.error0],
+  "export_managed_plugin": [errorOwners.error0],
   "hbs_read_document": [errorOwners.error4],
   "hbs_commit_document": [errorOwners.error4],
   "publish_note_draft": 'string',

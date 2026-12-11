@@ -1,7 +1,9 @@
 // Original core/runtime_plugins/management.rs, Workbench c54f796.
 import {randomUUID} from 'node:crypto';
-import {join} from 'node:path';
-import {rename, stat, open, type FileHandle} from 'node:fs/promises';
+import {createWriteStream} from 'node:fs';
+import {dirname, join, resolve} from 'node:path';
+import {mkdir, rename, stat, unlink, open, type FileHandle} from 'node:fs/promises';
+import {ZipFile} from 'yazl';
 import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {RuntimePluginCatalog, RuntimePluginError, type RuntimePluginPackage, type Discovered} from './index.mts';
 import {requiredRequirements} from './requirements.mts';
@@ -11,9 +13,9 @@ import * as store from './management/store.mts';
 import * as startupIndex from './management/startup-index.mts';
 import * as install from './management/install.mts';
 import {requireCoreCapabilities} from './management/capabilities.mts';
-import type {ManagedPluginListing, ManagedPluginRow} from './management.wire.mts';
-export type {ManagedPluginListing, ManagedPluginRow} from './management.wire.mts';
-export {ManagedPluginListingSerde, ManagedPluginRowSerde} from './management.wire.mts';
+import type {ExportedPluginPackage, ManagedPluginListing, ManagedPluginRow} from './management.wire.mts';
+export type {ExportedPluginPackage, ManagedPluginListing, ManagedPluginRow} from './management.wire.mts';
+export {ExportedPluginPackageSerde, ManagedPluginListingSerde, ManagedPluginRowSerde} from './management.wire.mts';
 type Startup = {Ok: {readonly registry: store.Registry; readonly revision: string}} | {Err: RuntimePluginError};
 export class ManagedPlugins implements AsyncDisposable {
   private disposed = false;
@@ -271,4 +273,59 @@ export async function setManagedPlugin(catalog: RuntimePluginCatalog, id: string
     else {if (!(await catalog.bundledPackages()).some(([package_]) => install.identity(package_) === id)) throw store.error('plugin_not_installed', '插件尚未安装。'); packageKey = null;}
     guard.state.plugins.set(id, {packageKey, enabled: enabled && !removed, removed, manifest: previous?.manifest ?? null}); await guard.save();
   } finally {await guard[Symbol.asyncDispose]();}
+}
+
+/** Exports an installed or bundled plugin snapshot as a portable `.rax` ZIP archive. */
+export async function exportManagedPlugin(catalog: RuntimePluginCatalog, id: string, destination: string): Promise<ExportedPluginPackage> {
+  const manager = catalog.manager();
+  if (!store.validId(id)) throw store.error('plugin_identity_invalid', '插件 ID 无效。');
+  const targetPath = destination.trim();
+  if (targetPath.length === 0) throw store.error('plugin_export_destination_invalid', '请指定有效的插件包导出路径。');
+  const resolvedDestination = resolve(targetPath);
+
+  let snapshotFiles: readonly (readonly [string, string])[] | undefined;
+  const guard = await store.registry(manager.root);
+  try {
+    const row = guard.state.plugins.get(id);
+    if (row !== undefined && !row.removed && row.packageKey !== null) {
+      const [, snapshot] = await manager.read(id, row.packageKey);
+      snapshotFiles = [...snapshot.files.entries()].map(([relative, file]) => [relative, file.realPath] as const);
+    } else if (row === undefined || !row.removed) {
+      const bundled = (await catalog.bundledPackages()).find(([pkg]) => install.identity(pkg) === id);
+      if (bundled !== undefined) {
+        snapshotFiles = [...bundled[1].files.entries()].map(([relative, file]) => [relative, file.realPath] as const);
+      }
+    }
+  } finally {await guard[Symbol.asyncDispose]();}
+
+  if (snapshotFiles === undefined || snapshotFiles.length === 0) {
+    throw store.error('plugin_not_installed', `未找到插件 ${id} 的本地文件，无法导出。`);
+  }
+
+  const orderedFiles = [...snapshotFiles].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const parentDir = dirname(resolvedDestination);
+  await mkdir(parentDir, {recursive: true});
+  const tempPath = join(parentDir, `.ra-export-${randomUUID()}.tmp`);
+
+  try {
+    await new Promise<void>((resolveWrite, rejectWrite) => {
+      const zip = new ZipFile();
+      const output = createWriteStream(tempPath);
+      output.once('error', rejectWrite);
+      zip.outputStream.once('error', rejectWrite);
+      output.once('close', () => resolveWrite());
+      zip.outputStream.pipe(output);
+      for (const [relativePath, realPath] of orderedFiles) {
+        zip.addFile(realPath, relativePath);
+      }
+      zip.end();
+    });
+    await rename(tempPath, resolvedDestination);
+    const info = await stat(resolvedDestination);
+    return {destination: resolvedDestination, bytes: info.size};
+  } catch (cause) {
+    await unlink(tempPath).catch(() => {});
+    if (cause instanceof RuntimePluginError) throw cause;
+    throw files.io('导出插件包', cause);
+  }
 }

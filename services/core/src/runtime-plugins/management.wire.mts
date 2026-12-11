@@ -32,3 +32,13 @@ export const ManagedPluginListingSerde = defineSerde<ManagedPluginListing>({kind
   "revision": {shape: {kind: 'string'}},
   "plugins": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => ManagedPluginRowSerde.shape}}}
 }});
+
+export interface ExportedPluginPackage {
+  readonly "destination": string;
+  readonly "bytes": number;
+}
+
+export const ExportedPluginPackageSerde = defineSerde<ExportedPluginPackage>({kind:'struct',denyUnknown:false,fields:{
+  "destination": {shape: {kind: 'string'}},
+  "bytes": {shape: {kind: 'usize'}}
+}});

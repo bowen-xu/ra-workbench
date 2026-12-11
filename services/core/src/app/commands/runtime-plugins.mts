@@ -10,4 +10,5 @@ export const runtimePluginManagementCommands = [
   {order: 2, name: "install_managed_plugin", guard: null, handler: management.installManagedPlugin},
   {order: 3, name: "set_managed_plugin_enabled", guard: null, handler: management.setManagedPluginEnabled},
   {order: 4, name: "uninstall_managed_plugin", guard: null, handler: management.uninstallManagedPlugin},
+  {order: 5, name: "export_managed_plugin", guard: null, handler: management.exportManagedPlugin},
 ] as const;

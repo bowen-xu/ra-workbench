@@ -1,7 +1,7 @@
 import {assertPluginCompatibility, decodePluginManifest, hasPluginFrontend, type RuntimePluginManifest} from "@research-assistant/workbench-sdk";
 import {resolveBuiltinPlugins} from "@research-assistant/workbench-sdk/composition";
 import {invoke} from "../runtime/platformCore";
-import {open} from "../runtime/platformDialog";
+import {open, save} from "../runtime/platformDialog";
 import {pluginFailureText} from "../runtime/plugins/pluginFailureText";
 import type {ManagedPluginView, PluginChangeView, PluginManagementViewGateway} from "../features/settings/PluginManagementSettings";
 import type {PluginMarketAdditionView, PluginMarketItemView, PluginMarketRelation, PluginMarketVersionView, PluginMarketView} from "../features/settings/PluginMarketSettings";
@@ -20,6 +20,7 @@ interface RuntimeStatus {readonly pluginId: string; readonly state: string; read
 interface Effects {
   readonly invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown>;
   readonly choosePackage: () => Promise<string | null>;
+  readonly chooseExportDestination?: (defaultFileName: string) => Promise<string | null>;
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -219,6 +220,10 @@ export function createPluginManagementGateway(options: {
   invoke,
   choosePackage: async () => {
     const path = await open({multiple: false, title: "选择插件包 .rax 或 manifest.json", filters: [{name: "Research Assistant 插件", extensions: ["rax", "zip", "json"]}]});
+    return typeof path === "string" ? path : null;
+  },
+  chooseExportDestination: async (defaultFileName: string) => {
+    const path = await save({title: "导出插件包", defaultPath: defaultFileName, filters: [{name: "Research Assistant 插件包", extensions: ["rax"]}]});
     return typeof path === "string" ? path : null;
   },
 }): PluginManagementViewGateway {
@@ -477,5 +482,18 @@ export function createPluginManagementGateway(options: {
     /** Brings what an enabled plugin still requires and turns it on with the plugin. */
     installDependencies: async id => (await mutate(id, true, false))!,
     uninstall: async id => {await mutate(id, false, true);},
+    async exportPackage(id) {
+      const row = listing?.plugins.find(item => record(item.manifest).id === id);
+      const version = row && typeof record(row.manifest).version === "string" ? record(row.manifest).version as string : undefined;
+      const defaultFileName = version ? `${id}-${version}.rax` : `${id}.rax`;
+      const pick = effects.chooseExportDestination ?? (async (name: string) => {
+        const path = await save({title: "导出插件包", defaultPath: name, filters: [{name: "Research Assistant 插件包", extensions: ["rax"]}]});
+        return typeof path === "string" ? path : null;
+      });
+      const destination = await pick(defaultFileName);
+      if (destination === null) return null;
+      const reply = record(await call("export_managed_plugin", {pluginId: id, destination}));
+      return typeof reply.destination === "string" ? reply.destination : destination;
+    },
   };
 }

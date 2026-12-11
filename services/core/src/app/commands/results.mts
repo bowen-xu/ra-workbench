@@ -4,7 +4,7 @@ import type {commandExecutors} from './execution.mts';
 import {unitResultShape} from './result-shapes.mts';
 import {CommandByteVectorSerde} from './byte-vector.mts';
 import {RuntimePluginListingSerde as codec0} from "../../runtime-plugins/index.mts";
-import {ManagedPluginListingSerde as codec1} from "../../runtime-plugins/management.mts";
+import {ExportedPluginPackageSerde as codecExportedPluginPackage, ManagedPluginListingSerde as codec1} from "../../runtime-plugins/management.mts";
 import {RuntimePluginPackageSerde as codec2} from "../../runtime-plugins/index.mts";
 import {UpdateStatusSerde as codec49} from "../../application-update.mts";
 import {LegacyContextImportResultSerde as codec52, ConfigurationSerde as codec53} from "../../agent/context-session/configuration.mts";
@@ -155,6 +155,7 @@ export const commandResultCodecs = {
   "install_managed_plugin": {kind: 'json', codec: defineSerde<CommandResult<"install_managed_plugin">>({kind: 'ref', resolve: () => codec2.shape})},
   "set_managed_plugin_enabled": {kind: 'json', codec: defineSerde<CommandResult<"set_managed_plugin_enabled">>(unitResultShape)},
   "uninstall_managed_plugin": {kind: 'json', codec: defineSerde<CommandResult<"uninstall_managed_plugin">>(unitResultShape)},
+  "export_managed_plugin": {kind: 'json', codec: defineSerde<CommandResult<"export_managed_plugin">>({kind: 'ref', resolve: () => codecExportedPluginPackage.shape})},
   "hbs_read_document": {kind: 'json', codec: defineSerde<CommandResult<"hbs_read_document">>({kind: 'json'})},
   "hbs_commit_document": {kind: 'json', codec: defineSerde<CommandResult<"hbs_commit_document">>({kind: 'json'})},
   "publish_note_draft": {kind: 'json', codec: defineSerde<CommandResult<"publish_note_draft">>({kind: 'json'})},
