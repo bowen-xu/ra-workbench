@@ -1,33 +1,19 @@
 import type {Plugin} from "vite";
+import {readFileSync} from "node:fs";
 import path from "node:path";
 import {createRequire} from "node:module";
 import {fileURLToPath} from "node:url";
-import surface from "../../docs/architecture/runtime-note-sdk-surface.json" with {type: "json"};
 
 const require = createRequire(import.meta.url);
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const prefix = "virtual:workbench-runtime-sdk/";
-const subpaths: Readonly<Record<string, string>> = {
-  "@research-assistant/core/notes": "core-notes",
-  "@research-assistant/data/notes": "data-notes",
-  "core/public/agentContext/AgentContextProvider": "agent-context",
-  "core/public/agentContext/sourceNavigation": "source-navigation",
-  "core/public/configuration": "configuration-hooks",
-  "core/public/domainCapabilities": "domain-capabilities",
-  "core/public/feedback": "feedback",
-  "core/public/layout": "layout",
-  "core/public/noteDiagnostics": "note-diagnostics",
-  "core/public/noteDocuments": "note-documents",
-  "core/public/noteResources": "note-resources",
-  "core/public/noteStorage": "note-storage",
-  "core/public/noteCatalogStorage": "note-catalog-storage",
-  "core/public/noteTransfer": "note-transfer",
-  "core/public/overlay": "overlay",
-  "core/public/platform": "platform",
-  "core/public/reorder": "reorder",
-  "core/public/workbench": "workbench",
-  "core/public/workspaceState": "workspace-state",
-};
+const surfacePath = fileURLToPath(new URL("../../.dependencies/sdk/tooling/runtime-sdk-surface.json", import.meta.url));
+
+interface SurfaceEntry {
+  readonly name: string;
+  readonly source: string;
+  readonly exports: readonly string[];
+}
 
 interface Facade {
   readonly name: string;
@@ -35,160 +21,28 @@ interface Facade {
   readonly exports: readonly string[];
 }
 
-// The consumer inventory counts import declarations. The same existing
-// metadata actions/events also cross re-export declarations in that consumer.
-const reexports: Readonly<Record<string, readonly string[]>> = {
-  "note-documents": ["NOTE_METADATA_CHANGED", "NOTE_PAGES_DELETED"],
-  "note-resources": ["applyNotePageStatus", "publishNoteMetadataReceipt", "requestNotePageTrash", "stageRecoveredNoteDocument"],
-};
-// Source plugin consumers extend six existing facades. Keep these
-// separate from the historical A00 values and A04/A05 note increments.
-const sourceRuntimeExtensions: Readonly<Record<string, readonly string[]>> = {
-  "core-notes": ["isPositionReadingNote", "readingNoteSourceAt", "createNoteDocumentFromText"],
-  "feedback": ["useNotificationState"],
-  "note-resources": ["useNoteAnnotations"],
-  "overlay": ["OverlayPortal", "Popover", "Dialog", "useOverlayTarget"],
-  "platform": ["open"],
-  "reorder": ["ReorderableListRow", "ReorderDragHandle"],
-  "workbench": ["usePublishWorkspaceTabs"],
-};
-// Existing Core producers consumed by workspace plugin roots.
-const workspaceRuntimeExtensions: Readonly<Record<string, readonly string[]>> = {
-  "core-notes": ["blocksToEditor", "decodeNoteBlocks", "editorToBlocks", "isAllowedNoteHref", "noteImageDisplayName"],
-  "feedback": ["NotificationEffect"],
-  "note-documents": ["NotePageToolbar", "openNoteDocumentTab"],
-  "platform": ["downloadDir", "join"],
-  "source-navigation": ["openSourceLink"],
-  "workspace-state": ["workspaceBoolean"],
-};
-const facades: readonly Facade[] = [
-  ...surface.modules.filter(value => value.runtime.length).map(value => {
-    const name = subpaths[value.module];
-    if (!name) throw new Error("runtime_sdk_unmapped_surface: " + value.module);
-    return {name, source: value.module.startsWith("core/")
-      ? fileURLToPath(new URL("./src/" + value.module + ".ts", import.meta.url)) : value.module,
-    exports: [...new Set([...value.runtime, ...(reexports[name] ?? []),
-      ...surface.runtimeExtensions.filter(extension => extension.module === value.module).flatMap(extension => extension.runtime),
-      ...(sourceRuntimeExtensions[name] ?? []), ...(workspaceRuntimeExtensions[name] ?? [])])]};
-  }),
-  // These five C00 consumer groups are new SDK leaves, not changes to A00's
-  // frozen note surface. Static bindings below derive from this same table.
-  {name: "environment", source: fileURLToPath(new URL("./src/core/public/pluginRuntimeEnvironment.ts", import.meta.url)),
-    exports: ["isAppPreview", "isDesktopRuntime", "getRuntimeEnvironment", "ensureRuntimeStructuredResources", "hasPlatformCapabilities",
-      "getRuntimeStorage", "getNativePreviewCapabilities", "captureNewPreviewOwnerIntent", "freezeNewPreviewOwnerIntent"]},
-  {name: "storage", source: fileURLToPath(new URL("./src/core/public/storage.ts", import.meta.url)),
-    exports: ["getAppStorage", "flushStorage", "storagePersistence"]},
-  {name: "note-catalog-storage", source: fileURLToPath(new URL("./src/core/public/noteCatalogStorage.ts", import.meta.url)),
-    exports: ["catalogRequest", "catalogTransactionDone", "createCatalogStores", "validateNoteCatalogQuery",
-      "queryBrowserNoteCatalogSnapshot", "createIndexedPostingStore", "indexedPostingStore",
-      "readBrowserCatalogPosting", "readBrowserCatalogPostingCount", "writeBrowserCatalogPosting",
-      "catalogPostingUpdater", "loadBrowserNoteCatalogRuntime", "noteSearchGrams", "noteSearchGramDelta",
-      "updateNoteSearchPostingBatch", "projectNoteCatalogItemHeader", "NOTE_CATALOG_COLLATION_VERSION",
-      "NOTE_CATALOG_UTF8_ORDER_VERSION", "NOTE_SEARCH_GRAM_VERSION", "NotesGatewayError"]},
-  {name: "host-ports", source: fileURLToPath(new URL("./src/core/public/hostPorts.ts", import.meta.url)),
-    exports: ["resolveHostPort"]},
-  {name: "shortcuts", source: fileURLToPath(new URL("./src/core/public/settings.ts", import.meta.url)),
-    exports: ["formatShortcut", "isShortcutMac"]},
-  {name: "settings", source: fileURLToPath(new URL("./src/core/public/settings.ts", import.meta.url)),
-    exports: ["SettingRow", "SettingGroup", "useDeveloperMode", "SystemDocumentDialog"]},
-  {name: "agent-ui", source: fileURLToPath(new URL("./src/core/public/pluginAgentUi.ts", import.meta.url)),
-    exports: ["SelectionAskAiButton", "SelectionAskAiEditor", "submitEvidenceAnnotation", "openAgentConversation", "useAgentCanvasMessage", "captureEvidenceImage"]},
-  {name: "block-controls", source: fileURLToPath(new URL("./src/core/public/blockControls.ts", import.meta.url)),
-    exports: ["BlockControlsProvider", "FloatingBlockControls", "NoteActionMenu", "NoteActionMenuItem", "BlockAddButton", "BlockDragButton", "useBlockControlsRoot", "startBlockPointerDrag", "getEditorScrollContainer", "useBlockDragAutoScroll"]},
-  {name: "ui", source: fileURLToPath(new URL("./src/core/public/ui.ts", import.meta.url)),
-    exports: ["ContentTrustIndicator", "ContentTrustGroupControls", "MouseLeftShortcut", "InlineReference"]},
-  {name: "structured-field-colors", source: fileURLToPath(new URL("./src/core/public/structuredFieldColors.ts", import.meta.url)),
-    exports: ["READING_FIELD_PALETTE", "readingFieldColor"]},
-  {name: "text-documents", source: fileURLToPath(new URL("./src/core/public/textEditor.ts", import.meta.url)),
-    exports: ["openTextDocument"]},
-  {name: "model-route-picker", source: fileURLToPath(new URL("./src/core/public/modelRoutePicker.ts", import.meta.url)),
-    exports: ["LlmRoutePicker"]},
-  {name: "pdf", source: fileURLToPath(new URL("./src/core/public/pdf.ts", import.meta.url)),
-    exports: ["PdfViewController", "PDF_BACKGROUND_SUSPEND_MS", "PdfPageControls", "usePdfThumbnailCacheWindow", "PdfView", "PdfViewAdapter", "PdfViewControls"]},
-  {name: "pdf-geometry", source: fileURLToPath(new URL("./src/core/public/pdfGeometry.ts", import.meta.url)),
-    exports: ["positionPdfSelectionPopover", "clampPdfPageIndex", "parsePdfPageInput"]},
-  {name: "library-capture", source: fileURLToPath(new URL("./src/core/public/libraryCapture.ts", import.meta.url)),
-    exports: ["listenBrowserCaptures", "subscribeWindowFileDrop", "desktopDropClientPosition"]},
-  {name: "docling", source: fileURLToPath(new URL("./src/core/public/docling.ts", import.meta.url)),
-    exports: ["getDoclingParserGateway", "doclingErrorMessage", "runDoclingParse"]},
-  {name: "dictionary", source: fileURLToPath(new URL("./src/core/public/dictionary.ts", import.meta.url)),
-    exports: ["getWordExplanationGateway", "createDictionaryGateway", "DictionaryLookup", "WordContextExplanation", "getWordExplanationStore"]},
-  {name: "annotation-notes", source: fileURLToPath(new URL("./src/core/public/annotationNotes.ts", import.meta.url)),
-    exports: ["listBrowserNotePageIds", "ensureBrowserAnnotationNote"]},
-  {name: "documents", source: fileURLToPath(new URL("./src/core/public/documents.ts", import.meta.url)),
-    exports: ["getNoteDocumentGateway"]},
-  {name: "document-recovery", source: fileURLToPath(new URL("./src/core/public/documentRecovery.ts", import.meta.url)),
-    exports: ["clearRecoveryDraft", "createRecoveryDraft", "loadRecoveryDraft", "saveRecoveryDraft", "EDITOR_AUTOSAVE_IDLE_MS"]},
-  {name: "hbs", source: fileURLToPath(new URL("./src/core/public/hbs.ts", import.meta.url)),
-    exports: ["HbsStructuredEditor", "directTextDiff", "getHbsDocumentGateway", "getPendingHbsDocumentCommit"]},
-  {name: "structured-resources", source: fileURLToPath(new URL("./src/core/public/structuredResources.ts", import.meta.url)),
-    exports: ["getStructuredResourceGateway", "structuredWriteValidationDiagnostic"]},
-  {name: "ai-assistance", source: fileURLToPath(new URL("./src/core/public/pluginAiAssistance.ts", import.meta.url)),
-    exports: ["getAiAssistanceGateway", "aiAssistanceErrorMessage"]},
-  {name: "source-retrieval", source: fileURLToPath(new URL("./src/core/public/sourceRetrieval.ts", import.meta.url)),
-    exports: ["SourceRetrievalControl"]},
-  // Canonical workspace consumers retain the same Core UI and runtime owners.
-  {name: "block-content", source: fileURLToPath(new URL("./src/core/public/blockContent.ts", import.meta.url)),
-    exports: ["ImageBlockPresentation", "ManagedAssetIngress", "NoteEditorSurface", "baseBlockEditorSchema", "blockEditorDefaults", "withCaptionBlocks", "withoutCaptionBlocks"]},
-  {name: "document-windows", source: fileURLToPath(new URL("./src/core/public/documentWindows.ts", import.meta.url)),
-    exports: ["NoteFloatingWindow"]},
-  {name: "editor-review", source: fileURLToPath(new URL("./src/core/public/editorReview.ts", import.meta.url)),
-    exports: ["EditorDiffControls", "EditorDiffHighlight", "chunkActionDecorations", "resolveTextChunk", "resolveTextDiff", "textChanges", "textDiffResolution", "textReviewBaseline"]},
-  {name: "code-editor-extensions", source: fileURLToPath(new URL("./src/core/public/codeEditorExtensions.ts", import.meta.url)),
-    exports: ["createEditorSearchPanel", "editorSearchScope", "latexLanguage", "virtualCompletion"]},
-  {name: "text-diff-stats", source: fileURLToPath(new URL("./src/core/public/textDiffStats.ts", import.meta.url)),
-    exports: ["countTextChangedLines"]},
-  {name: "agent-gateways", source: fileURLToPath(new URL("./src/core/public/agent.ts", import.meta.url)),
-    exports: ["agentCatalogGateway", "agentCreationGateway", "agentInputQueueGateway", "agentMetadataGateway", "agentSessionGateway", "agentSteeringGateway", "agentSubtaskGateway", "agentTurnGateway", "invokeAgentCommand", "createRuntimeAgentGateway", "resolveRuntimeAgentGateway", "invokePlatformCommand", "listenPlatformEvent"]},
-  {name: "agent-diagnostics", source: fileURLToPath(new URL("./src/core/public/pluginAgentDiagnostics.ts", import.meta.url)),
-    exports: ["agentFailureDiagnostics", "agentHistoryErrorMessage", "diagnosticError"]},
-  {name: "agent-drafts", source: fileURLToPath(new URL("./src/core/public/pluginAgentDrafts.ts", import.meta.url)),
-    exports: ["useAgentDraftStore", "useConversationDraft", "decodeConversationDraftAcknowledgmentToken", "queueDraftEdit"]},
-  {name: "agent-conversations", source: fileURLToPath(new URL("./src/core/public/pluginAgentConversations.ts", import.meta.url)),
-    exports: ["readConversationBindings", "readConversationBindingResolutions", "readConversationSessionReadiness", "BoundConversationList", "ConversationCreationRecovery", "conversationCreationMessage", "ConversationForkOrigin", "clearAgentSessionSelection", "readAgentSessionSelection", "writeAgentSessionSelection", "nameInitialConversation", "pendingBoundConversationId", "readBoundCreation", "reserveBoundConversation", "AgentConversationController", "projectConversationMessages", "useAgentConversation", "useBoundConversationCreation", "useConversationForkActions", "useConversationMetadata"]},
-  {name: "agent-context-controls", source: fileURLToPath(new URL("./src/core/public/pluginAgentContextControls.ts", import.meta.url)),
-    exports: ["agentContextGateway", "useAgentContextUsage", "useContextContribution", "useConversationSteeringHandoff", "useHiddenHandoffQueueInputs"]},
-  {name: "agent-submission", source: fileURLToPath(new URL("./src/core/public/pluginAgentSubmission.ts", import.meta.url)),
-    exports: ["AgentPendingSteeringBubbles", "AgentPendingSubmissionBubble", "hasConfirmedSubmissionMessage", "useAgentQueueOwners", "AgentSteeringHandoffRecovery", "useAgentSteeringOwners", "AgentSteeringReceipt", "AgentSubmissionFeedback", "readComposerCommand", "AGENT_START_FAILURE", "recoverAgentPreparationFailure", "dispatchQueuedAgentCommand", "pauseRejectedSteerQueue", "recoverRejectedSteer", "reconcileSteeringTransfer", "useAgentInputQueue", "useAgentQueueAutoPrepare", "useAgentSteering", "ReviewedSubmissionController", "ReviewedSubmissionOwnerRegistry"]},
-  {name: "agent-presentation", source: fileURLToPath(new URL("./src/core/public/pluginAgentPresentation.ts", import.meta.url)),
-    exports: ["AgentChangeContribution", "AgentPanel", "AgentTransientFailure", "AgentRecoveryMessage", "readMessageInspection", "useAgentChildTasks", "useAgentHostLifecycle", "useAgentMountedGuard", "AgentTaskStack"]},
-  {name: "agent-canvas", source: fileURLToPath(new URL("./src/core/public/pluginAgentCanvas.ts", import.meta.url)),
-    exports: ["AgentCanvasHost", "useAgentCanvasExternalSubmission"]},
-  // Actual C00 bare imports share Core's public package instances. They are
-  // output entries for independent builders, never synthetic SDK subpaths.
-  {name: "core-hbs", source: "@research-assistant/core/hbs",
-    exports: ["createStructuredDocumentAdapter", "DocumentVersionConflict", "HbsSession"]},
-  {name: "data-hbs", source: "@research-assistant/data/hbs",
-    exports: ["createDocumentPort", "createDocumentPreservationPort"]},
-  {name: "core-agent", source: "@research-assistant/core/agent", exports: ["PromptTemplate", "decodeAgentEvidenceInput", "executionModeForModel", "agentTurnUnconfirmedChildCreations", "decodeAgentStartResponse", "decodeAgentSqlImmediateFailure", "agentConversationRequiresToolRecovery", "agentDraftInput", "agentDraftFromInput", "decodeAgentWorkspaceQueueEditRequest", "decodeAgentWorkspaceQueueScope"]},
-  {name: "core-content-trust", source: "@research-assistant/core/content-trust", exports: ["aggregateContentTrust"]},
-  {name: "core-dictionary", source: "@research-assistant/core/dictionary", exports: ["isDictionaryQuery", "normalizeDictionaryQuery", "wordExplanationForSelection"]},
-  {name: "core-source", source: "@research-assistant/core/source", exports: ["formatSourceLink"]},
-  {name: "core-structured-resources", source: "@research-assistant/core/structured-resources", exports: ["structuredResourceDiffFields"]},
-  {name: "core-document-review", source: "@research-assistant/core/document-review", exports: ["sameReviewDocument", "persistReviewSnapshots"]},
-  {name: "codemirror-state", source: "@codemirror/state", exports: ["ChangeSet", "Compartment", "EditorSelection", "EditorState", "Facet", "Prec", "RangeSet", "RangeSetBuilder", "StateEffect", "StateField", "Text", "Transaction", "combineConfig"]},
-  {name: "codemirror-view", source: "@codemirror/view", exports: ["Decoration", "EditorView", "GutterMarker", "ViewPlugin", "WidgetType", "activateHover", "drawSelection", "dropCursor", "getPanel", "gutter", "highlightActiveLine", "highlightActiveLineGutter", "hoverTooltip", "keymap", "lineNumbers", "logException", "rectangularSelection", "showPanel", "showTooltip"]},
-  {name: "codemirror-merge", source: "@codemirror/merge", exports: ["diff", "getChunks", "getOriginalDoc", "originalDocChangeEffect", "unifiedMergeView"]},
-  {name: "codemirror-commands", source: "@codemirror/commands", exports: ["copyLineDown", "defaultKeymap", "deleteLine", "history", "historyKeymap", "indentLess", "indentMore", "invertedEffects", "isolateHistory", "redo", "undo"]},
-  {name: "codemirror-search", source: "@codemirror/search", exports: ["gotoLine", "highlightSelectionMatches", "openSearchPanel", "search", "searchKeymap"]},
-  {name: "codemirror-language", source: "@codemirror/language", exports: ["StreamLanguage", "bracketMatching", "defaultHighlightStyle", "foldAll", "foldGutter", "foldKeymap", "indentOnInput", "indentUnit", "syntaxHighlighting", "toggleFold", "unfoldAll"]},
-  {name: "codemirror-autocomplete", source: "@codemirror/autocomplete", exports: ["acceptCompletion", "clearSnippet", "closeBrackets", "closeBracketsKeymap", "closeCompletion", "completionKeymap", "insertCompletionText", "nextSnippetField", "pickedCompletion", "prevSnippetField", "snippet", "snippetKeymap", "startCompletion"]},
-  {name: "blocknote-react", source: "@blocknote/react", exports: ["createReactBlockSpec", "useCreateBlockNote"]},
-  // Exact third-party imports already consumed by plugin roots.
-  // The worker's default value is Core's emitted asset URL, not a second worker.
-  {name: "ariakit-react", source: "@ariakit/react", exports: ["Tab", "TabList", "TabPanel", "TabProvider", "PopoverDisclosure", "PopoverProvider", "usePopoverStore", "useStoreState", "DialogHeading"]},
-  {name: "pdfjs", source: "pdfjs-dist/legacy/build/pdf.mjs", exports: ["GlobalWorkerOptions", "getDocument"]},
-  {name: "pdfjs-worker", source: "pdfjs-dist/legacy/build/pdf.worker.mjs?url", exports: ["default"]},
-  {name: "react", source: "react", exports: ["default", "Activity", "Children", "Component", "Fragment", "Profiler", "PureComponent", "StrictMode", "Suspense",
-    "act", "cache", "cacheSignal", "cloneElement", "createContext", "createElement", "createRef", "forwardRef", "isValidElement", "lazy", "memo", "startTransition",
-    "unstable_useCacheRefresh", "use", "useActionState", "useCallback", "useContext", "useDebugValue", "useDeferredValue", "useEffect", "useEffectEvent", "useId",
-    "useImperativeHandle", "useInsertionEffect", "useLayoutEffect", "useMemo", "useOptimistic", "useReducer", "useRef", "useState", "useSyncExternalStore", "useTransition", "version"]},
-  {name: "react-jsx-runtime", source: "react/jsx-runtime", exports: ["Fragment", "jsx", "jsxs"]},
-  {name: "react-jsx-dev-runtime", source: "react/jsx-dev-runtime", exports: ["Fragment", "jsxDEV"]},
-  {name: "react-dom", source: "react-dom", exports: ["default", "createPortal", "flushSync", "preconnect", "prefetchDNS", "preinit", "preinitModule", "preload", "preloadModule",
-    "requestFormReset", "unstable_batchedUpdates", "useFormState", "useFormStatus", "version"]},
-  {name: "react-dom-client", source: "react-dom/client", exports: ["createRoot", "hydrateRoot", "version"]},
-];
+function loadSurfaceFacades(): readonly Facade[] {
+  const raw = JSON.parse(readFileSync(surfacePath, "utf8")) as {
+    readonly formatVersion?: unknown;
+    readonly facades?: readonly SurfaceEntry[];
+  };
+  if (raw.formatVersion !== 1 || !Array.isArray(raw.facades)) {
+    throw new Error("runtime_sdk_surface_invalid: expected formatVersion 1 and facades array");
+  }
+  return raw.facades.map(entry => ({
+    name: entry.name,
+    source: entry.source.startsWith("core/")
+      ? fileURLToPath(new URL("./src/" + entry.source + ".ts", import.meta.url))
+      : entry.source,
+    exports: entry.exports,
+  }));
+}
+
+/** Single source of truth distributed with `@research-assistant/sdk-build-tools`.
+ * Plugin archive builds validate every `/sdk/v1/*.js` import against this exact
+ * surface, and the Workbench host emits the same explicit export lists so
+ * third-party packages retain full tree-shaking and single-instance identity. */
+const facades: readonly Facade[] = loadSurfaceFacades();
 
 const facadeModule = (facade: Facade): string =>
   `export {${facade.exports.join(",")}} from ${JSON.stringify(facade.source)};`;

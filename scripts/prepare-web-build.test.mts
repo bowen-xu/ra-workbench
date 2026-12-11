@@ -36,6 +36,7 @@ const files = [
   "apps/web/workbenchCompositionPlugin.ts",
   "apps/web/runtimeSdkPlugin.ts",
   ".dependencies/sdk/sdk-artifacts.json",
+  ".dependencies/sdk/tooling/runtime-sdk-surface.json",
 ];
 
 function fixtureRoot() {
@@ -73,6 +74,7 @@ describe("web build preparation", () => {
   });
   it.each(["apps/web/workbenchCompositionPlugin.ts", "apps/web/runtimeSdkPlugin.ts",
     "pnpm-workspace.yaml", "tsconfig.base.json", ".dependencies/sdk/sdk-artifacts.json",
+    ".dependencies/sdk/tooling/runtime-sdk-surface.json",
     "docs/architecture/runtime-note-sdk-surface.json",
   ])("invalidates the cached build when %s changes", file => {
     const root = fixtureRoot();

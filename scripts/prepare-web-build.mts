@@ -33,6 +33,7 @@ const WEB_BUILD_INPUTS = [
   "apps/web/workbenchCompositionPlugin.ts",
   "apps/web/runtimeSdkPlugin.ts",
   ".dependencies/sdk/sdk-artifacts.json",
+  ".dependencies/sdk/tooling/runtime-sdk-surface.json",
 ];
 
 const SCRIPT_DIRECTORY = dirname(fileURLToPath(import.meta.url));

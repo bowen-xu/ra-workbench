@@ -42,6 +42,7 @@ interface CommandErrorShape {
 }
 
 function commandError(reason: unknown): NotesGatewayError {
+  if (reason instanceof NotesGatewayError) return reason;
   if (typeof reason === "object" && reason !== null) {
     const value = reason as CommandErrorShape;
     return new NotesGatewayError(
@@ -51,6 +52,18 @@ function commandError(reason: unknown): NotesGatewayError {
     );
   }
   return new NotesGatewayError("operation_unknown", reason instanceof Error ? reason.message : String(reason));
+}
+
+type ReadingNotesProvider = Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">;
+
+async function readingNotesCommand<T>(run: (provider: ReadingNotesProvider) => Promise<T>, missing: () => T): Promise<T> {
+  const provider = getOptionalCapability<ReadingNotesProvider>("source.readingNotes", 1);
+  if (!provider) return missing();
+  try {
+    return await run(provider);
+  } catch (reason: unknown) {
+    throw commandError(reason);
+  }
 }
 
 async function command<T>(name: string, args?: Record<string, unknown>): Promise<T> {
@@ -135,29 +148,27 @@ export const electronNotesGateway: NotesGateway = {
     return command("restore_note_revision", { pageId, revisionId, expectedRevision });
   },
   listReadingNotes(query?: ReadingNoteListQuery): Promise<readonly ReadingNoteBlock[]> {
-    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
-    if (!provider) return Promise.resolve([]);
-    return provider.listReadingNotes(query);
+    return readingNotesCommand(provider => provider.listReadingNotes(query), () => []);
   },
   getReadingNote(id): Promise<ReadingNoteBlock> {
-    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
-    if (!provider) return Promise.reject(new NotesGatewayError("not_found", "阅读笔记来源能力不可用"));
-    return provider.getReadingNote(id);
+    return readingNotesCommand(provider => provider.getReadingNote(id), () => {
+      throw new NotesGatewayError("not_found", "阅读笔记来源能力不可用");
+    });
   },
   createReadingNote(draft: ReadingNoteDraft): Promise<ReadingNoteBlock> {
-    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
-    if (!provider) return Promise.reject(new NotesGatewayError("storage_error", "阅读笔记来源能力不可用"));
-    return provider.createReadingNote(draft);
+    return readingNotesCommand(provider => provider.createReadingNote(draft), () => {
+      throw new NotesGatewayError("storage_error", "阅读笔记来源能力不可用");
+    });
   },
   updateReadingNote(request: ReadingNoteUpdate): Promise<ReadingNoteBlock> {
-    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
-    if (!provider) return Promise.reject(new NotesGatewayError("storage_error", "阅读笔记来源能力不可用"));
-    return provider.updateReadingNote(request);
+    return readingNotesCommand(provider => provider.updateReadingNote(request), () => {
+      throw new NotesGatewayError("storage_error", "阅读笔记来源能力不可用");
+    });
   },
   setReadingNoteStatus(request): Promise<ReadingNoteBlock> {
-    const provider = getOptionalCapability<Pick<NotesGateway, "listReadingNotes" | "getReadingNote" | "createReadingNote" | "updateReadingNote" | "setReadingNoteStatus">>("source.readingNotes", 1);
-    if (!provider) return Promise.reject(new NotesGatewayError("storage_error", "阅读笔记来源能力不可用"));
-    return provider.setReadingNoteStatus(request);
+    return readingNotesCommand(provider => provider.setReadingNoteStatus(request), () => {
+      throw new NotesGatewayError("storage_error", "阅读笔记来源能力不可用");
+    });
   },
   upsertLink(draft: NoteLinkDraft): Promise<NoteLink> {
     return command("upsert_note_link", { draft });
