@@ -18,6 +18,6 @@ export function captureViewNavigationGuard({view, presentation, registry, deferr
     return () => deferred?.().some(target => target.key === deferredView.key) === true
       || registry?.getSnapshot().some(target => target.pluginId === deferredView.pluginId && target.id === deferredView.id) === true;
   }
-  const coreRoute = view === "notes" || view === "settings";
+  const coreRoute = view === "notes" || view === "plugins" || view === "settings";
   return () => coreRoute;
 }

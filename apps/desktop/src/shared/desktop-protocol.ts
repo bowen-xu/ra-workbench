@@ -41,7 +41,7 @@ export interface DesktopDialogOptions {
 }
 export const DESKTOP_WEB_PROTOCOLS = ['http:', 'https:'] as const;
 export const DESKTOP_PLATFORM_CHANNELS = ['desktop:dialog-open', 'desktop:dialog-save', 'desktop:dialog-confirm', 'desktop:clipboard-text',
-  'desktop:downloads', 'desktop:path-join', 'desktop:open-web', 'desktop:open-path', 'desktop:reveal'] as const;
+  'desktop:downloads', 'desktop:path-join', 'desktop:open-web', 'desktop:open-path', 'desktop:reveal', 'desktop:relaunch'] as const;
 export interface DesktopOpenOptions extends DesktopDialogOptions {
   readonly multiple?: boolean; readonly directory?: boolean; readonly recursive?: boolean;
   readonly pickerMode?: string; readonly fileAccessMode?: string;
@@ -58,6 +58,9 @@ export interface DesktopPlatform {
     openWeb(url: string): Promise<void>;
     openPath(path: string, application?: string): Promise<void>;
     reveal(paths: readonly string[]): Promise<void>;
+  };
+  readonly process?: {
+    relaunch(): Promise<void>;
   };
 }
 /** Finite operations, never a channel name, Electron event or Node object. */

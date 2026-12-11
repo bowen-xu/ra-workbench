@@ -22,7 +22,7 @@ for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) window.addEve
 
 type OperationChannel = 'desktop:window-hide' | 'desktop:window-visible' | 'desktop:window-zoom' | 'desktop:window-traffic-light-geometry'
   | 'desktop:dialog-open' | 'desktop:dialog-save' | 'desktop:dialog-confirm' | 'desktop:clipboard-text'
-  | 'desktop:downloads' | 'desktop:path-join' | 'desktop:open-web' | 'desktop:open-path' | 'desktop:reveal';
+  | 'desktop:downloads' | 'desktop:path-join' | 'desktop:open-web' | 'desktop:open-path' | 'desktop:reveal' | 'desktop:relaunch';
 async function operation(channel: OperationChannel, ...args: readonly unknown[]): Promise<unknown> {
   const reply: unknown = await electron.ipcRenderer.invoke(channel, ...args);
   if (reply !== null && typeof reply === 'object' && 'ok' in reply) {
@@ -87,6 +87,9 @@ const bridge: DesktopBridge = {
       async openWeb(url) {await operation('desktop:open-web', url);},
       async openPath(path, application) {await operation('desktop:open-path', path, application);},
       async reveal(paths) {await operation('desktop:reveal', paths);},
+    },
+    process: {
+      async relaunch() {await operation('desktop:relaunch');},
     },
   },
 };

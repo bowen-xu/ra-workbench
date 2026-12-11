@@ -95,6 +95,13 @@ export class ElectronDesktopOperations {
       }
     });
     register('desktop:reveal', args => {count(args, 1); const files = strings(args[0]); for (const file of files) shell.showItemInFolder(file);});
+    register('desktop:relaunch', args => {
+      count(args, 0);
+      setImmediate(() => {
+        app.relaunch();
+        app.exit(0);
+      });
+    });
   }
   dispose(): void {for (const channel of channels) ipcMain.removeHandler(channel);}
 }

@@ -6,6 +6,22 @@ import {PluginListDetail} from "./PluginListDetail";
 import {PluginMarketSettings, type PluginMarketViewGateway} from "./PluginMarketSettings";
 import "./PluginManagementSettings.css";
 
+export type PluginResourceLinkKind = "repository" | "issues" | "license" | "website" | "documentation" | "link";
+
+export interface PluginResourceLinkView {
+  readonly label: string;
+  readonly url: string;
+  readonly kind?: PluginResourceLinkKind;
+}
+
+export interface PluginSettingItemView {
+  readonly key: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly kind: "boolean" | "string";
+  readonly value: boolean | string;
+}
+
 export interface ManagedPluginView {
   readonly id: string;
   readonly name: string;
@@ -15,6 +31,12 @@ export interface ManagedPluginView {
   readonly runtime: "active" | "standby" | "disabled" | "blocked" | "restart" | "loading";
   readonly pendingRemoval?: boolean;
   readonly origin?: "installed" | "bundled";
+  readonly updatedAt?: string;
+  readonly sizeBytes?: number;
+  readonly resources?: readonly PluginResourceLinkView[];
+  readonly readmeMarkdown?: string;
+  readonly changelogMarkdown?: string;
+  readonly settings?: readonly PluginSettingItemView[];
   /** Required plugins it lacks, directly or through the plugins it requires:
    * never installed, or scheduled for removal. */
   readonly missingDependencies?: readonly string[];
@@ -37,6 +59,7 @@ export interface PluginChangeView {
 export interface PluginManagementViewGateway {
   list(): Promise<readonly ManagedPluginView[]>;
   importPackage(): Promise<PluginChangeView | null>;
+  exportPackage?(id: string): Promise<string | null>;
   /** Enabling installs what the target requires and this machine lacks from
    * the plugin market, then turns on the target and its installed dependencies. */
   setEnabled(id: string, enabled: boolean): Promise<PluginChangeView>;

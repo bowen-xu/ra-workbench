@@ -25,6 +25,7 @@ overrides:
   '@research-assistant/semantic-engine-api': "file:./.dependencies/sdk/web/semantic-engine-api-0.1.0.tgz"
   '@research-assistant/workbench-backend-sdk': "file:./.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz"
   '@research-assistant/note-query': "file:./.dependencies/sdk/web/note-query-0.1.0.tgz"
+  '@research-assistant/common-components': "file:./.dependencies/sdk/web/common-components-0.1.0.tgz"
 
 patchedDependencies:
   '@codemirror/autocomplete@6.20.3': patches/@codemirror__autocomplete@6.20.3.patch

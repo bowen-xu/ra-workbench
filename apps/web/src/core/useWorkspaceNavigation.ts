@@ -39,7 +39,7 @@ function readWorkspaceLocation(restore: WorkspaceNavigationRestore, selection?: 
   const fallbackResult = {location: fallback, unavailable: false};
   const decode = (value: unknown): RestoredWorkspaceLocation => {
     if (!value || typeof value !== "object") return fallbackResult;
-    const row = value as Record<string,unknown>, views = ["library","notes","writing","settings", readerView, ...(selection?.availableViews ?? [])];
+    const row = value as Record<string,unknown>, views = ["library","notes","writing","plugins","settings", readerView, ...(selection?.availableViews ?? [])];
     if (typeof row.view !== "string") return fallbackResult;
     if (!views.includes(row.view)) return {location: fallback, unavailable: selection !== undefined};
     if(row.view === "notes" && typeof row.notePageId === "string" && isAbandonedEmptyNoteDraft(row.notePageId,loadNoteTabs().map(tab=>tab.id))) return {location: {view:"notes"}, unavailable: false};

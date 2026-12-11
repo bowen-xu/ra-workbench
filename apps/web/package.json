@@ -24,6 +24,7 @@
     "@codemirror/state": "6.7.1",
     "@codemirror/view": "6.43.7",
     "@lezer/highlight": "1.2.3",
+    "@research-assistant/common-components": "0.1.0",
     "@research-assistant/core": "0.1.0",
     "@research-assistant/workbench-backend-sdk": "0.1.0",
     "@research-assistant/workbench-capabilities": "workspace:*",

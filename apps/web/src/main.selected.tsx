@@ -50,11 +50,13 @@ async function bootstrap() {
   // its required dependents are reported as blocked.
   const runtimePlugins = __RUNTIME_PLUGINS__ && hasElectronBridge()
     ? createRuntimePluginWorkbench({storage: getAppStorage(), isolateActivationFailures: true}) : undefined;
+  const previewPluginManagement = import.meta.env.DEV && !hasElectronBridge()
+    ? (await import("./app/previews/settings/PluginSettingsPreview")).createPluginHubPreviewGateway() : undefined;
   addEventListener("pagehide", () => runtime.dispose(), {once: true});
   addEventListener("pageshow", event => {if (event.persisted) location.reload();});
   createRoot(target).render(<><ApplicationScrollbars/><AppRuntimeProvider runtime={runtime}>
     <StructuredResourceStartupGate runtime={runtime}><DeveloperModeProvider><ProductionWorkbenchRoot>
-      <WorkbenchApp composition={composition} {...(runtimePlugins ? {runtimePlugins} : {})}/>
+      <WorkbenchApp composition={composition} {...(runtimePlugins ? {runtimePlugins} : {})} {...(previewPluginManagement ? {pluginManagementOverride: previewPluginManagement, pluginManagementPreview: true} : {})}/>
     </ProductionWorkbenchRoot></DeveloperModeProvider></StructuredResourceStartupGate>
   </AppRuntimeProvider></>);
   if (__RUNTIME_PLUGINS__ && hasElectronBridge()) {
@@ -82,7 +84,7 @@ async function bootstrap() {
         cachedInitialViewKey = cacheKey;
         const allViews = frontend.flatMap(pkg => pkg.manifest.contributes?.views ?? []);
         const saved = readSavedViewId(sortedIds);
-        if (saved === "settings" || (saved !== undefined && allViews.some(view => view.id === saved))) {
+        if (saved === "settings" || saved === "plugins" || (saved !== undefined && allViews.some(view => view.id === saved))) {
           cachedInitialViewId = saved;
           return saved;
         }

@@ -25,6 +25,7 @@ overrides:
   '@research-assistant/semantic-engine-api': file:./.dependencies/sdk/web/semantic-engine-api-0.1.0.tgz
   '@research-assistant/workbench-backend-sdk': file:./.dependencies/sdk/web/workbench-backend-sdk-0.1.0.tgz
   '@research-assistant/note-query': file:./.dependencies/sdk/web/note-query-0.1.0.tgz
+  '@research-assistant/common-components': file:./.dependencies/sdk/web/common-components-0.1.0.tgz
 
 packageExtensionsChecksum: sha256-nWD9KjSOK8sIHqG3UYin7VVHbXau9mRO6eL1xijDfYg=
 
@@ -153,6 +154,9 @@ importers:
       '@lezer/highlight':
         specifier: 1.2.3
         version: 1.2.3
+      '@research-assistant/common-components':
+        specifier: file:../../.dependencies/sdk/web/common-components-0.1.0.tgz
+        version: file:.dependencies/sdk/web/common-components-0.1.0.tgz(@types/react@19.2.14)(lucide-react@1.28.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@research-assistant/core':
         specifier: file:../../.dependencies/sdk/web/core-0.1.0.tgz
         version: file:.dependencies/sdk/web/core-0.1.0.tgz
@@ -958,6 +962,15 @@ packages:
   '@research-assistant/agent-api@file:.dependencies/sdk/web/agent-api-0.1.0.tgz':
     resolution: {integrity: sha512-lefsxA+eK9J8ofVqN18U3R8tljpiiIzzB5i3IpjWxGlIMjice3HxqV8Lx1dSPOFgBkYz3ABxRGIobMKkelH//A==, tarball: file:.dependencies/sdk/web/agent-api-0.1.0.tgz}
     version: 0.1.0
+
+  '@research-assistant/common-components@file:.dependencies/sdk/web/common-components-0.1.0.tgz':
+    resolution: {integrity: sha512-4l9nokXn5QxoRDdUzFbiUeDJPcwpMk+d7mpJYq1lD6jVCloXDQNOW9XfKSLHx+CNfFybaKG9ofVQSk330XKONg==, tarball: file:.dependencies/sdk/web/common-components-0.1.0.tgz}
+    version: 0.1.0
+    peerDependencies:
+      '@types/react': 19.2.14
+      lucide-react: 1.28.0
+      react: 19.2.8
+      react-dom: 19.2.8
 
   '@research-assistant/core@file:.dependencies/sdk/web/core-0.1.0.tgz':
     resolution: {integrity: sha512-B+40Fe9dKd1E+y4ABj23mIyAl5cUL9Bxc3pfKc4HvXkul3O1JhA8FzPLMm2tNt9mZXAvW249U50RbwREz0zsoA==, tarball: file:.dependencies/sdk/web/core-0.1.0.tgz}
@@ -3411,6 +3424,13 @@ snapshots:
     dependencies:
       '@noble/hashes': 2.4.0
       cborg: 7.0.0
+
+  '@research-assistant/common-components@file:.dependencies/sdk/web/common-components-0.1.0.tgz(@types/react@19.2.14)(lucide-react@1.28.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+    dependencies:
+      '@types/react': 19.2.14
+      lucide-react: 1.28.0(react@19.2.8)
+      react: 19.2.8
+      react-dom: 19.2.8(react@19.2.8)
 
   '@research-assistant/core@file:.dependencies/sdk/web/core-0.1.0.tgz':
     dependencies:

@@ -1,34 +1,48 @@
 import {createRoot} from "react-dom/client";
-import {SettingsWorkspace} from "../../../core/features/settings/SettingsWorkspace";
+import {AppToaster} from "../../../core/components/AppToaster";
+import {PluginHubWorkspace} from "../../../core/features/settings/PluginHubWorkspace";
 import {selectAppRuntime} from "../../../core/runtime/appRuntime";
 import type {PluginMarketItemView} from "../../../core/features/settings/PluginMarketSettings";
 import type {ManagedPluginView, PluginChangeView, PluginManagementViewGateway} from "../../../core/features/settings/PluginManagementSettings";
 
-function createPluginSettingsFixture(): PluginManagementViewGateway {
+export function createPluginHubPreviewGateway(): PluginManagementViewGateway {
   let plugins: readonly ManagedPluginView[] = [
     {
       id: "native.source", name: "文献管理", version: "0.1.0",
       description: "整理文献、阅读 PDF，管理来源与研究证据。",
       enabled: true, runtime: "active", dependencies: [],
       capabilities: ["文献目录", "PDF 阅读", "证据管理"],
+      updatedAt: "2026-12-10", sizeBytes: 2_516_582,
+      resources: [
+        {label: "Repository", url: "https://github.com/bowen-xu/research-assistant", kind: "repository"},
+        {label: "Issues", url: "https://github.com/bowen-xu/research-assistant/issues", kind: "issues"},
+        {label: "License", url: "https://github.com/bowen-xu/research-assistant/blob/main/LICENSE", kind: "license"},
+        {label: "Website", url: "https://research-assistant.local", kind: "website"},
+        {label: "插件文档", url: "https://research-assistant.local/docs"},
+      ],
+      readmeMarkdown: `## 文献管理\n\n本地优先的学术文献库插件，支持 PDF 深度阅读、划词批注、BibTeX / DOI 元数据导入与概念关系管理。\n\n### 核心能力\n\n- **PDF 阅读与批注**：内置多标签 PDF 阅读器与来源跳转\n- **题录与元信息**：支持 BibTeX / RIS 导入与自动去重\n- **概念与关系**：组织自定义概念关系并与笔记、写作双向联动`,
+      changelogMarkdown: `## v0.2.0\n\n- 新增批量 BibTeX 导入与重复条目合并提示\n- 优化大规模文献库概念关系加载性能\n\n## v0.1.0\n\n- 首个插件化版本，支持本地文献库、PDF 阅读与概念关系管理`,
+      settings: [
+        {key: "autoParsePdf", title: "导入 PDF 时自动解析题录", description: "拖入新 PDF 后自动提取标题、作者与 DOI 元数据。", kind: "boolean", value: true},
+        {key: "defaultCitationStyle", title: "默认引用格式", description: "复制引用键或导出书目时使用的默认格式。", kind: "string", value: "nature"},
+      ],
     },
     {
       id: "notes_demo", name: "笔记管理", version: "0.1.0",
       description: "在工作台中组织、搜索和管理笔记。",
-      enabled: true, runtime: "active", dependencies: [], capabilities: ["笔记目录", "导入与导出"],
+      enabled: true, runtime: "active", dependencies: ["native.source · API 1"], capabilities: ["笔记目录", "导入与导出"],
+      updatedAt: "2026-12-08", sizeBytes: 1_240_320,
+      changelogMarkdown: `## v0.1.0\n\n- 首个插件化版本，支持笔记目录管理、全文检索与 Markdown 导出`,
+      settings: [
+        {key: "autoSave", title: "空闲自动保存", description: "编辑停顿 3 秒后自动写入本地存储。", kind: "boolean", value: true},
+      ],
     },
     {
       id: "native.project", name: "写作管理", version: "0.1.0",
       description: "组织稿件、引用与编译流程。",
       enabled: false, runtime: "disabled", dependencies: ["native.source（可选）"],
       capabilities: ["稿件工程", "书目与引用", "编译结果"],
-    },
-    // Enabled, but blocked: the plugin it requires was never installed.
-    {
-      id: "reference_demo", name: "参考文献示例", version: "1.0.0",
-      description: "用于演示补装依赖的合成插件。",
-      enabled: true, runtime: "blocked", dependencies: ["citation_demo · API 1（未安装）"], capabilities: ["参考文献检索"],
-      missingDependencies: ["citation_demo"], diagnostic: "plugin_dependency_missing：参考文献示例 需要插件 citation_demo（API 1）。",
+      updatedAt: "2026-12-05", sizeBytes: 1_890_100,
     },
   ];
   const version = (value: string): PluginMarketItemView["versions"][number] => ({version: value, sha256: "a".repeat(64), bytes: 601_998,
@@ -52,7 +66,6 @@ function createPluginSettingsFixture(): PluginManagementViewGateway {
       versions: [{...version("1.0.0"), diagnostic: "plugin_api_incompatible：需要 API 2，当前为 1。"}]},
     {id: citation.id, name: citation.name, description: citation.description, versions: [{...version(citation.version), capabilities: citation.capabilities}]},
   ];
-  const reference = plugins.find(plugin => plugin.id === "reference_demo")!;
   const has = (id: string): boolean => plugins.some(plugin => plugin.id === id);
   // Gives the named plugins one startup setting and reports them as they are now.
   const turn = (ids: readonly string[], enabled: boolean): readonly ManagedPluginView[] => {
@@ -92,17 +105,15 @@ function createPluginSettingsFixture(): PluginManagementViewGateway {
       plugins = [...plugins, diagram];
       return {plugin: diagram, installed: [], enabled: []};
     },
+    async exportPackage(id: string): Promise<string | null> {
+      const target = plugins.find(plugin => plugin.id === id);
+      if (!target) return null;
+      return `~/Downloads/${target.id}-${target.version}.rax`;
+    },
     async setEnabled(id, enabled): Promise<PluginChangeView> {
-      // Enabling installs what the target lacks from the plugin market, then
-      // turns on the target and the installed plugins it requires.
-      const installed: readonly ManagedPluginView[] = enabled && id === reference.id
-        ? [{...citation, enabled: false, runtime: "disabled" as const}, ...(has(diagram.id) ? [] : [{...diagram, enabled: false, runtime: "disabled" as const}])] : [];
-      plugins = [...plugins, ...installed];
-      // The installed plugin the target requires is turned on with it.
       const required = enabled && id === citation.id && has(diagram.id) ? [diagram.id] : [];
-      const [plugin, ...turned] = turn([id, ...installed.map(plugin => plugin.id), ...required], enabled);
-      const brought = new Set(installed.map(plugin => plugin.id));
-      return {plugin: plugin!, installed: turned.filter(item => brought.has(item.id)), enabled: turned.filter(item => !brought.has(item.id))};
+      const [plugin, ...turned] = turn([id, ...required], enabled);
+      return {plugin: plugin!, installed: [], enabled: turned};
     },
     async installDependencies(id): Promise<PluginChangeView> {
       // A plugin that is already enabled gains the dependencies turned on with it.
@@ -131,8 +142,8 @@ export function mountPluginSettingsPreview(target: HTMLElement): void {
   selectAppRuntime({mode: "preview", storage, gateways: {}, dispose() {values.clear();}});
   createRoot(target).render(
     <div style={{height: "100dvh"}}>
-      <SettingsWorkspace pluginManagement={createPluginSettingsFixture()}
-        pluginManagementPreview onOpenApiSettings={trigger => trigger.focus()}/>
+      <AppToaster />
+      <PluginHubWorkspace gateway={createPluginHubPreviewGateway()} preview />
     </div>,
   );
 }

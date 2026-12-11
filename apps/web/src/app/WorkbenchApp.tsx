@@ -29,6 +29,7 @@ import { AgentCanvasShell } from "../core/features/agent/AgentCanvasShell";
 
 import { Suspense, createRef, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { isDesktopRuntime } from "../core/runtime/platformCore";
+import { desktopPlatformOperation } from "../core/runtime/desktopTransport";
 import { installDesktopZoom } from "../core/runtime/desktopZoom";
 import { noteBlockId, notePageId, type NoteLinkTarget, type ReadingNoteSource } from "@research-assistant/core/notes";
 import { referenceSourcePath } from "@research-assistant/core/source";
@@ -58,6 +59,10 @@ const SettingsWorkspace = lazy(async () => {
   const module = await import("../core/features/settings/SettingsWorkspace");
   return {default: module.SettingsWorkspace};
 });
+const PluginHubWorkspace = lazy(async () => {
+  const module = await import("../core/features/settings/PluginHubWorkspace");
+  return {default: module.PluginHubWorkspace};
+});
 const ReadingNoteFloatingPanel = lazy(async () => {
   const module = await import("./notes/ReadingNoteFloatingPanel");
   return {default: module.ReadingNoteFloatingPanel};
@@ -74,9 +79,9 @@ const EMPTY_PLUGIN_STATUSES: ReturnType<RuntimePluginWorkbench["getSnapshot"]> =
 const emptyPluginStatuses = () => EMPTY_PLUGIN_STATUSES;
 const initialLoadComplete = () => true;
 
-function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatOpen = false, initialLocation}: {readonly composition: WorkbenchComposition; readonly runtimeAgentRole: RuntimeWorkspaceAgentRole; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation}): React.JSX.Element {
-  // Browser and preview never construct the desktop-only package manager.
-  const pluginManagement = useMemo(() => isDesktopRuntime() ? createPluginManagementGateway({
+function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatOpen = false, initialLocation, pluginManagementOverride, pluginManagementPreview = false}: {readonly composition: WorkbenchComposition; readonly runtimeAgentRole: RuntimeWorkspaceAgentRole; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation; readonly pluginManagementOverride?: import("../core/features/settings/PluginManagementSettings").PluginManagementViewGateway; readonly pluginManagementPreview?: boolean}): React.JSX.Element {
+  // Browser and preview never construct the desktop-only package manager unless explicitly injected for preview.
+  const pluginManagement = useMemo(() => pluginManagementOverride ?? (isDesktopRuntime() ? createPluginManagementGateway({
     coreCapabilities: desktopCoreCapabilities, readRuntime: runtimePlugins?.getSnapshot ?? emptyPluginStatuses,
     isInitialLoadComplete: runtimePlugins?.isInitialLoadComplete ?? initialLoadComplete,
     ...(runtimePlugins ? {subscribe: (listener: () => void) => {
@@ -84,7 +89,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       const loaded = runtimePlugins.subscribeInitialLoad(listener);
       return () => {runtime(); loaded();};
     }} : {}),
-  }) : undefined, [runtimePlugins]);
+  }) : undefined), [pluginManagementOverride, runtimePlugins]);
   const registeredViews = useSyncExternalStore(runtimePlugins?.views.subscribe ?? noViewSubscription,
     runtimePlugins?.views.getSnapshot ?? emptyViews);
   const deferredViews = useSyncExternalStore(runtimePlugins?.subscribe ?? noViewSubscription,
@@ -102,7 +107,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       ? previous : new Set([...previous].filter(registered => registeredViews.includes(registered))));
   }, [registeredViews]);
   const NAV_ITEMS = workbenchNavigationItems(composition, registeredViews, deferredViews);
-  const availableViews = [...new Set([...registeredViews.map(view => view.id), ...deferredViews.map(view => view.id)]), "settings" as const];
+  const availableViews = [...new Set([...registeredViews.map(view => view.id), ...deferredViews.map(view => view.id)]), "plugins" as const, "settings" as const];
   const registeredPorts = useRef(new Map<RegisteredPluginView, ReturnType<typeof createRef<NoteWorkspacePort>>>());
   for (const registered of registeredViews) if (!registeredPorts.current.has(registered)) registeredPorts.current.set(registered, createRef<NoteWorkspacePort>());
   useLayoutEffect(() => {
@@ -127,6 +132,8 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
   const textDocuments = useTextDocuments(navigation.view, (owner, ready, cancelled) => textNavigation.current?.(owner, undefined, ready, undefined, cancelled) ?? false);
   const [hasVisitedNotes, setHasVisitedNotes] = useState(() => navigation.view === "notes" || loadNoteTabs().length > 0);
   const [hasVisitedSettings, setHasVisitedSettings] = useState(navigation.view === "settings");
+  const [hasVisitedPlugins, setHasVisitedPlugins] = useState(navigation.view === "plugins");
+  const [pluginSettingsRequest, setPluginSettingsRequest] = useState<{readonly pluginId: string; readonly token: number}>();
   const notesWorkspace = useRef<NoteWorkspacePort>(null);
   const historyOperation = useRef(false);
   const { view, workspaceView } = navigation;
@@ -164,6 +171,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       if (signal?.aborted || sequence !== navigationRequest.current || currentLocation.current !== origin || !targetIsCurrent()
         || (editorOperation.current && next !== "writing")) { cancelled?.(); return; }
       if (next === "notes") setHasVisitedNotes(true);
+      if (next === "plugins") setHasVisitedPlugins(true);
       if (next === "settings") setHasVisitedSettings(true);
       textDocuments.deactivate();
       textDocuments.forgetOwner(next);
@@ -429,7 +437,18 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       });
     };
     window.addEventListener("research-assistant:open-note-page", openNote);
-    return () => { window.removeEventListener("research-assistant:open-note-page", openNote); noteNavigationSequence.current++; };
+    const openPluginsShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === "x") {
+        event.preventDefault();
+        chooseView("plugins");
+      }
+    };
+    window.addEventListener("keydown", openPluginsShortcut);
+    return () => {
+      window.removeEventListener("research-assistant:open-note-page", openNote);
+      window.removeEventListener("keydown", openPluginsShortcut);
+      noteNavigationSequence.current++;
+    };
   }, [chooseView]);
 
   async function navigateHistory(direction: "back" | "forward"): Promise<void> {
@@ -441,11 +460,25 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       if ((view === "notes" || view === "writing" || runtimePlugins?.views.getSnapshot().some(registered => registered.id === view)) && !await getReaderCloseCoordinator().prepareAll()) return;
       if (sequence !== navigationRequest.current || currentLocation.current !== origin || (editorOperation.current && next !== "writing")) return;
       if (next === "notes") setHasVisitedNotes(true);
+      if (next === "plugins") setHasVisitedPlugins(true);
       if (next === "settings") setHasVisitedSettings(true);
       textDocuments.deactivate();
       navigation[direction]();
     } finally { historyOperation.current = false; }
   }
+
+  const handleRestartApp = useCallback(async () => {
+    if (!isDesktopRuntime()) {
+      window.location.reload();
+      return;
+    }
+    await desktopPlatformOperation(async platform => {
+      if (!platform.process?.relaunch) {
+        throw new Error("当前桌面端版本不支持自动重启，请手动重新打开应用。");
+      }
+      await platform.process.relaunch();
+    });
+  }, []);
 
   function closeApiSettings(): void {
     setApiSettingsOpen(false);
@@ -515,10 +548,10 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
         canGoForward={navigation.next !== undefined && (!editorBusy || navigation.next === "writing")}
         onBack={() => navigateHistory("back")} onForward={() => navigateHistory("forward")}
       />}
-        navigation={NAV_ITEMS.filter(item => item.id !== "settings").map(navigationButton)}
-        endNavigation={NAV_ITEMS.filter(item => item.id === "settings").map(navigationButton)}>
+        navigation={NAV_ITEMS.filter(item => item.id !== "settings" && item.id !== "plugins").map(navigationButton)}
+        endNavigation={NAV_ITEMS.filter(item => item.id === "plugins" || item.id === "settings").map(navigationButton)}>
         {sourceNavigation.resourceDialog}
-      <WorkspacePresentationProvider value={navigation.location.presentation ?? "workspace"}>{withCoreNoteHost(<main className={`main-area${view === "library" ? " library-main-area" : view === "writing" ? " editor-main-area" : view === "notes" ? " notes-main-area" : registeredViews.some(registered => registered.id === view) ? " registered-main-area" : " settings-main-area"}`}>
+      <WorkspacePresentationProvider value={navigation.location.presentation ?? "workspace"}>{withCoreNoteHost(<main className={`main-area${view === "library" ? " library-main-area" : view === "writing" ? " editor-main-area" : view === "notes" ? " notes-main-area" : view === "plugins" || registeredViews.some(registered => registered.id === view) ? " registered-main-area" : " settings-main-area"}`}>
         {pluginStatuses.filter(status => (status.state === "deactivating" || status.state === "failed")
           && registeredViews.some(registered => registered.pluginId === status.pluginId && registered.id === view)).map(status =>
           <section className="inline-error" role={status.state === "failed" ? "alert" : "status"} key={status.pluginId}>
@@ -558,9 +591,30 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
         })()}
 
         {textDocuments.surface}
+        {(view === "plugins" || hasVisitedPlugins) && <div className="settings-workspace-host" hidden={view !== "plugins" || textDocuments.activeId !== undefined}>
+          <Suspense fallback={<section className="coming-section"><p>正在载入插件中心…</p></section>}>
+            <PluginHubWorkspace
+              {...(pluginManagement ? {gateway: pluginManagement} : {})}
+              active={view === "plugins" && textDocuments.activeId === undefined}
+              preview={pluginManagementPreview}
+              {...(!pluginManagementPreview ? {onRestart: handleRestartApp} : {})}
+              onOpenPluginSettings={pluginId => {
+                setPluginSettingsRequest({pluginId, token: Date.now()});
+                chooseView("settings");
+              }}
+            />
+          </Suspense>
+        </div>}
         {(view === "settings" || hasVisitedSettings) && <div className="settings-workspace-host" hidden={view !== "settings" || textDocuments.activeId !== undefined}>
           <Suspense fallback={<section className="coming-section"><p>正在载入设置…</p></section>}>
-            <SettingsWorkspace {...(pluginManagement ? {pluginManagement} : {})} active={view === "settings" && textDocuments.activeId === undefined} browserCaptureAvailable={libraryReady} onOpenApiSettings={trigger => { apiSettingsReturnFocus.current = trigger; setApiSettingsOpen(true); }} />
+            <SettingsWorkspace
+              {...(pluginManagement ? {pluginManagement} : {})}
+              {...(pluginSettingsRequest ? {pluginSettingsRequest} : {})}
+              active={view === "settings" && textDocuments.activeId === undefined}
+              browserCaptureAvailable={libraryReady}
+              onOpenPluginHub={() => chooseView("plugins")}
+              onOpenApiSettings={trigger => { apiSettingsReturnFocus.current = trigger; setApiSettingsOpen(true); }}
+            />
           </Suspense>
         </div>}
       </main>)}</WorkspacePresentationProvider>
@@ -579,7 +633,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
   );
 }
 
-export function WorkbenchApp({composition, ...props}: {readonly composition: WorkbenchComposition; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation}): React.JSX.Element {
+export function WorkbenchApp({composition, ...props}: {readonly composition: WorkbenchComposition; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation; readonly pluginManagementOverride?: import("../core/features/settings/PluginManagementSettings").PluginManagementViewGateway; readonly pluginManagementPreview?: boolean}): React.JSX.Element {
   const views = useSyncExternalStore(props.runtimePlugins?.views.subscribe ?? noViewSubscription, props.runtimePlugins?.views.getSnapshot ?? emptyViews);
   const statuses = useSyncExternalStore(props.runtimePlugins?.subscribe ?? noViewSubscription, props.runtimePlugins?.getSnapshot ?? emptyPluginStatuses);
   const runtimeAgentRole = useRuntimeWorkspaceAgentRole(props.runtimePlugins, views, statuses);

@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from "react";
-import { Blocks, Box, Database, Keyboard, Search, Settings2, SlidersHorizontal, Unplug } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Blocks, Box, Database, Keyboard, Search, Settings2, SlidersHorizontal, Unplug, X } from "lucide-react";
 import { AppUpdateControl } from "../../components/AppUpdateControl";
+import { Switch } from "../../components/Switch";
 import { isDesktopRuntime } from "../../runtime/platformCore";
 import { AgentResourceSettings } from "./AgentResourceSettings";
 import { DeveloperModeSettings } from "./DeveloperMode";
@@ -12,7 +13,7 @@ import { getAppRuntime } from "../../runtime/appRuntime";
 import { storageBackend } from "../../runtime/storagePersistence";
 import {useWorkspaceState, workspaceString} from "../../runtime/workspaceState";
 
-import {PluginManagementSettings, type PluginManagementViewGateway} from "./PluginManagementSettings";
+import {PluginManagementSettings, type ManagedPluginView, type PluginManagementViewGateway} from "./PluginManagementSettings";
 
 const DoclingSettings = lazy(async () => ({ default: (await import("./DoclingSettings")).DoclingSettings }));
 const BrowserConnectorSettings = lazy(async () => ({ default: (await import("./BrowserConnectorSettings")).BrowserConnectorSettings }));
@@ -28,8 +29,113 @@ const pages = [
 ] as const;
 type SettingsPage = typeof pages[number]["id"];
 
-export function SettingsWorkspace({ onOpenApiSettings, active: visible = true, browserCaptureAvailable = false, pluginManagement, pluginManagementPreview = false }: {
+function PluginSettingsDirectory({
+  gateway,
+  active,
+  initialQuery,
+  onOpenPluginHub,
+}: {
+  readonly gateway?: PluginManagementViewGateway;
+  readonly active: boolean;
+  readonly initialQuery?: {readonly value: string; readonly token: number};
+  readonly onOpenPluginHub: () => void;
+}): React.JSX.Element {
+  const [plugins, setPlugins] = useState<readonly ManagedPluginView[]>([]);
+  const [query, setQuery] = useState(initialQuery?.value ?? "");
+  const [values, setValues] = useState<Readonly<Record<string, boolean | string>>>({});
+
+  useEffect(() => {
+    if (initialQuery !== undefined) setQuery(initialQuery.value);
+  }, [initialQuery?.token]);
+
+  useEffect(() => {
+    if (!active || !gateway) return;
+    let disposed = false;
+    const load = (): void => {
+      void gateway.list().then(items => {
+        if (!disposed) setPlugins(items);
+      }).catch(() => undefined);
+    };
+    load();
+    const unsubscribe = gateway.subscribe?.(load);
+    return () => {disposed = true; unsubscribe?.();};
+  }, [active, gateway]);
+
+  const trimmed = query.trim();
+  const exactMatch = /^@ext:([^\s]+)$/iu.exec(trimmed);
+  const exactId = exactMatch?.[1]?.toLowerCase();
+  const keyword = trimmed.toLowerCase();
+
+  const matched = plugins.filter(plugin => {
+    if (exactId !== undefined) return plugin.id.toLowerCase() === exactId;
+    if (!keyword) return true;
+    const settingText = (plugin.settings ?? []).map(item => `${item.title} ${item.description ?? ""} ${item.key}`).join(" ");
+    return `${plugin.name} ${plugin.id} ${plugin.description} ${settingText}`.toLowerCase().includes(keyword);
+  });
+
+  return <>
+    <header className="settings-page-heading plugin-settings-heading">
+      <div><h2>插件</h2><p>按插件搜索并调整已安装插件的专属配置项。</p></div>
+      <button type="button" className="primary-button" onClick={onOpenPluginHub}>打开插件中心</button>
+    </header>
+    <div className="plugin-settings-toolbar">
+      <label className="plugin-settings-search">
+        <Search size={16} aria-hidden="true" />
+        <input
+          aria-label="搜索插件配置"
+          placeholder="搜索插件名称、配置项，或输入 @ext:标识符 精确匹配…"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+        />
+        {query && (
+          <button type="button" aria-label="清空插件配置搜索" style={{border: 0, background: "transparent", cursor: "pointer", padding: 2}}
+            onClick={() => setQuery("")}>
+            <X size={14} />
+          </button>
+        )}
+      </label>
+    </div>
+    {matched.length === 0 ? (
+      <p className="settings-empty">{plugins.length === 0 ? "尚未安装插件。" : "没有匹配的插件配置。"}</p>
+    ) : matched.map(plugin => (
+      <section className="settings-section" key={plugin.id}>
+        <h3>{plugin.name} <span style={{fontWeight: 400, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "var(--ui-font-meta)", color: "var(--settings-muted)"}}>{plugin.id}</span></h3>
+        {plugin.settings && plugin.settings.length > 0 ? (
+          <SettingGroup label={plugin.name}>
+            {plugin.settings.map(item => {
+              const stateKey = `${plugin.id}:${item.key}`;
+              const current = values[stateKey] ?? item.value;
+              return (
+                <SettingRow key={item.key} title={item.title} {...(item.description ? {description: item.description} : {})}>
+                  {item.kind === "boolean" ? (
+                    <Switch
+                      checked={Boolean(current)}
+                      aria-label={item.title}
+                      onChange={event => setValues(prev => ({...prev, [stateKey]: event.target.checked}))}
+                    />
+                  ) : (
+                    <input
+                      aria-label={item.title}
+                      value={String(current)}
+                      onChange={event => setValues(prev => ({...prev, [stateKey]: event.target.value}))}
+                    />
+                  )}
+                </SettingRow>
+              );
+            })}
+          </SettingGroup>
+        ) : (
+          <p className="settings-empty">此插件未提供可配置项。</p>
+        )}
+      </section>
+    ))}
+  </>;
+}
+
+export function SettingsWorkspace({ onOpenApiSettings, onOpenPluginHub, pluginSettingsRequest, active: visible = true, browserCaptureAvailable = false, pluginManagement, pluginManagementPreview = false }: {
   readonly onOpenApiSettings: (trigger: HTMLButtonElement) => void;
+  readonly onOpenPluginHub?: () => void;
+  readonly pluginSettingsRequest?: {readonly pluginId: string; readonly token: number};
   readonly active?: boolean;
   readonly pluginManagement?: PluginManagementViewGateway;
   readonly pluginManagementPreview?: boolean;
@@ -44,6 +150,11 @@ export function SettingsWorkspace({ onOpenApiSettings, active: visible = true, b
     setActive(page);
     setVisited(current => current.includes(page) ? current : [...current, page]);
   };
+  useEffect(() => {
+    if (!pluginSettingsRequest) return;
+    setActive("plugins");
+    setVisited(current => current.includes("plugins") ? current : [...current, "plugins"]);
+  }, [pluginSettingsRequest?.token]);
   return <section className="settings-workspace" aria-label="设置">
     <aside className="settings-navigation">
       <h1>设置</h1>
@@ -72,7 +183,14 @@ export function SettingsWorkspace({ onOpenApiSettings, active: visible = true, b
             </SettingGroup>
           </section>
         </>}
-        {page === "plugins" && <PluginManagementSettings {...(pluginManagement ? {gateway: pluginManagement} : {})} active={visible && active === "plugins"} preview={pluginManagementPreview}/>}
+        {page === "plugins" && (onOpenPluginHub ? (
+          <PluginSettingsDirectory
+            {...(pluginManagement ? {gateway: pluginManagement} : {})}
+            active={visible && active === "plugins"}
+            {...(pluginSettingsRequest ? {initialQuery: {value: `@ext:${pluginSettingsRequest.pluginId}`, token: pluginSettingsRequest.token}} : {})}
+            onOpenPluginHub={onOpenPluginHub}
+          />
+        ) : <PluginManagementSettings {...(pluginManagement ? {gateway: pluginManagement} : {})} active={visible && active === "plugins"} preview={pluginManagementPreview}/>)}
         {page === "shortcuts" && <KeyboardShortcutSettings />}
         {page === "resources" && <AgentResourceSettings active={visible && active === "resources"} />}
         {page === "services" && <><header className="settings-page-heading"><h2>本地服务</h2><p>管理文献解析与浏览器采集连接。</p></header>

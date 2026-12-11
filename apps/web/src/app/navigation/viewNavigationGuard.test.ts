@@ -58,7 +58,7 @@ it("rejects a stale public ID that was already absent when navigation began", ()
 });
 
 it("requires a registration for management routes and keeps Core routes available", () => {
-  for (const view of ["settings", "notes"]) {
+  for (const view of ["settings", "plugins", "notes"]) {
     expect(captureViewNavigationGuard({view, presentation: "workspace"})()).toBe(true);
   }
   for (const view of ["library", "writing"]) {

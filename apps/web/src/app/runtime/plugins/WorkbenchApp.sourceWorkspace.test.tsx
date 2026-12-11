@@ -143,7 +143,7 @@ it("renders navigation by configured priority while registration order remains i
   });
   expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["library", "writing", "notes"]);
   expect([...node.querySelectorAll("button.nav-item")].map(button => button.getAttribute("aria-label")))
-    .toEqual(["Catalog", "笔记", "写作", "设置"]);
+    .toEqual(["Catalog", "笔记", "写作", "插件中心", "设置"]);
 });
 
 it("draws the icon a plugin declares, a neutral one otherwise, and keeps settings at the end", async () => {
@@ -163,7 +163,7 @@ it("draws the icon a plugin declares, a neutral one otherwise, and keeps setting
   expect(icon("Failing")?.classList.contains("lucide-puzzle")).toBe(true);
   expect(icon("设置")?.classList.contains("lucide-settings")).toBe(true);
   expect([...node.querySelectorAll("button.nav-item")].at(-1)?.getAttribute("aria-label")).toBe("设置");
-  expect(node.querySelector(".sidebar-footer button.nav-item")?.getAttribute("aria-label")).toBe("设置");
+  expect([...node.querySelectorAll(".sidebar-footer button.nav-item")].map(item => item.getAttribute("aria-label"))).toEqual(["插件中心", "设置"]);
   expect(node.querySelector('[aria-controls="app-sidebar"]')).toBeNull();
 });
 
@@ -207,12 +207,12 @@ it("uses stable navigation IDs for equal default priorities independently of lab
     alpha = workbench.views.register("fixture", {id: "alpha", title: "Z label", priority: 0, render: () => null});
   });
   const labels = () => [...node.querySelectorAll("button.nav-item")].map(button => button.getAttribute("aria-label"));
-  expect(labels()).toEqual(["Z label", "A label", "Catalog", "设置"]);
+  expect(labels()).toEqual(["Z label", "A label", "Catalog", "插件中心", "设置"]);
   await act(async () => {await alpha.dispose();});
   await act(async () => {
     alpha = workbench.views.register("fixture", {id: "alpha", title: "Z label", render: () => null});
   });
-  expect(labels()).toEqual(["Z label", "A label", "Catalog", "设置"]);
+  expect(labels()).toEqual(["Z label", "A label", "Catalog", "插件中心", "设置"]);
   expect(workbench.views.getSnapshot().map(view => view.id)).toEqual(["library", "beta", "alpha"]);
 });
 
