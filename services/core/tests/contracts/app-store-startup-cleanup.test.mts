@@ -146,7 +146,7 @@ test('paired pre-reset 0.8.0 database (v1..v251) upgrades cleanly to baseline v0
   const upgraded = await f.open();
   await upgraded.query(async sql => {
     const versions = (await sql.all('select version from schema_migrations order by version')).map(row => Number(row.version));
-    assert.deepEqual(versions, [BASELINE_VERSION]);
+    assert.deepEqual(versions, MIGRATIONS.map(migration => migration.version));
     assert.equal((await sql.get('select sha256 from migration_checksums where version=?1', BASELINE_VERSION))?.sha256, baseline.sha256);
     assert.equal((await sql.get('select value from startup_fixture'))?.value, 'before');
     assert.equal((await sql.get('select epoch from data_runtime_state'))?.epoch, f.epoch);

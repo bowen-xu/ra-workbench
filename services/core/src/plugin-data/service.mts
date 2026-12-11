@@ -98,28 +98,38 @@ export class PluginDataService implements AsyncDisposable {
   attach(store: AppStore): void {this.store = store;}
 
   /** Undefined when the package declares no data. Failures are not cached. */
-  declaration(packageKey: string, discovered?: import('../runtime-plugins/index.mts').RuntimePluginPackage): Promise<PluginData | undefined> {
+  declaration(packageKey: string, discovered?: import('../runtime-plugins/index.mts').RuntimePluginPackage,
+    options?: {readonly lazyResources?: boolean}): Promise<PluginData | undefined> {
     let loading = this.declarations.get(packageKey);
     if (loading === undefined) {
       loading = (discovered !== undefined && discovered.packageKey === packageKey
         ? Promise.resolve(discovered) : this.catalog.package(packageKey))
-        .then(package_ => loadPluginData(this.catalog, package_));
+        .then(package_ => loadPluginData(this.catalog, package_, options));
       this.declarations.set(packageKey, loading);
       loading.catch(() => this.declarations.delete(packageKey));
+    }
+    if (options?.lazyResources !== true) {
+      return loading.then(async data => {
+        if (data !== undefined) {
+          await data.ensureMigrations?.();
+          await data.ensureStatements?.();
+        }
+        return data;
+      });
     }
     return loading;
   }
 
   /** Whether the package serves `operation` under `capability`. */
   async serves(packageKey: string, capability: string, operation: string): Promise<boolean> {
-    const declared = (await this.declaration(packageKey))?.operations.get(operation);
+    const declared = (await this.declaration(packageKey, undefined, {lazyResources: true}))?.operations.get(operation);
     return declared !== undefined && declared.capability === capability;
   }
 
   /** Host-only prompt/parse phases; no connection, policy or receipt is opened. */
   runModelTransform(request: ModelTransformCall): Promise<JsonValue> {
     return runPureTransform({catalog: this.catalog, deadlineMs: this.options.deadlineMs ?? OPERATION_DEADLINE_MS,
-      declaration: key => this.declaration(key), slot: key => this.slot(key), environment: id => this.backendEnvironment(id),
+      declaration: key => this.declaration(key, undefined, {lazyResources: true}), slot: key => this.slot(key), environment: id => this.backendEnvironment(id),
       available: data => {
         if (this.stopping || this.stopped) throw new ModelTransformError('plugin_model_transform_stopping', '应用正在关闭，模型变换未执行。');
         const schema = this.store?.pluginSchema(data.pluginId);
@@ -138,7 +148,7 @@ export class PluginDataService implements AsyncDisposable {
     if (this.stopped || (this.stopping && !background)) throw new PluginDataError('plugin_data_stopping', '应用正在关闭，插件操作未执行。', 'notStarted');
     const store = this.store;
     if (store === undefined) throw new PluginDataError('plugin_data_unavailable', '数据库尚未就绪。', 'notStarted');
-    const data = await this.declaration(request.packageKey);
+    const data = await this.declaration(request.packageKey, undefined, {lazyResources: true});
     const operation = data?.operations.get(request.operation);
     if (data === undefined || operation === undefined || operation.capability !== request.capability)
       throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此操作。', 'notStarted',
@@ -173,7 +183,11 @@ export class PluginDataService implements AsyncDisposable {
         backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId), undefined,
           owner => {slot.backend = owner;});
       }
-      if (fileResult !== undefined) return exchangeFileResult(this.catalog, slot, store, data, schema, fileResult, request, FILE_RESULT_LIMITS);
+      if (fileResult !== undefined) {
+        await data.ensureStatements?.();
+        return exchangeFileResult(this.catalog, slot, store, data, schema, fileResult, request, FILE_RESULT_LIMITS);
+      }
+      await data.ensureStatements?.();
       if (operation.access === 'write') await store.ensureNoteProjectionReady();
       const guard = await store.connection();
       try {
@@ -201,7 +215,7 @@ export class PluginDataService implements AsyncDisposable {
     const store = this.store;
     if (store === undefined) throw new PluginDataError('plugin_data_unavailable', '数据库尚未就绪。', 'notStarted');
     return this.slot(selection.packageKey).run(async slot => {
-      const data = await this.declaration(selection.packageKey), operation = data?.operations.get(selection.operation);
+      const data = await this.declaration(selection.packageKey, undefined, {lazyResources: true}), operation = data?.operations.get(selection.operation);
       if (data === undefined || operation === undefined || operation.access !== 'read' || operation.capability !== selection.capability)
         throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此只读操作。', 'notStarted');
       if (data.backgroundWork?.some(item => [item.start,item.advance,item.inspect].includes(selection.operation)))
@@ -297,7 +311,7 @@ export class PluginDataService implements AsyncDisposable {
     return {
       catalog: this.catalog, participants: this.participants, deadlineMs: this.options.deadlineMs ?? OPERATION_DEADLINE_MS,
       ...(this.options.revealFiles === undefined ? {} : {revealFiles: this.options.revealFiles}),
-      declaration: packageKey => this.declaration(packageKey),
+      declaration: packageKey => this.declaration(packageKey, undefined, {lazyResources: true}),
       slot: packageKey => this.slot(packageKey),
     };
   }

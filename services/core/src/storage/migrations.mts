@@ -10,6 +10,10 @@ export const BASELINE_VERSION = 0;
 export const PRE_RESET_080_VERSION = 251;
 
 const baselineSql = await readFile(new URL('./migration-definitions/0_baseline.sql', import.meta.url), 'utf8');
+const pluginSchemaVerificationStateSql = await readFile(
+  new URL('./migration-definitions/1_plugin_schema_verification_state.sql', import.meta.url),
+  'utf8',
+);
 
 export const MIGRATIONS: readonly Migration[] = [
   {
@@ -17,6 +21,12 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: baselineSql,
     sha256: createHash('sha256').update(baselineSql).digest('hex'),
     foreignKeysDisabled: true,
+  },
+  {
+    version: 1,
+    sql: pluginSchemaVerificationStateSql,
+    sha256: createHash('sha256').update(pluginSchemaVerificationStateSql).digest('hex'),
+    foreignKeysDisabled: false,
   },
 ];
 

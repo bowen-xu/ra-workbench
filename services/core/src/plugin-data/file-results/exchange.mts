@@ -32,6 +32,7 @@ function storage(phase: string, cause: unknown, outcome: PluginDataOutcome = 'ro
 export async function exchangeFileResult(catalog: RuntimePluginCatalog, slot: BackendSlot, store: AppStore,
   data: PluginData, schema: ReadySchema, declaration: PluginFileResultDeclaration, request: PluginOperationRequest,
   limits: FileResultLimits): Promise<JsonValue> {
+  await data.ensureStatements?.();
   const backend = slot.backend, operation = data.operations.get(request.operation), resource = data.statements.get(declaration.statement);
   if (backend === undefined || !backend.usable || backend.data !== data || data.backendProtocol !== 2
     || declaration.operation !== request.operation || declaration.capability !== request.capability

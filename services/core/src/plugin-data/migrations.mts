@@ -1,6 +1,7 @@
+import {createHash} from 'node:crypto';
 import type {Connection} from '../storage/connection.mts';
 import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.mts';
-import type {PluginData} from './declaration.mts';
+import type {PluginData, PluginMigrationSummary} from './declaration.mts';
 import {PluginDataError} from './errors.mts';
 import {cteNames} from '../storage/plugin-sql-ctes.mts';
 import {projectionRuntimeFor} from '../notes/catalog/text-projection.mts';
@@ -36,13 +37,172 @@ async function recorded(connection: Connection, pluginId: string): Promise<Map<n
   const rows = await connection.all('select version, sha256 from plugin_data_migrations where plugin_id = ?1 order by version', pluginId);
   return new Map(rows.map(row => [Number(row.version), String(row.sha256)]));
 }
+const VERIFICATION_CACHE_FORMAT = 1;
+
+function migrationSummaries(plugin: PluginData): readonly PluginMigrationSummary[] {
+  return plugin.declaredMigrations ?? plugin.migrations;
+}
+
+export function computePluginSelectionFingerprint(plugins: readonly PluginData[], coreSchemaVersion: number): string {
+  const ordered = [...plugins].sort((left, right) => left.pluginId < right.pluginId ? -1 : left.pluginId > right.pluginId ? 1 : 0);
+  const payload = {
+    formatVersion: VERIFICATION_CACHE_FORMAT,
+    coreSchemaVersion,
+    plugins: ordered.map(plugin => ({
+      pluginId: plugin.pluginId,
+      packageKey: plugin.packageKey,
+      prefix: plugin.prefix,
+      adopts: plugin.adopts,
+      foreignKeyTargets: plugin.foreignKeyTargets,
+      triggers: plugin.triggers,
+      views: plugin.views,
+      reads: plugin.reads,
+      migrations: migrationSummaries(plugin).map(item => ({version: item.version, sha256: item.sha256})),
+    })),
+  };
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
+
+async function readSqliteSchemaVersion(connection: Connection): Promise<number | undefined> {
+  const row = await connection.get('pragma schema_version');
+  if (row === undefined) return undefined;
+  const raw = row.schema_version;
+  const parsed = typeof raw === 'bigint' ? Number(raw) : typeof raw === 'number' ? raw : Number(raw);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+}
+
+function isStringArray(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every(item => typeof item === 'string');
+}
+
+function decodeCachedReadyStatus(value: unknown): Extract<PluginSchemaStatus, {kind: 'ready'}> | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  if (record.kind !== 'ready' || typeof record.version !== 'number' || !Number.isSafeInteger(record.version) || record.version < 0) return undefined;
+  if (!isStringArray(record.objects) || !isStringArray(record.hostTriggers)) return undefined;
+  if (record.hostCtes !== undefined && !isStringArray(record.hostCtes)) return undefined;
+  if (record.hostFtsShadows !== undefined && !isStringArray(record.hostFtsShadows)) return undefined;
+  if (!Array.isArray(record.references) || !record.references.every(pair =>
+    Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && typeof pair[1] === 'string')) return undefined;
+  if (!Array.isArray(record.crossings) || !record.crossings.every(crossing =>
+    typeof crossing === 'object' && crossing !== null && !Array.isArray(crossing)
+    && ((crossing as Record<string, unknown>).kind === 'trigger' || (crossing as Record<string, unknown>).kind === 'view')
+    && typeof (crossing as Record<string, unknown>).name === 'string'
+    && typeof (crossing as Record<string, unknown>).table === 'string')) return undefined;
+  return {
+    kind: 'ready',
+    version: record.version,
+    objects: [...record.objects],
+    hostTriggers: [...record.hostTriggers],
+    ...(record.hostCtes === undefined ? {} : {hostCtes: [...record.hostCtes]}),
+    ...(record.hostFtsShadows === undefined ? {} : {hostFtsShadows: [...record.hostFtsShadows]}),
+    references: (record.references as readonly (readonly [string, string])[]).map(([table, column]) => [table, column] as const),
+    crossings: (record.crossings as readonly PluginCrossing[]).map(item => ({kind: item.kind, name: item.name, table: item.table})),
+  };
+}
+
+/**
+ * Fast-path lookup for previously verified plugin schema statuses.
+ * Bound to Core schema version, SQLite's native `PRAGMA schema_version` (which
+ * increments on every DDL change, even external ones), and the canonical
+ * plugin selection fingerprint. Returns undefined on any mismatch or corruption.
+ */
+export async function tryReadVerifiedPluginSchemas(
+  connection: Connection,
+  plugins: readonly PluginData[],
+  options: {readonly coreSchemaVersion: number; readonly selectionComplete: boolean},
+): Promise<ReadonlyMap<string, PluginSchemaStatus> | undefined> {
+  if (!options.selectionComplete || plugins.length === 0) return undefined;
+  const seenIds = new Set<string>(), seenPrefixes = new Set<string>();
+  for (const plugin of plugins) {
+    if (seenIds.has(plugin.pluginId) || seenPrefixes.has(plugin.prefix)) return undefined;
+    seenIds.add(plugin.pluginId);
+    seenPrefixes.add(plugin.prefix);
+  }
+  const sqliteSchemaVersion = await readSqliteSchemaVersion(connection);
+  if (sqliteSchemaVersion === undefined) return undefined;
+  let row: Record<string, unknown> | undefined;
+  try {
+    row = await connection.get(
+      'select core_schema_version, sqlite_schema_version, selection_fingerprint, statuses_json from plugin_schema_verification_state where id = 1',
+    );
+  } catch {
+    return undefined;
+  }
+  if (row === undefined) return undefined;
+  const recordedCoreVersion = Number(row.core_schema_version);
+  const recordedSqliteVersion = Number(row.sqlite_schema_version);
+  const recordedFingerprint = typeof row.selection_fingerprint === 'string' ? row.selection_fingerprint : '';
+  const statusesJson = typeof row.statuses_json === 'string' ? row.statuses_json : '';
+  if (recordedCoreVersion !== options.coreSchemaVersion || recordedSqliteVersion !== sqliteSchemaVersion) return undefined;
+  const expectedFingerprint = computePluginSelectionFingerprint(plugins, options.coreSchemaVersion);
+  if (recordedFingerprint !== expectedFingerprint) return undefined;
+  let parsed: unknown;
+  try {parsed = JSON.parse(statusesJson);} catch {return undefined;}
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined;
+  const entries = parsed as Record<string, unknown>;
+  const keys = Object.keys(entries);
+  if (keys.length !== seenIds.size) return undefined;
+  const statuses = new Map<string, PluginSchemaStatus>();
+  for (const plugin of plugins) {
+    if (!Object.prototype.hasOwnProperty.call(entries, plugin.pluginId)) return undefined;
+    const status = decodeCachedReadyStatus(entries[plugin.pluginId]);
+    if (status === undefined) return undefined;
+    statuses.set(plugin.pluginId, status);
+  }
+  return statuses;
+}
+
+/** Persists verified `ready` plugin schema statuses for future startups, or
+ * clears stale state whenever selection is incomplete or any plugin was refused. */
+export async function persistVerifiedPluginSchemas(
+  connection: Connection,
+  plugins: readonly PluginData[],
+  statuses: ReadonlyMap<string, PluginSchemaStatus>,
+  options: {readonly coreSchemaVersion: number; readonly selectionComplete: boolean},
+): Promise<void> {
+  const canPersist = options.selectionComplete
+    && plugins.length > 0
+    && statuses.size === plugins.length
+    && [...statuses.values()].every(status => status.kind === 'ready');
+  try {
+    if (!canPersist) {
+      await connection.run('delete from plugin_schema_verification_state where id = 1');
+      return;
+    }
+    const sqliteSchemaVersion = await readSqliteSchemaVersion(connection);
+    if (sqliteSchemaVersion === undefined) return;
+    const fingerprint = computePluginSelectionFingerprint(plugins, options.coreSchemaVersion);
+    const serialized: Record<string, Extract<PluginSchemaStatus, {kind: 'ready'}>> = {};
+    for (const plugin of plugins) {
+      const status = statuses.get(plugin.pluginId);
+      if (status?.kind !== 'ready') return;
+      serialized[plugin.pluginId] = status;
+    }
+    await connection.run(
+      `insert into plugin_schema_verification_state
+        (id, core_schema_version, sqlite_schema_version, selection_fingerprint, statuses_json, verified_at)
+       values (1, ?1, ?2, ?3, ?4, ?5)
+       on conflict(id) do update set
+         core_schema_version = excluded.core_schema_version,
+         sqlite_schema_version = excluded.sqlite_schema_version,
+         selection_fingerprint = excluded.selection_fingerprint,
+         statuses_json = excluded.statuses_json,
+         verified_at = excluded.verified_at`,
+      [options.coreSchemaVersion, sqliteSchemaVersion, fingerprint, JSON.stringify(serialized), new Date().toISOString()],
+    );
+  } catch {
+    // Databases opened in synthetic unit tests without Core migration 1 skip caching gracefully.
+  }
+}
+
 /** Pending migrations of plugins that are not refused for another reason. */
 export async function hasPendingPluginMigrations(connection: Connection, plugins: readonly PluginData[]): Promise<boolean> {
   if (plugins.length === 0) return false;
   let adopted: Map<string, string> | undefined;
   for (const plugin of plugins) {
     const applied = await recorded(connection, plugin.pluginId);
-    if (plugin.migrations.some(migration => !applied.has(migration.version))) return true;
+    if (migrationSummaries(plugin).some(migration => !applied.has(migration.version))) return true;
     if (plugin.adopts.length > 0) {
       adopted ??= await adoptions(connection);
       if (plugin.adopts.some(table => adopted!.get(table) !== plugin.pluginId)) return true;
@@ -171,10 +331,11 @@ export async function migratePluginData(connection: Connection, plugins: readonl
 }
 async function migrateOne(connection: Connection, plugin: PluginData, sharedPrefix: boolean, plugins: readonly PluginData[], cache: MigrationSchemaCache): Promise<PluginSchemaStatus> {
   if (sharedPrefix) return refuse('plugin_data_prefix_conflict', '两个插件的表名前缀相同，均未启用数据。', plugin, {prefix: plugin.prefix});
-  const applied = await recorded(connection, plugin.pluginId), latest = plugin.migrations.at(-1)?.version ?? 0;
+  const summaries = migrationSummaries(plugin);
+  const applied = await recorded(connection, plugin.pluginId), latest = summaries.at(-1)?.version ?? 0;
   const newest = Math.max(0, ...applied.keys());
   if (newest > latest) return refuse('plugin_data_schema_newer', '数据库中的插件数据比此插件包新，请安装更新的版本。', plugin, {databaseVersion: newest, packageVersion: latest});
-  for (const migration of plugin.migrations) {
+  for (const migration of summaries) {
     const sha256 = applied.get(migration.version);
     if (sha256 !== undefined && sha256 !== migration.sha256)
       return refuse('plugin_data_migration_changed', '插件包中已执行过的迁移内容被修改。', plugin, {version: migration.version});
@@ -185,11 +346,13 @@ async function migrateOne(connection: Connection, plugin: PluginData, sharedPref
     if (cause instanceof PluginDataError) return {kind: 'refused', error: cause};
     throw cause;
   }
-  const pending = plugin.migrations.filter(migration => !applied.has(migration.version));
-  if (pending.length === 0) {
+  const pendingVersions = summaries.filter(migration => !applied.has(migration.version));
+  if (pendingVersions.length === 0) {
     return {kind: 'ready', version: latest, ...granted};
   }
   if (connection.pluginPolicy === undefined) return refuse('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', plugin);
+  const loadedMigrations = await plugin.ensureMigrations?.() ?? plugin.migrations;
+  const pending = loadedMigrations.filter(migration => !applied.has(migration.version));
   for (const migration of pending) {
     try {await applyOne(connection, plugin, granted.objects, migration.version, migration.sql, migration.sha256); invalidateSchemaCache(cache);}
     catch (cause) {

@@ -36,7 +36,7 @@ export async function attachPluginData(app:Pick<RuntimeComposition,'platform'|'c
     if(identities.has(id))identityConflicts.add(id);else identities.add(id);}
   const loadedDeclarations=await Promise.all(packages.map(async package_=>{
     if(!declaresPluginData(package_)){if(isJsonObject(package_.manifest)&&package_.manifest.agent!==undefined)return {kind:'incomplete' as const};return {kind:'skip' as const};}
-    try{const data=await app.pluginData.declaration(package_.packageKey,package_);return data!==undefined?{kind:'data' as const,data}:{kind:'incomplete' as const};}
+    try{const data=await app.pluginData.declaration(package_.packageKey,package_,{lazyResources:true});return data!==undefined?{kind:'data' as const,data}:{kind:'incomplete' as const};}
     catch(cause){return {kind:'error' as const,packageKey:package_.packageKey,cause};}
   }));
   const pluginData=[];

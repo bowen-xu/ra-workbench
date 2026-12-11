@@ -44,6 +44,7 @@ export async function notifyDeleteListeners(db: Connection, entity: string, reco
   let affected = 0n;
   try {
     for (const listener of registered) {
+      await listener.plugin.ensureStatements?.();
       await db.pluginPolicy(listener.policy);
       for (const statementId of listener.statements) {
         const statement = listener.plugin.statements.get(statementId);

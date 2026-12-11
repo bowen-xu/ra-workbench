@@ -32,7 +32,7 @@ export class PluginBackgroundWork {
   constructor(private readonly data: PluginDataService) {}
 
   private async declaration(request: Pick<Request,'packageKey'|'capability'|'name'>): Promise<Declaration> {
-    const data = await this.data.declaration(request.packageKey);
+    const data = await this.data.declaration(request.packageKey, undefined, {lazyResources: true});
     const found = data?.backgroundWork?.find(item => item.name === request.name && item.capability === request.capability);
     if (!found) throw new PluginDataError('plugin_operation_unavailable', '插件未声明后台工作。', 'notStarted');
     if (!data?.participants.includes('core.http')) throw new PluginDataError('plugin_operation_unavailable', '插件未声明后台工作所需的 HTTP 参与者。', 'notStarted');

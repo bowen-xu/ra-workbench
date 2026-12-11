@@ -38,7 +38,7 @@ const commands: ReadonlyMap<string, (context: CommandContext, payload: JsonValue
   ['open_plugin_background_work', async (context, payload) => {
     if (!isJsonObject(payload) || Object.keys(payload).some(key => !['packageKey','instanceId'].includes(key)) || typeof payload.packageKey !== 'string' || typeof payload.instanceId !== 'string')
       throw new PluginDataError('plugin_background_work_invalid', '后台工作身份无效。', 'notStarted');
-    const service = context.application.state('PluginDataService'), data = await service.declaration(payload.packageKey);
+    const service = context.application.state('PluginDataService'), data = await service.declaration(payload.packageKey, undefined, {lazyResources: true});
     if (data?.backgroundWork === undefined || data.backgroundWork.length === 0)
       throw new PluginDataError('plugin_operation_unavailable', '插件未声明后台工作。', 'notStarted');
     service.backgroundWork.openPackage(payload.packageKey,payload.instanceId);

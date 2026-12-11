@@ -34,7 +34,13 @@ export interface PluginMcpSyncInput {
   readonly sessions: AgentSessionService;
   readonly credentials: JsonCredentialStore;
   /** The service whose declarations carry `mcpEntry`. */
-  readonly pluginData: {declaration(packageKey: string): Promise<import('../plugin-data/declaration.mts').PluginData | undefined>};
+  readonly pluginData: {
+    declaration(
+      packageKey: string,
+      discovered?: import('../runtime-plugins/index.mts').RuntimePluginPackage,
+      options?: {readonly lazyResources?: boolean},
+    ): Promise<import('../plugin-data/declaration.mts').PluginData | undefined>;
+  };
   /** Already-discovered startup packages; when supplied, avoids a redundant
    * full-disk `catalog.discover()` pass during startup. */
   readonly packages?: readonly import('../runtime-plugins/index.mts').RuntimePluginPackage[];
@@ -134,7 +140,7 @@ export async function syncPluginMcpServers(input: PluginMcpSyncInput): Promise<v
   try {
     const packages = prediscovered ?? (await catalog.discover()).packages;
     for (const package_ of packages) {
-      const data = await pluginData.declaration(package_.packageKey);
+      const data = await pluginData.declaration(package_.packageKey, package_, {lazyResources: true});
       if (data?.mcpEntry === undefined) continue;
       if (desired.some(existing => existing.pluginId === data.pluginId)) {report(`插件 MCP 服务器 id 冲突，跳过：${data.pluginId}`); continue;}
       try {desired.push(await materialize(catalog, store, package_.packageKey, data.pluginId, data.mcpEntry));}

@@ -191,6 +191,7 @@ export async function serveRead(
   options: ReadExchangeOptions = {},
 ): Promise<JsonValue> {
   const {target, schema} = provider;
+  await target.ensureStatements?.();
   const policy: PluginDataPolicy = {
     prefix: target.prefix, mode: 'operation', access: 'read',
     objects: schema.objects, hostTriggers: [...schema.hostTriggers, ...(schema.hostCtes ?? [])],

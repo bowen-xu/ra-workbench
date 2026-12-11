@@ -37,7 +37,8 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import {PdfObjectStore} from '../content/pdf-objects.mts';
 import {runCpuTask, type CpuTask} from '@research-assistant/node-runtime/cpu-worker';
 import {openDataEnvironment, type DataEnvironmentLease} from '../migration/data-environment.mts';
-import {hasPendingPluginMigrations, migratePluginData, type PluginSchemaStatus} from '../plugin-data/migrations.mts';
+import {hasPendingPluginMigrations, migratePluginData, persistVerifiedPluginSchemas, tryReadVerifiedPluginSchemas, type PluginSchemaStatus} from '../plugin-data/migrations.mts';
+import {MIGRATIONS} from './migrations.mts';
 import {registerDeleteListeners} from '../plugin-data/delete-notifications.mts';
 
 type StorePorts = {-readonly [K in keyof Omit<AppStorePorts, 'events'>]: AppStorePorts[K]} & {events?: AppStorePorts['events']};
@@ -136,9 +137,15 @@ export class AppStore {
         ...(ports.startupRecoveryHook === undefined ? {} : {startupRecoveryHook: ports.startupRecoveryHook}),
       });
       // Plugin schemas follow Core's, under the same backup and before serving.
-      if (databaseExisted && coreBackup === undefined && await hasPendingPluginMigrations(prepared.connection, plugins))
-        await backupBeforePluginMigrationsLocked(prepared.connection, path.join(paths.dataDirectory, 'backups'), startupLog, 'plugins');
-      const pluginSchemas = await migratePluginData(prepared.connection, plugins);
+      const coreSchemaVersion = MIGRATIONS.at(-1)?.version ?? 0;
+      const cacheOptions = {coreSchemaVersion, selectionComplete: pluginDataSelection.complete && (ports.pluginDataSelectionConflicts?.length ?? 0) === 0};
+      let pluginSchemas = await tryReadVerifiedPluginSchemas(prepared.connection, plugins, cacheOptions);
+      if (pluginSchemas === undefined) {
+        if (databaseExisted && coreBackup === undefined && await hasPendingPluginMigrations(prepared.connection, plugins))
+          await backupBeforePluginMigrationsLocked(prepared.connection, path.join(paths.dataDirectory, 'backups'), startupLog, 'plugins');
+        pluginSchemas = await migratePluginData(prepared.connection, plugins);
+        await persistVerifiedPluginSchemas(prepared.connection, plugins, pluginSchemas, cacheOptions);
+      }
       registerDeleteListeners(prepared.connection, plugins, pluginSchemas);
       database = await Database.open(prepared.connection, logPath, prepared.log);
       return new AppStore(paths, ports, {connection: database, pluginSchemas, pluginDataSelection, contentIo: new AsyncRwLock(), retained: new Set(),
