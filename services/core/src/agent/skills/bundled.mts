@@ -35,8 +35,29 @@ function collectPluginSkills(definitions: readonly Definition[]): BundledSkillPa
   return [...main.entries()].map(([name, skill]) => ({name, skill, references: refs.get(name) ?? []}));
 }
 
+async function allReceiptsPresent(parent: string, receiptNames: readonly string[]): Promise<boolean> {
+  try {
+    const parentStat = await lstat(parent);
+    if (!parentStat.isDirectory() || parentStat.isSymbolicLink()) return false;
+    const checks = await Promise.all(receiptNames.map(async name => {
+      try {
+        const meta = await lstat(join(parent, name));
+        return meta.isFile() && !meta.isSymbolicLink();
+      } catch {
+        return false;
+      }
+    }));
+    return checks.every(Boolean);
+  } catch {
+    return false;
+  }
+}
+
 export async function installDefaults(configurationDirectory: string, definitions: readonly Definition[] = []): Promise<void> {
+  const pluginSkills = collectPluginSkills(definitions);
+  const receiptNames = ['.bundled-edit-notes.initialized', ...pluginSkills.map(pkg => `.bundled-${pkg.name}.initialized`)];
   const parent = await managed(configurationDirectory);
+  if (await allReceiptsPresent(parent, receiptNames)) return;
   let directory: Directory;
   try {directory = await Directory.root(parent);} catch {throw new SkillImportError('Invalid');}
   try {
@@ -49,7 +70,7 @@ export async function installDefaults(configurationDirectory: string, definition
       if (!(await lock.stat()).isFile()) throw new SkillImportError('Invalid');
       await lockDescriptor(lock.fd, 'exclusive');
       await installPackage(configurationDirectory, parent, directory, 'edit-notes', '.bundled-edit-notes.initialized', EDIT_NOTES.skill, [['text-view.md', EDIT_NOTES.protocol]]);
-      for (const pkg of collectPluginSkills(definitions)) {
+      for (const pkg of pluginSkills) {
         await installPackage(configurationDirectory, parent, directory, pkg.name, `.bundled-${pkg.name}.initialized`, pkg.skill, pkg.references);
       }
     } catch (cause) {throw cause instanceof SkillImportError ? cause : new SkillImportError('Unavailable');} finally {await lock?.close();}

@@ -56,7 +56,25 @@ export class RuntimePluginCatalog implements AsyncDisposable {
   clone(): RuntimePluginCatalog {return new RuntimePluginCatalog(this.root, this.shared);}
   attachBundledRoot(root: string): void {if (this.shared.bundledRoot === null) {this.shared.bundledRoot = root; this.shared.startupListing = null;}}
   markSelectionIncomplete(): void {this.shared.selectionIncomplete = true; this.shared.startupListing = null;}
-  async attachManagedRoot(root: string): Promise<void> {if (this.shared.management === null) {this.shared.management = await ManagedPlugins.open(root); this.shared.startupListing = null;}}
+  async attachManagedRoot(root: string, options?: {readonly deferCollect?: boolean}): Promise<void> {if (this.shared.management === null) {this.shared.management = await ManagedPlugins.open(root, options); this.shared.startupListing = null;}}
+  scheduleManagedCollect(): AsyncDisposable {
+    const manager = this.shared.management;
+    if (manager === null) return {[Symbol.asyncDispose]: async () => {}};
+    let cancelled = false;
+    let running: Promise<void> | undefined;
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      running = manager.collectStalePackages();
+    }, 1_000);
+    timer.unref?.();
+    return {
+      async [Symbol.asyncDispose]() {
+        cancelled = true;
+        clearTimeout(timer);
+        if (running !== undefined) await running.catch(() => undefined);
+      },
+    };
+  }
   manager(): ManagedPlugins {if (this.shared.management === null) throw RuntimePluginError.new('plugin_management_unavailable', '本地插件管理目录尚未初始化。'); return this.shared.management;}
   bundledPackages(): Promise<Discovered> {const root = this.root ?? this.shared.bundledRoot; return root === null ? Promise.resolve([]) : discover(root);}
   discover(): Promise<RuntimePluginListing> {return this.shared.discovery.run(async () => (await this.discoverLocked()).listing);}

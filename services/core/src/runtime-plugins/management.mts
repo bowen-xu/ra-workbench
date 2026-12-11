@@ -17,18 +17,46 @@ type Startup = {Ok: store.Registry} | {Err: RuntimePluginError};
 export class ManagedPlugins implements AsyncDisposable {
   private disposed = false;
   private constructor(readonly root: string, readonly startup: Startup, private readonly leases: readonly FileHandle[]) {}
-  static async open(root: string): Promise<ManagedPlugins> {
+  static async open(root: string, options?: {readonly deferCollect?: boolean}): Promise<ManagedPlugins> {
     const leases: FileHandle[] = []; let guard: store.RegistryGuard | undefined;
     try {
       guard = await store.registry(root);
-      for (const row of guard.state.plugins.values()) if (row.enabled && !row.removed && row.packageKey !== null) leases.push(await store.lease(root, row.packageKey));
-      try {await store.collect(root, guard.state);} catch (cause) {const failure = cause as RuntimePluginError; console.error(`插件缓存回收 [${failure.code}]：${failure.message}`);}
+      const activeKeys = [...guard.state.plugins.values()]
+        .filter((row): row is store.Selection & {readonly packageKey: string} => row.enabled && !row.removed && row.packageKey !== null)
+        .map(row => row.packageKey);
+      const acquired = await Promise.allSettled(activeKeys.map(key => store.lease(guard!.root, key)));
+      let leaseError: unknown;
+      for (const item of acquired) {
+        if (item.status === 'fulfilled') leases.push(item.value);
+        else if (leaseError === undefined) leaseError = item.reason;
+      }
+      if (leaseError !== undefined) {
+        await Promise.allSettled(leases.map(lease => lease.close()));
+        leases.length = 0;
+        throw leaseError;
+      }
+      if (options?.deferCollect !== true) {
+        try {await store.collect(guard.root, guard.state);} catch (cause) {const failure = cause as RuntimePluginError; console.error(`插件缓存回收 [${failure.code}]：${failure.message}`);}
+      }
       // Keep the manager on the same canonical path used by the filesystem
       // guards. Temporary upgrade paths may otherwise mix /var and /private/var
       // aliases on macOS and fail the recovery-journal boundary check.
       return new ManagedPlugins(guard.root, {Ok: store.cloneRegistry(guard.state)}, leases);
     } catch (cause) {return new ManagedPlugins(root, {Err: cause as RuntimePluginError}, leases);}
     finally {await guard?.[Symbol.asyncDispose]();}
+  }
+  async collectStalePackages(): Promise<void> {
+    if (this.disposed || 'Err' in this.startup) return;
+    let guard: store.RegistryGuard | undefined;
+    try {
+      guard = await store.registry(this.root);
+      await store.collect(guard.root, guard.state);
+    } catch (cause) {
+      const failure = cause as RuntimePluginError;
+      console.error(`插件缓存回收 [${failure.code ?? 'runtime_plugin_gc_failed'}]：${failure.message ?? String(cause)}`);
+    } finally {
+      await guard?.[Symbol.asyncDispose]();
+    }
   }
   async select(base: Discovered): Promise<Discovered> {return (await this.selectWithCompleteness(base)).packages;}
   /** A failed selected package is not evidence that it declared no kinds. */

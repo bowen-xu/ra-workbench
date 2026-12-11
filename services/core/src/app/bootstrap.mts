@@ -96,6 +96,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   if (!store.installDoclingPreparation(DoclingPreparation.new(docling))) throw 'Docling preparation already initialized';
   const startupStore = store.clone(), startupDocling = docling;
   const content = new ContentGcManager(); resources.startBackground(()=>scheduleStartupMaintenance(store.clone(), content.clone()));
+  resources.startBackground(() => runtime.catalog.scheduleManagedCollect());
   if (process.platform !== 'win32') resources.startBackground(()=>scheduleObjectRecovery(store.clone()));
   app.manage('NoteExportAssetReader', NoteExportAssetReader.forStore(store));
   app.manage('AppStore', store); app.manage('AgentSessionService', sessions);
