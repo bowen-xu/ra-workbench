@@ -17,16 +17,29 @@ export class ParseError extends Error {
   readonly detail: string;
   constructor(kind: 'InvalidPatchError' | 'InvalidHunkError', message: string, lineNumber: bigint | null = null) {
     super(kind === 'InvalidPatchError' ? `invalid patch: ${message}` : `invalid hunk at line ${lineNumber}, ${message}`);
-    this.name = 'ParseError'; this.kind = kind; this.detail = message; this.lineNumber = lineNumber;
+    this.name = 'ParseError';
+    this.kind = kind;
+    this.detail = message;
+    this.lineNumber = lineNumber;
   }
 }
+
 export interface UpdateFileChunk {
   changeContext: string | null;
   oldLines: string[];
   newLines: string[];
   isEndOfFile: boolean;
 }
-export type Hunk =
-  | {kind: 'addFile'; path: string; contents: string}
-  | {kind: 'deleteFile'; path: string}
-  | {kind: 'updateFile'; path: string; movePath: string | null; chunks: UpdateFileChunk[]};
+export type Hunk = {
+  kind: 'addFile';
+  path: string;
+  contents: string;
+} | {
+  kind: 'deleteFile';
+  path: string;
+} | {
+  kind: 'updateFile';
+  path: string;
+  movePath: string | null;
+  chunks: UpdateFileChunk[];
+};
