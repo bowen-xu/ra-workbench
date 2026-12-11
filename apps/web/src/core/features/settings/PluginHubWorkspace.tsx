@@ -3,8 +3,8 @@ import ReactMarkdown from "react-markdown";
 import {MenuItem} from "@ariakit/react";
 import {DialogHeading} from "@ariakit/react";
 import {
-  AlertCircle, BookMarked, ChevronDown, CircleDot, Copy, ExternalLink, FileText, Filter, Globe,
-  MoreHorizontal, Package, Puzzle, RefreshCw, Scale, Search, Settings, X,
+  AlertCircle, ArrowUpCircle, BookMarked, ChevronDown, CircleDot, Copy, Download, ExternalLink, FileText, Filter, Globe,
+  MoreHorizontal, Package, Puzzle, RefreshCw, RotateCcw, Scale, Search, Settings, X,
 } from "lucide-react";
 import {SearchablePickerPanel} from "@research-assistant/common-components/picker";
 import {ActionMenu} from "../../components/ActionMenu";
@@ -419,50 +419,60 @@ export function PluginHubWorkspace({
               {rowBusy ? (
                 <span className="plugin-hub-row-busy">处理中…</span>
               ) : installed && (installed.runtime === "restart" || installed.pendingRemoval) ? (
-                <button
-                  type="button"
-                  className="plugin-hub-inline-action"
-                  onClick={handleRestartClick}
-                >
-                  立即重启
-                </button>
+                <ControlHint content="立即重启">
+                  <button
+                    type="button"
+                    className="plugin-hub-row-icon-action is-accent"
+                    aria-label="立即重启"
+                    onClick={handleRestartClick}
+                  >
+                    <RotateCcw size={13} strokeWidth={1.9} aria-hidden="true" />
+                  </button>
+                </ControlHint>
               ) : (showMarketAction || entry.hasUpdate || installed === undefined) && latest && (latest.relation === "update" || latest.relation === "rebuilt" || latest.relation === "available") && !latest.diagnostic ? (
-                <button
-                  type="button"
-                  className="plugin-hub-inline-action"
-                  disabled={busy}
-                  onClick={() => void handleInstallMarket(entry, latest, true)}
-                >
-                  {latest.relation === "available" ? "安装" : "更新"}
-                </button>
+                <ControlHint content={latest.relation === "available" ? "安装" : `更新至 ${latest.version}`}>
+                  <button
+                    type="button"
+                    className="plugin-hub-row-icon-action is-accent"
+                    aria-label={latest.relation === "available" ? "安装" : `更新至 ${latest.version}`}
+                    disabled={busy}
+                    onClick={() => void handleInstallMarket(entry, latest, true)}
+                  >
+                    {latest.relation === "available"
+                      ? <Download size={13} strokeWidth={1.9} aria-hidden="true" />
+                      : <ArrowUpCircle size={13} strokeWidth={1.9} aria-hidden="true" />}
+                  </button>
+                </ControlHint>
               ) : installed ? (
-                <ActionMenu
-                  label={`管理 ${entry.name}`}
-                  className="plugin-hub-row-gear-menu"
-                  contentClassName="plugin-hub-menu"
-                  triggerClassName="plugin-hub-row-gear"
-                  trigger={<Settings size={13} strokeWidth={1.75} />}
-                  showTitle={false}
-                  portal
-                >
-                  <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || installed.pendingRemoval)}
-                    onClick={() => void handleToggleEnabled(installed)}>
-                    <span>{installed.enabled ? "禁用" : "启用"}</span>
-                  </MenuItem>
-                  {onOpenPluginSettings && (
-                    <MenuItem className="plugin-hub-menu-item" onClick={() => onOpenPluginSettings(installed.id)}>
-                      <span>插件设置</span>
+                <ControlHint content="管理">
+                  <ActionMenu
+                    label={`管理 ${entry.name}`}
+                    className="plugin-hub-row-gear-menu"
+                    contentClassName="plugin-hub-menu"
+                    triggerClassName="plugin-hub-row-gear"
+                    trigger={<Settings size={13} strokeWidth={1.75} />}
+                    showTitle={false}
+                    portal
+                  >
+                    <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || installed.pendingRemoval)}
+                      onClick={() => void handleToggleEnabled(installed)}>
+                      <span>{installed.enabled ? "禁用" : "启用"}</span>
                     </MenuItem>
-                  )}
-                  <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || installed.pendingRemoval)}
-                    onClick={() => void handleExportPackage(installed)}>
-                    <span>导出插件包（.rax）…</span>
-                  </MenuItem>
-                  <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || installed.pendingRemoval)}
-                    onClick={() => handleRequestUninstall(installed)}>
-                    <span>卸载</span>
-                  </MenuItem>
-                </ActionMenu>
+                    {onOpenPluginSettings && (
+                      <MenuItem className="plugin-hub-menu-item" onClick={() => onOpenPluginSettings(installed.id)}>
+                        <span>插件设置</span>
+                      </MenuItem>
+                    )}
+                    <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || installed.pendingRemoval)}
+                      onClick={() => void handleExportPackage(installed)}>
+                      <span>导出插件包（.rax）…</span>
+                    </MenuItem>
+                    <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || installed.pendingRemoval)}
+                      onClick={() => handleRequestUninstall(installed)}>
+                      <span>卸载</span>
+                    </MenuItem>
+                  </ActionMenu>
+                </ControlHint>
               ) : null}
             </span>
           </div>

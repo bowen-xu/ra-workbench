@@ -422,23 +422,36 @@
 .plugin-hub-status-text[data-state="restart"] { color: #a36514; }
 .plugin-hub-status-text[data-state="active"] { color: #396647; }
 
-.plugin-hub-inline-action {
+.plugin-hub-row-icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
   height: 22px;
-  padding: 0 8px;
+  padding: 0;
   border: 0;
   border-radius: 5px;
-  background: var(--ui-action-submit-background);
-  color: #fff;
-  font-size: var(--ui-font-caption);
-  font-weight: 500;
+  background: transparent;
+  color: #6b756e;
   cursor: pointer;
 }
 
-.plugin-hub-inline-action:hover:not(:disabled) {
-  background: var(--ui-action-submit-hover-background);
+.plugin-hub-row-icon-action:hover:not(:disabled) {
+  background: rgba(31, 42, 36, 0.08);
+  color: #1f2a24;
 }
 
-.plugin-hub-inline-action:disabled {
+.plugin-hub-row-icon-action.is-accent {
+  background: var(--ui-action-submit-background);
+  color: #fff;
+}
+
+.plugin-hub-row-icon-action.is-accent:hover:not(:disabled) {
+  background: var(--ui-action-submit-hover-background);
+  color: #fff;
+}
+
+.plugin-hub-row-icon-action:disabled {
   opacity: 0.5;
   cursor: default;
 }

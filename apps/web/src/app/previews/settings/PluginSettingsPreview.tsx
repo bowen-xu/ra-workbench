@@ -20,11 +20,11 @@ export function createPluginHubPreviewGateway(): PluginManagementViewGateway {
         {label: "Website", url: "https://research-assistant.local", kind: "website"},
         {label: "插件文档", url: "https://research-assistant.local/docs"},
       ],
-      readmeMarkdown: `## 文献管理\n\n本地优先的学术文献库插件，支持 PDF 深度阅读、划词批注、BibTeX / DOI 元数据导入与概念关系管理。\n\n### 核心能力\n\n- **PDF 阅读与批注**：内置多标签 PDF 阅读器与来源跳转\n- **题录与元信息**：支持 BibTeX / RIS 导入与自动去重\n- **概念与关系**：组织自定义概念关系并与笔记、写作双向联动`,
-      changelogMarkdown: `## v0.2.0\n\n- 新增批量 BibTeX 导入与重复条目合并提示\n- 优化大规模文献库概念关系加载性能\n\n## v0.1.0\n\n- 首个插件化版本，支持本地文献库、PDF 阅读与概念关系管理`,
+      readmeMarkdown: `## 来源管理\n\n本地优先的资料与 PDF 阅读插件，支持多标签阅读、划词批注、元数据导入与自定义关联管理。\n\n### 核心能力\n\n- **PDF 阅读与批注**：内置多标签阅读器与来源跳转\n- **元数据管理**：支持批量导入与自动去重\n- **关联组织**：整理自定义关系并与笔记、写作双向联动`,
+      changelogMarkdown: `## v0.2.0\n\n- 新增批量元数据导入与重复条目合并提示\n- 优化大规模资料集关系加载性能\n\n## v0.1.0\n\n- 首个插件化版本，支持本地资料管理、PDF 阅读与关系组织`,
       settings: [
-        {key: "autoParsePdf", title: "导入 PDF 时自动解析题录", description: "拖入新 PDF 后自动提取标题、作者与 DOI 元数据。", kind: "boolean", value: true},
-        {key: "defaultCitationStyle", title: "默认引用格式", description: "复制引用键或导出书目时使用的默认格式。", kind: "string", value: "nature"},
+        {key: "autoParsePdf", title: "导入 PDF 时自动解析元信息", description: "拖入新 PDF 后自动提取标题与作者等基础信息。", kind: "boolean", value: true},
+        {key: "defaultFormat", title: "默认导出格式", description: "复制或导出条目时使用的默认格式。", kind: "string", value: "standard"},
       ],
     },
     {

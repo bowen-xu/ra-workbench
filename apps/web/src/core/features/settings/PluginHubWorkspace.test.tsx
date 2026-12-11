@@ -68,7 +68,10 @@ describe("PluginHubWorkspace", () => {
       expect.stringContaining("Beta 禁用"),
     ]);
 
-    const restartButtons = [...host.querySelectorAll<HTMLButtonElement>("button")].filter(button => button.textContent?.trim() === "立即重启");
+    const findRestartButtons = () => [...host.querySelectorAll<HTMLButtonElement>("button")].filter(
+      button => button.textContent?.trim() === "立即重启" || button.getAttribute("aria-label") === "立即重启",
+    );
+    const restartButtons = findRestartButtons();
     expect(restartButtons.length).toBeGreaterThanOrEqual(2);
     await act(async () => {restartButtons[0]!.click();});
     expect(onRestart).toHaveBeenCalledTimes(1);
@@ -78,8 +81,7 @@ describe("PluginHubWorkspace", () => {
     await act(async () => {alphaOption.click();});
     await flush();
     expect(host.querySelector("h2")?.textContent).toBe("Alpha 正常");
-    const afterSwitchRestartButtons = [...host.querySelectorAll<HTMLButtonElement>("button")].filter(button => button.textContent?.trim() === "立即重启");
-    expect(afterSwitchRestartButtons).toHaveLength(1);
+    expect(findRestartButtons()).toHaveLength(1);
   });
 
   it("refreshes listing between cascade disable steps so each Core write gets a fresh revision", async () => {
