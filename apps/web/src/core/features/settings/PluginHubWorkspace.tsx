@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import {MenuItem} from "@ariakit/react";
 import {DialogHeading} from "@ariakit/react";
 import {
-  AlertCircle, ArrowUpCircle, BookMarked, ChevronDown, CircleDot, Copy, Download, ExternalLink, FileText, Filter, Globe,
+  AlertCircle, ArrowUp, BookMarked, ChevronDown, CircleDot, Copy, Download, ExternalLink, FileText, Filter, Globe,
   MoreHorizontal, Package, Puzzle, RefreshCw, RotateCcw, Scale, Search, Settings, X,
 } from "lucide-react";
 import {SearchablePickerPanel} from "@research-assistant/common-components/picker";
@@ -93,13 +93,17 @@ export function PluginHubWorkspace({
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<DetailTab>("overview");
   const [loading, setLoading] = useState(Boolean(gateway));
-  const [busyId, setBusyId] = useState<string>();
+  const [restarting, setRestarting] = useState(false);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
   const [removing, setRemoving] = useState<{readonly target: ManagedPluginView; readonly dependents: readonly ManagedPluginView[]}>();
   const [versionPickerEntry, setVersionPickerEntry] = useState<UnifiedPluginEntry>();
   const [disableImpact, setDisableImpact] = useState<{readonly target: ManagedPluginView; readonly dependents: readonly ManagedPluginView[]}>();
   const searchRef = useRef<HTMLInputElement>(null);
   const generation = useRef(0);
-  const busy = busyId !== undefined;
+  const busyIdsRef = useRef<Set<string>>(new Set());
+  const mutationQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const anyBusy = busyIds.size > 0;
+  const isEntryBusy = (id?: string): boolean => id !== undefined && (busyIds.has(id) || busyIds.has("__update_all__"));
 
   const refreshAll = useCallback(async (showToast = false): Promise<void> => {
     if (!gateway) return;
@@ -236,17 +240,35 @@ export function PluginHubWorkspace({
 
   const selectedVersion = useMemo(() => selected?.market?.versions[0], [selected]);
 
-  const runAction = async (id: string, task: () => Promise<void>): Promise<void> => {
-    if (!gateway || busy) return;
-    setBusyId(id);
-    try {
-      await task();
-      await refreshAll(false);
-    } catch (reason) {
-      notify.error(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusyId(undefined);
+  const runAction = async (
+    id: string,
+    task: () => Promise<void>,
+    options: {readonly serialize?: boolean; readonly refresh?: boolean} = {},
+  ): Promise<void> => {
+    if (!gateway || busyIdsRef.current.has(id)) return;
+    const {serialize = true, refresh = true} = options;
+    busyIdsRef.current.add(id);
+    setBusyIds(new Set(busyIdsRef.current));
+
+    const execute = async (): Promise<void> => {
+      try {
+        await task();
+        if (refresh) await refreshAll(false);
+      } catch (reason) {
+        notify.error(reason instanceof Error ? reason.message : String(reason));
+      } finally {
+        busyIdsRef.current.delete(id);
+        setBusyIds(new Set(busyIdsRef.current));
+      }
+    };
+
+    if (!serialize) {
+      await execute();
+      return;
     }
+    const next = mutationQueueRef.current.then(execute, execute);
+    mutationQueueRef.current = next.catch(() => undefined);
+    await next;
   };
 
   const handleInstallMarket = async (entry: UnifiedPluginEntry, version: PluginMarketVersionView, enableAfterInstall: boolean): Promise<void> => {
@@ -348,7 +370,7 @@ export function PluginHubWorkspace({
       const destination = await gateway.exportPackage!(plugin.id);
       if (!destination) return;
       notify.success(`已导出 ${plugin.name} 插件包至 ${destination}`);
-    });
+    }, {serialize: false, refresh: false});
   };
 
   const handleUpdateAll = async (): Promise<void> => {
@@ -364,8 +386,12 @@ export function PluginHubWorkspace({
   };
 
   const handleRestartClick = (): void => {
+    if (restarting) return;
     if (onRestart) {
+      setRestarting(true);
+      notify.info("正在重启工作台以应用插件变更…");
       void Promise.resolve(onRestart()).catch(reason => {
+        setRestarting(false);
         notify.error(reason instanceof Error ? reason.message : String(reason));
       });
       return;
@@ -378,7 +404,7 @@ export function PluginHubWorkspace({
     const installed = entry.installed;
     const latest = entry.latestMarketVersion;
     const isDimmed = installed !== undefined && (!installed.enabled || installed.runtime === "blocked");
-    const rowBusy = busyId === entry.id;
+    const rowBusy = isEntryBusy(entry.id);
     const versionText = entry.hasUpdate && installed && latest
       ? `${installed.version} → ${latest.version}`
       : installed?.version ?? latest?.version ?? "";
@@ -419,11 +445,12 @@ export function PluginHubWorkspace({
               {rowBusy ? (
                 <span className="plugin-hub-row-busy">处理中…</span>
               ) : installed && (installed.runtime === "restart" || installed.pendingRemoval) ? (
-                <ControlHint content="立即重启">
+                <ControlHint content={restarting ? "正在重启…" : "立即重启"}>
                   <button
                     type="button"
-                    className="plugin-hub-row-icon-action is-accent"
-                    aria-label="立即重启"
+                    className={`plugin-hub-row-icon-action is-accent${restarting ? " is-spinning" : ""}`}
+                    aria-label={restarting ? "正在重启…" : "立即重启"}
+                    disabled={restarting}
                     onClick={handleRestartClick}
                   >
                     <RotateCcw size={13} strokeWidth={1.9} aria-hidden="true" />
@@ -435,12 +462,12 @@ export function PluginHubWorkspace({
                     type="button"
                     className="plugin-hub-row-icon-action is-accent"
                     aria-label={latest.relation === "available" ? "安装" : `更新至 ${latest.version}`}
-                    disabled={busy}
+                    disabled={rowBusy}
                     onClick={() => void handleInstallMarket(entry, latest, true)}
                   >
                     {latest.relation === "available"
                       ? <Download size={13} strokeWidth={1.9} aria-hidden="true" />
-                      : <ArrowUpCircle size={13} strokeWidth={1.9} aria-hidden="true" />}
+                      : <ArrowUp size={13} strokeWidth={2.1} aria-hidden="true" />}
                   </button>
                 </ControlHint>
               ) : installed ? (
@@ -454,7 +481,7 @@ export function PluginHubWorkspace({
                     showTitle={false}
                     portal
                   >
-                    <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || installed.pendingRemoval)}
+                    <MenuItem className="plugin-hub-menu-item" disabled={Boolean(rowBusy || installed.pendingRemoval)}
                       onClick={() => void handleToggleEnabled(installed)}>
                       <span>{installed.enabled ? "禁用" : "启用"}</span>
                     </MenuItem>
@@ -463,11 +490,11 @@ export function PluginHubWorkspace({
                         <span>插件设置</span>
                       </MenuItem>
                     )}
-                    <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || installed.pendingRemoval)}
+                    <MenuItem className="plugin-hub-menu-item" disabled={Boolean(rowBusy || installed.pendingRemoval)}
                       onClick={() => void handleExportPackage(installed)}>
                       <span>导出插件包（.rax）…</span>
                     </MenuItem>
-                    <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || installed.pendingRemoval)}
+                    <MenuItem className="plugin-hub-menu-item" disabled={Boolean(rowBusy || installed.pendingRemoval)}
                       onClick={() => handleRequestUninstall(installed)}>
                       <span>卸载</span>
                     </MenuItem>
@@ -486,6 +513,8 @@ export function PluginHubWorkspace({
     [selected, selectedVersion],
   );
 
+  const selectedBusy = isEntryBusy(selected?.id);
+
   return (
     <section className="plugin-hub" aria-label="插件中心">
       <div className="plugin-hub-body">
@@ -495,7 +524,7 @@ export function PluginHubWorkspace({
             <h1 className="plugin-hub-sidebar-title">插件中心</h1>
             <div className="plugin-hub-header-actions">
               <ControlHint content="刷新">
-                <button type="button" className="plugin-hub-icon-btn" aria-label="刷新插件与市场" disabled={!gateway || busy || loading}
+                <button type="button" className="plugin-hub-icon-btn" aria-label="刷新插件与市场" disabled={!gateway || anyBusy || loading}
                   onClick={() => void refreshAll(true)}>
                   <RefreshCw size={14} strokeWidth={1.8} />
                 </button>
@@ -508,12 +537,12 @@ export function PluginHubWorkspace({
                 trigger={<MoreHorizontal size={15} strokeWidth={1.8} />}
                 portal
               >
-                <MenuItem className="plugin-hub-menu-item" disabled={!gateway?.market || totalUpdatesCount === 0 || busy}
+                <MenuItem className="plugin-hub-menu-item" disabled={!gateway?.market || totalUpdatesCount === 0 || anyBusy}
                   onClick={() => void handleUpdateAll()}>
                   <span>全部更新</span>
                   <span>{totalUpdatesCount}</span>
                 </MenuItem>
-                <MenuItem className="plugin-hub-menu-item" disabled={!gateway || busy} onClick={() => void handleImportPackage()}>
+                <MenuItem className="plugin-hub-menu-item" disabled={!gateway || isEntryBusy("__import__")} onClick={() => void handleImportPackage()}>
                   <span>导入本地 .rax 包…</span>
                 </MenuItem>
               </ActionMenu>
@@ -607,8 +636,8 @@ export function PluginHubWorkspace({
                   <div className="plugin-hub-actions">
                     {/* 1. Restart (only when THIS selected plugin itself needs restart) */}
                     {(selected.installed?.runtime === "restart" || selected.installed?.pendingRemoval) && (
-                      <button type="button" className="plugin-hub-btn plugin-hub-btn-primary" onClick={handleRestartClick}>
-                        立即重启
+                      <button type="button" className="plugin-hub-btn plugin-hub-btn-primary" disabled={restarting} onClick={handleRestartClick}>
+                        {restarting ? "正在重启…" : "立即重启"}
                       </button>
                     )}
 
@@ -617,7 +646,7 @@ export function PluginHubWorkspace({
                       <button
                         type="button"
                         className="plugin-hub-btn plugin-hub-btn-primary"
-                        disabled={!gateway?.market || busy || selectedVersion.diagnostic !== undefined}
+                        disabled={!gateway?.market || selectedBusy || selectedVersion.diagnostic !== undefined}
                         onClick={() => void handleInstallMarket(selected, selectedVersion, selected.installed?.enabled ?? true)}
                       >
                         更新至 {selectedVersion.version}
@@ -629,7 +658,7 @@ export function PluginHubWorkspace({
                       <button
                         type="button"
                         className="plugin-hub-btn"
-                        disabled={!gateway || busy || selected.installed.pendingRemoval}
+                        disabled={!gateway || selectedBusy || selected.installed.pendingRemoval}
                         onClick={() => void handleToggleEnabled(selected.installed!)}
                       >
                         {selected.installed.enabled ? "禁用" : "启用"}
@@ -642,7 +671,7 @@ export function PluginHubWorkspace({
                         <button
                           type="button"
                           className="plugin-hub-btn plugin-hub-btn-primary plugin-hub-split-main"
-                          disabled={!gateway?.market || busy || selectedVersion.diagnostic !== undefined}
+                          disabled={!gateway?.market || selectedBusy || selectedVersion.diagnostic !== undefined}
                           onClick={() => void handleInstallMarket(selected, selectedVersion, true)}
                         >
                           安装
@@ -653,7 +682,7 @@ export function PluginHubWorkspace({
                           contentClassName="plugin-hub-menu"
                           triggerClassName="plugin-hub-split-caret"
                           trigger={<ChevronDown size={13} />}
-                          disabled={!gateway?.market || busy}
+                          disabled={!gateway?.market || selectedBusy}
                           showTitle={false}
                           portal
                         >
@@ -679,7 +708,7 @@ export function PluginHubWorkspace({
                           <button
                             type="button"
                             className="plugin-hub-btn plugin-hub-btn-danger plugin-hub-split-main"
-                            disabled={Boolean(!gateway || busy || selected.installed.pendingRemoval)}
+                            disabled={Boolean(!gateway || selectedBusy || selected.installed.pendingRemoval)}
                             onClick={() => handleRequestUninstall(selected.installed!)}
                           >
                             卸载
@@ -690,7 +719,7 @@ export function PluginHubWorkspace({
                             contentClassName="plugin-hub-menu"
                             triggerClassName="plugin-hub-split-caret plugin-hub-split-caret-danger"
                             trigger={<ChevronDown size={13} />}
-                            disabled={Boolean(!gateway || busy || selected.installed.pendingRemoval)}
+                            disabled={Boolean(!gateway || selectedBusy || selected.installed.pendingRemoval)}
                             showTitle={false}
                             portal
                           >
@@ -704,7 +733,7 @@ export function PluginHubWorkspace({
                         <button
                           type="button"
                           className="plugin-hub-btn plugin-hub-btn-danger"
-                          disabled={Boolean(!gateway || busy || selected.installed.pendingRemoval)}
+                          disabled={Boolean(!gateway || selectedBusy || selected.installed.pendingRemoval)}
                           onClick={() => handleRequestUninstall(selected.installed!)}
                         >
                           卸载
@@ -720,7 +749,7 @@ export function PluginHubWorkspace({
                         contentClassName="plugin-hub-menu"
                         triggerClassName="plugin-hub-icon-btn"
                         trigger={<Settings size={15} strokeWidth={1.75} />}
-                        disabled={Boolean(busy)}
+                        disabled={Boolean(selectedBusy)}
                         portal
                       >
                         {onOpenPluginSettings && (
@@ -728,7 +757,7 @@ export function PluginHubWorkspace({
                             <span>插件设置</span>
                           </MenuItem>
                         )}
-                        <MenuItem className="plugin-hub-menu-item" disabled={Boolean(busy || selected.installed.pendingRemoval)}
+                        <MenuItem className="plugin-hub-menu-item" disabled={Boolean(selectedBusy || selected.installed.pendingRemoval)}
                           onClick={() => void handleExportPackage(selected.installed!)}>
                           <span>导出插件包（.rax）…</span>
                         </MenuItem>
@@ -902,7 +931,7 @@ export function PluginHubWorkspace({
 
       {/* Install specific version picker (reusing shared @research-assistant/common-components/picker) */}
       {versionPickerEntry && (
-        <Dialog open onClose={() => {if (!busy) setVersionPickerEntry(undefined);}}
+        <Dialog open onClose={() => {if (!isEntryBusy(versionPickerEntry.id)) setVersionPickerEntry(undefined);}}
           backdrop={<div className="plugin-hub-picker-backdrop" />}
           aria-label={`安装特定版本 · ${versionPickerEntry.name}`} className="plugin-hub-version-picker-dialog">
           <SearchablePickerPanel
@@ -917,7 +946,7 @@ export function PluginHubWorkspace({
             listLabel="可用版本"
             emptyText="没有匹配的版本"
             itemIcon={<Package size={14} />}
-            disabled={busy}
+            disabled={isEntryBusy(versionPickerEntry.id)}
             onDismiss={() => setVersionPickerEntry(undefined)}
             onSelect={versionId => {
               const targetEntry = versionPickerEntry;
@@ -931,7 +960,7 @@ export function PluginHubWorkspace({
 
       {/* Uninstall confirmation OverlayDialog (cascades to dependent plugins) */}
       {removing && (
-        <Dialog open onClose={() => {if (!busy) setRemoving(undefined);}}
+        <Dialog open onClose={() => {if (!isEntryBusy(removing.target.id)) setRemoving(undefined);}}
           backdrop={<div className="plugin-hub-backdrop" />}
           className="plugin-hub-dialog" aria-describedby="plugin-hub-uninstall-desc">
           <DialogHeading>
@@ -955,8 +984,8 @@ export function PluginHubWorkspace({
             </div>
           )}
           <footer>
-            <button type="button" className="plugin-hub-btn" disabled={busy} onClick={() => setRemoving(undefined)}>取消</button>
-            <button type="button" className="plugin-hub-btn plugin-hub-btn-danger" disabled={busy} onClick={() => void handleConfirmUninstall()}>
+            <button type="button" className="plugin-hub-btn" disabled={isEntryBusy(removing.target.id)} onClick={() => setRemoving(undefined)}>取消</button>
+            <button type="button" className="plugin-hub-btn plugin-hub-btn-danger" disabled={isEntryBusy(removing.target.id)} onClick={() => void handleConfirmUninstall()}>
               {removing.dependents.length > 0 ? `一并卸载这 ${removing.dependents.length + 1} 个插件` : "确认卸载"}
             </button>
           </footer>
@@ -965,7 +994,7 @@ export function PluginHubWorkspace({
 
       {/* Dependency-impact disable confirmation OverlayDialog (only Cancel or Cascade Disable) */}
       {disableImpact && (
-        <Dialog open onClose={() => {if (!busy) setDisableImpact(undefined);}}
+        <Dialog open onClose={() => {if (!isEntryBusy(disableImpact.target.id)) setDisableImpact(undefined);}}
           backdrop={<div className="plugin-hub-backdrop" />}
           className="plugin-hub-dialog" aria-describedby="plugin-hub-impact-desc">
           <DialogHeading>禁用「{disableImpact.target.name}」将影响 {disableImpact.dependents.length} 个已启用插件</DialogHeading>
@@ -979,8 +1008,8 @@ export function PluginHubWorkspace({
             ))}
           </div>
           <footer>
-            <button type="button" className="plugin-hub-btn" disabled={busy} onClick={() => setDisableImpact(undefined)}>取消</button>
-            <button type="button" className="plugin-hub-btn plugin-hub-btn-danger" disabled={busy}
+            <button type="button" className="plugin-hub-btn" disabled={isEntryBusy(disableImpact.target.id)} onClick={() => setDisableImpact(undefined)}>取消</button>
+            <button type="button" className="plugin-hub-btn plugin-hub-btn-danger" disabled={isEntryBusy(disableImpact.target.id)}
               onClick={() => void handleConfirmCascadeDisable()}>
               一并禁用这 {disableImpact.dependents.length + 1} 个插件
             </button>

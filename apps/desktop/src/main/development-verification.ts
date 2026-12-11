@@ -6,7 +6,12 @@ import {deactivatePluginsProbe, managePluginsProbe} from './development-plugin-c
 
 /** Selected only by the isolated acceptance flag. This finite parent protocol
  * is absent from preload and cannot evaluate caller-supplied JavaScript. */
-export function installDevelopmentVerification(window: BrowserWindow, core: ElectronCoreProcess, bridge: ElectronRendererBridge): void {
+export function installDevelopmentVerification(
+  window: BrowserWindow,
+  core: ElectronCoreProcess | (() => ElectronCoreProcess),
+  bridge: ElectronRendererBridge,
+): void {
+  const activeCore = (): ElectronCoreProcess => (typeof core === 'function' ? core() : core);
   const observers = new Map<string, {dispose(): void; queue: string[]}>();
   window.once('closed', () => {
     for (const entry of observers.values()) entry.dispose();
@@ -35,6 +40,20 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
         while(performance.now()<deadline){const editor=document.querySelector('.bn-editor[contenteditable="true"], .bn-editor [contenteditable="true"]');if(editor)return {editable:true,pageId:page.id};await new Promise(resolve=>setTimeout(resolve,20));}
         throw new Error('DESKTOP_DEV_STARTUP_EDITOR_TIMEOUT');
       })()`);
+      else if (action === 'relaunch-runtime') {
+        const startedAt = performance.now();
+        const beforePid = await activeCore().ping();
+        const reloaded = new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('DESKTOP_DEV_RELAUNCH_TIMEOUT')), 30000);
+          window.webContents.once('did-finish-load', () => {clearTimeout(timer); resolve();});
+        });
+        await window.webContents.executeJavaScript('window.researchAssistantDesktop.platform.process.relaunch()');
+        await reloaded;
+        const pageLoadedMs = Math.round(performance.now() - startedAt);
+        const afterPid = await activeCore().ping();
+        const coreReadyMs = Math.round(performance.now() - startedAt);
+        result = {beforePid, afterPid, mainProcessId: process.pid, pageLoadedMs, coreReadyMs};
+      }
       else if (action === 'resource-usage') result = {mainRssBytes: process.memoryUsage().rss, mainHeapUsedBytes: process.memoryUsage().heapUsed};
       else if (action === 'runtime-plugins') {
         const expected = 'expectedLabels' in value && Array.isArray(value.expectedLabels)
@@ -491,7 +510,7 @@ export function installDevelopmentVerification(window: BrowserWindow, core: Elec
       else if (action === 'release-quit') result = await window.webContents.executeJavaScript(`(()=>{globalThis.__desktopDevelopmentQuit?.release?.();delete globalThis.__desktopDevelopmentQuit;return true;})()`);
       else throw new Error('DESKTOP_DEV_CHECK_INVALID');
       process.send?.({kind: 'development-check-result', id, ok: true, result});
-      if (action === 'release-quit') await core.requestQuit();
+      if (action === 'release-quit') await activeCore().requestQuit();
     })().catch(cause => process.send?.({kind: 'development-check-result', id, ok: false, message: cause instanceof Error ? cause.message : 'DESKTOP_DEV_CHECK_FAILED'}));
   });
 }

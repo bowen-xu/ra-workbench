@@ -20,6 +20,7 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
   private releaseTermination: (() => void) | undefined;
   private menuInstalled = false;
   private readonly previousMenu = Menu.getApplicationMenu();
+  private onWindowClosed: (() => void) | undefined;
   private readonly updaterError = (cause: Error) => this.report(cause.message);
   private readonly updater = new ElectronUpdaterAdapter();
   constructor(private readonly window: BrowserWindow, private readonly assetRoot: string,
@@ -29,7 +30,8 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
   }
   attach(core: ElectronCoreProcess): void {
     if (this.core !== undefined) throw new Error('CORE_HOST_ALREADY_ATTACHED'); this.core = core;
-    this.window.once('closed', () => core.windowDestroyed());
+    this.onWindowClosed = () => core.windowDestroyed();
+    this.window.once('closed', this.onWindowClosed);
   }
   private backend(): ElectronCoreProcess {if (this.core === undefined) throw new Error('CORE_HOST_NOT_ATTACHED'); return this.core;}
   event(name: string, bytes: Uint8Array): void {this.receiveEvent(name, bytes);}
@@ -107,6 +109,10 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
     if (this.updaterInstalled) {autoUpdater.removeListener('error', this.updaterError); this.updaterInstalled = false;}
     if (this.menuInstalled) {Menu.setApplicationMenu(this.previousMenu); this.menuInstalled = false;}
     this.releaseTermination?.(); this.releaseTermination = undefined; this.terminationInstalled = false;
+    if (this.onWindowClosed !== undefined) {
+      if (!this.window.isDestroyed()) this.window.removeListener('closed', this.onWindowClosed);
+      this.onWindowClosed = undefined;
+    }
     this.plugins.clear();
   }
 }

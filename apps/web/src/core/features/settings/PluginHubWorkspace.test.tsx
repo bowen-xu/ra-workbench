@@ -69,14 +69,16 @@ describe("PluginHubWorkspace", () => {
     ]);
 
     const findRestartButtons = () => [...host.querySelectorAll<HTMLButtonElement>("button")].filter(
-      button => button.textContent?.trim() === "立即重启" || button.getAttribute("aria-label") === "立即重启",
+      button => ["立即重启", "正在重启…"].includes(button.textContent?.trim() ?? "")
+        || ["立即重启", "正在重启…"].includes(button.getAttribute("aria-label") ?? ""),
     );
     const restartButtons = findRestartButtons();
     expect(restartButtons.length).toBeGreaterThanOrEqual(2);
     await act(async () => {restartButtons[0]!.click();});
     expect(onRestart).toHaveBeenCalledTimes(1);
+    expect(findRestartButtons().every(button => button.disabled)).toBe(true);
 
-    // Selecting Alpha (active, unrelated) must NOT show hero 立即重启.
+    // Selecting Alpha (active, unrelated) must NOT show hero restart button.
     const alphaOption = options.find(node => node.textContent?.includes("Alpha 正常"))!;
     await act(async () => {alphaOption.click();});
     await flush();
@@ -160,5 +162,64 @@ describe("PluginHubWorkspace", () => {
     await act(async () => {changelogTab.click();});
     await flush();
     expect(host.textContent).toContain("真实更新日志条目");
+  });
+
+  it("allows triggering actions on multiple plugins concurrently while serializing Core writes", async () => {
+    const pluginA = makePlugin({id: "plugin_a", name: "插件 A"});
+    const pluginB = makePlugin({id: "plugin_b", name: "插件 B"});
+    const events: string[] = [];
+    let releaseA: (() => void) | undefined;
+
+    const gateway: PluginManagementViewGateway = {
+      list: vi.fn(async () => {
+        events.push("list");
+        return [pluginA, pluginB];
+      }),
+      importPackage: vi.fn(async () => null),
+      setEnabled: vi.fn(async (id: string) => {
+        events.push(`start:${id}`);
+        if (id === "plugin_a") {
+          await new Promise<void>(resolve => {releaseA = resolve;});
+        }
+        events.push(`done:${id}`);
+        return {plugin: id === "plugin_a" ? pluginA : pluginB, installed: [], enabled: []};
+      }),
+      uninstall: vi.fn(async () => undefined),
+    };
+
+    await act(async () => {
+      root.render(<PluginHubWorkspace gateway={gateway} active />);
+    });
+    await flush();
+    events.length = 0;
+
+    // Trigger disable on plugin A (stays pending until releaseA is called).
+    const disableBtnA = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "禁用")!;
+    await act(async () => {disableBtnA.click();});
+    await flush();
+    expect(events).toEqual(["start:plugin_a"]);
+
+    // Switch to plugin B while plugin A is still in-flight: plugin B's button must stay enabled!
+    const optionB = [...host.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent?.includes("插件 B"))!;
+    await act(async () => {optionB.click();});
+    await flush();
+    const disableBtnB = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent?.trim() === "禁用")!;
+    expect(disableBtnB.disabled).toBe(false);
+
+    // Click disable on plugin B while plugin A is still in-flight.
+    await act(async () => {disableBtnB.click();});
+    await flush();
+
+    // Both rows show 处理中… simultaneously, while plugin_b waits for plugin_a's Core write + refresh.
+    const busyBadges = [...host.querySelectorAll(".plugin-hub-row-busy")];
+    expect(busyBadges).toHaveLength(2);
+    expect(events).toEqual(["start:plugin_a"]);
+
+    // Release plugin A -> refreshes, then executes plugin B -> refreshes.
+    await act(async () => {releaseA?.();});
+    await flush();
+    await flush();
+
+    expect(events).toEqual(["start:plugin_a", "done:plugin_a", "list", "start:plugin_b", "done:plugin_b", "list"]);
   });
 });

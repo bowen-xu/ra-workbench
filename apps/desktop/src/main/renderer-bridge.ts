@@ -27,8 +27,12 @@ export class ElectronRendererBridge {
   private trafficLightGeometry: DesktopTrafficLightGeometry = {toolbarTop: 0, toolbarHeight: 36, zoomFactor: 1};
   private readonly operations: ElectronDesktopOperations;
   private readonly refreshTrafficLight = () => {this.setTrafficLightPosition(this.trafficLightGeometry);};
-  constructor(private readonly window: BrowserWindow, private readonly core: Pick<ElectronCoreProcess, 'openWebview' | 'closeWebview' | 'invoke'>) {
-    this.operations = new ElectronDesktopOperations(window, event => {this.authorize(event); return this.generation;});
+  constructor(
+    private readonly window: BrowserWindow,
+    private readonly core: Pick<ElectronCoreProcess, 'openWebview' | 'closeWebview' | 'invoke'>,
+    options?: {readonly onRelaunch?: () => Promise<void> | void},
+  ) {
+    this.operations = new ElectronDesktopOperations(window, event => {this.authorize(event); return this.generation;}, options);
     ipcMain.handle('desktop:invoke', async (event, ...args: unknown[]) => {
       this.authorize(event); if (args.length !== 2 || typeof args[0] !== 'string' || typeof args[1] !== 'string') throw new Error('DESKTOP_IPC_INVALID');
       const command = args[0], json = args[1], generation = this.generation;

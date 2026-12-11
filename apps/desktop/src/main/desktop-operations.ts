@@ -38,7 +38,11 @@ function dialogOptions(value: DesktopDialogOptions): Pick<OpenDialogOptions, 'ti
 /** Main owns OS effects. No channel selector, shell text or Node object is
  * exposed to Web; every operation shares the registered frame's authority. */
 export class ElectronDesktopOperations {
-  constructor(window: BrowserWindow, authorize: (event: IpcMainInvokeEvent) => number) {
+  constructor(
+    window: BrowserWindow,
+    authorize: (event: IpcMainInvokeEvent) => number,
+    options_?: {readonly onRelaunch?: () => Promise<void> | void},
+  ) {
     const register = (channel: typeof channels[number], operation: (args: unknown[]) => unknown | Promise<unknown>) => {
       ipcMain.handle(channel, async (event, ...args: unknown[]): Promise<DesktopOperationReply<unknown>> => {
         const generation = authorize(event);
@@ -98,6 +102,12 @@ export class ElectronDesktopOperations {
     register('desktop:relaunch', args => {
       count(args, 0);
       setImmediate(() => {
+        if (options_?.onRelaunch) {
+          void Promise.resolve(options_.onRelaunch()).catch(cause => {
+            console.error(cause instanceof Error ? cause.message : 'DESKTOP_RELOAD_RUNTIME_FAILED');
+          });
+          return;
+        }
         app.relaunch();
         app.exit(0);
       });

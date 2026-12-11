@@ -395,7 +395,7 @@
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 999px;
   background: transparent;
   color: #6b756e;
   cursor: pointer;
@@ -430,7 +430,7 @@
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 999px;
   background: transparent;
   color: #6b756e;
   cursor: pointer;
@@ -454,6 +454,15 @@
 .plugin-hub-row-icon-action:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.plugin-hub-row-icon-action.is-spinning svg {
+  animation: plugin-hub-spin 0.8s linear infinite;
+}
+
+@keyframes plugin-hub-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
 }
 
 /* Right open editorial detail canvas */
