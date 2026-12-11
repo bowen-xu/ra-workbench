@@ -1,0 +1,21 @@
+[package]
+name = "ra-icu-collator-wasm"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Thin self-contained ICU4X collation sort-key WASM producer for Research Assistant."
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+icu_collator = { version = "2", default-features = false, features = ["compiled_data"] }
+icu_locale_core = { version = "2", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

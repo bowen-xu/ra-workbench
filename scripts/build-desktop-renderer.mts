@@ -4,6 +4,9 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compilerExecutable} from './typescript-compiler.mts';
+import {prepareNoteQuery} from './prepare-note-query.mts';
+
+prepareNoteQuery();
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.join(root, '.tmp/desktop-renderer');

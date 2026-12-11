@@ -1,55 +1,83 @@
 import type {NoteCatalogRuntime} from "@research-assistant/data/notes";
-import {NotesGatewayError,NOTE_CATALOG_COLLATION_VERSION} from "@research-assistant/data/notes";
-import {createNoteTextProjection,noteReverseKey} from "@research-assistant/note-query";
+import {NotesGatewayError} from "@research-assistant/data/notes";
+import {createNoteTextProjection, noteReverseKey} from "@research-assistant/note-query";
 
-// Loading is lazy: a persisted recent-page query does not initialize DuckDB.
+interface IcuCollatorWasmExports {
+  readonly memory: WebAssembly.Memory;
+  readonly init_collator: () => number;
+  readonly input_buf_ptr: (len: number) => number;
+  readonly write_sort_key: (inLen: number) => number;
+  readonly output_buf_ptr: () => number;
+  readonly version_ptr: () => number;
+  readonly version_len: () => number;
+}
+
+const WASM_ASSET_URL = new URL("../../../../.generated/note-query/icu_collator.wasm", import.meta.url).href;
+
+// Loading is lazy: a persisted recent-page query does not instantiate WASM until needed.
 let pending: Promise<NoteCatalogRuntime> | undefined;
+
 export function loadBrowserNoteCatalogRuntime(): Promise<NoteCatalogRuntime> {
   if (pending) return pending;
   pending = (async () => {
-    const worker = new Worker(new URL("./browserNoteCatalogWorker.ts", import.meta.url), {type: "module"});
+    const response = await fetch(WASM_ASSET_URL);
+    if (!response.ok) {
+      throw new NotesGatewayError("index_failed", `note_catalog_collation_unavailable：无法加载 icu_collator.wasm（HTTP ${response.status}）。`);
+    }
+    const bytes = await response.arrayBuffer();
+    const {instance} = await WebAssembly.instantiate(bytes, {});
+    const exports = instance.exports as unknown as Partial<IcuCollatorWasmExports>;
+    if (!(exports.memory instanceof WebAssembly.Memory)
+      || typeof exports.init_collator !== "function"
+      || typeof exports.input_buf_ptr !== "function"
+      || typeof exports.write_sort_key !== "function"
+      || typeof exports.output_buf_ptr !== "function"
+      || typeof exports.version_ptr !== "function"
+      || typeof exports.version_len !== "function") {
+      throw new NotesGatewayError("index_failed", "note_catalog_collation_unavailable：icu_collator.wasm 缺少必需导出符号。");
+    }
+    const status = exports.init_collator();
+    if (status !== 0) {
+      throw new NotesGatewayError("index_failed", `note_catalog_collation_unavailable：浏览器 ICU4X 排序器初始化失败（status=${status}）。`);
+    }
+    const decoder = new TextDecoder("utf-8", {fatal: true});
+    const encoder = new TextEncoder();
+    const initialMem = new Uint8Array(exports.memory.buffer);
+    const collationVersion = decoder.decode(initialMem.subarray(exports.version_ptr(), exports.version_ptr() + exports.version_len()));
     const text = createNoteTextProjection();
-    let sequence = 0;
-    const exactKeys = new Map<string, Uint8Array>();
-    const requests = new Map<number, {resolve: (key: Uint8Array) => void; reject: (reason: unknown) => void}>();
-    worker.onmessage = event => {
-      const result = event.data as {id?: unknown; ok?: unknown; key?: unknown; message?: unknown};
-      if (typeof result.id !== "number") return;
-      const request = requests.get(result.id); if (!request) return;
-      requests.delete(result.id);
-      if (result.ok === true && result.key instanceof Uint8Array) request.resolve(result.key);
-      else request.reject(new NotesGatewayError("index_failed", typeof result.message === "string" ? result.message : "note_catalog_collation_unavailable：浏览器排序 worker 失败。"));
-    };
-    worker.onerror = event => {for (const request of requests.values()) request.reject(event.error ?? new Error(event.message)); requests.clear();};
-    const sortKeyAsync = (value: string) => {
-      const cached = exactKeys.get(value); if (cached) return Promise.resolve(cached);
-      return new Promise<Uint8Array>((resolve, reject) => {
-        const id = ++sequence;
-        requests.set(id, {resolve: key => {exactKeys.set(value, key); resolve(key);}, reject});
-        worker.postMessage({id, kind: "sortKey", text: value});
-      });
+    if (!text.normalizationVersion.startsWith("icu4x-2.4.0/")) {
+      throw new NotesGatewayError("index_failed", "note_catalog_runtime_version：笔记查询组件版本不匹配，请重新构建应用。");
+    }
+    const memory = exports.memory;
+    const inputBufPtr = exports.input_buf_ptr;
+    const writeSortKey = exports.write_sort_key;
+    const outputBufPtr = exports.output_buf_ptr;
+    const sortKey = (value: string): Uint8Array => {
+      const utf8 = encoder.encode(value);
+      const inPtr = inputBufPtr(utf8.length);
+      if (utf8.length > 0) new Uint8Array(memory.buffer, inPtr, utf8.length).set(utf8);
+      const outLen = writeSortKey(utf8.length);
+      if (outLen < 0) throw new NotesGatewayError("index_failed", `note_catalog_collation_unavailable：排序键生成失败（status=${outLen}）。`);
+      const outPtr = outputBufPtr();
+      return new Uint8Array(memory.buffer, outPtr, outLen).slice();
     };
     const runtime: NoteCatalogRuntime = {
-        collationVersion: NOTE_CATALOG_COLLATION_VERSION,
-        normalizationVersion: text.normalizationVersion,
-        // IndexedDB transactions cannot survive an awaited worker round-trip.
-        // Catalog writes therefore use this deterministic UTF-8 fallback; the
-        // exact DuckDB/ICU key remains available through sortKeyAsync for
-        // merge/query paths that are already outside a live transaction.
-        sortKey: value => exactKeys.get(value) ?? new TextEncoder().encode(value),
-        sortKeyAsync,
-        prepareSortKeys: async values => {await Promise.all([...new Set(values)].map(value => sortKeyAsync(value)));},
-        reverseKey: noteReverseKey,
-        fold: value => text.fold(value),
-        terms: value => text.queryTerms(value),
-        displayTitle: (body, quote, fallback) => text.displayTitle(body, quote, fallback),
-      };
-      if (!runtime.normalizationVersion.startsWith("icu4x-2.4.0/"))
-        throw new NotesGatewayError("index_failed", "note_catalog_runtime_version：笔记查询组件版本不匹配，请重新构建应用。");
-      return runtime;
+      collationVersion,
+      normalizationVersion: text.normalizationVersion,
+      sortKey,
+      sortKeyAsync: value => Promise.resolve(sortKey(value)),
+      prepareSortKeys: async () => undefined,
+      reverseKey: noteReverseKey,
+      fold: value => text.fold(value),
+      terms: value => text.queryTerms(value),
+      displayTitle: (body, quote, fallback) => text.displayTitle(body, quote, fallback),
+    };
+    return runtime;
   })().catch(reason => {
     pending = undefined;
-    throw reason instanceof NotesGatewayError ? reason : new NotesGatewayError("index_failed", `note_catalog_runtime_unavailable：${reason instanceof Error ? reason.message : String(reason)}`);
+    throw reason instanceof NotesGatewayError
+      ? reason
+      : new NotesGatewayError("index_failed", `note_catalog_runtime_unavailable：${reason instanceof Error ? reason.message : String(reason)}`);
   });
   return pending;
 }

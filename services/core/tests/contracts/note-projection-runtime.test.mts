@@ -13,7 +13,8 @@ test('warmed candidate supplies real synchronous SQLite projection callbacks', a
   const sql = await sqlite3.open(':memory:');
   try {
     registerProjectionFunctions(sql, runtime);
-    assert.match(runtime.collation.collationVersion, /^system-icu\/\d+\.\d+\.\d+\.\d+\/zh-CN\/kn-primary\/v1$/u);
+    assert.match(runtime.collation.collationVersion, /^icu4x-\d+\.\d+\.\d+\/zh-CN\/kn-primary\/v1$/u);
+    assert.equal(runtime.collation.collationVersion, 'icu4x-2.4.1/zh-CN/kn-primary/v1');
     assert.equal(runtime.text.normalizationVersion, noteNormalizationVersion);
     await sql.exec(`pragma trusted_schema=off;
       create table projection_fixture(title text, folded text, key blob);
@@ -64,14 +65,57 @@ test('closing the physical owner invalidates borrowed callbacks and is idempoten
   } finally {await sql.close();}
 });
 
-test('initialization rejects missing system ICU library and preserves cancellation', async () => {
+test('initialization rejects missing or corrupt ICU4X WASM binary and preserves cancellation', async () => {
   const directory = await mkdtemp(fileURLToPath(new URL('../../../../.tmp/note-query-runtime-', import.meta.url)));
   try {
-    const artifact = path.join(directory, 'not-a-dylib.so');
-    await writeFile(artifact, 'corrupt library');
-    await assert.rejects(openNoteProjectionRuntime({libraryPath: artifact}), (error: unknown) => error instanceof NoteProjectionRuntimeError && error.code === 'note_query_extension_unavailable' && error.cause instanceof Error);
-    await assert.rejects(openNoteProjectionRuntime({libraryPath: path.join(directory, 'missing.dylib')}), (error: unknown) => error instanceof NoteProjectionRuntimeError && error.code === 'note_query_extension_unavailable' && error.cause instanceof Error);
+    const artifact = path.join(directory, 'not-a-module.wasm');
+    await writeFile(artifact, 'corrupt wasm');
+    await assert.rejects(openNoteProjectionRuntime({wasmPath: artifact}), (error: unknown) => error instanceof NoteProjectionRuntimeError && error.code === 'note_query_extension_unavailable' && error.cause instanceof Error);
+    await assert.rejects(openNoteProjectionRuntime({wasmPath: path.join(directory, 'missing.wasm')}), (error: unknown) => error instanceof NoteProjectionRuntimeError && error.code === 'note_query_extension_unavailable' && error.cause instanceof Error);
     const reason = new Error('synthetic cancellation');
     await assert.rejects(openNoteProjectionRuntime({signal: AbortSignal.abort(reason)}), error => error === reason);
   } finally {await rm(directory, {recursive: true, force: true});}
+});
+
+test('ICU4X WASM sort keys are deterministic across instances, handle large inputs, and match zh-CN numeric primary order', async () => {
+  using first = await openNoteProjectionRuntime();
+  using second = await openNoteProjectionRuntime();
+  const ordered = [
+    '',
+    '1',
+    '2',
+    '10',
+    '阿',
+    '笔记1',
+    '笔记2',
+    '笔记10',
+    '笔记100',
+    '陈',
+    '量子计算',
+    '张',
+    '赵',
+    'a',
+    'b',
+    'ÉCOLE',
+    'z',
+  ];
+  for (let i = 0; i < ordered.length; i++) {
+    const keyA = first.collation.sortKey(ordered[i]!);
+    const keyB = second.collation.sortKey(ordered[i]!);
+    assert.deepEqual(keyA, keyB, `determinism mismatch for ${JSON.stringify(ordered[i])}`);
+    if (i > 0) {
+      const prevKey = first.collation.sortKey(ordered[i - 1]!);
+      assert.ok(Buffer.compare(prevKey, keyA) < 0, `expected ${JSON.stringify(ordered[i - 1])} < ${JSON.stringify(ordered[i])}`);
+    }
+  }
+  assert.deepEqual(first.collation.sortKey('笔记002'), first.collation.sortKey('笔记2'));
+  assert.deepEqual(first.collation.sortKey('ÉCOLE'), first.collation.sortKey('ecole'));
+  assert.deepEqual(first.collation.sortKey('a\0b'), first.collation.sortKey('ab'));
+  // Exercise WASM input/output buffer reallocation with a multi-kilobyte UTF-8 string.
+  const largeA = '量子笔记'.repeat(2048) + '2';
+  const largeB = '量子笔记'.repeat(2048) + '10';
+  const largeKeyA = first.collation.sortKey(largeA);
+  const largeKeyB = first.collation.sortKey(largeB);
+  assert.ok(largeKeyA.length > 0 && largeKeyB.length > 0);
+  assert.ok(Buffer.compare(largeKeyA, largeKeyB) < 0);
 });

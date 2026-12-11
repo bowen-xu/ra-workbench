@@ -11,6 +11,7 @@ artifacts/
 .tmp/
 apps/desktop/docling-daemon/target/
 packages/data-runtime/native/target/
+services/core/native/icu-collator-wasm/target/
 apps/web/src/.generated/
 *.tsbuildinfo
 *.log

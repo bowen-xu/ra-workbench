@@ -21,7 +21,7 @@ const rendererReceipt: unknown = JSON.parse(await readFile(path.join(rendererRoo
 assert.ok(rendererReceipt !== null && typeof rendererReceipt === 'object' && 'pending' in rendererReceipt && Array.isArray(rendererReceipt.pending));
 assert.ok(!rendererReceipt.pending.includes('browser-note-query-runtime'));
 assert.ok(rendererReceipt.pending.includes('browser-note-query-packaged-cold-install'));
-assert.ok((await readdir(path.join(rendererRoot, 'assets'))).some(name => name.startsWith('browserNoteCatalogWorker-')));
+assert.ok((await readdir(path.join(rendererRoot, 'assets'))).some(name => name.startsWith('icu_collator-') && name.endsWith('.wasm')));
 const parent = path.join(root, '.tmp/stages-3/electron-core'); await mkdir(parent, {recursive: true});
 const directory = await mkdtemp(path.join(parent, 'profile-')), output = path.join(directory, 'result.json');
 const options: DesktopInitialization = {identifier: 'com.bowenxu.research-assistant.dev', version: '0.8.0', isDebugBuild: false, usesDevelopmentData: true,

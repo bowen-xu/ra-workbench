@@ -50,7 +50,9 @@ await cp(path.join(root, 'apps/desktop/docling-daemon/licenses'), path.join(docl
 await stat(path.join(doclingResource, path.basename(rustDaemon)));
 await stat(path.join(doclingResource, 'assets', 'menu-bar-logo.png'));
 await cp(renderer, path.join(application, 'renderer'), {recursive: true});
-await cp(path.join(root, '.dependencies/query-validation'), path.join(application, 'renderer/migration-query'), {recursive: true});
+await mkdir(path.join(application, 'renderer/migration-query'), {recursive: true});
+await cp(path.join(root, 'services/core/src/notes/catalog/icu_collator.wasm'),
+  path.join(application, 'renderer/migration-query/icu_collator.wasm'));
 await cp(path.join(application, 'tests/compatibility/query-browser-worker.js'),
   path.join(application, 'renderer/migration-query/query-browser-worker.js'));
 await writeFile(path.join(application, 'package.json'), JSON.stringify({

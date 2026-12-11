@@ -17,7 +17,7 @@ async function executable(name: string): Promise<string> {
   throw new Error(`NO_RUST_VERIFY_TOOL_MISSING: ${name}`);
 }
 const ignoredDirectories = new Set(['.git', '.cache', '.tmp', 'node_modules', 'lib', 'dist', '.generated', 'target']);
-const approvedRustPrefixes = ['apps/desktop/docling-daemon/', 'packages/docling-runtime/', 'packages/data-runtime/native/'];
+const approvedRustPrefixes = ['apps/desktop/docling-daemon/', 'packages/docling-runtime/', 'packages/data-runtime/native/', 'services/core/native/icu-collator-wasm/'];
 async function ownedRustArtifacts(): Promise<string[]> {
   const roots = ['apps', 'packages', 'services', 'scripts'];
   const found: string[] = [];
@@ -64,7 +64,7 @@ try {
     completed.push(name);
   }
   const result = {status: 'passed', platform: process.platform, arch: process.arch,
-    node: process.version, unavailable: ['cargo', 'rustc', 'wasm-bindgen'], approvedRustException: 'Docling Rust daemon and Raft Engine native log',
+    node: process.version, unavailable: ['cargo', 'rustc', 'wasm-bindgen'], approvedRustException: 'Docling Rust daemon, Raft Engine native log, and ICU4X WASM collator',
     approvedRustArtifacts, ownedRustArtifacts: rustArtifacts, completed};
   await writeFile(path.join(evidence, 'workbench-no-rust-result.json'), JSON.stringify(result, null, 2) + '\n');
   console.log(JSON.stringify(result));

@@ -21,8 +21,8 @@ await cp(developmentBundle, releaseBundle, {recursive: true, verbatimSymlinks: t
 const application = path.join(releaseBundle, 'Contents/Resources/app');
 // Query validation and preview fixtures are development-only resources.
 await rm(path.join(application, 'renderer/migration-query'), {recursive: true, force: true});
-// Browser-only DuckDB-WASM note-catalog worker assets are never loaded by the
-// packaged Electron desktop app (which uses Core SQLite + system ICU).
+// Purge any legacy browser-only DuckDB-WASM note-catalog worker assets if
+// present; the packaged Electron desktop app uses Core SQLite + ICU4X WASM.
 await pruneBrowserDuckDbAssets(path.join(application, 'renderer/assets'));
 await pruneDevelopmentFiles(path.join(application, 'node_modules'));
 const appManifestPath = path.join(application, 'package.json');

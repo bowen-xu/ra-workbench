@@ -1,8 +1,8 @@
-/** Physical Node owner for note text projection and system ICU sort keys. */
+/** Physical Node owner for note text projection and self-contained ICU4X WASM sort keys. */
 import {createNoteTextProjection} from '@research-assistant/note-query';
 import type {NoteCollation, NoteTextProjection} from '@research-assistant/note-query';
 import type {ProjectionRuntime} from './text-projection.mts';
-import {openSystemIcuCollation} from './system-icu-collation.mts';
+import {openIcu4xWasmCollation} from './icu4x-wasm-collation.mts';
 
 interface Resources {
   readonly collation: NoteCollation;
@@ -45,7 +45,7 @@ export class NodeNoteProjectionRuntime implements ProjectionRuntime, Disposable 
       if (this.closed) throw new NoteProjectionRuntimeError('note_query_runtime_closed');
     };
   }
-  /** Retained no-op hook: system ICU opens in ~7 ms so no deferred warmup is required. */
+  /** Retained no-op hook: ICU4X WASM opens in ~2 ms so no deferred warmup is required. */
   scheduleIdleWarmup(_delayMs = 1_500): void {}
   private active(): Resources {
     if (this.closed || this.resources === undefined) throw new NoteProjectionRuntimeError('note_query_runtime_closed');
@@ -62,8 +62,8 @@ export class NodeNoteProjectionRuntime implements ProjectionRuntime, Disposable 
 }
 
 export interface NodeNoteProjectionOptions {
-  /** Optional explicit ICU shared library path (overrides platform default; used in tests). */
-  readonly libraryPath?: string;
+  /** Optional explicit ICU4X WASM file path (overrides bundled asset; used in tests). */
+  readonly wasmPath?: string;
   readonly signal?: AbortSignal;
 }
 
@@ -71,7 +71,7 @@ function loadProjectionResources(options: NodeNoteProjectionOptions = {}): Resou
   options.signal?.throwIfAborted();
   let collation: NoteCollation;
   try {
-    collation = openSystemIcuCollation(options.libraryPath === undefined ? {} : {libraryPath: options.libraryPath});
+    collation = openIcu4xWasmCollation(options.wasmPath === undefined ? {} : {wasmPath: options.wasmPath});
   } catch (cause) {
     throw new NoteProjectionRuntimeError('note_query_extension_unavailable', {cause});
   }
@@ -89,8 +89,8 @@ export async function openNoteProjectionRuntime(options: NodeNoteProjectionOptio
 }
 
 /**
- * Synchronous-fast entry point retained for bootstrap callers; system ICU
- * initializes in ~7 ms without DuckDB-WASM or external extension caches.
+ * Synchronous-fast entry point retained for bootstrap callers; self-contained
+ * ICU4X WASM initializes in ~2 ms without OS ICU or DuckDB-WASM dependencies.
  */
 export function openDeferredNoteProjectionRuntime(options: NodeNoteProjectionOptions = {}): NodeNoteProjectionRuntime {
   return new NodeNoteProjectionRuntime(loadProjectionResources(options));

@@ -43,7 +43,7 @@ export class BootstrapResources implements AsyncDisposable {
     return this.opening;
   }
   private async createStore(app: AppStoreApplication, sources: AppStoreSources, options?: NodeNoteProjectionOptions): Promise<AppStore> {
-    if (options?.libraryPath !== undefined || options?.signal !== undefined) {
+    if (options?.wasmPath !== undefined || options?.signal !== undefined) {
       this.projection = await openNoteProjectionRuntime(options);
     } else {
       this.projection ??= await openNoteProjectionRuntime(options);
