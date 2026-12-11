@@ -173,6 +173,7 @@ export async function collect(root: string, state: Registry): Promise<void> {
         try {await lock(held, 'exnb');} catch {continue;}
         await files.directory(join(packages, key), packages);
         try {await rm(join(packages, key), {recursive: true});} catch (cause) {throw files.io('已卸载包回收', cause);}
+        try {await rm(join(root, 'backend-cache', key), {recursive: true, force: true});} catch { /* best-effort cache cleanup */ }
       } finally {await held.close();}
     }
   } catch (cause) {throw cause instanceof RuntimePluginError ? cause : files.io('旧包读取', cause);}

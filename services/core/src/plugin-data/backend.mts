@@ -1,4 +1,5 @@
-import {chmod, open, readFile} from 'node:fs/promises';
+import {chmod, lstat, mkdir, open, readFile, realpath, rename, unlink} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {decodeBackendMessage, encodeFrame, FrameReader, type BackendMessage, type ExactJsonValue, type HostMessage}
   from '@research-assistant/workbench-backend-sdk/plugin-backend';
@@ -32,6 +33,60 @@ function requireExactProtocol(): void {
   throw new PluginDataError('plugin_backend_protocol_incompatible', '已安装的 SDK 不支持插件后台协议版本 2。', 'notStarted');
 }
 
+/**
+ * Stages a content-addressed read-only copy of a verified Node plugin backend
+ * under `<managedRoot>/backend-cache/<packageKey>/<sha256>/plugin-backend` so
+ * repeat launches avoid writing/fsyncing 1-2 MiB scripts and hit Node's
+ * `NODE_COMPILE_CACHE` consistently across restarts.
+ */
+async function stageCachedNodeBackend(managedRoot: string, packageKey: string, bytes: Uint8Array, expectedDigest: string): Promise<string> {
+  const cacheRoot = path.join(managedRoot, 'backend-cache');
+  const packageDir = path.join(cacheRoot, packageKey);
+  const versionDir = path.join(packageDir, expectedDigest);
+  await mkdir(versionDir, {recursive: true, mode: 0o700});
+  const canonicalRoot = await realpath(cacheRoot);
+  const canonicalVersion = await realpath(versionDir);
+  if (!canonicalVersion.startsWith(canonicalRoot + path.sep)) {
+    throw new PluginDataError('plugin_backend_resource_changed', '插件后台缓存目录超出受控路径。', 'notStarted');
+  }
+  const executable = path.join(canonicalVersion, 'plugin-backend');
+  const uid = process.geteuid?.();
+  try {
+    const existingStat = await lstat(executable);
+    if (existingStat.isFile() && !existingStat.isSymbolicLink()
+      && (uid === undefined || existingStat.uid === uid)
+      && (existingStat.mode & 0o777) === 0o500
+      && existingStat.size === bytes.byteLength
+      && digest(await readFile(executable)) === expectedDigest) {
+      return executable;
+    }
+  } catch {
+    // Missing or unreadable cache entry; populate atomically below.
+  }
+  const temporary = path.join(canonicalVersion, `.plugin-backend-${randomUUID()}.tmp`);
+  const file = await open(temporary, 'wx', 0o600);
+  try {
+    await file.writeFile(bytes);
+    await file.sync();
+    await file.chmod(0o500);
+  } catch (cause) {
+    await file.close().catch(() => undefined);
+    await unlink(temporary).catch(() => undefined);
+    throw cause;
+  }
+  await file.close();
+  try {
+    await rename(temporary, executable);
+  } catch (cause) {
+    await unlink(temporary).catch(() => undefined);
+    throw cause;
+  }
+  if (digest(await readFile(executable)) !== expectedDigest) {
+    throw new PluginDataError('plugin_backend_resource_changed', '插件后台程序的私有副本与已验证字节不一致。', 'notStarted');
+  }
+  return executable;
+}
+
 /** The process of one package. It runs one operation at a time; a protocol
  * error, timeout or exit ends it. Replacement requires confirmed closure. */
 export class PluginBackend implements AsyncDisposable {
@@ -59,23 +114,34 @@ export class PluginBackend implements AsyncDisposable {
     if (data.backendProtocol === 2) requireExactProtocol();
     if (process.platform === 'win32') throw new PluginDataError('plugin_backend_platform_unsupported', '此平台尚未支持插件后台进程。', 'notStarted');
     const bytes = (await catalog.resource(data.packageKey, data.backend)).bytes;
+    const expectedDigest = digest(bytes);
+    const nodeScript = isNodeShebang(bytes);
     const session = await forCatalog(catalog);
     let directory: TemporaryDirectory | undefined, backend: PluginBackend | undefined, stagingOwner: BackendStagingOwner | undefined;
     try {
       check();
       directory = await TemporaryDirectory.create(session.path(), BACKEND_DIRECTORY_PREFIX);
       await chmod(directory.path(), 0o700);
-      const executable = path.join(directory.path(), 'plugin-backend'), file = await open(executable, 'wx', 0o600);
-      try {await file.writeFile(bytes); await file.sync(); await file.chmod(0o500);} finally {await file.close();}
-      if (digest(await readFile(executable)) !== digest(bytes)) throw new PluginDataError('plugin_backend_resource_changed', '插件后台程序的私有副本与已验证字节不一致。', 'notStarted');
+      const managedRoot = catalog.shared.management?.root;
+      let executable: string;
+      if (nodeScript && managedRoot !== undefined) {
+        executable = await stageCachedNodeBackend(managedRoot, data.packageKey, bytes, expectedDigest);
+      } else {
+        executable = path.join(directory.path(), 'plugin-backend');
+        const file = await open(executable, 'wx', 0o600);
+        try {await file.writeFile(bytes); await file.sync(); await file.chmod(0o500);} finally {await file.close();}
+        if (digest(await readFile(executable)) !== expectedDigest) throw new PluginDataError('plugin_backend_resource_changed', '插件后台程序的私有副本与已验证字节不一致。', 'notStarted');
+      }
       check();
       // Run `#!/usr/bin/env node` plugin backends with Core's own runtime so
       // packaged macOS `.app` launches (whose Finder PATH lacks `node`) do not
       // depend on an external Node installation.
-      const nodeScript = isNodeShebang(bytes);
       const childEnvironment = new Map<string, string>();
       if (process.env.PATH !== undefined) childEnvironment.set('PATH', process.env.PATH);
       if (nodeScript && 'electron' in process.versions) childEnvironment.set('ELECTRON_RUN_AS_NODE', '1');
+      if (nodeScript && process.env.NODE_COMPILE_CACHE !== undefined && process.env.NODE_COMPILE_CACHE.length > 0) {
+        childEnvironment.set('NODE_COMPILE_CACHE', process.env.NODE_COMPILE_CACHE);
+      }
       for (const [key, value] of environment) childEnvironment.set(key, value);
       stagingOwner = await BackendStagingOwner.create(directory.path());
       check();
