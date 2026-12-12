@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
-
 /**
  * Shared lifecycle guard for host-owned Agent controls.
  *
@@ -7,6 +6,7 @@ import { useCallback, useEffect, useRef, type MutableRefObject } from "react";
  * their UI projection must be ignored. Keeping this ref in one hook prevents
  * each control from inventing a subtly different mounted check.
  */
+
 export function useAgentMountedGuard(): MutableRefObject<boolean> {
   const mounted = useRef(true);
   useEffect(() => {
@@ -14,11 +14,12 @@ export function useAgentMountedGuard(): MutableRefObject<boolean> {
     // development mount; reset the ref on setup so the second live effect is
     // not mistaken for an unmounted host.
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+    };
   }, []);
   return mounted;
 }
-
 /**
  * Starts a request epoch and returns a predicate for accepting its result.
  * A later epoch invalidates the previous one; unmounting invalidates all of
@@ -32,7 +33,6 @@ export function useAgentRequestGuard(): () => () => boolean {
     return () => mounted.current && request === epoch.current;
   }, [mounted]);
 }
-
 /**
  * Invalidates host-owned async work when a bound resource changes or the host
  * unmounts. The resource identity is supplied as a dependency list so writing
@@ -43,7 +43,10 @@ export function useAgentHostLifecycle(dependencies: readonly unknown[]): Mutable
   useEffect(() => {
     const current = epoch.current + 1;
     epoch.current = current;
-    return () => { if (epoch.current === current) epoch.current += 1; };
+    return () => {
+      if (epoch.current === current)
+        epoch.current += 1;
+    };
   }, dependencies);
   return epoch;
 }

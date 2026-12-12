@@ -1,22 +1,30 @@
-import {useLayoutEffect, useRef, useState, type RefObject} from "react";
-
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 /** Measure the compact width consistently, so wrapping cannot toggle the layout back and forth. */
+
 export function useAnnotationCommentLayout(inputRef: RefObject<HTMLTextAreaElement | null>, creating: boolean, comment: string): boolean {
   const [multiline, setMultiline] = useState(false);
   const measured = useRef(false);
   useLayoutEffect(() => {
-    const input = inputRef.current, root = input?.closest<HTMLElement>(".annotation-comment-editor");
-    if (!input || !root) return;
+    const input = inputRef.current;
+    const root = input?.closest<HTMLElement>(".annotation-comment-editor");
+    if (!input || !root)
+      return;
     function fade() {
-      if (!input) return;
+      if (!input)
+        return;
       const scrollable = input.style.overflowY === "auto";
       input.toggleAttribute("data-fade-top", scrollable && input.scrollTop > 1);
       input.toggleAttribute("data-fade-bottom", scrollable && input.scrollHeight - input.clientHeight - input.scrollTop > 1);
     }
     function resize() {
-      if (!input || !root) return;
+      if (!input || !root)
+        return;
       const width = root.clientWidth;
-      if (!width) {if (!measured.current) setMultiline(comment.includes("\n")); return;}
+      if (!width) {
+        if (!measured.current)
+          setMultiline(comment.includes("\n"));
+        return;
+      }
       measured.current = true;
       const style = getComputedStyle(input), frame = getComputedStyle(root);
       const previousHeight = input.getBoundingClientRect().height;
@@ -41,14 +49,22 @@ export function useAnnotationCommentLayout(inputRef: RefObject<HTMLTextAreaEleme
     }
     let previousWidth = root.clientWidth;
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
-      if (root.clientWidth !== previousWidth) {previousWidth = root.clientWidth; resize();}
+      if (root.clientWidth !== previousWidth) {
+        previousWidth = root.clientWidth;
+        resize();
+      }
       fade();
     });
-    observer?.observe(root); observer?.observe(input);
-    input.addEventListener("scroll", fade, {passive:true});
+    observer?.observe(root);
+    observer?.observe(input);
+    input.addEventListener("scroll", fade, { passive: true });
     input.addEventListener("transitionend", fade);
     resize();
-    return () => {observer?.disconnect(); input.removeEventListener("scroll", fade); input.removeEventListener("transitionend", fade);};
+    return () => {
+      observer?.disconnect();
+      input.removeEventListener("scroll", fade);
+      input.removeEventListener("transitionend", fade);
+    };
   }, [inputRef, creating, comment, multiline]);
   return multiline;
 }
