@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import {afterEach, beforeEach, expect, it} from "vitest";
 import {getAppRuntime, selectAppRuntime, type AppRuntime} from "../appRuntime";
-import {getOptionalCapability, getOptionalCapabilityProviders} from "../../public/domainCapabilities";
+import {
+  getCapabilityServiceRevision,
+  getOptionalCapability,
+  getOptionalCapabilityProviders,
+  subscribeCapabilityServices,
+} from "../../public/domainCapabilities";
 import {CapabilityServiceError, getCapabilityProviders, getCapabilityService, provideCapabilityService} from "./capabilityServices";
 
 let previous: AppRuntime, owner: AppRuntime;
@@ -83,4 +88,70 @@ it("passes arguments through to the provider and keeps its this binding", async 
   const service = {prefix: "p", async listFiles(projectId: string) { return [`${(this as {prefix: string}).prefix}:${projectId}`]; }, listProjects: async () => []};
   provide("project.sources", "publisher", service);
   await expect(getCapabilityProviders<{listFiles: (id: string) => Promise<string[]>}>("project.sources", 1)[0]!.service.listFiles("post")).resolves.toEqual(["p:post"]);
+});
+
+it("binds plain nested method namespaces and enforces provider liveness on them", async () => {
+  let available = true;
+  const service = {
+    list: async () => ["item-1"],
+    hbs: {
+      prefix: "hbs",
+      async read(resourceId: string) { return `${this.prefix}:${resourceId}`; },
+    },
+  };
+  const release = provideCapabilityService({
+    id: "source.structuredResources", version: 1, pluginId: "literature_library", packageKey: "pkg-1",
+    service, available: () => available,
+  });
+  const capability = getOptionalCapability<{
+    readonly list: () => Promise<string[]>;
+    readonly hbs?: { readonly read: (resourceId: string) => Promise<string>; readonly prefix?: string };
+  }>("source.structuredResources", 1);
+  expect(capability?.hbs).toBeDefined();
+  expect(Object.isFrozen(capability?.hbs)).toBe(true);
+  expect(capability?.hbs?.prefix).toBeUndefined();
+  const capturedRead = capability!.hbs!.read;
+  await expect(capturedRead("res-1")).resolves.toBe("hbs:res-1");
+  available = false;
+  await expect(capturedRead("res-1")).rejects.toMatchObject({code: "plugin_capability_ended", pluginId: "literature_library"});
+  available = true;
+  release();
+  await expect(capturedRead("res-1")).rejects.toMatchObject({code: "plugin_capability_ended", pluginId: "literature_library"});
+});
+
+it("rejects services that only contain empty nested objects", () => {
+  expect(() => provideCapabilityService({
+    id: "source.structuredResources", version: 1, pluginId: "literature_library", packageKey: undefined,
+    service: {hbs: {}}, available: () => true,
+  })).toThrow(expect.objectContaining({code: "plugin_capability_invalid"}));
+});
+
+it("merges note.catalog-sources@1 providers and notifies subscribers through public exports", () => {
+  const revisions: number[] = [];
+  const startRevision = getCapabilityServiceRevision();
+  const unsubscribe = subscribeCapabilityServices(() => {
+    revisions.push(getCapabilityServiceRevision());
+  });
+  try {
+    const releaseFirst = provide("note.catalog-sources", "source_a", {
+      query: async () => ({items: [], revision: 1, pendingCount: 0, errorCount: 0, issues: []}),
+      open: async () => {},
+    });
+    const releaseSecond = provide("note.catalog-sources", "source_b", {
+      query: async () => ({items: [], revision: 2, pendingCount: 0, errorCount: 0, issues: []}),
+      open: async () => {},
+    });
+    expect(getOptionalCapabilityProviders("note.catalog-sources", 1).map(provider => provider.pluginId))
+      .toEqual(["source_a", "source_b"]);
+    expect(getOptionalCapability("note.catalog-sources", 1)).toBeUndefined();
+    expect(revisions.length).toBeGreaterThanOrEqual(2);
+    expect(getCapabilityServiceRevision()).toBeGreaterThan(startRevision);
+    releaseFirst();
+    expect(getOptionalCapabilityProviders("note.catalog-sources", 1).map(provider => provider.pluginId))
+      .toEqual(["source_b"]);
+    releaseSecond();
+    expect(getOptionalCapabilityProviders("note.catalog-sources", 1)).toEqual([]);
+  } finally {
+    unsubscribe();
+  }
 });

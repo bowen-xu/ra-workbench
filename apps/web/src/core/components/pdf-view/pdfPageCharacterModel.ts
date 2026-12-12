@@ -98,6 +98,11 @@ interface MutableCharacter extends Omit<PdfPageCharacter, "inlineRect" | "lineIn
 }
 
 const GEOMETRY_EPSILON = 0.000_001;
+const LINE_OVERLAP_RATIO = 0.55;
+const MAX_LINE_CHAR_SIZE_RATIO = 2.1;
+const MAX_LINE_CENTER_OFFSET_RATIO = 0.45;
+const MAX_LINE_MERGED_SIZE_RATIO = 1.5;
+const MAX_LINE_INLINE_GAP_RATIO = 1.8;
 
 function normalizedRotation(rotation: number): number {
   return (Math.round(rotation) % 360 + 360) % 360;
@@ -165,46 +170,79 @@ function separatorBetween(
 }
 
 function assignLines(chars: MutableCharacter[]): readonly PdfPageLine[] {
-  const lines: Array<{ indexes: number[]; rect: PdfNormalizedRect; vertical: boolean }> = [];
+  const lines: Array<{
+    indexes: number[];
+    rect: PdfNormalizedRect;
+    vertical: boolean;
+    baseStartSum: number;
+    baseEndSum: number;
+    baseCount: number;
+    maxCharSize: number;
+  }> = [];
   chars.forEach((char, index) => {
     if (/\s/u.test(char.value)) return;
     const rect = char.rect;
-    const center = char.vertical ? rect.x + rect.width / 2 : rect.y + rect.height / 2;
+    const charStart = char.vertical ? rect.x : rect.y;
+    const charSize = char.vertical ? rect.width : rect.height;
+    const charEnd = charStart + charSize;
+    const center = charStart + charSize / 2;
     let bestLine = -1;
     let bestDistance = Number.POSITIVE_INFINITY;
+    let bestGap = Number.POSITIVE_INFINITY;
     lines.forEach((line, lineIndex) => {
       if (line.vertical !== char.vertical) return;
-      const lineCenter = char.vertical
-        ? line.rect.x + line.rect.width / 2
-        : line.rect.y + line.rect.height / 2;
-      const overlap = char.vertical
-        ? Math.min(line.rect.x + line.rect.width, rect.x + rect.width) - Math.max(line.rect.x, rect.x)
-        : Math.min(line.rect.y + line.rect.height, rect.y + rect.height) - Math.max(line.rect.y, rect.y);
-      const minimumSize = char.vertical
-        ? Math.min(line.rect.width, rect.width)
-        : Math.min(line.rect.height, rect.height);
-      const blockSize = char.vertical
-        ? Math.max(line.rect.width, rect.width)
-        : Math.max(line.rect.height, rect.height);
+      const baseStart = line.baseStartSum / line.baseCount;
+      const baseEnd = line.baseEndSum / line.baseCount;
+      const baseSize = baseEnd - baseStart;
+      const lineCenter = (baseStart + baseEnd) / 2;
+      const minCharSize = Math.min(baseSize, charSize);
+      const maxCharSize = Math.max(baseSize, charSize);
+      // Reject mismatched glyph scales (e.g., multi-line drop caps or tall symbols)
+      // so an oversized glyph cannot absorb body lines across rows or columns.
+      if (maxCharSize > minCharSize * MAX_LINE_CHAR_SIZE_RATIO) return;
+      const overlap = Math.min(baseEnd, charEnd) - Math.max(baseStart, charStart);
+      if (overlap < minCharSize * LINE_OVERLAP_RATIO) return;
+      const distance = Math.abs(center - lineCenter);
+      if (distance > maxCharSize * MAX_LINE_CENTER_OFFSET_RATIO) return;
+      const lineStart = char.vertical ? line.rect.x : line.rect.y;
+      const lineEnd = lineStart + (char.vertical ? line.rect.width : line.rect.height);
+      const mergedSize = Math.max(lineEnd, charEnd) - Math.min(lineStart, charStart);
+      // Cap the union block span relative to single-glyph height to prevent
+      // chain-reaction merging across adjacent tightly leaded lines.
+      if (mergedSize > Math.max(line.maxCharSize, charSize) * MAX_LINE_MERGED_SIZE_RATIO) return;
       const inlineGap = char.vertical
         ? Math.max(0, line.rect.y - (rect.y + rect.height), rect.y - (line.rect.y + line.rect.height))
         : Math.max(0, line.rect.x - (rect.x + rect.width), rect.x - (line.rect.x + line.rect.width));
-      const distance = Math.abs(center - lineCenter);
-      // Keep distant columns in independent line fragments. If they share one
-      // inlineRect, a slightly different baseline in the other column inflates
-      // the painted selection band around the current column.
-      if (overlap >= minimumSize * 0.55 && inlineGap <= blockSize * 4 && distance < bestDistance) {
+      // Keep distant columns in independent line fragments using the smaller
+      // glyph scale so narrow multi-column gutters and drop caps stay separate.
+      if (inlineGap > minCharSize * MAX_LINE_INLINE_GAP_RATIO) return;
+      const closerDistance = distance + minCharSize * 0.05 < bestDistance;
+      const tiedCloserGap = Math.abs(distance - bestDistance) <= minCharSize * 0.05 && inlineGap < bestGap;
+      if (closerDistance || tiedCloserGap) {
         bestLine = lineIndex;
         bestDistance = distance;
+        bestGap = inlineGap;
       }
     });
     if (bestLine < 0) {
       bestLine = lines.length;
-      lines.push({ indexes: [], rect, vertical: char.vertical });
+      lines.push({
+        indexes: [],
+        rect,
+        vertical: char.vertical,
+        baseStartSum: 0,
+        baseEndSum: 0,
+        baseCount: 0,
+        maxCharSize: charSize,
+      });
     }
     const line = lines[bestLine];
     if (line === undefined) return;
     line.indexes.push(index);
+    line.baseStartSum += charStart;
+    line.baseEndSum += charEnd;
+    line.baseCount += 1;
+    line.maxCharSize = Math.max(line.maxCharSize, charSize);
     const left = Math.min(line.rect.x, rect.x);
     const top = Math.min(line.rect.y, rect.y);
     const right = Math.max(line.rect.x + line.rect.width, rect.x + rect.width);

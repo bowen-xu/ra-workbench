@@ -5,6 +5,7 @@ import { AgentSubmissionFeedback } from "../AgentSubmissionFeedback";
 import { AgentRecoveryMessage } from "../AgentRecoveryMessage";
 import { AGENT_START_FAILURE, isAgentStartRejection, recoverAgentPreparationFailure } from "../agentPreparationFailure";
 import { notify } from "../../../services/notifications";
+import { agentWebAccessGateway } from "../../../public/agent";
 import { useNotificationState } from "../../../services/useNotificationState";
 import type { LlmModelSelection } from "@research-assistant/core/ai";
 import type { AgentCanvasMessage } from "../AgentCanvasMessage";
@@ -700,6 +701,9 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         };
       }
       await ensureCreated();
+      if (options.webAccessMode !== undefined && options.webAccessMode !== "inherit") {
+        await agentWebAccessGateway.setConversation(id, options.webAccessMode);
+      }
       if (preflight?.canceled) {
         if (alive.current)
           forgetPending();
@@ -1214,7 +1218,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         steerStartsTurn: true,
       } : {}),
     }}/> : undefined;
-  return <AgentPanel approvalConversationId={id} turnFeedback={turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null} isSubmitting={busy} composerAccessory={queueControls} {...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {})} {...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
+  return <AgentPanel approvalConversationId={id} conversationPending={pending} turnFeedback={turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null} isSubmitting={busy} composerAccessory={queueControls} {...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {})} {...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
     queuePreparation: {
       status: queuePreparationStatus,
       onRecover: recoverQueue,

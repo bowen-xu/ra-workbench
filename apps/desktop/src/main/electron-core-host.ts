@@ -26,7 +26,8 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
   constructor(private readonly window: BrowserWindow, private readonly assetRoot: string,
     private readonly receiveEvent: (name: string, bytes: Uint8Array) => void,
     readonly report: (message: string) => void, private readonly rendererServer?: string,
-    beforeUpdateRelaunch?: () => Promise<void>) {
+    beforeUpdateRelaunch?: () => Promise<void>,
+    private readonly onRequestQuit?: () => Promise<void>) {
     if (rendererServer !== undefined) developmentRendererOrigin(rendererServer);
     this.updater = new ElectronUpdaterAdapter({
       ...(beforeUpdateRelaunch === undefined ? {} : {beforeRelaunch: beforeUpdateRelaunch}),
@@ -40,9 +41,16 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
   }
   private backend(): ElectronCoreProcess {if (this.core === undefined) throw new Error('CORE_HOST_NOT_ATTACHED'); return this.core;}
   event(name: string, bytes: Uint8Array): void {this.receiveEvent(name, bytes);}
+  private async requestQuit(): Promise<void> {
+    if (this.onRequestQuit !== undefined) {
+      await this.onRequestQuit();
+      return;
+    }
+    await this.backend().requestQuit();
+  }
   private readonly quitSurface = {
-    emit: async () => {await this.backend().requestQuit();},
-    mainWindow: () => this.window.isDestroyed() ? null : {emit: async () => {await this.backend().requestQuit();}},
+    emit: async () => {await this.requestQuit();},
+    mainWindow: () => ({emit: async () => {await this.requestQuit();}}),
     report: (message: string) => this.report(message),
   };
   async execute(operation: HostOperation): Promise<unknown> {

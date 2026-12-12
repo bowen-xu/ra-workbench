@@ -28,6 +28,7 @@ export class PluginBackgroundWork {
   private readonly running = new Map<string, Entry>();
   private readonly byWork = new Map<string, Entry>();
   private readonly owners = new Map<string,Owner>();
+  private readonly shutdownAbort = new AbortController();
   private closing = false;
   constructor(private readonly data: PluginDataService) {}
 
@@ -93,12 +94,14 @@ export class PluginBackgroundWork {
       admitted.resolve(identity);
       try {
         for (let phase=1;phase<=MAX_EFFECTS;phase++) {
+          if (this.shutdownAbort.signal.aborted) throw unknown();
           if (stage.kind === 'done') return stage.value ?? null;
           if (stage.kind === 'failed') throw this.domainFailure(stage);
           if (stage.kind !== 'http' || stage.workId !== identity.workId || !isJsonObject(stage.request)) throw invalid('后台工作步骤无效。');
           // Ordinary plugin results can contain exact-decoded integer tokens.
           // Apply the same safe-number conversion as the participant bridge.
-          const response = await getMetadata(transportJson(stage.request, 1));
+          const response = await waitOwned(getMetadata(transportJson(stage.request, 1)), this.shutdownAbort.signal);
+          if (this.shutdownAbort.signal.aborted) throw unknown();
           stage = object(await this.phase(request,declaration.advance,{workId:identity.workId,phase,response},stageId(identity.workId,phase)));
         }
         if (stage.kind === 'done') return stage.value ?? null;
@@ -141,7 +144,26 @@ export class PluginBackgroundWork {
     if (Object.keys(details).some(key => ['code','message','outcome'].includes(key))) throw invalid('后台工作错误详情无效。');
     return new PluginDataError(code,message,'committed',details);
   }
-  async shutdown(): Promise<void> {this.closing = true; await Promise.allSettled([...this.running.values()].map(entry => entry.task.promise));}
+  async shutdown(timeoutMs = 5_000): Promise<void> {
+    this.closing = true;
+    if (!this.shutdownAbort.signal.aborted) {
+      this.shutdownAbort.abort();
+    }
+    const tasks = [...this.running.values()].map(entry => entry.task.promise);
+    if (tasks.length === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        Promise.allSettled(tasks),
+        new Promise<void>(resolve => {
+          timer = setTimeout(resolve, timeoutMs);
+          timer.unref?.();
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
   /** Instance identifiers fence late lifecycle messages; they are not an
    * authentication token and do not sandbox code sharing the renderer. */
   openPackage(packageKey: string, instanceId: string): void {

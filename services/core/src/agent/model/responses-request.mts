@@ -91,13 +91,20 @@ export function encodeResponsesRequest(request: ModelRequest, capabilities: Mode
         break;
     }
   }
+  const encodedTools = encodeTools(request.tools);
+  if (request.webSearch === 'live' || request.webSearch === 'cached') {
+    encodedTools.push({
+      type: 'web_search',
+      external_web_access: request.webSearch === 'live',
+    });
+  }
   const body: Record<string, JsonValue> = {
     model: request.model.modelId,
     input,
     stream: true,
     store: false,
     parallel_tool_calls: request.parallelToolCalls,
-    tools: encodeTools(request.tools),
+    tools: encodedTools,
     tool_choice: 'auto',
     include: ['reasoning.encrypted_content'],
   };

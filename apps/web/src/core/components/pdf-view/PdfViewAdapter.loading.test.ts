@@ -16,6 +16,14 @@ it("starts the viewer and publishes thumbnail count while page labels and outlin
   const callbacks={onDocumentReady:vi.fn(),onPageLabelsChange:vi.fn(),onReady:vi.fn(),onPageChange:vi.fn(),onScaleChange:vi.fn(),onViewAreaChange:vi.fn(),onPageHostsChange:vi.fn(),onFindMatchesChange:vi.fn(),onOutlineChange:vi.fn(),onCharacterSelectionAvailabilityChange:vi.fn(),onResourceChange:vi.fn(),onStatus:vi.fn()};
   const adapter=new PdfViewAdapter();
   await adapter.open({bytes:new Uint8Array(),container:window.document.createElement("div"),viewerElement:window.document.createElement("div"),callbacks});
+  expect(fixture.getDocument).toHaveBeenCalledWith(expect.objectContaining({
+    enableXfa: false,
+    wasmUrl: expect.stringMatching(/\/pdfjs\/wasm\/$/u),
+    cMapUrl: expect.stringMatching(/\/pdfjs\/cmaps\/$/u),
+    cMapPacked: true,
+    standardFontDataUrl: expect.stringMatching(/\/pdfjs\/standard_fonts\/$/u),
+    iccUrl: expect.stringMatching(/\/pdfjs\/iccs\/$/u),
+  }));
   expect(callbacks.onDocumentReady).toHaveBeenCalledWith(15);
   expect(fixture.setDocument).toHaveBeenCalledWith(document);expect(callbacks.onReady).not.toHaveBeenCalled();
   expect(document.getOutline).toHaveBeenCalledOnce();expect(document.getPageLabels).toHaveBeenCalledOnce();

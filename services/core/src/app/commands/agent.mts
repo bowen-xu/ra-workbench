@@ -72,6 +72,7 @@ import * as commandSource83 from "../../agent/linked-note-recovery.mts";
 import * as commandSource84 from "../../agent/note-start.mts";
 import * as commandSource85 from "../../agent/compaction-commands/preparation.mts";
 import * as commandSource86 from "../../agent/context-usage-commands.mts";
+import * as commandSource87 from "../../agent/web-access-policy.mts";
 export const agentCommands = [
   {order: 130, name: "agent_import_legacy_context_configurations", guard: null, handler: commandSource0.agentImportLegacyContextConfigurations},
   {order: 131, name: "agent_read_context_configuration", guard: null, handler: commandSource0.agentReadContextConfiguration},
@@ -256,4 +257,7 @@ export const agentCommands = [
   {order: 462, name: "agent_restore_workspace_compaction", guard: null, handler: commandSource85.agentRestoreWorkspaceCompaction},
   {order: 463, name: "agent_read_context_usage", guard: null, handler: commandSource86.agentReadContextUsage},
   {order: 464, name: "agent_spawn_note_child", guard: null, handler: commandSource49.agentSpawnNoteChild},
+  {order: 465, name: "agent_get_web_access_policy", guard: null, handler: commandSource87.agentGetWebAccessPolicy},
+  {order: 466, name: "agent_set_global_web_access", guard: null, handler: commandSource87.agentSetGlobalWebAccess},
+  {order: 467, name: "agent_set_conversation_web_access", guard: null, handler: commandSource87.agentSetConversationWebAccess},
 ] as const;

@@ -3,6 +3,7 @@ import type {DesktopTrafficLightGeometry} from '../../../../desktop/src/shared/d
 
 export interface PlatformWindow {
   hide(): Promise<void>;
+  show?(): Promise<void>;
   isVisible(): Promise<boolean>;
   setTrafficLightGeometry(geometry: DesktopTrafficLightGeometry): Promise<void>;
   onCloseRequested(handler: (event: {preventDefault(): void}) => void | Promise<void>): Promise<() => void>;
@@ -10,12 +11,14 @@ export interface PlatformWindow {
 export function getCurrentWindow(): PlatformWindow {
   const bridge = desktopBridge(); if (!bridge) return {
     async hide() { throw new Error('DESKTOP_WINDOW_UNAVAILABLE'); },
+    async show() { throw new Error('DESKTOP_WINDOW_UNAVAILABLE'); },
     async isVisible() { return false; },
     async setTrafficLightGeometry() { throw new Error('DESKTOP_WINDOW_UNAVAILABLE'); },
     async onCloseRequested() { return () => {}; },
   };
   return {
     async hide() {try {await bridge.window.hide();} catch (cause) {throw desktopOperationError(cause);}},
+    async show() {try {await bridge.window.show?.();} catch (cause) {throw desktopOperationError(cause);}},
     async isVisible() {try {return await bridge.window.isVisible();} catch (cause) {throw desktopOperationError(cause);}},
     async setTrafficLightGeometry(geometry) {try {await bridge.window.setTrafficLightGeometry(geometry);} catch (cause) {throw desktopOperationError(cause);}},
     async onCloseRequested(handler) {

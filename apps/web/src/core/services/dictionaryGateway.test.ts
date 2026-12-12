@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../runtime/platformCore", () => ({ invoke: vi.fn(), isDesktopRuntime: vi.fn(() => false) }));
+import { selectAppRuntime } from "../runtime/appRuntime";
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
 import { createDictionaryGateway } from "./dictionaryGateway";
 
@@ -122,5 +123,23 @@ describe("local ECDICT gateway", () => {
     const controller=new AbortController();const lex=lexicon({},[["work",10]]);
     const fetchAsset=vi.fn(async(url:RequestInfo|URL)=>{if(String(url).includes("spelling-"))controller.abort();return lex.fetchAsset(url);});
     await expect(createDictionaryGateway(fetchAsset,"/dictionary/").lookup("wrok",controller.signal)).rejects.toThrow();
+  });
+  it("uses AppRuntime.gateways.getDictionaryGateway when called without explicit asset arguments", async () => {
+    const storage = {} as Storage;
+    const override = {
+      lookup: vi.fn(async (word: string) => ({
+        query: word,
+        entries: [{ word, phonetic: "mɒk", translation: "n. 模拟词条", definition: "mock entry", exchange: "" }],
+        suggestions: [],
+      })),
+    };
+    selectAppRuntime({ mode: "browser", storage, gateways: { getDictionaryGateway: override }, dispose() {} });
+    try {
+      const result = await createDictionaryGateway().lookup("inference");
+      expect(override.lookup).toHaveBeenCalledWith("inference");
+      expect(result.entries[0]?.translation).toBe("n. 模拟词条");
+    } finally {
+      selectAppRuntime({ mode: "browser", storage, gateways: {}, dispose() {} });
+    }
   });
 });

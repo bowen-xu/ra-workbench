@@ -271,6 +271,97 @@ describe("PDF per-page character model", () => {
       .toBeLessThan(0.6);
   });
 
+  it("keeps narrow multi-column gutters separate even when baselines align", () => {
+    const lineHeight = 0.0104;
+    // Nature two-column gutter is roughly 2.5x line height (~0.026).
+    const leftColumn = sourceLine("LEFT COLUMN TEXT", 0.05, 0.2, 0.008, lineHeight);
+    const rightColumn = sourceLine("RIGHT COLUMN TEXT", 0.05 + 16 * 0.008 + 0.026, 0.2, 0.008, lineHeight);
+    const model = modelFor([...leftColumn, ...rightColumn]);
+
+    expect(model.lines).toHaveLength(2);
+    const leftEnd = model.chars.findIndex((char) => char.value === "R") - 1;
+    const selection = createPdfCharacterSelection(model, beforePdfCharacter(0), afterPdfCharacter(leftEnd));
+    expect(selection?.rects).toHaveLength(1);
+    expect(selection?.rects[0]?.x).toBeCloseTo(0.05, 5);
+    expect((selection?.rects[0]?.x ?? 0) + (selection?.rects[0]?.width ?? 0)).toBeLessThan(0.19);
+  });
+
+  it("does not let an adjacent drop cap or footnote superscripts inflate multi-line selections into a block", () => {
+    const h = 0.011;
+    const step = 0.0125;
+    const w = 0.0055;
+    const leftX = 0.05;
+    const line1 = sourceLine("netic fields that integrate neural activity", leftX, 0.2, w, h, { lineBreakAfter: true });
+    const line2Before = sourceLine("broad regions of the cortex", leftX, 0.2 + step, w, h);
+    const sup21 = sourceLine("21", leftX + 27 * w, 0.2 + step - 0.0015, 0.0038, 0.0062);
+    const line2After = sourceLine("; and fundamental", leftX + 27 * w + 0.008, 0.2 + step, w, h, { lineBreakAfter: true });
+    const line3 = sourceLine("biological processes such as metabolism and", leftX, 0.2 + step * 2, w, h, { lineBreakAfter: true });
+    const line4 = sourceLine("autopoiesis (the ability of living systems", leftX, 0.2 + step * 3, w, h, { lineBreakAfter: true });
+    const line5Before = sourceLine("continually regenerate themselves)", leftX, 0.2 + step * 4, w, h);
+    const sup1516 = sourceLine("15,16", leftX + 34 * w, 0.2 + step * 4 - 0.0015, 0.0035, 0.0062);
+    const line5After = sourceLine(". These", leftX + 34 * w + 0.018, 0.2 + step * 4, w, h, { lineBreakAfter: true });
+    const line6 = sourceLine("proposals are all forms of biological natural-", leftX, 0.2 + step * 5, w, h, { lineBreakAfter: true });
+    // Middle-column 4-line drop cap "O" sitting ~0.022 to the right of the left column.
+    const dropCapO: PdfSourceCharacter = {
+      value: "O",
+      rect: { x: 0.31, y: 0.2 + step * 0.5, width: 0.038, height: step * 4.2 },
+      rotation: 0,
+    };
+    const middleCol = sourceLine("n 26 August, an avalanche", 0.355, 0.2 + step, w, h, { lineBreakAfter: true });
+
+    const model = modelFor([
+      ...line1,
+      ...line2Before, ...sup21, ...line2After,
+      ...line3,
+      ...line4,
+      ...line5Before, ...sup1516, ...line5After,
+      ...line6,
+      dropCapO,
+      ...middleCol,
+    ]);
+
+    // Partial multi-line selection across lines 1..4 (from "c fields" through "systems").
+    const startIdx = model.chars.findIndex((char, idx) => char.value === "c" && model.chars[idx - 1]?.value === "i");
+    const endIdx = model.chars.findIndex((char, idx) => char.value === "s" && model.chars.slice(idx - 6, idx + 1).map((c) => c.value).join("") === "systems");
+    const selection = createPdfCharacterSelection(model, beforePdfCharacter(startIdx), afterPdfCharacter(endIdx));
+
+    expect(selection).toBeDefined();
+    expect(selection?.rects.length).toBeGreaterThanOrEqual(4);
+    for (const rect of selection?.rects ?? []) {
+      // Every selected line rect must stay tightly bounded to a single line (~1x..1.3x h),
+      // never inflated to the drop cap's 4-line height or merged across lines.
+      expect(rect.height).toBeLessThan(h * 1.5);
+      expect(rect.x + rect.width).toBeLessThan(0.305);
+    }
+    // Line 5 and line 6 must not be covered by any rect of the lines 1..4 selection.
+    const maxBottom = Math.max(...(selection?.rects.map((r) => r.y + r.height) ?? [0]));
+    expect(maxBottom).toBeLessThan(0.2 + step * 4);
+  });
+
+  it("prevents tightly leaded lines with raised superscripts from chain-merging", () => {
+    const h = 0.012;
+    const step = 0.0125;
+    const chars: PdfSourceCharacter[] = [];
+    for (let row = 0; row < 5; row += 1) {
+      const y = 0.1 + row * step;
+      chars.push(
+        ...sourceLine(`row${row}word`, 0.08, y, 0.008, h),
+        // Raised superscript overlapping the top edge of the row and nearly touching the row above.
+        ...sourceLine(`${row + 1}`, 0.08 + 8 * 0.008, y - 0.003, 0.005, 0.007),
+        ...sourceLine("tail", 0.08 + 8 * 0.008 + 0.006, y, 0.008, h, { lineBreakAfter: true }),
+      );
+    }
+    const model = modelFor(chars);
+    for (const line of model.lines) {
+      expect(line.rect.height).toBeLessThan(h * 1.6);
+    }
+    const selection = createPdfCharacterSelection(model, beforePdfCharacter(0), afterPdfCharacter(model.chars.length - 1));
+    expect(selection?.rects.length).toBeGreaterThanOrEqual(5);
+    for (const rect of selection?.rects ?? []) {
+      expect(rect.height).toBeLessThan(h * 1.6);
+    }
+  });
+
   it("uses a shared PDF inline box on the block axis", () => {
     const model = modelFor([
       { value: "A", rect: { x: 0.1, y: 0.12, width: 0.05, height: 0.04 }, rotation: 0 },

@@ -149,6 +149,7 @@ import {NoteAssetSerde as codec223} from "../../notes/assets.mts";
 import {NoteExportReportSerde as codec224} from "../../notes/transfer.mts";
 import {NoteTagSerde as codec225} from "../../notes/command-results.mts";
 type CommandResult<C extends keyof typeof commandExecutors> = Awaited<ReturnType<(typeof commandExecutors)[C]>>;
+import {WebAccessPolicySerde as codec226} from "../../agent/web-access-policy.mts";
 export const commandResultCodecs = {
   "list_runtime_plugin_packages": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_plugin_packages">>({kind: 'ref', resolve: () => codec0.shape})},
   "list_managed_plugins": {kind: 'json', codec: defineSerde<CommandResult<"list_managed_plugins">>({kind: 'ref', resolve: () => codec1.shape})},
@@ -426,6 +427,9 @@ export const commandResultCodecs = {
   "agent_restore_workspace_compaction": {kind: 'json', codec: defineSerde<CommandResult<"agent_restore_workspace_compaction">>({kind: 'ref', resolve: () => codec213.shape})},
   "agent_read_context_usage": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_context_usage">>({kind: 'ref', resolve: () => codec215.shape})},
   "agent_spawn_note_child": {kind: 'json', codec: defineSerde<CommandResult<"agent_spawn_note_child">>({kind: 'ref', resolve: () => codec133.shape})},
+  "agent_get_web_access_policy": {kind: 'json', codec: defineSerde<CommandResult<"agent_get_web_access_policy">>({kind: 'ref', resolve: () => codec226.shape})},
+  "agent_set_global_web_access": {kind: 'json', codec: defineSerde<CommandResult<"agent_set_global_web_access">>({kind: 'ref', resolve: () => codec226.shape})},
+  "agent_set_conversation_web_access": {kind: 'json', codec: defineSerde<CommandResult<"agent_set_conversation_web_access">>({kind: 'ref', resolve: () => codec226.shape})},
   "save_note_document": {kind: 'json', codec: defineSerde<CommandResult<"save_note_document">>({kind: 'ref', resolve: () => codec187.shape})},
   "resolve_note_conflict": {kind: 'json', codec: defineSerde<CommandResult<"resolve_note_conflict">>({kind: 'ref', resolve: () => codec216.shape})},
   "load_note_revision": {kind: 'json', codec: defineSerde<CommandResult<"load_note_revision">>({kind: 'ref', resolve: () => codec217.shape})},

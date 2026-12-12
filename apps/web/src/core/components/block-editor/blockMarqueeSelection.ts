@@ -25,7 +25,11 @@ export function isBlockMarqueeStart(editor: HTMLElement, event: PointerEvent): b
   // Ancestor layout backgrounds belong to this editor too. A sticky header
   // or relationship sibling can overlap the same bounds without owning it.
   if (owner === null && !ownsEditorPaneBackground(editor, event.target, pane)) return false;
-  if (event.target.closest('.bn-block-content, .bn-side-menu, button, input, textarea, a, [role="menu"], [role="dialog"]')) return false;
+  if (event.target.closest('.bn-block-content, .bn-side-menu, button, input, textarea, a, [role="menu"]')) return false;
+  // A floating editor window itself carries role="dialog"; only dialogs that do
+  // not host this editor (e.g. popovers or modal overlays) own their pointers.
+  const dialog = event.target.closest('[role="dialog"]');
+  if (dialog !== null && !dialog.contains(editor)) return false;
   const bounds = editor.getBoundingClientRect();
   const surfaceBounds = surface?.getBoundingClientRect() ?? bounds;
   const visible = pane.getBoundingClientRect();

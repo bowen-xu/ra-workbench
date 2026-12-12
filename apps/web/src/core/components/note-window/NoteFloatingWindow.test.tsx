@@ -62,6 +62,10 @@ it("leaves nested menus, IME and handled Escape to their owners before closing",
     const handled = new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true}); handled.preventDefault(); editor.dispatchEvent(handled);
     const menu = document.createElement('div'); menu.setAttribute('role', 'menu'); editor.parentElement!.append(menu);
     menu.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true})); menu.remove();
+    const search = document.createElement('div'); search.setAttribute('role', 'search'); editor.parentElement!.append(search);
+    search.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true})); search.remove();
+    const surface = document.createElement('div'); surface.className = 'block-editor'; surface.dataset.searchOpen = 'true'; editor.parentElement!.append(surface);
+    editor.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true})); surface.remove();
   });
   expect(f.session.prepareClose).not.toHaveBeenCalled();
   await act(async () => editor.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true})));

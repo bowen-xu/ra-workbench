@@ -29,11 +29,68 @@ const asset = /\.(?:css|json|svg|png|jpe?g|gif|webp|md|woff2?|ttf|otf|wasm)$/u;
 /** The packages that have to be one copy for a plugin's sources and the
  * Workbench they run on: the editors, their state and what the SDK holds. */
 export const SHARED_WITH_HOST: readonly string[] = ["react", "react-dom", "@research-assistant/core", "@research-assistant/data", "@research-assistant/workbench-sdk",
-  "@tiptap/pm", "@blocknote/core", "@blocknote/react", "@ariakit/react", "sonner", "@codemirror/state", "@codemirror/view", "@codemirror/autocomplete", "@codemirror/language",
+  "@tiptap/pm", "@blocknote/core", "@blocknote/react", "@blocknote/ariakit", "@ariakit/react", "sonner", "@codemirror/state", "@codemirror/view", "@codemirror/autocomplete", "@codemirror/language",
   "@codemirror/merge", "@codemirror/commands", "@codemirror/search", "@tiptap/core", "pdfjs-dist"];
 
 const DEFAULT_PREVIEW_PORT = 5173;
 const REACT_ENTRIES = /^react(?:-dom)?\//u;
+const PDFJS_ASSET_PREFIX = "/pdfjs/";
+const PDFJS_ASSET_DIRS = new Set(["wasm", "cmaps", "standard_fonts", "iccs"]);
+const PDFJS_ASSET_MIME: Readonly<Record<string, string>> = {
+  ".wasm": "application/wasm",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".bcmap": "application/octet-stream",
+  ".pfb": "application/octet-stream",
+  ".icc": "application/octet-stream",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+};
+
+function createPreviewPdfjsAssetsPlugin(pdfjsRoot: string) {
+  const middleware = (
+    request: {readonly url?: string; readonly method?: string},
+    response: {statusCode: number; setHeader(name: string, value: string): void; end(body?: Uint8Array | string): void},
+    next: (error?: unknown) => void,
+  ): void => {
+    const url = request.url;
+    if (url === undefined || !url.startsWith(PDFJS_ASSET_PREFIX)) { next(); return; }
+    if (request.method !== "GET" && request.method !== "HEAD") { response.statusCode = 405; response.end(); return; }
+    let pathname: string;
+    try { pathname = decodeURIComponent(new URL(url, "http://127.0.0.1").pathname); }
+    catch { response.statusCode = 403; response.end("PDFJS_ASSET_DENIED"); return; }
+    const relative = pathname.slice(PDFJS_ASSET_PREFIX.length);
+    const slash = relative.indexOf("/");
+    const directory = slash > 0 ? relative.slice(0, slash) : "";
+    const subPath = slash > 0 ? relative.slice(slash + 1) : "";
+    if (!PDFJS_ASSET_DIRS.has(directory) || subPath.length === 0) { response.statusCode = 403; response.end("PDFJS_ASSET_DENIED"); return; }
+    const dirRoot = path.resolve(pdfjsRoot, directory);
+    const target = path.resolve(dirRoot, subPath);
+    if (!target.startsWith(dirRoot + path.sep)) { response.statusCode = 403; response.end("PDFJS_ASSET_DENIED"); return; }
+    void fs.readFile(target).then(
+      bytes => {
+        response.statusCode = 200;
+        response.setHeader("Content-Type", PDFJS_ASSET_MIME[path.extname(target).toLowerCase()] ?? "application/octet-stream");
+        response.setHeader("Content-Length", String(bytes.byteLength));
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.end(request.method === "HEAD" ? undefined : bytes);
+      },
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT" || error.code === "EISDIR") { response.statusCode = 404; response.end("PDFJS_ASSET_NOT_FOUND"); return; }
+        next(error);
+      },
+    );
+  };
+  return {
+    name: "preview-pdfjs-assets",
+    configureServer(server: {readonly middlewares: {use(handler: typeof middleware): void}}): void {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server: {readonly middlewares: {use(handler: typeof middleware): void}}): void {
+      server.middlewares.use(middleware);
+    },
+  };
+}
 // Vite does not tell a configuration what its command line asked for.
 const portRequested = (): boolean => process.argv.slice(2).some(argument => /^(?:--port(?:=|$)|--strictPort$)/u.test(argument));
 /** Says so when the preview could not take its usual port and took another.
@@ -271,6 +328,7 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
       return aliases;
     }, {});
   const {default: react} = await import(pathToFileURL(dependency("@vitejs/plugin-react")).href);
+  const pdfjsRoot = path.dirname(dependency("pdfjs-dist/package.json"));
   const exported = (packageDirectory: string, subpath: string): string => {
     const value = (JSON.parse(readFileSync(path.join(packageDirectory, "package.json"), "utf8")) as {exports?: Record<string, string | {import?: string}>}).exports?.[subpath];
     const target = typeof value === "string" ? value : value?.import;
@@ -309,7 +367,7 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
   return {
     root: preview, publicDir: path.join(host, "public"), clearScreen: false,
     define: {__APP_VERSION__: JSON.stringify(metadata.version), __RUNTIME_PLUGINS__: false},
-    plugins: [react(), portNotice, {name: "dependency-preview-bindings", enforce: "pre", resolveId(id: string) {
+    plugins: [react(), portNotice, createPreviewPdfjsAssetsPlugin(pdfjsRoot), {name: "dependency-preview-bindings", enforce: "pre", resolveId(id: string) {
       // React ships CommonJS. Bound to its file, a named import has nothing to
       // bind to and the page stays blank; the dependency optimizer wraps it.
       if (REACT_ENTRIES.test(id)) return undefined;
@@ -329,8 +387,18 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
     optimizeDeps: {
       include: [
         "@research-assistant/workbench-preview > @blocknote/core",
+        "@research-assistant/workbench-preview > @blocknote/core/extensions",
+        "@research-assistant/workbench-preview > @blocknote/core/locales",
         "@research-assistant/workbench-preview > @blocknote/react",
+        "@research-assistant/workbench-preview > @blocknote/ariakit",
         "@research-assistant/workbench-preview > @blocknote/core > fast-deep-equal",
+        "@research-assistant/workbench-preview > @tiptap/core",
+        "@research-assistant/workbench-preview > @tiptap/pm/changeset",
+        "@research-assistant/workbench-preview > @tiptap/pm/history",
+        "@research-assistant/workbench-preview > @tiptap/pm/model",
+        "@research-assistant/workbench-preview > @tiptap/pm/state",
+        "@research-assistant/workbench-preview > @tiptap/pm/transform",
+        "@research-assistant/workbench-preview > @tiptap/pm/view",
       ],
       exclude: ["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk",
         ...Object.keys(own.dependencies ?? {}).filter((name: string) => name.endsWith("-preview"))],

@@ -32,6 +32,15 @@ export async function installDesktopLifecycle(options: DesktopLifecycleOptions =
       closing = false;
     }
   };
+  const revealWindowIfHidden = async (): Promise<void> => {
+    try {
+      if (!(await appWindow.isVisible())) {
+        await appWindow.show?.();
+      }
+    } catch {
+      // Best-effort window reveal; never mask the original quit error.
+    }
+  };
   const requestWindowClose = async (): Promise<void> => withCloseLock("关闭窗口", async () => {
     if (!(await coordinator.prepareAll())) return;
     await flushStorage(getAppStorage());
@@ -39,7 +48,18 @@ export async function installDesktopLifecycle(options: DesktopLifecycleOptions =
     if (await appWindow.isVisible()) throw new Error("窗口仍然可见，请重试");
   });
   const requestAppQuit = async (): Promise<void> => withCloseLock("退出应用", async () => {
-    if (await coordinator.prepareAll()) { await flushStorage(getAppStorage()); await invoke("confirm_app_quit"); }
+    if (!(await coordinator.prepareAll())) {
+      await revealWindowIfHidden();
+      options.onError?.("存在未完成的保存或文档冲突，请处理后再退出。");
+      return;
+    }
+    await flushStorage(getAppStorage());
+    try {
+      await invoke("confirm_app_quit");
+    } catch (cause) {
+      await revealWindowIfHidden();
+      throw cause;
+    }
   });
   const unlistenWindow = await appWindow.onCloseRequested(async (event) => {
     event.preventDefault();

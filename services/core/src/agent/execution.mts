@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { ModelIdentity } from '@research-assistant/agent-core/protocol';
 // Original core/agent/execution.rs, c54f796: compose the unique runner and durable session owners.
 import { randomUUID } from 'node:crypto';
-import { ModelTransport, ModelError, type ModelMessage, type ContentPart, type ToolDefinition, type ModelRequest, type ModelStream } from '@research-assistant/agent-core/model';
+import { ModelTransport, ModelError, type ModelMessage, type ContentPart, type ToolDefinition, type ModelRequest, type ModelStream, type WebSearchMode } from '@research-assistant/agent-core/model';
 import { TurnRunner, RunError, type RetryWait, type RunIdSource, type RunLimits } from '@research-assistant/agent-core/runner';
 import { ToolRegistration, ToolRegistry, type OwnedToolRegistration } from '@research-assistant/agent-core/tool-registry';
 import type { ConversationId } from '@research-assistant/agent-core/conversation';
@@ -205,6 +205,7 @@ export interface ExecutionOptions {
   limits: RunLimits;
   maxOutputTokens: number;
   maxInputBytes: bigint;
+  webSearchMode?: WebSearchMode;
 }
 
 export class AgentExecution implements AsyncDisposable {
@@ -222,6 +223,7 @@ export class AgentExecution implements AsyncDisposable {
   readonly limits: RunLimits;
   readonly maxOutputTokens: number;
   readonly maxInputBytes: bigint;
+  readonly webSearchMode: WebSearchMode;
   constructor(options: ExecutionOptions) {
     this.mcpOwner = options.mcpOwner?.retain() ?? null;
     this.stopHooks = options.stopHooks;
@@ -234,6 +236,7 @@ export class AgentExecution implements AsyncDisposable {
     this.limits = options.limits;
     this.maxOutputTokens = options.maxOutputTokens;
     this.maxInputBytes = options.maxInputBytes;
+    this.webSearchMode = options.webSearchMode ?? 'disabled';
   }
   consumingCheckpoint(stored: ContextCheckpoint | null): ContextCheckpoint | null {
     if (stored === null)

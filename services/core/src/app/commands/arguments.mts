@@ -230,6 +230,8 @@ import type * as source166 from "../../agent/linked-note-recovery.mts";
 import type * as source167 from "../../agent/note-start.mts";
 import type * as source168 from "../../agent/compaction-commands/preparation.mts";
 import type * as source169 from "../../agent/context-usage-commands.mts";
+import type * as source170 from "../../agent/web-access-policy.mts";
+import {ConversationWebAccessModeSerde as codec219} from "../../agent/web-access-policy.mts";
 export const commandArgumentCodecs = {
   "list_runtime_plugin_packages": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "list_managed_plugins": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
@@ -507,6 +509,9 @@ export const commandArgumentCodecs = {
   "agent_restore_workspace_compaction": defineSerde<{readonly "request": Parameters<typeof source168.agentRestoreWorkspaceCompaction>[2]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec102.shape}}}}),
   "agent_read_context_usage": defineSerde<{readonly "request": Parameters<typeof source169.agentReadContextUsage>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec207.shape}}}}),
   "agent_spawn_note_child": defineSerde<{readonly "request": Parameters<typeof source115.agentSpawnNoteChild>[4]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec208.shape}}}}),
+  "agent_get_web_access_policy": defineSerde<{readonly "conversationId": Parameters<typeof source170.agentGetWebAccessPolicy>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'option', item: {kind: 'uuid'}}}}}),
+  "agent_set_global_web_access": defineSerde<{readonly "enabled": Parameters<typeof source170.agentSetGlobalWebAccess>[1]}>({kind: 'struct', denyUnknown: false, fields: {"enabled": {shape: {kind: 'bool'}}}}),
+  "agent_set_conversation_web_access": defineSerde<{readonly "conversationId": Parameters<typeof source170.agentSetConversationWebAccess>[1]; readonly "mode": Parameters<typeof source170.agentSetConversationWebAccess>[2]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'uuid'}}, "mode": {shape: {kind: 'ref', resolve: () => codec219.shape}}}}),
   "save_note_document": defineSerde<{readonly "request": Parameters<typeof source144.saveNoteDocument>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec210.shape}}}}),
   "resolve_note_conflict": defineSerde<{readonly "request": Parameters<typeof source144.resolveNoteConflict>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec211.shape}}}}),
   "load_note_revision": defineSerde<{readonly "pageId": Parameters<typeof source144.loadNoteRevision>[1]; readonly "revisionId": Parameters<typeof source144.loadNoteRevision>[2]}>({kind: 'struct', denyUnknown: false, fields: {"pageId": {shape: {kind: 'string'}}, "revisionId": {shape: {kind: 'string'}}}}),

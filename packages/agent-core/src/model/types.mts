@@ -50,6 +50,8 @@ export interface ToolDefinition {
   readonly parameters: JsonValue;
 }
 
+export type WebSearchMode = 'live' | 'cached' | 'disabled';
+
 export interface ModelRequest {
   readonly requestId: string;
   readonly model: ModelIdentity;
@@ -59,6 +61,7 @@ export interface ModelRequest {
   readonly parallelToolCalls: boolean;
   readonly reasoningEffort: string | null;
   readonly capturedHistory: CapturedHistoryRef | null;
+  readonly webSearch?: WebSearchMode;
 }
 
 export interface ModelCapabilities {

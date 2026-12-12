@@ -1,6 +1,6 @@
 .agent-evidence-references { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 8px; font-size: var(--ui-font-caption); }
 .agent-evidence-group { position: relative; isolation: isolate; display: inline-flex; align-items: center; max-width: calc(100% - 8px); margin-inline-start: 8px; border: 1px solid var(--border-subtle, #d1ded6); border-radius: 6px; color: var(--text-muted, #78887f); background: var(--surface, #fff); }
-.agent-evidence-disclosure { display: flex; align-items: center; gap: 6px; width: fit-content; border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; color: inherit; background: transparent; }
+.agent-evidence-disclosure { display: flex; align-items: center; gap: 6px; width: fit-content; border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; color: inherit; background: transparent; font: inherit; white-space: nowrap; }
 .agent-evidence-clear { position: absolute; z-index: 2; right: 4px; inset-block: 0; margin-block: auto; display: grid; place-items: center; box-sizing: border-box; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: #fff; color: inherit; line-height: 1; opacity: 0; pointer-events: none; cursor: pointer; }
 .agent-evidence-group:has(> .agent-evidence-clear)::before { content: ""; position: absolute; z-index: 1; right: 4px; inset-block: 0; margin-block: auto; width: 22px; height: 16px; background: linear-gradient(to right, rgb(255 255 255 / 0%), #fff 6px); opacity: 0; pointer-events: none; }
 .agent-evidence-group:hover::before, .agent-evidence-group:focus-within::before { opacity: 1; }
@@ -25,7 +25,7 @@
 .agent-evidence-icon-action { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted, #78887f); cursor: pointer; text-decoration: none; }
 .agent-evidence-icon-action:hover { background: var(--surface-subtle, #f4f6f4); }
 .agent-evidence-icon-action svg { width: var(--ui-font-caption); height: var(--ui-font-caption); }
-.agent-evidence-card blockquote { margin: 14px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 150px; overflow: auto; font-size: var(--ui-font-caption); line-height: 1.5; }
+.agent-evidence-card blockquote { margin: 14px 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--ui-font-caption); line-height: 1.5; }
 .agent-evidence-comment { margin: 5px 0 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--ui-font-caption); line-height: 1.5; }
 .agent-evidence-line-break { display: inline-block; width: 1em; height: 1em; vertical-align: -.125em; color: var(--text-muted, #78887f); opacity: .65; }
 .agent-evidence-number, .agent-evidence-selected-label { color: var(--text-muted, #78887f); font-size: var(--ui-font-caption); }

@@ -22,9 +22,10 @@ async function setup(){
   dispose=()=>act(async()=>root.unmount());
   await act(async()=>root.render(<Shell/>));
   const rail=host.querySelector<HTMLDivElement>('[role="tablist"]')!;
-  vi.spyOn(rail,"getBoundingClientRect").mockReturnValue({left:0,right:500,width:500} as DOMRect);
+  const strip=host.querySelector<HTMLDivElement>(".workspace-tabs-strip")!;
+  vi.spyOn(strip,"getBoundingClientRect").mockReturnValue({left:36,right:500,width:464} as DOMRect);
   // happy-dom permits negative scrollLeft during the initial zero-layout render.
-  rail.scrollLeft=0;
+  strip.scrollLeft=0;
   const frames=[{id:"home",left:0,width:30},{id:"a",left:36,width:80},{id:"b",left:122,width:140},{id:"c",left:268,width:100}];
   const rows=new Map(frames.map(frame=>[frame.id,host.querySelector<HTMLElement>(`[data-tab-id="${frame.id}"]`)!]));
   const animations=new Map(frames.map(frame=>{
@@ -39,7 +40,7 @@ async function setup(){
   });
   const order=()=>[...rail.querySelectorAll<HTMLElement>('[data-tab-id]')].map(row=>row.dataset.tabId);
   const offset=(id:string)=>rows.get(id)!.style.getPropertyValue("--reorder-x");
-  return {host,rail,rows,button,event,order,offset,select,close,measurements,animations,
+  return {host,rail,strip,rows,button,event,order,offset,select,close,measurements,animations,
     replace:async(tabs:readonly WorkspaceTab[])=>act(async()=>root.render(<Shell tabs={tabs}/>)),initial};
 }
 
@@ -49,7 +50,8 @@ it("previews variable-width displacement from static queue-style geometry and co
   await f.event(window,"pointermove",350);
   expect(f.order()).toEqual(["home","a","b","c"]);
   expect(f.offset("a")).toBe("252px");expect(f.offset("b")).toBe("-86px");expect(f.offset("c")).toBe("-86px");
-  expect(f.rows.get("a")?.dataset.dragging).toBe("true");expect(f.offset("home")).toBe("0px");
+  expect(f.rows.get("a")?.dataset.dragging).toBe("true");expect(f.offset("home")).toBe("");
+  expect(f.strip.contains(f.rows.get("home")!)).toBe(false);
   expect(f.host.querySelector("[data-drop]")).toBeNull();
   // Animated frames must never feed back into hit testing or displacement.
   f.measurements.get("b")!.mockReturnValue({left:36,width:140,right:176} as DOMRect);
@@ -88,7 +90,7 @@ it("keeps clicks below the drag threshold and Home outside the reordering gestur
 
 it("uses content coordinates when the strip scrolls and cancels stale previews if a tab closes",async()=>{
   const f=await setup();await f.event(f.button("a"),"pointerdown",60);
-  f.rail.scrollLeft=100;
+  f.strip.scrollLeft=100;
   await f.event(window,"pointermove",250);expect(f.offset("a")).toBe("252px");
   await f.replace(f.initial.filter(tab=>tab.id!=="c"));
   expect(f.host.querySelector('[data-dragging="true"]')).toBeNull();expect(f.offset("a")).toBe("0px");
@@ -123,11 +125,11 @@ it("crosses left boundaries with unequal widths and can skip several slots",asyn
 
 it("applies boundary thresholds in content coordinates after scrolling",async()=>{
   const f=await setup();await f.event(f.button("a"),"pointerdown",60);
-  f.rail.scrollLeft=50;
-  expect(f.rail.scrollLeft).toBe(50);
-  await f.event(window,"pointermove",73);expect(f.rail.scrollLeft).toBe(50);expect(f.offset("a")).toBe("0px");
-  await f.event(window,"pointermove",74);expect(f.offset("a")).toBe("146px");
-  await f.event(window,"pointerup",74);expect(f.order()).toEqual(["home","b","a","c"]);
+  f.strip.scrollLeft=30;
+  expect(f.strip.scrollLeft).toBe(30);
+  await f.event(window,"pointermove",93);expect(f.strip.scrollLeft).toBe(30);expect(f.offset("a")).toBe("0px");
+  await f.event(window,"pointermove",94);expect(f.offset("a")).toBe("146px");
+  await f.event(window,"pointerup",94);expect(f.order()).toEqual(["home","b","a","c"]);
 });
 
 it("rebases an unfinished preview onto the committed layout without applying displacement twice",async()=>{
@@ -137,6 +139,7 @@ it("rebases an unfinished preview onto the committed layout without applying dis
   // original geometry or the target transform. New layout positions follow.
   for(const [id,visible,layout,width] of [["a",100,182,80],["b",90,36,140],["c",268,268,100]] as const){
     f.measurements.get(id)!.mockReturnValueOnce(new DOMRect(visible,0,width,26)).mockImplementation(()=>{
+      expect(f.strip.dataset.reordering).toBeUndefined();
       expect(f.rail.dataset.reordering).toBeUndefined();
       expect(f.offset(id)).toBe("0px");
       return new DOMRect(layout,0,width,26);
@@ -169,7 +172,7 @@ it("does not animate a settled drop or a reduced-motion drop",async()=>{
   f.measurements.get("b")!.mockReturnValue(new DOMRect(36,0,140,26));
   await f.event(window,"pointerup",124);
   expect([...f.animations.values()].every(animation=>animation.animate.mock.calls.length===0)).toBe(true);
-  f.rail.style.setProperty("--reorder-motion-duration","0ms");
+  f.strip.style.setProperty("--reorder-motion-duration","0ms");
   await f.event(f.button("a"),"pointerdown",200);await f.event(window,"pointermove",100);await f.event(window,"pointerup",100);
   expect(f.order()).toEqual(["home","a","b","c"]);
   expect([...f.animations.values()].every(animation=>animation.animate.mock.calls.length===0)).toBe(true);

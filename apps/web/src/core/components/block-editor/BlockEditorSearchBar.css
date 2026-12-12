@@ -1,0 +1,24 @@
+/* Popover host sizing for the shared EditorSearchBar; visual styling lives in EditorSearchBar.css. */
+.block-editor-search-popover {
+  --editor-search-field-width: 240px;
+  width: calc(var(--editor-search-field-width) + 196px);
+  max-width: calc(100vw - 32px);
+  container-type: inline-size;
+  container-name: editor-search;
+  outline: none;
+}
+
+.block-editor-search-popover[data-replaceable="true"] {
+  width: calc(var(--editor-search-field-width) + 220px);
+}
+
+/* Inline ProseMirror match highlights: view-only decorations, never persisted. */
+.block-editor .block-editor-search-match {
+  background: rgb(235 195 75 / 32%);
+  border-radius: 2px;
+}
+
+.block-editor .block-editor-search-match-active {
+  background: rgb(230 150 40 / 56%);
+  box-shadow: inset 0 -1.5px 0 #b86a12;
+}

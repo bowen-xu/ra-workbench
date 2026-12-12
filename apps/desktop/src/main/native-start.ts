@@ -2,15 +2,17 @@ import {app, BrowserWindow, net, protocol} from 'electron';
 import {existsSync} from 'node:fs';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-import {pathToFileURL} from 'node:url';
 import type {DesktopInitialization} from '../../../../services/core/src/app/electron-protocol.mjs';
 import {ElectronCoreMainHost} from './electron-core-host.js';
 import {ElectronCoreProcess} from './electron-core-process.js';
 import {developmentRendererDocumentResponse} from './development-renderer.js';
 import {ElectronRendererBridge} from './renderer-bridge.js';
+import {executeDesktopQuitRequest} from './quit-fallback.js';
 import {beginPendingDirectory, confirmPendingDirectory, installRootFromExecutable} from './updater-install-transaction.js';
 import {desktopMacTrafficLightPosition, DESKTOP_WINDOW_TOOLBAR_HEIGHT} from '../shared/desktop-protocol.js';
 import {desktopEnvironment, desktopInitializationPaths, isProductionDistribution} from './desktop-environment.js';
+import {configureDesktopSessionPermissions} from './desktop-permissions.js';
+import {serveDesktopRendererAsset} from './desktop-renderer-assets.js';
 
 export async function startNativeDesktop(applicationRoot: string, initialization?: DesktopInitialization, visible = true, rendererServer?: string) {
   await app.whenReady();
@@ -29,10 +31,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
       return core.resource(new Request(coreUrl, {method: request.method, headers: request.headers}));
     }
     if (rendererServer !== undefined) return developmentRendererDocumentResponse(request, rendererServer, (input, init) => net.fetch(String(input), init));
-    const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
-    const resolved = path.resolve(rendererRoot, relative);
-    if (url.hostname !== 'app' || !resolved.startsWith(rendererRoot + path.sep)) return new Response('DESKTOP_RESOURCE_DENIED', {status: 403});
-    return net.fetch(pathToFileURL(resolved).href);
+    return serveDesktopRendererAsset(rendererRoot, request, fileUrl => net.fetch(fileUrl));
   });
   const profile = app.getPath('userData');
   const environment = desktopEnvironment({isPackaged: app.isPackaged || isProductionDistribution(applicationRoot), appDataDirectory: app.getPath('appData'),
@@ -60,7 +59,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
     preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true,
     nodeIntegration: false, webSecurity: true, backgroundThrottling: false,
   }});
-  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  configureDesktopSessionPermissions(window);
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
   let bridge: ElectronRendererBridge | undefined;
@@ -93,6 +92,21 @@ export async function startNativeDesktop(applicationRoot: string, initialization
     host?.dispose();
   };
 
+  const requestApplicationQuit = async (): Promise<void> => {
+    if (relaunching) return;
+    await executeDesktopQuitRequest({
+      core,
+      bridge,
+      isWindowDestroyed: () => window.isDestroyed(),
+      disposeRuntime: () => {
+        bridge?.dispose();
+        host?.dispose();
+      },
+      exitApp: code => app.exit(code),
+      report: message => console.error(message),
+    });
+  };
+
   const mountRuntime = (): {readonly host: ElectronCoreMainHost; readonly core: ElectronCoreProcess; readonly bridge: ElectronRendererBridge} => {
     const nextHost = new ElectronCoreMainHost(
       window,
@@ -101,6 +115,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
       message => console.error(message),
       rendererServer,
       prepareUpdateRelaunch,
+      requestApplicationQuit,
     );
     const nextCore = new ElectronCoreProcess(coreEntry, options, nextHost);
     nextHost.attach(nextCore);
@@ -152,7 +167,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   const initial = mountRuntime();
   // macOS installs its sole termination guard through the original bootstrap.
   // Other platforms forward the shell request to that same Core lifecycle.
-  if (process.platform !== 'darwin') app.on('before-quit', event => {event.preventDefault(); void core?.requestQuit().catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_QUIT_REQUEST_FAILED'));});
+  if (process.platform !== 'darwin') app.on('before-quit', event => {event.preventDefault(); void requestApplicationQuit().catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_QUIT_REQUEST_FAILED'));});
   app.on('activate', () => {void core?.reopen(!window.isDestroyed() && window.isVisible()).catch(cause => console.error(cause instanceof Error ? cause.message : 'DESKTOP_REOPEN_FAILED'));});
   // Load the renderer shell in parallel with Core initialization (VS Code
   // Starting -> Ready pattern). Renderer commands and `/plugins/*` requests

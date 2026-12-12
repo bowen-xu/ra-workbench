@@ -212,6 +212,7 @@ export async function request(this: AgentExecution, service: AgentSessionService
       maxOutputTokens: this.maxOutputTokens,
       parallelToolCalls: false,
       reasoningEffort: record.input.reasoningEffort,
+      ...(compactOnly ? {} : { webSearch: this.webSearchMode }),
     });
     if (stored !== null) {
       await canceled(signal, abort => this.transport.validateCompactionWindow(stored, build([...messages], capture(history, stored.source_watermark)), abort));

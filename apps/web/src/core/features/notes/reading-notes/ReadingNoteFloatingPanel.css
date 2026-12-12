@@ -1,4 +1,4 @@
-.notes-workspace.embedded { grid-template-columns: minmax(0, 1fr); --note-handle-gutter: 28px; min-height: 0; flex: 1; height: auto; overflow: hidden; border-radius: 0 0 12px 12px; }
+.notes-workspace.embedded { grid-template-columns: minmax(0, 1fr); --note-handle-gutter: 52px; min-height: 0; flex: 1; height: auto; overflow: hidden; border-radius: 0 0 12px 12px; }
 .notes-workspace.embedded .notes-content { flex: 1; }
 .notes-workspace.embedded .note-editor.block-editor { --block-editor-min-height: 240px; margin-top: 8px; padding-bottom: 24px; }
 .reading-note-document-header { width: calc(100% - 56px); margin: 4px auto 0; }

@@ -1,4 +1,4 @@
-import { Network, Plus, Target } from "lucide-react";
+import { Globe, Network, Plus, Target } from "lucide-react";
 import { useState } from "react";
 import { ActionMenu, ActionMenuItem } from "../../../public/overlay";
 import type { AgentContextScope } from "./AgentContextControl";
@@ -17,12 +17,15 @@ interface AgentComposerAddMenuProps {
   readonly onContextScopeChange: (value: AgentContextScope) => void;
   readonly onGoalModeChange: (value: boolean) => void;
   readonly onIncludeSourceRetrievalChange: (value: boolean) => void;
+  readonly webAccessEnabled?: boolean;
+  readonly webAccessOverridden?: boolean;
+  readonly onWebAccessToggle?: () => void;
   readonly resourceGateways?: AgentResourceGateways;
   readonly resourceScope?: AgentResourceScope;
   readonly onReferenceSelect?: (reference: AgentReferenceInput) => void;
 }
 
-export function AgentComposerAddMenu({ disabled, goalMode, sourceRetrievalAvailable, includeSourceRetrieval, onGoalModeChange, onIncludeSourceRetrievalChange, resourceGateways, resourceScope, onReferenceSelect, }: AgentComposerAddMenuProps): React.JSX.Element {
+export function AgentComposerAddMenu({ disabled, goalMode, sourceRetrievalAvailable, includeSourceRetrieval, onGoalModeChange, onIncludeSourceRetrievalChange, webAccessEnabled = true, webAccessOverridden = false, onWebAccessToggle, resourceGateways, resourceScope, onReferenceSelect, }: AgentComposerAddMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const resources = useAgentResources(open, resourceGateways, resourceScope);
   const choices = resources.resources.filter(resource => resource.group !== "files");
@@ -41,6 +44,11 @@ export function AgentComposerAddMenu({ disabled, goalMode, sourceRetrievalAvaila
     <Network aria-hidden="true" size={16}/>
     <span>参考来源检索</span>
     {includeSourceRetrieval && <span className="agent-composer-add-state">已启用</span>}
+  </ActionMenuItem>}
+  {onWebAccessToggle && <ActionMenuItem aria-label="外部网页访问" className="agent-composer-add-row" disabled={disabled} onClick={onWebAccessToggle}>
+    <Globe aria-hidden="true" size={16}/>
+    <span>外部网页访问</span>
+    <span className="agent-composer-add-state">{webAccessEnabled ? (webAccessOverridden ? "已启用 · 本对话" : "已启用") : (webAccessOverridden ? "已禁用 · 本对话" : "已禁用")}</span>
   </ActionMenuItem>}
   <AgentResourceList resources={choices} status={resources.status} groups={["tools", "skills"]} onSelect={selectReference}/>
   </AgentFileMenu>

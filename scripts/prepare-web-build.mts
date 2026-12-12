@@ -32,6 +32,7 @@ const WEB_BUILD_INPUTS = [
   "apps/web/vite.config.ts",
   "apps/web/workbenchCompositionPlugin.ts",
   "apps/web/runtimeSdkPlugin.ts",
+  "apps/web/pdfjsAssetsPlugin.ts",
   ".dependencies/sdk/sdk-artifacts.json",
   ".dependencies/sdk/tooling/runtime-sdk-surface.json",
 ];

@@ -15,7 +15,7 @@ export function itemId(item: JsonValue): string | null {
     return id;
   throw new ModelError('InvalidStream');
 }
-export const localItemId = (kind: string): string => `${kind === 'message' ? 'msg' : kind === 'function_call' ? 'fc' : kind === 'reasoning' ? 'rs' : 'item'}_${nowV7()}`;
+export const localItemId = (kind: string): string => `${kind === 'message' ? 'msg' : kind === 'function_call' ? 'fc' : kind === 'reasoning' ? 'rs' : kind === 'web_search_call' ? 'ws' : 'item'}_${nowV7()}`;
 
 export function itemAdded(decoder: ResponsesDecoder, item: JsonValue): ModelStreamEvent[] {
   const kind = string(item, 'type');
@@ -107,6 +107,8 @@ export function itemDone(decoder: ResponsesDecoder, original: JsonValue): ModelS
         throw new ModelError('InvalidStream');
       decoder.summary_metadata_bytes -= bytes;
     }
+  } else if (kind === 'web_search_call') {
+    // Server-managed web search item; captured losslessly as native output without client tool execution.
   } else {
     throw new ModelError('UnsupportedResponseType');
   }

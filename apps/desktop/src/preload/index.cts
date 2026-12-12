@@ -20,7 +20,7 @@ function fileDrag(event: DragEvent): void {
 }
 for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) window.addEventListener(name, event => fileDrag(event as DragEvent));
 
-type OperationChannel = 'desktop:window-hide' | 'desktop:window-visible' | 'desktop:window-zoom' | 'desktop:window-traffic-light-geometry'
+type OperationChannel = 'desktop:window-hide' | 'desktop:window-show' | 'desktop:window-visible' | 'desktop:window-zoom' | 'desktop:window-traffic-light-geometry'
   | 'desktop:dialog-open' | 'desktop:dialog-save' | 'desktop:dialog-confirm' | 'desktop:clipboard-text'
   | 'desktop:downloads' | 'desktop:path-join' | 'desktop:open-web' | 'desktop:open-path' | 'desktop:reveal' | 'desktop:relaunch';
 async function operation(channel: OperationChannel, ...args: readonly unknown[]): Promise<unknown> {
@@ -63,6 +63,7 @@ const bridge: DesktopBridge = {
   },
   window: {
     async hide() {await operation('desktop:window-hide');},
+    async show() {await operation('desktop:window-show');},
     async isVisible() {return booleanReply(await operation('desktop:window-visible'));},
     async setZoom(factor) {await operation('desktop:window-zoom', factor);},
     async setTrafficLightGeometry(geometry: DesktopTrafficLightGeometry) {await operation('desktop:window-traffic-light-geometry', geometry);},

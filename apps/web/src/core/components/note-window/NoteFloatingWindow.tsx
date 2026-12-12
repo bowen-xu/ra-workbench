@@ -57,8 +57,9 @@ export function NoteFloatingWindow({ open = true, identity, title, label, closeL
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
           || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         const target = event.target instanceof Element ? event.target : null;
-        const layer = target?.closest('[role="menu"], [role="listbox"], [role="dialog"]');
-        if (layer && layer !== panel || target?.closest('[aria-expanded="true"][aria-controls]')) return;
+        const layer = target?.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="search"]');
+        if (layer && layer !== panel || target?.closest('[aria-expanded="true"][aria-controls]')
+          || panel?.querySelector('.block-editor[data-search-open="true"]')) return;
         event.preventDefault(); event.stopPropagation(); void act(false);
       }}>
       <header onPointerDown={geometry.startDrag}><strong>{title}</strong><div className="reading-note-window-actions">

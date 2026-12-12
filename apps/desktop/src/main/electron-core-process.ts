@@ -28,10 +28,12 @@ export class ElectronCoreProcess {
   private readonly exit = Promise.withResolvers<number>();
   private readonly pending = new Map<string, Pending>();
   private finalizing: Promise<number> | undefined;
+  private readyState: 'starting' | 'ready' | 'failed' = 'starting';
   private stopped = false;
   private joined = false;
   readonly ready = this.readiness.promise;
   readonly exited = this.exit.promise;
+  isReady(): boolean {return this.readyState === 'ready' && !this.joined;}
 
   constructor(entry: string, options: DesktopInitialization, private readonly host: ElectronCoreHost) {
     const compileCacheDirectory = path.join(options.paths.cache, 'v8-compile-cache');
@@ -45,6 +47,7 @@ export class ElectronCoreProcess {
     });
     this.child.once('exit', code => {
       this.joined = true;
+      if (this.readyState === 'starting') this.readyState = 'failed';
       const cause = new Error(`CORE_PROCESS_EXITED: ${code}`);
       this.readiness.reject(cause);
       for (const [id, request] of this.pending) {
@@ -57,6 +60,7 @@ export class ElectronCoreProcess {
     this.child.postMessage({kind: 'initialize', options});
   }
   private fail(cause: unknown): void {
+    if (this.readyState === 'starting') this.readyState = 'failed';
     this.readiness.reject(cause);
     for (const [id, request] of this.pending) request.reject(requestError(cause, id));
     this.pending.clear();
@@ -78,6 +82,7 @@ export class ElectronCoreProcess {
           || !Array.isArray(value.commandNames) || !value.commandNames.every(name => typeof name === 'string')) break;
         const names = value.commandNames as string[];
         if (new Set(names).size !== names.length) throw new Error('CORE_COMMAND_BINDINGS_DUPLICATED');
+        this.readyState = 'ready';
         this.readiness.resolve({processId: value.processId, commandNames: names}); return;
       }
       case 'event': if (typeof value.name !== 'string' || !(value.bytes instanceof Uint8Array)) break; this.host.event(value.name, value.bytes); return;
@@ -145,7 +150,10 @@ export class ElectronCoreProcess {
     return this.request({kind: 'resource', url: request.url, method: request.method, headers: headerPairs(request.headers)},
       result => {if (!(result instanceof Response)) throw new Error('CORE_RESOURCE_REPLY_INVALID'); return result;});
   }
-  async requestQuit(): Promise<void> {await this.ready; this.child.postMessage({kind: 'exit-requested'});}
+  async requestQuit(): Promise<void> {
+    if (!this.isReady()) return;
+    this.child.postMessage({kind: 'exit-requested'});
+  }
   async reopen(hasVisibleWindows: boolean): Promise<void> {await this.ready; this.child.postMessage({kind: 'reopen', hasVisibleWindows});}
   windowDestroyed(): void {if (!this.joined) this.child.postMessage({kind: 'window-destroyed'});}
   sendUpdateProgress(token: string, chunkLength: number, totalBytes: number | null): void {

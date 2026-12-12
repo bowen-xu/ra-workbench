@@ -2,6 +2,7 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {selectAppStorage} from "../runtime/appStorage";
 import {selectAppRuntime} from "../runtime/appRuntime";
+import {provideCapabilityService} from "../runtime/plugins/capabilityServices";
 import {invoke} from "../runtime/platformCore";
 import {registerStoragePersistence, type StoragePersistence} from "../runtime/storagePersistence";
 import {getHbsDocumentGateway, getPendingHbsDocumentCommit, readHbsDocumentDiagnostics, retryPendingHbsDocumentCommit} from "./hbsDocumentGateway";
@@ -226,4 +227,39 @@ it("preserves the exact old static object error and definite cleanup without a N
   const error=await getHbsDocumentGateway().commit("structured","resource",request).catch((reason:unknown)=>reason) as Error;
   expect(error.message).toBe("原静态错误：\n保留字节");expect(Object.keys(error)).toEqual(["code","requestId"]);
   expect(getPendingHbsDocumentCommit("structured","resource")).toBeUndefined();
+});
+
+it("routes desktop structured HBS operations through a plugin-provided source.structuredResources capability", async () => {
+  selectAppRuntime({mode: "desktop", storage: store, gateways: {}, dispose() {}});
+  const hbs = {
+    read: vi.fn(async (resourceId: string) => ({version: 1, saved: {resourceId}, baseline: {resourceId}})),
+    commit: vi.fn(async () => receipt),
+    readPreservation: vi.fn(async () => null),
+    savePreservation: vi.fn(async () => ({ok: true})),
+  };
+  const release = provideCapabilityService({
+    id: "source.structuredResources",
+    version: 1,
+    pluginId: "literature_library",
+    packageKey: "pkg-lit",
+    service: {list: async () => [], hbs},
+    available: () => true,
+  });
+  try {
+    const gateway = getHbsDocumentGateway();
+    await expect(gateway.read("structured", "res-1")).resolves.toEqual({version: 1, saved: {resourceId: "res-1"}, baseline: {resourceId: "res-1"}});
+    await expect(gateway.commit("structured", "res-1", request)).resolves.toEqual(receipt);
+    await expect(gateway.readPreservation("structured", "res-1")).resolves.toBeNull();
+    await expect(gateway.savePreservation("structured", "res-1", {draft: 1})).resolves.toEqual({ok: true});
+    expect(hbs.read).toHaveBeenCalledWith("res-1");
+    expect(hbs.commit).toHaveBeenCalledWith("res-1", request);
+    expect(hbs.readPreservation).toHaveBeenCalledWith("res-1");
+    expect(hbs.savePreservation).toHaveBeenCalledWith("res-1", {draft: 1});
+  } finally {
+    release();
+  }
+  await expect(getHbsDocumentGateway().read("structured", "res-1")).rejects.toMatchObject({
+    code: "MODEL_PLATFORM_UNAVAILABLE",
+    message: "MODEL_PLATFORM_UNAVAILABLE：结构化资源插件未启用。",
+  });
 });

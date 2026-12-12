@@ -1,5 +1,5 @@
 /* Rendered document text uses the shared document type scale, not the editor's monospace size. */
-.text-document-preview { flex: 1; min-height: 0; overflow: auto; box-sizing: border-box; padding: 20px 32px 48px; background: #fffefb; color: #263a2d; font-family: "Research Assistant Quotes", var(--app-font-family); font-size: var(--note-font-body); line-height: 1.65; cursor: text; outline: none; user-select: text; }
+.text-document-preview { flex: 1; min-height: 0; overflow: auto; box-sizing: border-box; padding: 20px 32px 48px; background: #fffefb; color: #263a2d; font-family: var(--app-font-family); font-size: var(--note-font-body); line-height: 1.65; cursor: text; outline: none; user-select: text; }
 .text-document-preview:focus-visible { outline: 2px solid #6f917a; outline-offset: -2px; }
 .text-document-preview-body { margin: 0; overflow-wrap: anywhere; }
 .text-document-preview-body > :first-child { margin-top: 0; }

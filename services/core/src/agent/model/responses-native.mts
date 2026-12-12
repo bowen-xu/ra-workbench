@@ -178,6 +178,8 @@ export function capture(original: JsonValue, scope: NativeScope, responseId: str
     };
   } else if (kind === 'reasoning') {
     normalized = { type: 'reasoningSummary', ...reasoning.capture(template, itemId) };
+  } else if (kind === 'web_search_call') {
+    normalized = null;
   } else {
     throw new ModelError('UnsupportedResponseType');
   }
@@ -262,7 +264,7 @@ export function render(item: CompletedModelItem): JsonValue {
       throw new ModelError('InvalidStream');
   } else if (common?.type === 'reasoningSummary' && native.item_type === 'reasoning') {
     reasoning.render(template, common);
-  } else if (common === null && native.item_type === 'reasoning' && template.text_bindings.length === 0 && !template.namespace_from_common && !template.summary_from_common) { }
+  } else if (common === null && (native.item_type === 'reasoning' || native.item_type === 'web_search_call') && template.text_bindings.length === 0 && !template.namespace_from_common && !template.summary_from_common) { }
   else {
     throw new ModelError('InvalidStream');
   }

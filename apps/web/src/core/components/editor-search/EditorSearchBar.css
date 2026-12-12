@@ -1,0 +1,263 @@
+.editor-search-bar {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto repeat(var(--editor-search-action-count, 3), 26px);
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid #cdd2ca;
+  border-radius: 12px;
+  background: #faf9f6;
+  box-shadow: 0 5px 18px #19291d22;
+  font-family: Inter, "PingFang SC", sans-serif;
+  font-size: var(--ui-font-label);
+  color: #263a2d;
+}
+
+.editor-search-bar[data-has-expand="false"] {
+  grid-template-columns: minmax(0, 1fr) auto repeat(var(--editor-search-action-count, 3), 26px);
+}
+
+.editor-search-bar:where([data-has-status="false"]) {
+  grid-template-columns: 20px minmax(0, 1fr) repeat(var(--editor-search-action-count, 3), 26px);
+}
+
+.editor-search-bar[data-has-expand="false"]:where([data-has-status="false"]) {
+  grid-template-columns: minmax(0, 1fr) repeat(var(--editor-search-action-count, 3), 26px);
+}
+
+.editor-search-bar .editor-search-find-row,
+.editor-search-bar .editor-search-replace-row {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor-search-bar[data-has-expand="false"] .editor-search-find-row,
+.editor-search-bar[data-has-expand="false"] .editor-search-replace-row {
+  grid-column: 1 / -1;
+}
+
+.editor-search-bar .editor-search-replace-row[hidden] {
+  display: none;
+}
+
+.editor-search-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border: 1px solid #dce1d7;
+  border-radius: 6px;
+  background: #fffefb;
+  padding: 2px 4px;
+}
+
+.editor-search-field:focus-within {
+  outline: none;
+  background: #f0f5ed;
+}
+
+.editor-search-bar input {
+  min-width: 0;
+  width: 100%;
+  flex: 1;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: #263a2d;
+  font: inherit;
+  outline: none;
+}
+
+.editor-search-bar input::placeholder {
+  color: #879087;
+}
+
+.editor-search-bar input[aria-invalid="true"] {
+  color: #ae5349;
+}
+
+.editor-search-bar button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #667568;
+  font: inherit;
+  font-size: var(--ui-font-caption);
+  cursor: pointer;
+}
+
+.editor-search-bar button:hover:not(:disabled),
+.editor-search-bar button[aria-pressed="true"] {
+  background: #e6ece2;
+  color: #263a2d;
+}
+
+.editor-search-bar button[aria-pressed="true"] {
+  border-color: #8caa90;
+}
+
+.editor-search-bar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.editor-search-bar button:focus,
+.editor-search-bar button:focus-visible {
+  outline: none;
+  box-shadow: none;
+  background: #e6ece2;
+  color: #263a2d;
+}
+
+.editor-search-bar .editor-search-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  padding: 0 4px;
+  max-width: 96px;
+  color: #7b857c;
+  font-size: var(--ui-font-meta);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.editor-search-bar .editor-search-status[hidden] {
+  display: none;
+}
+
+.editor-search-bar .editor-search-status[data-status-mode="icon"] {
+  width: 24px;
+  height: 26px;
+  padding: 0;
+  cursor: default;
+}
+
+.editor-search-bar .editor-search-status[data-empty="true"] {
+  color: #ae5349;
+}
+
+.editor-search-bar .editor-search-expand {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: stretch;
+  width: 20px;
+  height: auto;
+}
+
+.editor-search-bar .editor-search-expand[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.editor-search-bar .editor-search-whole-word {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.editor-search-bar:has(.editor-search-replace-row:not([hidden])) .editor-search-expand {
+  grid-row: 1 / span 2;
+}
+
+.editor-search-bar .editor-search-replace-actions {
+  grid-column: 2 / -1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.editor-search-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--ui-font-caption);
+}
+
+.editor-search-icon svg {
+  width: 1em;
+  height: 1em;
+}
+
+/* Shrink the field first, then remove controls in a fixed priority order.
+ * Queries follow the actual panel width, including a narrow writing column. */
+@container editor-search (max-width: 420px) {
+  .editor-search-bar {
+    grid-template-columns: 20px minmax(0, 1fr) repeat(var(--editor-search-action-count, 3), 26px);
+  }
+  .editor-search-bar[data-has-expand="false"] {
+    grid-template-columns: minmax(0, 1fr) repeat(var(--editor-search-action-count, 3), 26px);
+  }
+  .editor-search-bar .editor-search-status {
+    display: none;
+  }
+}
+
+@container editor-search (max-width: 340px) {
+  .editor-search-field > button:is([aria-label="区分大小写"], [aria-label="全词匹配"], [aria-label="正则表达式"]) {
+    display: none;
+  }
+}
+
+@container editor-search (max-width: 280px) {
+  .editor-search-bar:where([data-has-scope="true"]) {
+    grid-template-columns: 20px minmax(0, 1fr) repeat(3, 26px);
+  }
+  .editor-search-bar:where([data-has-scope="true"])[data-has-expand="false"] {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 26px);
+  }
+  .editor-search-bar button[aria-label="在选区中查找"] {
+    display: none;
+  }
+}
+
+@container editor-search (max-width: 250px) {
+  .editor-search-bar button[aria-label="保留大小写"] {
+    display: none;
+  }
+}
+
+@container editor-search (max-width: 240px) {
+  .editor-search-bar button:is([aria-label="上一项"], [aria-label="下一项"], [aria-label="全部替换"]) {
+    display: none;
+  }
+  .editor-search-bar {
+    grid-template-columns: 20px minmax(0, 1fr) 26px;
+  }
+  .editor-search-bar[data-has-expand="false"] {
+    grid-template-columns: minmax(0, 1fr) 26px;
+  }
+}
+
+@container editor-search (max-width: 180px) {
+  .editor-search-bar,
+  .editor-search-bar[data-has-expand="false"] {
+    grid-template-columns: minmax(0, 1fr) 26px;
+  }
+  .editor-search-bar .editor-search-expand,
+  .editor-search-bar button[aria-label="替换"],
+  .editor-search-bar .editor-search-replace-actions {
+    display: none;
+  }
+  .editor-search-bar .editor-search-find-row,
+  .editor-search-bar .editor-search-replace-row {
+    grid-column: 1 / -1;
+  }
+}
+
+@container editor-search (max-width: 120px) {
+  .editor-search-bar button[aria-label="关闭查找"] {
+    display: none;
+  }
+  .editor-search-bar,
+  .editor-search-bar[data-has-expand="false"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

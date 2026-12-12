@@ -19,6 +19,7 @@
     "vite.config.ts",
     "workbenchCompositionPlugin.ts",
     "runtimeSdkPlugin.ts",
+    "pdfjsAssetsPlugin.ts",
     "../../docs/architecture/runtime-note-sdk-surface.json",
     "src/app/pluginComposition.ts",
     "src/app/coreCapabilities.ts",

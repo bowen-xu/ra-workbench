@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { PdfPagePoint, PdfPagePointerEvent, PdfSelection } from "@research-assistant/core/pdf-view";
 import type { PdfPageHost } from "./PdfViewAdapter";
 import { usePdfCharacterSelection } from "./usePdfCharacterSelection";
+import { usePdfMiddleButtonPan } from "./usePdfMiddleButtonPan";
 import { usePdfZoomGestures } from "./usePdfZoomGestures";
 import { normalizedPointRect } from "./pdfCoordinates";
 import type { PdfRect as SourceRect } from "@research-assistant/core/pdf-view";
@@ -48,6 +49,7 @@ export function PdfView(props: Props): React.JSX.Element {
     onSelectionComplete: (value) => { setLocalSelection(value); props.onSelectionComplete?.(value); },
   });
   usePdfZoomGestures(props.ready && props.active, props.containerRef, props.controller.adapter);
+  usePdfMiddleButtonPan(props.ready && props.active, props.containerRef);
   useEffect(() => {
     const container = props.containerRef.current;
     if (!container || !props.active || !props.ready || !props.onPageContextMenu) return;

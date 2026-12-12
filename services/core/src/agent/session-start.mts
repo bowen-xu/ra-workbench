@@ -24,6 +24,8 @@ import { registrationWithHooks } from './host-execution.mts';
 import type { McpToolProvider } from './mcp-runtime.mts';
 import type { AgentModelResolver } from './model.mts';
 import { pluginToolRegistration } from './plugin-tools.mts';
+import { getWebAccessPolicy } from './web-access-policy.mts';
+import { webFetchToolRegistration } from './web-tools.mts';
 import type { AgentSessionService, SubmissionAdmission } from './service.mts';
 
 export interface SessionKind {
@@ -80,6 +82,10 @@ export async function startPrepared(store: AppStore, models: AgentModelResolver 
   // The source tools read through the file workspace the kind's tools have, where they have one.
   tools = prepared.fileWorkspace === undefined ? await resourceRegistration(store, prepared.record, tools) : await registrationWithWorkspace(store, prepared.record, tools, prepared.fileWorkspace);
   tools = await pluginToolRegistration(store, tools);
+  const webAccessPolicy = await getWebAccessPolicy(store, prepared.record.conversation_id);
+  if (webAccessPolicy.effectiveEnabled) {
+    tools = webFetchToolRegistration(tools);
+  }
   let stopHooks: NativeStopBinding | null = null;
   let compactionHooks: CompactionHooks | null = null;
   let compactionStrategy: CompactionStrategy | null = null;
@@ -112,6 +118,7 @@ export async function startPrepared(store: AppStore, models: AgentModelResolver 
     limits: prepared.profile.limits,
     maxOutputTokens: prepared.profile.max_output_tokens,
     maxInputBytes: prepared.profile.max_input_bytes,
+    webSearchMode: webAccessPolicy.effectiveEnabled ? 'live' : 'disabled',
   });
   try {
     return await start(execution);

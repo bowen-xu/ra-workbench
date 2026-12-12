@@ -2,6 +2,7 @@ import {
   isDictionaryQuery, normalizeDictionaryQuery, stripDictionaryWord, dictionaryEditDistance,
   type DictionaryEntry, type DictionaryGateway, type DictionaryResult,
 } from "@research-assistant/core/dictionary";
+import { getAppRuntime } from "../runtime/appRuntime";
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
 
 async function fetchDictionaryAsset(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -84,15 +85,21 @@ async function digest(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
 
 /** Bundled browser/native lexicon assets; at most four decoded shards per owner. */
 export function createDictionaryGateway(
-  fetchAsset: typeof fetch = fetchDictionaryAsset,
-  baseUrl = "/dictionary/ecdict-v2/",
+  fetchAsset?: typeof fetch,
+  baseUrl?: string,
 ): DictionaryGateway<AbortSignal> {
+  if (fetchAsset === undefined && baseUrl === undefined) {
+    const override = getAppRuntime().gateways.getDictionaryGateway;
+    if (override) return override;
+  }
+  const resolvedFetch = fetchAsset ?? fetchDictionaryAsset;
+  const resolvedBaseUrl = baseUrl ?? "/dictionary/ecdict-v2/";
   let manifest: Manifest | undefined;
   const cache = new Map<string, Record<string, unknown>>();
   const spellingCache = new Map<string, readonly (readonly [string, number])[]>();
 
   async function readAsset(path: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
-    const response = await fetchAsset(`${baseUrl}${path}`, { ...(signal ? { signal } : {}) });
+    const response = await resolvedFetch(`${resolvedBaseUrl}${path}`, { ...(signal ? { signal } : {}) });
     if (!response.ok) throw new Error("本地词库不可用，请重新准备词库后重试。");
     return new Uint8Array(await response.arrayBuffer());
   }

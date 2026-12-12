@@ -14,6 +14,10 @@ const pluginSchemaVerificationStateSql = await readFile(
   new URL('./migration-definitions/1_plugin_schema_verification_state.sql', import.meta.url),
   'utf8',
 );
+const agentWebAccessSettingsSql = await readFile(
+  new URL('./migration-definitions/2_agent_web_access_settings.sql', import.meta.url),
+  'utf8',
+);
 
 export const MIGRATIONS: readonly Migration[] = [
   {
@@ -26,6 +30,12 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 1,
     sql: pluginSchemaVerificationStateSql,
     sha256: createHash('sha256').update(pluginSchemaVerificationStateSql).digest('hex'),
+    foreignKeysDisabled: false,
+  },
+  {
+    version: 2,
+    sql: agentWebAccessSettingsSql,
+    sha256: createHash('sha256').update(agentWebAccessSettingsSql).digest('hex'),
     foreignKeysDisabled: false,
   },
 ];

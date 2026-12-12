@@ -295,10 +295,37 @@ it("migrates literal text, properties and old aliases without colliding with ord
 
 it("persists a position annotation without inventing a quote and retains its anchor through trash and restore", async () => {
   const rect = { x: .25, y: .6, width: .00001, height: .00001 };
-  const created = await browserNotesGateway.createReadingNote({ itemId: "source", attachmentId: "pdf", pageIndex: 2, pageLabel: "iii", rects: [rect], quoteExact: "", noteType: "annotation", body: "Position note", selector: { schemaVersion: 2, attachmentSha256: "", segments: [{ pageIndex: 2, exactText: "", rects: [rect] }] } });
-  expect(created.source).toMatchObject({ pageIndex: 2, rects: [rect], quoteExact: "", state: "exact" });
+  const sha = "b".repeat(64);
+  const created = await browserNotesGateway.createReadingNote({ itemId: "source", attachmentId: "pdf", pageIndex: 2, pageLabel: "iii", rects: [rect], quoteExact: "", noteType: "annotation", body: "Position note", selector: { schemaVersion: 2, attachmentSha256: sha, segments: [{ pageIndex: 2, exactText: "", rects: [rect] }] } });
+  expect(created.source).toMatchObject({ pageIndex: 2, rects: [rect], quoteExact: "", state: "exact", contentSha256: sha });
   const reloaded = await browserNotesGateway.getReadingNote(created.id); expect(reloaded.source).toEqual(created.source);
   const trashed = await browserNotesGateway.setReadingNoteStatus({ id: created.id, status: "trashed", expectedRevision: reloaded.revision });
   const restored = await browserNotesGateway.setReadingNoteStatus({ id: created.id, status: "active", expectedRevision: trashed.revision });
   expect(restored.source).toEqual(created.source); expect(restored.body).toBe("Position note");
+});
+
+it("persists moved coordinates for area highlights", async () => {
+  const origin = { x: 0.1, y: 0.2, width: 0.3, height: 0.25 };
+  const moved = { x: 0.5, y: 0.4, width: 0.3, height: 0.25 };
+  const sha = "c".repeat(64);
+  const created = await browserNotesGateway.createReadingNote({
+    itemId: "source",
+    attachmentId: "pdf",
+    pageIndex: 0,
+    pageLabel: "1",
+    rects: [origin],
+    quoteExact: "区域框选（第 1 页）",
+    noteType: "highlight",
+    body: "",
+    selector: { schemaVersion: 2, attachmentSha256: sha, segments: [{ pageIndex: 0, exactText: "区域框选（第 1 页）", rects: [origin] }] },
+  });
+  const updated = await browserNotesGateway.updateReadingNote({
+    id: created.id,
+    position: moved,
+    expectedRevision: created.revision,
+  });
+  expect(updated.source.rects).toEqual([moved]);
+  expect(updated.source.selector?.segments[0]?.rects).toEqual([moved]);
+  const reloaded = await browserNotesGateway.getReadingNote(created.id);
+  expect(reloaded.source.rects).toEqual([moved]);
 });

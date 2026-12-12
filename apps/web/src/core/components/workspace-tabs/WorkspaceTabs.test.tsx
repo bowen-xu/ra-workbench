@@ -82,3 +82,53 @@ it("uses the research-context home while a document's original storage owner kee
   expect(host.querySelector('[data-home="true"] button')?.getAttribute('aria-label')).toBe("返回文献列表");
   expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("阅读批注");
 });
+
+it("isolates the fixed Home button from the horizontally scrollable file-tab strip and preserves keyboard navigation and Alt reordering", async () => {
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  const select = vi.fn();
+  const makeTabs = (activeId: string): readonly WorkspaceTab[] => [
+    { id: "library:home", owner: "library", title: "返回文献列表", home: true, active: activeId === "library:home", select },
+    { id: "pdf:a", owner: "library", title: "Kernel-Based A", icon: "pdf", active: activeId === "pdf:a", select },
+    { id: "pdf:b", owner: "library", title: "Kernel-Based B", icon: "pdf", active: activeId === "pdf:b", select },
+  ];
+  function Shell({ activeId }: { readonly activeId: string }) {
+    return <WorkspaceTabsProvider>
+      <Group id="library" tabs={makeTabs(activeId)} />
+      <WorkspaceTabBar owner="library" textActive={false} navigate={(_, __, ready) => { ready(); return true; }} />
+    </WorkspaceTabsProvider>;
+  }
+  await act(async () => root!.render(<Shell activeId="pdf:a" />));
+  const tablist = host.querySelector<HTMLElement>('[role="tablist"]')!;
+  const homeTab = host.querySelector<HTMLElement>('[data-home="true"]')!;
+  const strip = host.querySelector<HTMLElement>(".workspace-tabs-strip")!;
+  const tabA = host.querySelector<HTMLElement>('[data-tab-id="pdf:a"]')!;
+  const tabB = host.querySelector<HTMLElement>('[data-tab-id="pdf:b"]')!;
+  expect(homeTab.parentElement).toBe(tablist);
+  expect(strip.parentElement).toBe(tablist);
+  expect(strip.contains(homeTab)).toBe(false);
+  expect(strip.contains(tabA)).toBe(true);
+  expect(strip.contains(tabB)).toBe(true);
+
+  // Auto-scrolling reveals an offscreen active tab using only the strip's own viewport bounds.
+  strip.scrollLeft = 120;
+  vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 0, 200, 30));
+  vi.spyOn(tabB, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 0, 140, 26));
+  await act(async () => root!.render(<Shell activeId="pdf:b" />));
+  expect(strip.scrollLeft).toBe(100);
+  expect(tablist.scrollLeft).toBe(0);
+
+  // Keyboard Alt+ArrowRight reorders file tabs without moving Home; ArrowLeft navigates back to Home.
+  const buttonA = tabA.querySelector<HTMLButtonElement>('[role="tab"]')!;
+  await act(async () => {
+    buttonA.focus();
+    buttonA.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true }));
+  });
+  expect([...tablist.querySelectorAll<HTMLElement>("[data-tab-id]")].map(el => el.dataset.tabId)).toEqual(["library:home", "pdf:b", "pdf:a"]);
+
+  const homeButton = homeTab.querySelector<HTMLButtonElement>('[role="tab"]')!;
+  await act(async () => {
+    homeButton.focus();
+    homeButton.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, bubbles: true, cancelable: true }));
+  });
+  expect([...tablist.querySelectorAll<HTMLElement>("[data-tab-id]")].map(el => el.dataset.tabId)).toEqual(["library:home", "pdf:b", "pdf:a"]);
+});

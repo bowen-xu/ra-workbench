@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { LlmModelSelection } from "@research-assistant/core/ai";
 import type { AgentUserInput, AgentResourceScope, AgentChildTaskSummary, AgentTaskKind } from "@research-assistant/core/agent";
+import type { ConversationWebAccessMode } from "../../../public/agent";
 import type { ReadMessageData } from "../../../public/agentPresentation/AgentMessageData";
 import type { AgentComposerDraftAccess } from "../../../public/agentSubmission/useAgentComposerInput";
 import type { AgentCommandGateway } from "../../../public/agentSubmission/agentCommandGateway";
@@ -18,10 +19,13 @@ export interface AgentSubmitOptions {
   readonly goalMode?: boolean;
   readonly modelSelection?: LlmModelSelection;
   readonly includeSourceRetrieval?: boolean;
+  readonly webAccessMode?: ConversationWebAccessMode;
 }
 
 export interface AgentPanelProps {
   readonly approvalConversationId?: string;
+  /** True when approvalConversationId is a client-generated ID not yet persisted in SQLite. */
+  readonly conversationPending?: boolean;
   /** Independent hosts own context selection outside the writing composer. */
   readonly independentContext?: boolean;
   readonly headerControls?: ReactNode;

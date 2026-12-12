@@ -5,6 +5,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import {workbenchCompositionPlugin} from "./workbenchCompositionPlugin.ts";
 import {runtimeSdkPlugin, workbenchSdkSourcePlugin} from "./runtimeSdkPlugin.ts";
+import {pdfjsAssetsPlugin} from "./pdfjsAssetsPlugin.ts";
 
 const DEFAULT_PREVIEW_PORT = 5173;
 // Vite does not tell a configuration what its command line asked for.
@@ -31,7 +32,7 @@ export default defineConfig(({command, mode}) => {
       __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? "0.0.0"),
       __RUNTIME_PLUGINS__: runtime === "1",
     },
-    plugins: [react(), workbenchCompositionPlugin(selection), workbenchSdkSourcePlugin(), runtimeSdkPlugin(runtime, selection), portNotice()],
+    plugins: [react(), workbenchCompositionPlugin(selection), workbenchSdkSourcePlugin(), runtimeSdkPlugin(runtime, selection), pdfjsAssetsPlugin(), portNotice()],
     resolve: {
       // Runtime plugin bundles import the public React facade from the Core
       // resource protocol. Dedupe the linked workspace copies so that facade

@@ -1,8 +1,9 @@
 import { ControlHint } from "../ControlHint";
 import { samePdfDocument, type PdfDocumentIdentity } from "@research-assistant/core/pdf-view";
-import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Minus, Plus, Search, X } from "lucide-react";
+import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Minus, Plus, Search } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ActionMenu, ActionMenuItem } from "../ActionMenu";
+import { EditorSearchBar } from "../editor-search/EditorSearchBar";
 import { isPdfEditable } from "./PdfView";
 import type { PdfViewController, PdfViewSnapshot } from "./PdfViewController";
 import { Popover } from "../overlay/OverlayPopup";
@@ -36,22 +37,21 @@ export function PdfViewControls({ controller, state, scopeRef, onShowPdf }: {
   const [query, setQuery] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [entireWord, setEntireWord] = useState(false);
-  const [highlightAll, setHighlightAll] = useState(true);
   const searchRef = useRef<HTMLInputElement>(null);
   const searchTrigger = useRef<HTMLButtonElement>(null);
-  const find = (previous = false, type: "find" | "again" = "again"): void => controller.find({ query, findPrevious: previous, type, caseSensitive, entireWord, highlightAll });
+  const find = (previous = false, type: "find" | "again" = "again"): void => controller.find({ query, findPrevious: previous, type, caseSensitive, entireWord, highlightAll: true });
   const close = (): void => { setOpen(false); controller.closeFind(); controller.focus(); };
   useEffect(() => { setOpen(false); setQuery(""); }, [state.source?.key]);
   useEffect(() => setPageInput(String(state.pageIndex + 1)), [state.pageIndex]);
   useEffect(() => { if (open) searchRef.current?.focus(); }, [open]);
-  useEffect(() => { if (open && state.ready && !state.loading) find(false, "find"); }, [query, caseSensitive, entireWord, highlightAll, open, state.source, state.loading]);
+  useEffect(() => { if (open && state.ready && !state.loading) find(false, "find"); }, [query, caseSensitive, entireWord, open, state.source, state.loading]);
   useEffect(() => {
     const scope = scopeRef.current;
     if (!scope) return;
     const handler = handleShortcut;
     scope.addEventListener("keydown", handler);
     return () => scope.removeEventListener("keydown", handler);
-  }, [scopeRef, controller, open, query, caseSensitive, entireWord, highlightAll, onShowPdf]);
+  }, [scopeRef, controller, open, query, caseSensitive, entireWord, onShowPdf]);
   function handleShortcut(event: KeyboardEvent): void {
       if (event.isComposing || event.repeat || document.querySelector('dialog[open],[aria-modal="true"]')) return;
       if (isPdfEditable(event.target) && event.target !== searchRef.current) return;
@@ -80,16 +80,21 @@ export function PdfViewControls({ controller, state, scopeRef, onShowPdf }: {
       {open && <Popover store={searchPopover} fixed modal={false} hideOnInteractOutside={false} hideOnEscape={false} autoFocusOnHide={false}
         initialFocus={searchRef} getAnchorRect={() => searchTrigger.current?.getBoundingClientRect() ?? null} gutter={7}
         onKeyDown={event => handleShortcut(event.nativeEvent)} className="pdf-view-search-popover" role="search" aria-label="搜索 PDF 内容">
-        <input ref={searchRef} aria-label="PDF 搜索文字" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (!event.nativeEvent.isComposing && event.key === "Enter") { event.preventDefault(); find(event.shiftKey); } }} />
-        <button aria-label="上一个匹配项" type="button" disabled={!query} onClick={() => find(true)}><ChevronUp size={16} /></button>
-        <button aria-label="下一个匹配项" type="button" disabled={!query} onClick={() => find()}><ChevronDown size={16} /></button>
-        <button aria-label="关闭 PDF 搜索" type="button" onClick={close}><X size={16} /></button>
-        <div className="pdf-view-search-options">
-          <label><input type="checkbox" checked={caseSensitive} onChange={(event) => setCaseSensitive(event.target.checked)} />区分大小写</label>
-          <label><input type="checkbox" checked={entireWord} onChange={(event) => setEntireWord(event.target.checked)} />全词</label>
-          <label><input type="checkbox" checked={highlightAll} onChange={(event) => setHighlightAll(event.target.checked)} />全部匹配</label>
-          <span aria-live="polite">{state.findCurrent} / {state.findTotal}</span>
-        </div>
+        <EditorSearchBar
+          replaceMode="hidden"
+          query={query}
+          onQueryChange={setQuery}
+          searchInputRef={searchRef}
+          searchInputAriaLabel="PDF 搜索文字"
+          caseSensitive={{ active: caseSensitive, onToggle: () => setCaseSensitive((previous) => !previous) }}
+          wholeWord={{ active: entireWord, onToggle: () => setEntireWord((previous) => !previous) }}
+          statusText={query.trim().length === 0 ? "" : state.findTotal > 0 ? `${state.findCurrent} / ${state.findTotal}` : "无结果"}
+          statusEmpty={query.trim().length > 0 && state.findTotal === 0}
+          canNavigate={query.length > 0}
+          onFindPrevious={() => find(true)}
+          onFindNext={() => find()}
+          onClose={close}
+        />
       </Popover>}
     </div>
   </div>;

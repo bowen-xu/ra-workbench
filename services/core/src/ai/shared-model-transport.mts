@@ -61,13 +61,13 @@ export async function consumeVisionStream(transport: ModelTransport, request: Mo
   const sink = new ProjectionSink(streamSink, durable, cancellation?.signalOwner.signal ?? null);
   const hasTools = request.tools.length > 0;
   const limits: RunLimits = {
-    model_calls: hasTools ? 16n : 3n,
-    tool_calls: hasTools ? 64n : 1n,
-    output_bytes: 8n * 1024n * 1024n,
+    model_calls: null,
+    tool_calls: null,
+    output_bytes: null,
     tool_output_bytes: hasTools ? 2n * 1024n * 1024n : 1n,
     response: {
       textBytes: 8n * 1024n * 1024n,
-      argumentBytes: hasTools ? 256n : 1n,
+      argumentBytes: hasTools ? 65536n : 1n,
       toolCalls: hasTools ? 64n : 1n,
     },
   };

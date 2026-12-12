@@ -72,6 +72,7 @@ export interface DesktopBridge {
   readonly platform: DesktopPlatform;
   readonly window: {
     hide(): Promise<void>;
+    show?(): Promise<void>;
     isVisible(): Promise<boolean>;
     setZoom(factor: number): Promise<void>;
     setTrafficLightGeometry(geometry: DesktopTrafficLightGeometry): Promise<void>;

@@ -21,6 +21,7 @@ const labels: Record<string, string> = {
   research_exec_command: "运行命令",
   research_load_skill: "加载技能",
   research_read_skill_resource: "读取技能资源",
+  research_fetch_webpage: "读取网页",
 };
 
 export function toolLabel(name?: string): string {
@@ -43,7 +44,7 @@ function detail(item: AgentActivityProps): string {
     if (!args || typeof args !== "object")
       return "";
     const record = args as Record<string, unknown>;
-    for (const key of ["path", "file", "sourceUrl", "source", "query", "command", "cmd", "skillName", "name"]) {
+    for (const key of ["path", "file", "url", "sourceUrl", "source", "query", "command", "cmd", "skillName", "name"]) {
       if (typeof record[key] === "string")
         return record[key];
     }
@@ -104,8 +105,9 @@ const summaryLabels: Record<string, string> = {
   compile_workspace: "运行命令",
   shell: "运行命令",
   exec_command: "运行命令",
+  fetch_webpage: "读取网页",
 };
-const summaryOrder = ["加载工具", "编辑文件", "读取文件", "运行命令"];
+const summaryOrder = ["加载工具", "编辑文件", "读取文件", "读取网页", "运行命令"];
 /** Deterministic activity summary; no model call and no claim of unconfirmed success. */
 export function toolActivitySummary(rows: readonly ToolActivityRow[]): string {
   const labels = [...new Set(rows.map(row => {

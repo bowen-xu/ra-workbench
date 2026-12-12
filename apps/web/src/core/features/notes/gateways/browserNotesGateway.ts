@@ -469,7 +469,7 @@ const browserNotesAdapter: NotesGateway = {
       id: draft.id ?? noteBlockId(crypto.randomUUID()), noteType: draft.noteType, body: draft.body,
       color: draft.color ?? "#f4cf65", status: "active", isFavorite: false, revision: 0,
       source: { anchorId, sourceId: draft.itemId, sourceTitle: sourceItem?.title ?? "来源对象", attachmentId: draft.attachmentId,
-        contentSha256: attachment?.contentSha256 ?? "", pageIndex: draft.pageIndex, ...(draft.pageLabel === undefined ? {} : { pageLabel: draft.pageLabel }),
+        contentSha256: attachment?.contentSha256 || draft.selector?.attachmentSha256 || "", pageIndex: draft.pageIndex, ...(draft.pageLabel === undefined ? {} : { pageLabel: draft.pageLabel }),
         rects: draft.rects, quoteExact: draft.quoteExact, quotePrefix: draft.quotePrefix ?? "", quoteSuffix: draft.quoteSuffix ?? "",
         state: draft.noteType === "page_note" ? "page_only" : "exact",
         ...(draft.selector === undefined ? {} : { selector: { ...draft.selector, anchorId } }) },
@@ -489,10 +489,13 @@ const browserNotesAdapter: NotesGateway = {
     const state = await readState(), current = await this.getReadingNote(request.id);
     assertRevision(current.revision, request.expectedRevision);
     if (request.isFavorite === true && isDependentReadingNote(current)) throw new NotesGatewayError("invalid_input", "附属笔记不支持收藏");
-    if (request.position !== undefined && (!isPositionReadingNote(current) || current.source.state !== "exact"
+    const isMovableArea = (current.noteType === "highlight" || current.noteType === "annotation")
+      && current.source.rects.length === 1
+      && /^区域框选（第 .+ 页）$/u.test(current.source.quoteExact.trim());
+    if (request.position !== undefined && (!(isPositionReadingNote(current) || isMovableArea) || current.source.state !== "exact"
       || !Object.values(request.position).every(Number.isFinite) || request.position.x < 0 || request.position.y < 0
       || request.position.width <= 0 || request.position.height <= 0 || request.position.x + request.position.width > 1 || request.position.y + request.position.height > 1)) {
-      throw new NotesGatewayError("invalid_input", "只能移动当前附件中有效的位置笔记");
+      throw new NotesGatewayError("invalid_input", "只能移动当前附件中有效的位置笔记或区域框选");
     }
     const pageId = current.pageId!;
     const page = { ...snapshot(state, pageId).page,

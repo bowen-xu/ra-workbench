@@ -5,7 +5,7 @@ import {desktopMacTrafficLightPosition, type DesktopCommandReply, type DesktopEv
 import type {ElectronCoreProcess} from './electron-core-process.js';
 import {ElectronDesktopOperations} from './desktop-operations.js';
 
-const channels = ['desktop:invoke', 'desktop:listen', 'desktop:window-hide', 'desktop:window-visible', 'desktop:window-zoom', 'desktop:window-traffic-light-geometry'] as const;
+const channels = ['desktop:invoke', 'desktop:listen', 'desktop:window-hide', 'desktop:window-show', 'desktop:window-visible', 'desktop:window-zoom', 'desktop:window-traffic-light-geometry'] as const;
 const text = (bytes: Uint8Array): string => new TextDecoder('utf-8', {fatal: true}).decode(bytes);
 function rendererReply(reply: CommandReply): DesktopCommandReply {
   const identity = {requestId: reply.requestId, command: reply.command};
@@ -59,6 +59,7 @@ export class ElectronRendererBridge {
     });
     ipcMain.on('desktop:unlisten', this.unlisten);
     ipcMain.handle('desktop:window-hide', (event, ...args: unknown[]) => this.windowOperation(event, () => {this.noArguments(args); this.window.hide();}));
+    ipcMain.handle('desktop:window-show', (event, ...args: unknown[]) => this.windowOperation(event, () => {this.noArguments(args); this.window.show(); this.window.focus();}));
     ipcMain.handle('desktop:window-visible', (event, ...args: unknown[]) => this.windowOperation(event, () => {this.noArguments(args); return this.window.isVisible();}));
     ipcMain.handle('desktop:window-zoom', (event, ...args: unknown[]) => this.windowOperation(event, () => {
       const factor = args[0];
@@ -129,6 +130,12 @@ export class ElectronRendererBridge {
     } catch {/* A late unlisten from a destroyed/replaced frame has no authority. */}
   };
   /** Main-only readiness; this adds no preload or renderer operation. */
+  hasSubscription(name: string): boolean {
+    return !this.disposed
+      && !this.window.isDestroyed()
+      && this.window.webContents.mainFrame.origin === 'ra-workbench://app'
+      && this.subscriptions.has(name);
+  }
   whenSubscribed(name: string): Promise<void> {
     if (this.disposed || this.window.isDestroyed()) return Promise.reject(new Error('DESKTOP_BRIDGE_DISPOSED'));
     if (this.subscriptions.has(name)) return Promise.resolve();

@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {app, BrowserWindow, Menu, net, protocol} from 'electron';
-import {pathToFileURL} from 'node:url';
 import {decodeInitialization} from '../../../../services/core/src/app/electron-protocol.mjs';
 import {ElectronCoreMainHost} from './electron-core-host.js';
+import {configureDesktopSessionPermissions} from './desktop-permissions.js';
+import {serveDesktopRendererAsset} from './desktop-renderer-assets.js';
 import {ElectronCoreProcess} from './electron-core-process.js';
 import {ElectronRendererBridge} from './renderer-bridge.js';
 
@@ -18,14 +19,10 @@ export async function verifyCoreBootstrap(applicationRoot: string): Promise<void
   await app.whenReady();
   console.info('CORE_MIGRATION_CHECKPOINT: app-ready');
   const rendererRoot = path.join(applicationRoot, 'renderer');
-  protocol.handle('ra-workbench', request => {
-    const url = new URL(request.url), relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
-    const resolved = path.resolve(rendererRoot, relative);
-    if (url.hostname !== 'app' || !resolved.startsWith(rendererRoot + path.sep)) return new Response('DESKTOP_RESOURCE_DENIED', {status: 403});
-    return net.fetch(pathToFileURL(resolved).href);
-  });
+  protocol.handle('ra-workbench', request =>
+    serveDesktopRendererAsset(rendererRoot, request, fileUrl => net.fetch(fileUrl)));
   const window = new BrowserWindow({show: false, webPreferences: {preload: path.join(applicationRoot, 'apps/desktop/src/preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false}});
-  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  configureDesktopSessionPermissions(window);
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   const quitRequested = Promise.withResolvers<void>(), reports: string[] = [], events: string[] = [];
   let renderer: ElectronRendererBridge | undefined;

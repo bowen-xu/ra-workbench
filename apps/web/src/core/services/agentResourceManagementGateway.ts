@@ -23,6 +23,12 @@ export interface AgentExecutionHost {
   readonly resourceId: string;
   readonly approved: boolean;
 }
+export type ConversationWebAccessMode = "inherit" | "allow" | "deny";
+export interface AgentWebAccessPolicy {
+  readonly globalEnabled: boolean;
+  readonly conversationOverride: ConversationWebAccessMode;
+  readonly effectiveEnabled: boolean;
+}
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Agent 资源响应无效");
   return value as Record<string, unknown>;
@@ -51,6 +57,21 @@ function decodeHosts(value: unknown): readonly AgentExecutionHost[] {
     return {conversationId: text(row.conversationId), title: text(row.title), kind: text(row.kind), resourceId: text(row.resourceId), approved: row.approved};
   });
 }
+export function decodeWebAccessPolicy(value: unknown): AgentWebAccessPolicy {
+  const row = object(value);
+  if (typeof row.globalEnabled !== "boolean" || typeof row.effectiveEnabled !== "boolean") {
+    throw new Error("外部网页访问策略响应无效");
+  }
+  const mode = row.conversationOverride;
+  if (mode !== "inherit" && mode !== "allow" && mode !== "deny") {
+    throw new Error("外部网页访问策略模式无效");
+  }
+  return {
+    globalEnabled: row.globalEnabled,
+    conversationOverride: mode,
+    effectiveEnabled: row.effectiveEnabled,
+  };
+}
 async function call(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   if (!hasPlatformCapabilities()) throw new Error("资源管理需要桌面应用");
   return invoke<unknown>(command, args);
@@ -75,4 +96,15 @@ export const agentResourceManagementGateway = {
   },
   saveMcp: (text: string, expectedText: string) => mutate("agent_save_mcp_configuration", {text, expectedText}),
   credential: (handle: string, secret: string | null) => mutate("agent_set_mcp_credential", {handle, secret}),
+  getWebAccessPolicy: async (conversationId?: string | null): Promise<AgentWebAccessPolicy> =>
+    decodeWebAccessPolicy(await call("agent_get_web_access_policy", {conversationId: conversationId ?? null})),
+  setGlobalWebAccess: async (enabled: boolean): Promise<AgentWebAccessPolicy> =>
+    decodeWebAccessPolicy(await call("agent_set_global_web_access", {enabled})),
+  setConversationWebAccess: async (conversationId: string, mode: ConversationWebAccessMode): Promise<AgentWebAccessPolicy> =>
+    decodeWebAccessPolicy(await call("agent_set_conversation_web_access", {conversationId, mode})),
+};
+export const agentWebAccessGateway = {
+  getPolicy: agentResourceManagementGateway.getWebAccessPolicy,
+  setGlobal: agentResourceManagementGateway.setGlobalWebAccess,
+  setConversation: agentResourceManagementGateway.setConversationWebAccess,
 };

@@ -1,4 +1,6 @@
 /** @vitest-environment happy-dom */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -81,4 +83,20 @@ it("collapses overflowing messages, expands search targets, and allows collapsin
     expect(button.isConnected).toBe(true);
     expect(button.getAttribute("aria-expanded")).toBe("false");
   } finally {height.mockRestore(); style.mockRestore(); bounds.mockRestore();}
+});
+
+it("gives inline reference chips a definite max-width so fit-content user bubbles do not leave trailing whitespace", async () => {
+  const longNote: AgentReferenceInput = {
+    type: "mention",
+    name: "笔记 · 专利分析与专利池布局策略调研报告",
+    target: { kind: "file", sourceId: "notes", resourceId: "note-1", revision: "v1" },
+  };
+  await act(async () => root.render(<AgentUserMessage message={message(longNote)} />));
+  const chip = host.querySelector<HTMLButtonElement>(".agent-user-message-text .agent-message-reference");
+  expect(chip).not.toBeNull();
+  expect(chip?.querySelector(".inline-reference-label")?.textContent).toBe(longNote.name);
+  const userMessageCss = readFileSync(resolve(import.meta.dirname, "AgentUserMessage.css"), "utf8");
+  const rule = userMessageCss.match(/\.agent-user-message-text\s+\.agent-message-reference\s*\{([^}]+)\}/)?.[1] ?? "";
+  expect(rule).toMatch(/max-width:\s*128px\s*;/);
+  expect(rule).not.toContain("%");
 });

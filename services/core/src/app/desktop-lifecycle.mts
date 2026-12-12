@@ -49,20 +49,52 @@ function recoveryClosed(cause: DataError): boolean {
   // quit gate once both paired handles are closed.
   return recoverableProjectionIo(cause);
 }
-export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners){
+export interface ConfirmAppQuitOptions {
+  readonly stageTimeoutMs?: number;
+}
+
+const DEFAULT_QUIT_STAGE_TIMEOUT_MS = 8_000;
+
+async function runBoundedStage(label: string, action: () => Promise<void>, timeoutMs: number, report: (message: string) => void): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  const work = action();
+  // Prevent unhandled rejection if the underlying promise rejects after timeout.
+  void work.catch(() => undefined);
+  try {
+    await Promise.race([
+      work,
+      new Promise<void>(resolve => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+  if (timedOut) {
+    try {report(`退出清理阶段超时（${label}，已超过 ${timeoutMs}ms），将继续安全关闭数据库。`);} catch {}
+  }
+}
+
+export async function confirmAppQuit(platform:QuitPlatform,owners:QuitOwners,options?:ConfirmAppQuitOptions){
+  const stageTimeoutMs = options?.stageTimeoutMs ?? DEFAULT_QUIT_STAGE_TIMEOUT_MS;
   let recoverableFailure = false;
-  const tolerateProjectionIo = async (action: () => Promise<void>, failure: (cause: unknown) => unknown): Promise<void> => {
-    try {await action();}
+  const tolerateProjectionIo = async (label: string, action: () => Promise<void>, failure: (cause: unknown) => unknown): Promise<void> => {
+    try {await runBoundedStage(label, action, stageTimeoutMs, message => platform.report(message));}
     catch (cause) {if (recoverableProjectionIo(cause)) {recoverableFailure = true; return;} throw failure(cause);}
   };
-  await tolerateProjectionIo(() => owners.sessions.shutdown(), () => 'Agent 会话尚未完成保存，请稍后重试退出。');
+  await tolerateProjectionIo('sessions.shutdown', () => owners.sessions.shutdown(), () => 'Agent 会话尚未完成保存，请稍后重试退出。');
   // Plugin operations hold the connection; they settle before it closes.
-  if (owners.pluginData !== undefined) await tolerateProjectionIo(() => owners.pluginData!.shutdown(), cause => String(cause));
-  await tolerateProjectionIo(() => owners.browserConnector.shutdown(), cause => cause);
-  if (platform.prepareDatabaseShutdown !== undefined) await tolerateProjectionIo(() => platform.prepareDatabaseShutdown!(), cause => cause);
+  if (owners.pluginData !== undefined) await tolerateProjectionIo('pluginData.shutdown', () => owners.pluginData!.shutdown(), cause => String(cause));
+  await tolerateProjectionIo('browserConnector.shutdown', () => owners.browserConnector.shutdown(), cause => cause);
+  if (platform.prepareDatabaseShutdown !== undefined) await tolerateProjectionIo('prepareDatabaseShutdown', () => platform.prepareDatabaseShutdown!(), cause => cause);
   // Core owns the shared serializable CPU producer. Join it before releasing
   // the database owner so a started hash/parse task cannot outlive the app.
-  await closeCpuWorkers();
+  await runBoundedStage('closeCpuWorkers', () => closeCpuWorkers(), stageTimeoutMs, message => platform.report(message));
   const database=owners.store.sharedAgentConnection(),task=new OwnedTask(async()=>{try{await database.close();return{Ok:undefined} as const;}catch(cause){if(cause instanceof DataError||cause instanceof StorageError)return{Err:cause} as const;throw cause;}});let result;try{result=await task.take();}catch(cause){throw`DATA_SHUTDOWN_WORKER: ${cause}`;}if('Err'in result){
     // Database.close() closes the known SQL/log pair even when the coordinator
     // was already fenced for recovery. No database work remains admissible, so

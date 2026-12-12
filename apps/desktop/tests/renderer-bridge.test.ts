@@ -10,7 +10,7 @@ afterEach(() => {bridge?.dispose(); bridge = undefined; vi.clearAllMocks();});
 function fixture() {
   const frame = {origin: 'ra-workbench://app'};
   const contents = {mainFrame: frame, on: vi.fn(), removeListener: vi.fn(), send: vi.fn(), setZoomFactor: vi.fn()};
-  const window = {webContents: contents, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), removeListener: vi.fn(), hide: vi.fn(), isVisible: () => true, setWindowButtonPosition: vi.fn()};
+  const window = {webContents: contents, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), removeListener: vi.fn(), hide: vi.fn(), show: vi.fn(), focus: vi.fn(), isVisible: () => true, setWindowButtonPosition: vi.fn()};
   const core = {openWebview: vi.fn(async () => 'scope'), closeWebview: vi.fn(), invoke: vi.fn(async (_scope: string, command: string, _bytes: Uint8Array) => ({requestId: 'request', command, ok: true as const, result: {kind: 'json' as const, bytes: new TextEncoder().encode('{"revision":9007199254740993}')}}))};
   const owner = new ElectronRendererBridge(window as unknown as BrowserWindow, core); bridge = owner;
   const event = {sender: contents, senderFrame: frame} as unknown as IpcMainInvokeEvent;
@@ -94,4 +94,17 @@ it('navigation invalidates a pending readiness wait and the next document can su
   const old = expect(owner.whenSubscribed('app-quit-request')).rejects.toThrow('DESKTOP_FRAME_REPLACED');
   navigate(); await old;
   const current = owner.whenSubscribed('app-quit-request'); handler('desktop:listen')(event, 'app-quit-request'); await current;
+});
+it('tracks active event subscriptions and reveals window via desktop:window-show', () => {
+  const {owner, handler, event, unlisten} = fixture();
+  expect(owner.hasSubscription('app-quit-request')).toBe(false);
+  const token = handler('desktop:listen')(event, 'app-quit-request');
+  expect(owner.hasSubscription('app-quit-request')).toBe(true);
+  unlisten(token);
+  expect(owner.hasSubscription('app-quit-request')).toBe(false);
+
+  const window = (bridge as unknown as {window: {show: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn>}}).window;
+  expect(handler('desktop:window-show')(event)).toEqual({ok: true, value: undefined});
+  expect(window.show).toHaveBeenCalledOnce();
+  expect(window.focus).toHaveBeenCalledOnce();
 });

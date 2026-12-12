@@ -133,4 +133,17 @@ describe("retained editor background ownership", () => {
     const input = document.createElement("input"); retained.append(input);
     expect(down(input)).toBe(false);
   });
+  it("starts marquee selection when hosted inside a floating dialog while ignoring nested dialogs", () => {
+    const floatingWindow = document.createElement("section");
+    floatingWindow.setAttribute("role", "dialog");
+    document.body.append(floatingWindow);
+    floatingWindow.append(pane);
+    expect(down(editor, 120)).toBe(true);
+    expect(down(pane, 40)).toBe(true);
+    expect(down(pane, 400, 850)).toBe(true);
+    const childDialog = document.createElement("div");
+    childDialog.setAttribute("role", "dialog");
+    retained.append(childDialog);
+    expect(down(childDialog, 40)).toBe(false);
+  });
 });

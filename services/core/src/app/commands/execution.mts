@@ -93,6 +93,7 @@ import * as source166 from "../../agent/linked-note-recovery.mts";
 import * as source167 from "../../agent/note-start.mts";
 import * as source168 from "../../agent/compaction-commands/preparation.mts";
 import * as source169 from "../../agent/context-usage-commands.mts";
+import * as source170 from "../../agent/web-access-policy.mts";
 export const commandExecutors = {
   "list_runtime_plugin_packages": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_runtime_plugin_packages", payload); return source0.listRuntimePluginPackages(context.application.state("RuntimePluginCatalog"));},
   "list_managed_plugins": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_managed_plugins", payload); return source1.listManagedPlugins(context.application.state("RuntimePluginCatalog"));},
@@ -373,6 +374,9 @@ export const commandExecutors = {
   "agent_restore_workspace_compaction": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_restore_workspace_compaction", payload); return source168.agentRestoreWorkspaceCompaction(context.application.state("WorkspaceSubmissionService"), context.application.state("AgentModelResolver"), args.request);},
   "agent_read_context_usage": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_context_usage", payload); return source169.agentReadContextUsage(context.application.state("AgentSessionService"), args.request);},
   "agent_spawn_note_child": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_spawn_note_child", payload); return source115.agentSpawnNoteChild(context.application.state("AppStore"), context.application.state("SqliteConversationCatalog"), context.application.state("AgentModelResolver"), context.application.state("AgentSessionService"), args.request);},
+  "agent_get_web_access_policy": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_get_web_access_policy", payload); return source170.agentGetWebAccessPolicy(context.application.state("AppStore"), args.conversationId);},
+  "agent_set_global_web_access": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_set_global_web_access", payload); return source170.agentSetGlobalWebAccess(context.application.state("AppStore"), args.enabled);},
+  "agent_set_conversation_web_access": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_set_conversation_web_access", payload); return source170.agentSetConversationWebAccess(context.application.state("AppStore"), args.conversationId, args.mode);},
   "save_note_document": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("save_note_document", payload); return source144.saveNoteDocument(context.application.state("AppStore"), args.request);},
   "resolve_note_conflict": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("resolve_note_conflict", payload); return source144.resolveNoteConflict(context.application.state("AppStore"), args.request);},
   "load_note_revision": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("load_note_revision", payload); return source144.loadNoteRevision(context.application.state("AppStore"), args.pageId, args.revisionId);},

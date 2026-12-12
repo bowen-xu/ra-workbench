@@ -256,3 +256,12 @@ it("does not close for IME cancellation, handled Escape or background shortcuts"
   });
   expect(state.prepare).not.toHaveBeenCalled(); expect(document.querySelector("textarea")).toBe(editor);
 });
+
+it("reserves enough handle gutter in embedded floating note panels for BlockNote side menu controls", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { resolve } = await import("node:path");
+  const css = readFileSync(resolve(import.meta.dirname, "../../core/features/notes/reading-notes/ReadingNoteFloatingPanel.css"), "utf8");
+  const match = css.match(/\.notes-workspace\.embedded\s*\{[^}]*--note-handle-gutter:\s*(\d+)px/);
+  expect(match).not.toBeNull();
+  expect(Number(match![1])).toBeGreaterThanOrEqual(52);
+});

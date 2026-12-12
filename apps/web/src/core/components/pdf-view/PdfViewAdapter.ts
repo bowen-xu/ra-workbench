@@ -7,6 +7,7 @@ import { ReaderPdfLinkService } from "./ReaderPdfLinkService";
 import { pdfViewerZoomOrigin, setPdfViewerScale } from "./pdfViewerScale";
 export { PDF_VIEW_SECURITY_POLICY } from "./pdfViewTypes";
 import { PDF_VIEW_SECURITY_POLICY } from "./pdfViewTypes";
+import { pdfJsDocumentResourceOptions } from "./pdfJsResources";
 import { clientRectForPageRect, pdfPagePoint, pdfReadingPoint, loadPdfPageBox, normalizedPdfRect } from "./pdfCoordinates";
 import { applyPdfLocation, clampPageIndex, pdfViewState, type PageChangingEvent, type ScaleChangingEvent, type TextLayerRenderedEvent, type ViewAreaEvent, type FindMatchesEvent, type PdfRenderingQueueRuntime, type PdfViewerRuntime, type PendingSecondNavigation } from "./pdfViewerRuntime";
 import { cleanupPdfDocument, extractPdfPageTexts, loadPdfNavigationMetadata, renderPdfPageRegion, renderPdfThumbnail, type PdfPageText } from "./pdfDocumentRendering";
@@ -83,7 +84,11 @@ export class PdfViewAdapter {
   async open(input: PdfViewOpenInput): Promise<void> {
     const request = ++this.#request;
     void this.#pendingTask?.destroy();
-    const task = getDocument({ data: input.bytes.slice(), enableXfa: PDF_VIEW_SECURITY_POLICY.enableXfa });
+    const task = getDocument({
+      data: input.bytes.slice(),
+      enableXfa: PDF_VIEW_SECURITY_POLICY.enableXfa,
+      ...pdfJsDocumentResourceOptions(),
+    });
     this.#pendingTask = task;
     input.callbacks.onStatus("正在载入 PDF…");
     try {

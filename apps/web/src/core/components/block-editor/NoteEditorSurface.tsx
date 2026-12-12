@@ -18,6 +18,7 @@ import {PlainTextPaste} from "./PlainTextPaste";
 import {noteToggleEditing} from "./noteToggleEditing";
 import { insertNoteEmbed, noteSurfaceSlashItems, type NoteEmbedEditor, type NoteEmbedInsertion } from "./noteEmbedCommands";
 import { EmbedPickerDialog } from "./EmbedPickerDialog";
+import { BlockEditorSearchBar } from "./BlockEditorSearchBar";
 
 interface Props<Block extends BlockTreeNode> extends Omit<BlockEditorProps<Block>, "defaultSlashMenu" | "editor"> {
   readonly editor: BlockEditorInstance<Block> & NoteEditingSource;
@@ -53,6 +54,7 @@ export function NoteEditorSurface<Block extends BlockTreeNode>({ additionalSlash
     onClickCapture={event => {if (!openSource(event)) onClickCapture?.(event);}}
     onAuxClickCapture={event => {if (!openSource(event)) onAuxClickCapture?.(event);}}>
     {children}
+    <BlockEditorSearchBar editor={props.editor} readOnly={props.readOnly} />
     <BlockSourceNavigationController editor={props.editor} navigation={sourceNavigation}/>
     <TableMediaControls editor={props.editor as unknown as TableMediaEditor} />
     <CaptionBlockLayout editor={props.editor}/>

@@ -2,10 +2,12 @@ import {app, BrowserWindow, ipcMain, net, protocol, safeStorage, utilityProcess}
 import {readFile, writeFile} from 'node:fs/promises';
 import nodeModule from 'node:module';
 import path from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
 import {CoreProcess} from './core-process.js';
 import type {DesktopProbe} from '../shared/desktop-protocol.js';
 import {desktopEnvironment, isProductionDistribution} from './desktop-environment.js';
+import {configureDesktopSessionPermissions} from './desktop-permissions.js';
+import {serveDesktopRendererAsset} from './desktop-renderer-assets.js';
 
 const applicationRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 const rendererRoot = path.join(applicationRoot, 'renderer');
@@ -63,15 +65,8 @@ function authorize(event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent,
 
 async function start(): Promise<void> {
   await app.whenReady();
-  protocol.handle('ra-workbench', request => {
-    const url = new URL(request.url);
-    const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
-    const resolved = path.resolve(rendererRoot, relative);
-    if (url.hostname !== 'app' || !resolved.startsWith(rendererRoot + path.sep)) {
-      return new Response('DESKTOP_RESOURCE_DENIED', {status: 403});
-    }
-    return net.fetch(pathToFileURL(resolved).href);
-  });
+  protocol.handle('ra-workbench', request =>
+    serveDesktopRendererAsset(rendererRoot, request, fileUrl => net.fetch(fileUrl)));
   core = new CoreProcess(path.join(applicationRoot, 'services/core/src/desktop-probe.js'));
   const backend = core;
   const nativeProbe = verifying ? new Promise<unknown>((resolve, reject) => {
@@ -91,7 +86,7 @@ async function start(): Promise<void> {
       backgroundThrottling: false},
   });
   primaryWindow = window;
-  window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  configureDesktopSessionPermissions(window);
   window.webContents.setWindowOpenHandler(() => ({action: 'deny'}));
   window.webContents.on('will-navigate', event => event.preventDefault());
   let subscriptions = 0;

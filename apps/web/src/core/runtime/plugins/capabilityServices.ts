@@ -25,7 +25,7 @@ const providers = new Map<string, Provider>();
 /** Inventories Core merges instead of choosing one owner. Each provider keeps its own
  * projects; Core routes a project to the provider that lists it. */
 const mergedProviders = new Map<string, {readonly pluginId: string; readonly provider: Provider}[]>();
-const MERGED_CAPABILITIES: ReadonlySet<string> = new Set(["project.sources@1", "note.embeds@1"]);
+const MERGED_CAPABILITIES: ReadonlySet<string> = new Set(["project.sources@1", "note.embeds@1", "note.catalog-sources@1"]);
 const address = (id: string, version: number): string => `${id}@${version}`;
 const live = (provider: Provider): boolean => provider.runtime === getAppRuntime() && provider.available();
 const listeners = new Set<() => void>();
@@ -49,21 +49,57 @@ const publish = (): void => {revision++; for (const listener of [...listeners]) 
  * (e.g. from `activating` to `ready`), so lazy capability consumers re-read. */
 export function notifyCapabilityAvailabilityChanged(): void { publish(); }
 
-/** Binds the finite function members once. A member captured by a consumer
- * rejects after its provider ends, and a later provider never receives it. */
+const MAX_BIND_DEPTH = 4;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function bindServiceMembers(
+  target: object,
+  guard: () => void,
+  depth = 0,
+  seen = new WeakSet<object>(),
+): {readonly bound: Record<string, unknown>; readonly count: number} {
+  if (depth > MAX_BIND_DEPTH || seen.has(target)) return {bound: Object.freeze({}), count: 0};
+  seen.add(target);
+  const entries: [string, unknown][] = [];
+  let count = 0;
+  for (const [name, value] of Object.entries(target)) {
+    if (typeof value === "function") {
+      const method = value as (...args: unknown[]) => unknown;
+      entries.push([name, async (...args: unknown[]) => {
+        guard();
+        return await Reflect.apply(method, target, args);
+      }]);
+      count++;
+    } else if (isPlainObject(value)) {
+      const nested = bindServiceMembers(value, guard, depth + 1, seen);
+      if (nested.count > 0) {
+        entries.push([name, nested.bound]);
+        count += nested.count;
+      }
+    }
+  }
+  return {bound: Object.freeze(Object.fromEntries(entries)), count};
+}
+
+/** Binds the finite function members (including plain nested method namespaces)
+ * once. A member captured by a consumer rejects after its provider ends, and a
+ * later provider never receives it. */
 export function provideCapabilityService({id, version, pluginId, packageKey, service, available}: CapabilityServiceProvision): () => void {
   const key = address(id, version), runtime = getAppRuntime(), merged = MERGED_CAPABILITIES.has(key);
   const occupied = merged
     ? (mergedProviders.get(key) ?? []).filter(entry => entry.provider.runtime === runtime && entry.pluginId === pluginId)
     : [providers.get(key)].filter((provider): provider is Provider => provider !== undefined && provider.runtime === runtime);
   if (occupied.length) throw new CapabilityServiceError("plugin_capability_conflict", id, pluginId, packageKey);
-  const methods = Object.entries(service).filter((entry): entry is [string, (...args: unknown[]) => unknown] => typeof entry[1] === "function");
-  if (methods.length === 0) throw new CapabilityServiceError("plugin_capability_invalid", id, pluginId, packageKey);
   const isCurrent = () => live(provider) && (merged ? mergedProviders.get(key)?.some(entry => entry.provider === provider) : providers.get(key) === provider);
-  const bound = Object.freeze(Object.fromEntries(methods.map(([name, method]) => [name, async (...args: unknown[]) => {
+  const {bound, count} = bindServiceMembers(service, () => {
     if (!isCurrent()) throw new CapabilityServiceError("plugin_capability_ended", id, pluginId, packageKey);
-    return await Reflect.apply(method, service, args);
-  }])));
+  });
+  if (count === 0) throw new CapabilityServiceError("plugin_capability_invalid", id, pluginId, packageKey);
   const provider: Provider = {runtime, service: bound, available};
   if (merged) mergedProviders.set(key, [...(mergedProviders.get(key) ?? []).filter(entry => entry.provider.runtime === runtime), {pluginId, provider}]);
   else providers.set(key, provider);

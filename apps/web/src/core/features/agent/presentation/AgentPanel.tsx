@@ -28,6 +28,7 @@ import { useAgentComposerInput } from "../../../public/agentSubmission/useAgentC
 import type { AgentCommandIntent } from "../../../public/agentSubmission/useAgentCommandPicker";
 import { compactRunningMessage } from "../../../public/agentSubmission/dispatchQueuedAgentCommand";
 import { notify } from "../../../public/feedback";
+import { agentWebAccessGateway, type AgentWebAccessPolicy, type ConversationWebAccessMode } from "../../../public/agent";
 import type { AgentInputDraft, AgentUserInput } from "@research-assistant/core/agent";
 import { getOptionalCapability } from "../../../public/domainCapabilities";
 import { getCapabilityServiceRevision, subscribeCapabilityServices } from "../../../runtime/plugins/capabilityServices";
@@ -59,7 +60,7 @@ function AgentComposerActiveOptions({ goalMode, includeSourceRetrieval, onClearG
   </div>;
 }
 
-export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversationId, independentContext = false, headerControls, showLauncher = true, dismissOnOutsideClick = true, inputDisabled = false, suppressPreparing = false, isSubmitting: sending = false, queuePreparation, hasPendingSubmission = false, submittingText = "正在核对请求……", turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, readMessageData, messageActions, historyActions, historyHeader, searchTarget, historyReady = true, historyError = false, activePath, contextUsage, modelGateway, sourceRetrievalAvailable: controlledSourceRetrievalAvailable, resourceGateways, commandGateway, commandExecution, onQueueCommand, draftResources, resourceScope, disabledReason, isRunning = false, thinkingStartedAtMs, conversationTitle, conversationRename, messages = [], childTasks = [], onOpenChildTask, onReconcileChildTask, onResumeChildTask, onCancel, onCancelSending, cancelSendingPending = false, onSteer, steeringPending = false, onOpenChange, onSubmit, onModelSelectionChange, open: controlledOpen, defaultSize, draft: controlledDraft, onDraftChange, submissionControls, composerAccessory, contextControls, onQueue, queueDraftEditing = false, queueDisabled = false, }: AgentPanelProps): React.JSX.Element {
+export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversationId, conversationPending = false, independentContext = false, headerControls, showLauncher = true, dismissOnOutsideClick = true, inputDisabled = false, suppressPreparing = false, isSubmitting: sending = false, queuePreparation, hasPendingSubmission = false, submittingText = "正在核对请求……", turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, readMessageData, messageActions, historyActions, historyHeader, searchTarget, historyReady = true, historyError = false, activePath, contextUsage, modelGateway, sourceRetrievalAvailable: controlledSourceRetrievalAvailable, resourceGateways, commandGateway, commandExecution, onQueueCommand, draftResources, resourceScope, disabledReason, isRunning = false, thinkingStartedAtMs, conversationTitle, conversationRename, messages = [], childTasks = [], onOpenChildTask, onReconcileChildTask, onResumeChildTask, onCancel, onCancelSending, cancelSendingPending = false, onSteer, steeringPending = false, onOpenChange, onSubmit, onModelSelectionChange, open: controlledOpen, defaultSize, draft: controlledDraft, onDraftChange, submissionControls, composerAccessory, contextControls, onQueue, queueDraftEditing = false, queueDisabled = false, }: AgentPanelProps): React.JSX.Element {
   const isSubmitting = sending || !!queuePreparation || cancelSendingPending;
   const panelId = useId();
   const shortcuts = useShortcutBindings();
@@ -92,6 +93,63 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
   const sourceRetrievalAvailable = controlledSourceRetrievalAvailable ?? Boolean(getOptionalCapability("source.retrieval", 1));
   const [includeSourceRetrieval, setIncludeSourceRetrieval] = useState(false);
   const effectiveSourceRetrieval = sourceRetrievalAvailable && includeSourceRetrieval;
+  const activeConversationId = approvalConversationId ?? resourceScope?.conversationId ?? null;
+  const persistedConversationId = activeConversationId && !conversationPending ? activeConversationId : null;
+  const [webAccessPolicy, setWebAccessPolicy] = useState<AgentWebAccessPolicy>({
+    globalEnabled: true,
+    conversationOverride: "inherit",
+    effectiveEnabled: true,
+  });
+  const [pendingWebAccessOverride, setPendingWebAccessOverride] = useState<ConversationWebAccessMode | null>(null);
+  const previousConversationScope = useRef<string | null>(activeConversationId);
+  useEffect(() => {
+    if (previousConversationScope.current !== activeConversationId) {
+      previousConversationScope.current = activeConversationId;
+      setPendingWebAccessOverride(null);
+    }
+  }, [activeConversationId]);
+  useEffect(() => {
+    let live = true;
+    void agentWebAccessGateway.getPolicy(persistedConversationId).then(policy => {
+      if (live) {
+        setWebAccessPolicy(policy);
+        if (persistedConversationId !== null) {
+          setPendingWebAccessOverride(null);
+        }
+      }
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [persistedConversationId, open]);
+  const effectiveWebAccessOverride: ConversationWebAccessMode = persistedConversationId
+    ? webAccessPolicy.conversationOverride
+    : (pendingWebAccessOverride ?? webAccessPolicy.conversationOverride);
+  const effectiveWebAccessEnabled = effectiveWebAccessOverride === "allow"
+    ? true
+    : effectiveWebAccessOverride === "deny"
+      ? false
+      : webAccessPolicy.globalEnabled;
+  const toggleConversationWebAccess = (): void => {
+    const nextEnabled = !effectiveWebAccessEnabled;
+    const nextMode: ConversationWebAccessMode = nextEnabled === webAccessPolicy.globalEnabled
+      ? "inherit"
+      : (nextEnabled ? "allow" : "deny");
+    if (!persistedConversationId) {
+      setPendingWebAccessOverride(nextMode);
+      return;
+    }
+    const previous = webAccessPolicy;
+    setWebAccessPolicy({
+      globalEnabled: previous.globalEnabled,
+      conversationOverride: nextMode,
+      effectiveEnabled: nextEnabled,
+    });
+    void agentWebAccessGateway.setConversation(persistedConversationId, nextMode).then(policy => {
+      setWebAccessPolicy(policy);
+    }).catch(() => {
+      setWebAccessPolicy(previous);
+      notify.error("更新本对话外部网页访问设置失败，请重试。");
+    });
+  };
   const [speechInputState, setSpeechInputState] = useState<SpeechInputState>("idle");
   const contextScopeWasChosenRef = useRef(false);
   const composerRef = useRef<AgentComposerInputHandle>(null);
@@ -269,6 +327,7 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
       ...(goalMode ? { goalMode: true } : {}),
       ...(effectiveSourceRetrieval ? { includeSourceRetrieval: true } : {}),
       ...(modelSelection === undefined ? {} : { modelSelection }),
+      ...(!persistedConversationId && pendingWebAccessOverride !== null ? { webAccessMode: pendingWebAccessOverride } : {}),
     });
     if (accepted === false)
       sendFocus.current = null;
@@ -480,7 +539,7 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     <AgentComposerAddMenu onReferenceSelect={inputResources.select} {...(resourceScope ? { resourceScope } : {})} {...(resourceGateways ? { resourceGateways } : {})} {...(activePath === undefined ? {} : { activePath })} contextScope={contextScope} disabled={composerDisabled || isSubmitting || disabledReason !== undefined} goalMode={goalMode} sourceRetrievalAvailable={sourceRetrievalAvailable} includeSourceRetrieval={effectiveSourceRetrieval} onContextScopeChange={(nextScope) => {
         contextScopeWasChosenRef.current = true;
         setContextScope(nextScope);
-      }} onGoalModeChange={setGoalMode} onIncludeSourceRetrievalChange={setIncludeSourceRetrieval}/>
+      }} onGoalModeChange={setGoalMode} onIncludeSourceRetrievalChange={setIncludeSourceRetrieval} webAccessEnabled={effectiveWebAccessEnabled} webAccessOverridden={effectiveWebAccessOverride !== "inherit"} onWebAccessToggle={toggleConversationWebAccess}/>
     <AgentComposerActiveOptions goalMode={goalMode} includeSourceRetrieval={effectiveSourceRetrieval} onClearSourceRetrieval={() => setIncludeSourceRetrieval(false)} onClearGoal={() => setGoalMode(false)}/>
     <AgentContextControl {...(visibleContextUsage === undefined ? {} : { usage: visibleContextUsage })}/>
     <div className="agent-composer-tools">

@@ -1,5 +1,13 @@
 import {getAppRuntime} from "../runtime/appRuntime";
-import {getCapabilityProviders, getCapabilityService, type CapabilityProvider} from "../runtime/plugins/capabilityServices";
+import {
+  getCapabilityProviders,
+  getCapabilityService,
+  getCapabilityServiceRevision,
+  subscribeCapabilityServices,
+  type CapabilityProvider,
+} from "../runtime/plugins/capabilityServices";
+
+export {getCapabilityServiceRevision, subscribeCapabilityServices, type CapabilityProvider};
 
 /** Optional cross-domain capabilities. Absence is explicit; querying
  * availability neither initializes an owner nor grants tool authority. */

@@ -1,5 +1,7 @@
 @import "pdfjs-dist/legacy/web/pdf_viewer.css" layer(pdfjs);
 .pdf-view.pdf-viewer-container { --reader-page-gutter-block: 12px; --reader-page-gutter-inline: 18px; position: absolute; inset: 0; overflow: auto; outline: 0; overscroll-behavior: contain; overscroll-behavior-x: none; scrollbar-gutter: stable; }
+.pdf-view.pdf-viewer-container[data-panning="true"],
+.pdf-view.pdf-viewer-container[data-panning="true"] * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
 .pdf-view.pdf-viewer-container .pdfViewer { box-sizing: border-box; width: max-content; min-width: 100%; min-height: 100%; display: flex; flex-direction: column; align-items: safe center; gap: var(--reader-page-gutter-block); padding: var(--reader-page-gutter-block) var(--reader-page-gutter-inline) 30px; }
 /* PDF.js page dimensions describe the content viewport, excluding its border.
    The application-wide border-box reset would shrink the canvas by 18px while
@@ -16,11 +18,13 @@
 
 .pdf-view-stage { position: relative; min-width: 0; min-height: 0; height: 100%; }
 .pdf-view-search { position: relative; }
-.pdf-view-search-popover { width: min(360px, calc(100vw - 32px)); display: flex; flex-wrap: wrap; gap: 5px; padding: 10px; background: white; border: 1px solid #d9e0db; border-radius: 7px; box-shadow: 0 5px 20px #0002; }
-.pdf-preview-toolbar .pdf-view-search-popover > input { flex: 1; width: 160px; min-width: 80px; text-align: left; }
-.pdf-view-search-options { flex-basis: 100%; display: flex; align-items: center; gap: 10px; font-size: 11px; }
-.pdf-view-search-options label { display: flex; align-items: center; gap: 3px; }
-.pdf-preview-toolbar .pdf-view-search-options input { width: 13px; height: 13px; }
+.pdf-view-search-popover {
+  --editor-search-field-width: 240px;
+  width: min(436px, calc(100vw - 32px));
+  container-type: inline-size;
+  container-name: editor-search;
+  outline: none;
+}
 .pdf-zoom-popup { min-width: 110px; padding: 5px; border: 1px solid #dce2dd; border-radius: 6px; background: #fff; box-shadow: 0 5px 18px #24382b25; }
 .pdf-zoom-popup > button { display: flex; width: 100%; height: 30px; padding: 5px 12px; justify-content: start; border: 0; background: transparent; color: #344139; font-size: var(--ui-font-label); }
 .pdf-zoom-popup > button:hover { background: #edf5f0; }
