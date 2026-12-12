@@ -157,7 +157,7 @@ export async function packPreview({root, output, workDirectory, logDirectory}: B
   console.error("[preview] packing developer artifact");
   const result = spawnSync("pnpm", ["--dir", output, "pack", "--pack-destination", workDirectory], {cwd: root, encoding: "utf8"});
   await fs.writeFile(path.join(logDirectory, "pack.log"), (result.stdout ?? "") + (result.stderr ?? ""));
-  if (result.status !== 0) throw new Error(`preview_pack_failed: ${result.stderr ?? result.stdout}`);
+  if (result.status !== 0) throw new Error(`preview_pack_failed: ${(result.stderr || result.stdout || "").trim()}`);
   const archive = (await fs.readdir(workDirectory)).find(file => file.endsWith(".tgz"));
   if (!archive) throw new Error("preview_archive_missing");
   await fs.copyFile(path.join(workDirectory, archive), path.join(output, archive));
@@ -326,8 +326,15 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
       }
       return undefined;
     }}, {name: "public-workbench-preview-bindings", enforce: "pre", resolveId: resolvePublic}],
-    optimizeDeps: {exclude: ["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk",
-      ...Object.keys(own.dependencies ?? {}).filter((name: string) => name.endsWith("-preview"))]},
+    optimizeDeps: {
+      include: [
+        "@research-assistant/workbench-preview > @blocknote/core",
+        "@research-assistant/workbench-preview > @blocknote/react",
+        "@research-assistant/workbench-preview > @blocknote/core > fast-deep-equal",
+      ],
+      exclude: ["@research-assistant/workbench-preview", "@research-assistant/workbench-sdk",
+        ...Object.keys(own.dependencies ?? {}).filter((name: string) => name.endsWith("-preview"))],
+    },
     ssr: {noExternal: [/^@research-assistant\//u]},
     resolve: {dedupe: [...SHARED_WITH_HOST],
       alias: {...dependencyAliases,

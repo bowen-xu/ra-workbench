@@ -16,6 +16,23 @@ export function hostPackageDependencies(frontend: Manifest): Record<string, unkn
     "@types/react": frontend.devDependencies?.["@types/react"], "@types/react-dom": frontend.devDependencies?.["@types/react-dom"]};
 }
 
+/** Replaces pnpm `workspace:` / `link:` specifiers with the installed package's
+ * concrete version so `pnpm pack` can pack the standalone preview host outside
+ * the workspace. */
+export async function resolveHostPackageDependencies(root: string, frontend: Manifest): Promise<Record<string, unknown>> {
+  const dependencies = hostPackageDependencies(frontend);
+  const web = path.join(root, "apps", "web");
+  for (const [name, specifier] of Object.entries(dependencies)) {
+    if (typeof specifier !== "string" || (!specifier.startsWith("workspace:") && !specifier.startsWith("link:"))) continue;
+    const manifestPath = path.join(web, "node_modules", name, "package.json");
+    const installed = await fs.readFile(manifestPath, "utf8").then(JSON.parse, () => undefined) as {readonly version?: unknown} | undefined;
+    if (typeof installed?.version !== "string" || installed.version.length === 0)
+      throw new Error(`preview_host_dependencies_missing: cannot resolve ${name} (${specifier}) from ${manifestPath}`);
+    dependencies[name] = installed.version;
+  }
+  return dependencies;
+}
+
 /** The preview host is published without its third-party packages; plugin
  * previews resolve them through this link. It sits beside the content-addressed
  * packages, so their file inventory and cache stay unchanged, and every package

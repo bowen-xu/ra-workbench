@@ -4,13 +4,13 @@ import {fileURLToPath, pathToFileURL} from "node:url";
 import {createRequire, stripTypeScriptTypes} from "node:module";
 import {withCachedBuild} from "./build-artifacts.mts";
 import {prepareNoteQuery} from "./prepare-note-query.mts";
-import {hostPackageDependencies, linkPreviewHostDependencies} from "./preview-host-dependencies.mts";
+import {linkPreviewHostDependencies, resolveHostPackageDependencies} from "./preview-host-dependencies.mts";
 import {emitPreviewModules, packPreview} from "../preview-host/plugin-preview.mts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(path.join(root, "apps/web/package.json"));
 const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["apps/web/public/dictionary"], inputs: [
-  "apps/web", "packages/ui", "packages/workbench-capabilities", "preview-host", "tests/setup", "apps/desktop/agent-resources", "scripts/build-preview-host.mts", "scripts/prepare-note-query.mts",
+  "apps/web", "packages/ui", "packages/workbench-capabilities", "preview-host", "tests/setup", "apps/desktop/agent-resources", "scripts/build-preview-host.mts", "scripts/preview-host-dependencies.mts", "scripts/prepare-note-query.mts",
   "patches", "tsconfig.preview-host.json", "tsconfig.base.json", "package.json", "pnpm-lock.yaml",
 ]}, async ({workDirectory, logDirectory, output}) => {
   prepareNoteQuery();
@@ -56,7 +56,7 @@ const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["ap
     sdkFacades: sdk.api.facades, modules: surface.modules, patches}, null, 2) + "\n");
   await fs.writeFile(path.join(output, "package.json"), JSON.stringify({name: "@research-assistant/workbench-preview",
     version: metadata.version, private: true, type: "module", files: ["modules", "public", "preview-host.json", "tooling.mjs", "patches", "api-test-client.mjs", "api-test-client.d.mts"], exports,
-    dependencies: hostPackageDependencies(frontend)}, null, 2) + "\n");
+    dependencies: await resolveHostPackageDependencies(root, frontend)}, null, 2) + "\n");
   const archive = await packPreview({root, output, workDirectory, logDirectory});
   return {status: "passed", packageRoot: output, archive, version: metadata.version};
 });

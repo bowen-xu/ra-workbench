@@ -63,16 +63,6 @@ interface OptionalStructuredHbsCapability {
 }
 
 function dispatch(command: string, kind: AppHbsDocumentKind, resourceId: string, value?: unknown): Promise<unknown> {
-  if (getAppRuntime().mode === "browser") {
-    if (kind !== "note") return Promise.reject(new Error("MODEL_PLATFORM_UNAVAILABLE：结构化资源需要桌面应用。"));
-    const storage = getAppStorage();
-    let authority = browserNotes.get(storage);
-    if (!authority) { authority = createBrowserNoteHbsAuthority(); browserNotes.set(storage, authority); }
-    if (command === "hbs_read_document") return authority.read(resourceId);
-    if (command === "hbs_commit_document") return authority.commit(resourceId, value as DocumentCommit<unknown>);
-    if (command === "hbs_read_preservation") return authority.readPreservation(resourceId);
-    return authority.savePreservation(resourceId, value);
-  }
   if (kind === "structured") {
     const provider = getOptionalCapability<OptionalStructuredHbsCapability>("source.structuredResources", 1)?.hbs;
     if (provider !== undefined) {
@@ -85,6 +75,16 @@ function dispatch(command: string, kind: AppHbsDocumentKind, resourceId: string,
     if (getAppRuntime().mode === "desktop") {
       return Promise.reject(hbsDocumentError({code: "MODEL_PLATFORM_UNAVAILABLE", message: "MODEL_PLATFORM_UNAVAILABLE：结构化资源插件未启用。"}));
     }
+  }
+  if (getAppRuntime().mode === "browser") {
+    if (kind !== "note") return Promise.reject(new Error("MODEL_PLATFORM_UNAVAILABLE：结构化资源需要桌面应用。"));
+    const storage = getAppStorage();
+    let authority = browserNotes.get(storage);
+    if (!authority) { authority = createBrowserNoteHbsAuthority(); browserNotes.set(storage, authority); }
+    if (command === "hbs_read_document") return authority.read(resourceId);
+    if (command === "hbs_commit_document") return authority.commit(resourceId, value as DocumentCommit<unknown>);
+    if (command === "hbs_read_preservation") return authority.readPreservation(resourceId);
+    return authority.savePreservation(resourceId, value);
   }
   return invoke(command, {kind, resourceId, ...(command === "hbs_commit_document" ? {request: value}
     : command === "hbs_save_preservation" ? {checkpoint: value} : {})}).catch(reason => {

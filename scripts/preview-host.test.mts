@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {afterEach, test} from "node:test";
 import {fileURLToPath} from "node:url";
 import {createPluginPreviewConfig, emitPreviewModules} from "../preview-host/plugin-preview.mts";
-import {hostPackageDependencies, linkPreviewHostDependencies} from "./preview-host-dependencies.mts";
+import {hostPackageDependencies, linkPreviewHostDependencies, resolveHostPackageDependencies} from "./preview-host-dependencies.mts";
 
 const project = fileURLToPath(new URL("../", import.meta.url));
 const temporary: string[] = [];
@@ -125,6 +125,25 @@ test("names the packages of the web application that the host is published with"
     "@types/react": "19.0.0", "@types/react-dom": "19.0.0", "@types/node": "25.0.0"}};
   assert.deepEqual(hostPackageDependencies(frontend), {react: "19.0.0", sonner: "2.0.0", "@vitejs/plugin-react": "6.0.0",
     "@types/react": "19.0.0", "@types/react-dom": "19.0.0"});
+});
+
+test("resolves workspace and link specifiers to concrete versions for packing", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "preview-host-resolve-"));
+  temporary.push(root);
+  const pkgDir = path.join(root, "apps/web/node_modules/@research-assistant/workbench-capabilities");
+  await fs.mkdir(pkgDir, {recursive: true});
+  await fs.writeFile(path.join(pkgDir, "package.json"), JSON.stringify({name: "@research-assistant/workbench-capabilities", version: "0.8.0"}));
+  const frontend = {
+    dependencies: {react: "19.0.0", "@research-assistant/workbench-capabilities": "workspace:*"},
+    devDependencies: {"@vitejs/plugin-react": "6.0.0", "@types/react": "19.0.0", "@types/react-dom": "19.0.0"},
+  };
+  assert.deepEqual(await resolveHostPackageDependencies(root, frontend), {
+    react: "19.0.0",
+    "@research-assistant/workbench-capabilities": "0.8.0",
+    "@vitejs/plugin-react": "6.0.0",
+    "@types/react": "19.0.0",
+    "@types/react-dom": "19.0.0",
+  });
 });
 
 test("leaves React's CommonJS entries to the dependency optimizer and binds the other exported subpaths", async () => {
