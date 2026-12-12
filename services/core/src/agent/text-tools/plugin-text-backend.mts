@@ -1,17 +1,17 @@
 /** Generic plugin-backed TextBackend for editable text resources declared in `manifest.agent.textResources`. */
-import {createHash} from 'node:crypto';
-import type {AppStore} from '../../storage/index.mts';
-import type {SubmissionRecord} from '@research-assistant/agent-core/submission';
-import {TargetResultSerde, type TextBackend, type TextChange, type TextSnapshot, type TargetResult} from '@research-assistant/agent-core/text-patch/backend';
-import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
-import {decodeJsonValue, encodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {TextResourceProvider} from '../../plugin-data/text-resources.mts';
+import { createHash } from 'node:crypto';
+import type { AppStore } from '../../storage/index.mts';
+import type { SubmissionRecord } from '@research-assistant/agent-core/submission';
+import { TargetResultSerde, type TextBackend, type TextChange, type TextSnapshot, type TargetResult } from '@research-assistant/agent-core/text-patch/backend';
+import { defineSerde } from '@research-assistant/workbench-backend-sdk/serde';
+import { decodeJsonValue, encodeJsonValue, isJsonObject, type JsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
+import type { TextResourceProvider } from '../../plugin-data/text-resources.mts';
 import * as configuration from '../context-session/configuration.mts';
 import * as journal from './journal.mts';
 import * as patchJournal from './patch-journal.mts';
-import {TargetsSerde} from './note/receipt.mts';
-import {field, jsonText, requireObject, errorText} from './json.mts';
-import {TEXT_SQL} from './original-sql.mts';
+import { TargetsSerde } from './note/receipt.mts';
+import { field, jsonText, requireObject, errorText } from './json.mts';
+import { TEXT_SQL } from './original-sql.mts';
 
 interface ResolvedTarget {
   readonly kind: 'object' | 'catalog';
@@ -22,7 +22,10 @@ interface ResolvedTarget {
   readonly sourceUri: string;
 }
 
-function parseVersion(version: string): {expectedRevision: number; expectedDraftRevision: number | null} {
+function parseVersion(version: string): {
+  expectedRevision: number;
+  expectedDraftRevision: number | null;
+} {
   const parts = version.split(':');
   const rev = Number(parts[1] ?? '0');
   const draftId = parts[2] ?? '';
@@ -34,17 +37,14 @@ function parseVersion(version: string): {expectedRevision: number; expectedDraft
 }
 
 export class PluginTextBackend implements TextBackend {
-  constructor(
-    readonly store: AppStore,
-    readonly record: SubmissionRecord,
-    readonly provider: TextResourceProvider,
-  ) {}
-
+  constructor(readonly store: AppStore, readonly record: SubmissionRecord, readonly provider: TextResourceProvider) { }
   private async resolvePath(pathValue: string): Promise<ResolvedTarget> {
     const providers = this.store.textResources();
-    if (providers === null) throw new Error('文本资源插件不可用');
-    const raw = await providers.inspect(this.provider, {action: 'resolve', path: pathValue});
-    if (!isJsonObject(raw as JsonValue)) throw new Error('找不到文件对象');
+    if (providers === null)
+      throw new Error('文本资源插件不可用');
+    const raw = await providers.inspect(this.provider, { action: 'resolve', path: pathValue });
+    if (!isJsonObject(raw as JsonValue))
+      throw new Error('找不到文件对象');
     const obj = raw as Readonly<Record<string, JsonValue>>;
     if ((obj.kind !== 'object' && obj.kind !== 'catalog') || typeof obj.id !== 'string' || typeof obj.sourceUri !== 'string') {
       throw new Error('找不到文件对象');
@@ -58,10 +58,11 @@ export class PluginTextBackend implements TextBackend {
       sourceUri: obj.sourceUri,
     };
   }
-
   async read(pathValue: string, saved: boolean, remember: boolean): Promise<TextSnapshot> {
     const target = await this.resolvePath(pathValue);
-    if (target.kind === 'catalog') throw new Error('catalog directory has no text body; use Add File to create a draft');
+    if (target.kind === 'catalog') {
+      throw new Error('catalog directory has no text body; use Add File to create a draft');
+    }
     const providers = this.store.textResources()!;
     const raw = await providers.inspect(this.provider, {
       action: 'read',
@@ -69,7 +70,8 @@ export class PluginTextBackend implements TextBackend {
       saved,
       conversationId: this.record.conversation_id,
     });
-    if (!isJsonObject(raw as JsonValue)) throw new Error('无法读取文本资源');
+    if (!isJsonObject(raw as JsonValue))
+      throw new Error('无法读取文本资源');
     const obj = raw as Readonly<Record<string, JsonValue>>;
     const snapshot: TextSnapshot = {
       path: pathValue,
@@ -79,11 +81,14 @@ export class PluginTextBackend implements TextBackend {
     };
     if (remember) {
       const db = await this.store.connection();
-      try {await journal.remember(db.raw, this.record, snapshot);} finally {await db.close();}
+      try {
+        await journal.remember(db.raw, this.record, snapshot);
+      } finally {
+        await db.close();
+      }
     }
     return snapshot;
   }
-
   async preflight(changes: readonly TextChange[]): Promise<void> {
     for (const change of changes) {
       const target = await this.resolvePath(change.path);
@@ -91,7 +96,9 @@ export class PluginTextBackend implements TextBackend {
         throw new Error('managed text resources cannot be moved or deleted by text patches');
       }
       if (change.before === null) {
-        if (target.kind !== 'catalog') throw new Error('Add File requires the authorized catalog directory; existing objects use Update File');
+        if (target.kind !== 'catalog') {
+          throw new Error('Add File requires the authorized catalog directory; existing objects use Update File');
+        }
       } else {
         const current = await this.read(change.path, false, false);
         if (change.before.version !== current.version || change.before.text !== current.text) {
@@ -100,12 +107,12 @@ export class PluginTextBackend implements TextBackend {
       }
     }
   }
-
   async query(requestId: string): Promise<TargetResult[] | null> {
     const db = await this.store.connection();
     try {
       const row = await db.raw.get(TEXT_SQL['structured/backend.rs:query'][0], [this.record.conversation_id, requestId]);
-      if (!row) return null;
+      if (!row)
+        return null;
       const value = decodeJsonValue(Buffer.from(String(row.results_json)));
       const results = TargetsSerde.decode(encodeJsonValue(field(value, 'targets') ?? null));
       return results.length === 0 ? null : results;
@@ -115,12 +122,12 @@ export class PluginTextBackend implements TextBackend {
       await db.close();
     }
   }
-
   async commit(requestId: string, changes: TextChange[]): Promise<TargetResult[]> {
     const cloned = structuredClone(changes);
     try {
       const prior = await this.query(requestId);
-      if (prior !== null) return prior;
+      if (prior !== null)
+        return prior;
     } catch (cause) {
       return patchJournal.unknownChanges(cloned, patchJournal.unavailableReceipt(this.record, requestId, errorText(cause)));
     }
@@ -133,13 +140,21 @@ export class PluginTextBackend implements TextBackend {
     const results: TargetResult[] = [];
     for (const change of cloned) {
       let target: ResolvedTarget;
-      try {target = await this.resolvePath(change.path);}
-      catch (cause) {
-        results.push({path: change.path, name: null, status: 'failed', message: errorText(cause), changeId: null, generation: null});
+      try {
+        target = await this.resolvePath(change.path);
+      } catch (cause) {
+        results.push({
+          path: change.path,
+          name: null,
+          status: 'failed',
+          message: errorText(cause),
+          changeId: null,
+          generation: null,
+        });
         break;
       }
       const isCreate = change.before === null;
-      const version = change.before === null ? {expectedRevision: 0, expectedDraftRevision: null} : parseVersion(change.before.version);
+      const version = change.before === null ? { expectedRevision: 0, expectedDraftRevision: null } : parseVersion(change.before.version);
       const opId = `text:${createHash('sha256').update(`${requestId}:${change.path}`).digest('hex')}`;
       let reply: unknown;
       try {
@@ -166,7 +181,14 @@ export class PluginTextBackend implements TextBackend {
         break;
       }
       if (!isJsonObject(reply as JsonValue)) {
-        results.push({path: change.path, name: target.title, status: 'unknown', message: jsonText(patchJournal.unavailableReceipt(this.record, requestId, '插件写入响应格式无效')), changeId: null, generation: null});
+        results.push({
+          path: change.path,
+          name: target.title,
+          status: 'unknown',
+          message: jsonText(patchJournal.unavailableReceipt(this.record, requestId, '插件写入响应格式无效')),
+          changeId: null,
+          generation: null,
+        });
         break;
       }
       const obj = reply as Readonly<Record<string, JsonValue>>;
@@ -174,25 +196,49 @@ export class PluginTextBackend implements TextBackend {
       const resourceId = typeof obj.resourceId === 'string' ? obj.resourceId : target.id;
       const ownerId = typeof obj.ownerId === 'string' ? obj.ownerId : target.ownerId;
       const name = typeof obj.name === 'string' ? obj.name : target.title;
-      const feedback = obj.feedback ?? {status, resourceId, guidance: status === 'applied' ? 'Saved.' : 'Validation failed.'};
+      const feedback = obj.feedback ?? {
+        status,
+        resourceId,
+        guidance: status === 'applied' ? 'Saved.' : 'Validation failed.',
+      };
       const changeId = typeof obj.changeId === 'string' ? obj.changeId : null;
       if (isCreate && status === 'applied') {
         const db = await this.store.connection();
         try {
-          await configuration.addCreatedIn(db.raw, this.record.conversation_id, {kind: 'structuredObject', resourceId, access: 'readWrite'}, this.store.workspaceResourceSource(), observed);
-        } catch {} finally {await db.close();}
+          await configuration.addCreatedIn(db.raw, this.record.conversation_id, {
+            kind: 'structuredObject',
+            resourceId,
+            access: 'readWrite',
+          }, this.store.workspaceResourceSource(), observed);
+        } catch { }
+        finally {
+          await db.close();
+        }
       }
       await this.store.notifyStructuredResourceChanged(resourceId, ownerId);
-      results.push({path: change.path, name, status, message: jsonText(feedback), changeId, generation: null});
-      if (status !== 'applied') break;
+      results.push({
+        path: change.path,
+        name,
+        status,
+        message: jsonText(feedback),
+        changeId,
+        generation: null,
+      });
+      if (status !== 'applied')
+        break;
     }
     const db = await this.store.connection();
     try {
-      await db.raw.run(
-        'insert into agent_text_patch_journal(conversation_id,call_id,patch_hash,results_json,updated_at) values(?1,?2,?3,?4,strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\')) on conflict(conversation_id,call_id) do update set results_json=excluded.results_json,updated_at=excluded.updated_at',
-        [this.record.conversation_id, requestId, createHash('sha256').update(requestId).digest('hex'), jsonText({targets: decodeJsonValue(TargetsSerde.encode(results))})],
-      );
-    } catch {} finally {await db.close();}
+      await db.raw.run('insert into agent_text_patch_journal(conversation_id,call_id,patch_hash,results_json,updated_at) values(?1,?2,?3,?4,strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\')) on conflict(conversation_id,call_id) do update set results_json=excluded.results_json,updated_at=excluded.updated_at', [
+        this.record.conversation_id,
+        requestId,
+        createHash('sha256').update(requestId).digest('hex'),
+        jsonText({ targets: decodeJsonValue(TargetsSerde.encode(results)) }),
+      ]);
+    } catch { }
+    finally {
+      await db.close();
+    }
     return results;
   }
 }
@@ -200,49 +246,78 @@ export class PluginTextBackend implements TextBackend {
 export async function readPluginTextMetadata(store: AppStore, record: SubmissionRecord, pathValue: string, saved: boolean, result: Record<string, JsonValue>): Promise<void> {
   const providers = store.textResources();
   const provider = providers?.matchPath(pathValue) ?? null;
-  if (providers === null || provider === null) return;
+  if (providers === null || provider === null)
+    return;
   let target: unknown;
-  try {target = await providers.inspect(provider, {action: 'resolve', path: pathValue});} catch {return;}
-  if (!isJsonObject(target as JsonValue) || (target as Record<string, JsonValue>).kind !== 'object') return;
+  try {
+    target = await providers.inspect(provider, { action: 'resolve', path: pathValue });
+  } catch {
+    return;
+  }
+  if (!isJsonObject(target as JsonValue) || (target as Record<string, JsonValue>).kind !== 'object') {
+    return;
+  }
   const id = String((target as Record<string, JsonValue>).id);
   let raw: unknown;
-  try {raw = await providers.inspect(provider, {action: 'read', id, saved, conversationId: record.conversation_id});} catch {return;}
-  if (!isJsonObject(raw as JsonValue)) return;
+  try {
+    raw = await providers.inspect(provider, {
+      action: 'read',
+      id,
+      saved,
+      conversationId: record.conversation_id,
+    });
+  } catch {
+    return;
+  }
+  if (!isJsonObject(raw as JsonValue))
+    return;
   const obj = raw as Readonly<Record<string, JsonValue>>;
   if (typeof obj.version === 'string' && result.version !== obj.version) {
     throw new Error('resource changed while reading; read again');
   }
-  if (isJsonObject(obj.metadata)) Object.assign(result, obj.metadata);
+  if (isJsonObject(obj.metadata))
+    Object.assign(result, obj.metadata);
 }
 
 export function validationDeclined(feedback: JsonValue): boolean {
   const errors = field(feedback, 'errors');
   return field(feedback, 'status') === 'invalid' && typeof field(feedback, 'resourceId') === 'string'
     && Array.isArray(errors) && errors.length !== 0
-    && errors.every(issue => ['invalid_json', 'invalid_type', 'invalid_content', 'invalid_manual_content', 'invalid_evidence', 'template_mismatch'].includes(field(issue, 'code') as string));
+    && errors.every(issue => [
+      "invalid_json",
+      "invalid_type",
+      "invalid_content",
+      "invalid_manual_content",
+      "invalid_evidence",
+      "template_mismatch",
+    ].includes(field(issue, 'code') as string));
 }
 
 export function publicFeedback(result: JsonValue): void {
   const targets = field(result, 'targets');
-  if (!Array.isArray(targets)) return;
+  if (!Array.isArray(targets))
+    return;
   for (const target of targets) {
     const message = field(target, 'message');
-    if (typeof message !== 'string') continue;
+    if (typeof message !== 'string')
+      continue;
     try {
       const feedback = decodeJsonValue(Buffer.from(message));
-      if (typeof field(feedback, 'resourceId') !== 'string') continue;
+      if (typeof field(feedback, 'resourceId') !== 'string')
+        continue;
       const value = requireObject(feedback), fields = requireObject(target);
       delete value.savedDiff;
       fields.structuredResource = value;
       fields.message = field(feedback, 'guidance') ?? null;
-    } catch {}
+    } catch { }
   }
 }
+const PlainTargetsSerde = defineSerde<TargetResult[]>({ kind: 'array', item: TargetResultSerde.shape });
 
-const PlainTargetsSerde = defineSerde<TargetResult[]>({kind: 'array', item: TargetResultSerde.shape});
 export function decodeTargets(input: JsonValue): TargetResult[] {
   const value = structuredClone(input);
-  if (!Array.isArray(value)) throw new Error('invalid patch target list');
+  if (!Array.isArray(value))
+    throw new Error('invalid patch target list');
   for (const target of value) {
     const fields = requireObject(target), feedback = fields.structuredResource;
     if (feedback !== undefined) {
@@ -253,5 +328,9 @@ export function decodeTargets(input: JsonValue): TargetResult[] {
       fields.message = jsonText(feedback);
     }
   }
-  try {return PlainTargetsSerde.decode(encodeJsonValue(value));} catch {throw new Error('invalid patch target result');}
+  try {
+    return PlainTargetsSerde.decode(encodeJsonValue(value));
+  } catch {
+    throw new Error('invalid patch target result');
+  }
 }
