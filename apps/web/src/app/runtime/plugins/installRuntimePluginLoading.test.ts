@@ -607,3 +607,26 @@ it("reports loader-level failures once and resolves an event receipt with only t
   expect(state.onError).toHaveBeenCalledExactlyOnceWith(failure);
   expect(links()).toHaveLength(1);
 });
+
+it("dispatches runtime-plugins-loaded after on-demand deferred activation so capability consumers refresh", async () => {
+  const lazy = plugin("lazy_writer", 2);
+  const onDeferredLoaded = vi.fn(async () => undefined);
+  const onError = vi.fn();
+  const received = broadcasts();
+  const installed = installRuntimePluginLoading({
+    loader: {
+      load: vi.fn(async () => result()),
+      loadPlugin: vi.fn(async () => result(lazy)),
+    },
+    onDeferredLoaded,
+    onError,
+  });
+  const pending = installed.activatePlugin("lazy_writer");
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  await pending;
+  expect(onDeferredLoaded).toHaveBeenCalledTimes(1);
+  expect(onError).not.toHaveBeenCalled();
+  expect(broadcastIds(received)).toEqual(["lazy_writer"]);
+  installed.dispose();
+});

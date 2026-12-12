@@ -130,7 +130,7 @@ describe("VS Code-style static contributes.views and lazy activation", () => {
 
       // Both views appear in navigation immediately with static metadata before lazy_canvas loads.
       const navBefore = workbenchNavigationItems({plugins: []}, workbench.views.getSnapshot(), workbench.getDeferredViews());
-      expect(navBefore.map(item => item.id)).toEqual(["home", "canvas", "settings"]);
+      expect(navBefore.map(item => item.id)).toEqual(["home", "canvas", "plugins", "settings"]);
 
       // Settings gateway treats deferred plugins as healthy "standby", not "blocked".
       const gateway = createPluginManagementGateway({

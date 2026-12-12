@@ -479,6 +479,10 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
           if (styles.get(href) === style) styles.delete(href);
           style.dispose();
         }
+        if (runnable.length > 0) {
+          const Event = document.defaultView?.CustomEvent ?? CustomEvent;
+          target.dispatchEvent(new Event(LOADED_EVENT, {detail: summarize(incrementalResult)}));
+        }
         for (const failure of isolatedFailures.values()) options.onError(failure.error);
       } catch (reason) {
         for (const [href, style] of added) {
