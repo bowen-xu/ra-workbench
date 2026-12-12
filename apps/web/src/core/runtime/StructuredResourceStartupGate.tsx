@@ -3,6 +3,21 @@ import type { AppRuntime } from "./appRuntime";
 import { ensureStructuredResourceStartup } from "./structuredResourceStartup";
 import "./StructuredResourceStartupGate.css";
 
+function formatStartupError(reason: unknown): string {
+  if (reason instanceof Error && reason.message.trim().length > 0) return reason.message;
+  if (typeof reason === "string" && reason.trim().length > 0) return reason;
+  if (reason && typeof reason === "object") {
+    const record = reason as Record<string, unknown>;
+    const code = typeof record.code === "string" ? record.code
+      : typeof record.kind === "string" ? record.kind : undefined;
+    const message = typeof record.message === "string" ? record.message : undefined;
+    const requestId = typeof record.requestId === "string" ? record.requestId : undefined;
+    const base = code && message ? `${code}：${message}` : message ?? code;
+    if (base) return requestId ? `${base}（请求 ${requestId}）` : base;
+  }
+  return "旧阅读内容迁移失败，原数据已保留。";
+}
+
 /** Business components do not mount until legacy bodies, templates and grants are durable. */
 export function StructuredResourceStartupGate({runtime, children}: {
   readonly runtime: AppRuntime;
@@ -16,7 +31,7 @@ export function StructuredResourceStartupGate({runtime, children}: {
     void ensureStructuredResourceStartup(runtime).then(() => {
       if (active) setState({ready: true});
     }).catch(reason => {
-      if (active) setState({ready: false, error: reason instanceof Error ? reason.message : "旧阅读内容迁移失败，原数据已保留。"});
+      if (active) setState({ready: false, error: formatStartupError(reason)});
     });
     return () => { active = false; };
   }, [runtime, attempt]);

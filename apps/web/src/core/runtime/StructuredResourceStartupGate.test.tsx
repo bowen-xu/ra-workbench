@@ -55,3 +55,18 @@ it("keeps a corrupt preference intact, blocks all imports and offers a retry aft
     expect(opened).toHaveBeenCalledOnce();
   } finally { await act(async () => root.unmount()); }
 });
+
+it("surfaces structured declared error objects instead of swallowing them with a generic fallback", async () => {
+  const importStartup = vi.fn(async () => {
+    throw {code: "ConversationUnavailable", message: "对话不存在", requestId: "req-42"};
+  });
+  const runtime: AppRuntime = {mode: "preview", storage: storage(), dispose() {},
+    gateways: {getStructuredResourceGateway: {importStartup} as unknown as StructuredResourceGateway}};
+  const host = document.createElement("div"), root = createRoot(host);
+  try {
+    await act(async () => root.render(<StructuredResourceStartupGate runtime={runtime}><div>ready</div></StructuredResourceStartupGate>));
+    const alertText = host.querySelector('[role="alert"]')?.textContent ?? "";
+    expect(alertText).toContain("ConversationUnavailable：对话不存在");
+    expect(alertText).toContain("req-42");
+  } finally { await act(async () => root.unmount()); }
+});

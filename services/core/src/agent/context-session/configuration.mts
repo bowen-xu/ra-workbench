@@ -160,15 +160,38 @@ export async function saveConfiguration(store: AppStore, request: SaveRequest): 
 }
 export async function agentImportLegacyContextConfigurations(store: AppStore, contexts: readonly LegacyContextEntry[]): Promise<LegacyContextImportResult> {
   const entries = structuredClone(contexts);
-  const observations = [];
-  for (const entry of entries) observations.push(await observeConfigurationState(store, entry.state));
+  const existingMask: boolean[] = [];
+  {
+    const probe = await store.connection();
+    try {
+      for (const entry of entries) {
+        if (isNilUuid(entry.conversationId)) {
+          existingMask.push(false);
+          continue;
+        }
+        const row = await probe.raw.get('select exists(select 1 from agent_conversations where id=?1) as present', [entry.conversationId]);
+        existingMask.push(Boolean(row?.present));
+      }
+    } finally {await probe.close();}
+  }
+  const observations: (ConfigurationStateObservation | undefined)[] = [];
+  for (const [index, entry] of entries.entries()) {
+    observations.push(existingMask[index] ? await observeConfigurationState(store, entry.state) : undefined);
+  }
   const guard = await store.connection();
   try {
     const db = guard.raw;
     let importedContextCount = 0n;
     const deferredContextIds: string[] = [];
     for (const [index, entry] of entries.entries()) {
-      const before = await readIn(db, entry.conversationId);
+      if (!existingMask[index]) continue;
+      let before: Configuration | null;
+      try {
+        before = await readIn(db, entry.conversationId);
+      } catch (cause) {
+        if (cause instanceof Error && cause.kind === 'ConversationUnavailable') continue;
+        throw cause;
+      }
       const observed = observations[index];
       if (before !== null) continue;
       try {
