@@ -16,7 +16,7 @@ export type HostOperation =
   | {readonly name: 'install-termination-guard' | 'install-quit-menu' | 'install-updater' | 'window-show' | 'window-focus'}
   | {readonly name: 'application-update-check'; readonly currentVersion: string}
   | {readonly name: 'application-update-download'; readonly token: string}
-  | {readonly name: 'application-update-install'; readonly token: string; readonly bytes: Uint8Array}
+  | {readonly name: 'application-update-install'; readonly token: string; readonly bytes?: Uint8Array}
   | {readonly name: 'application-update-restart'}
   | {readonly name: 'resolve-asset'; readonly path: string; readonly https: boolean}
   | CommandHostOperation;
@@ -52,7 +52,11 @@ export function decodeHostOperation(value: unknown): HostOperation {
     case 'install-termination-guard': case 'install-quit-menu': case 'install-updater': case 'window-show': case 'window-focus': return {name: value.name};
     case 'application-update-check': if (typeof value.currentVersion === 'string') return {name: value.name, currentVersion: value.currentVersion}; break;
     case 'application-update-download': if (typeof value.token === 'string' && value.token.length > 0) return {name: value.name, token: value.token}; break;
-    case 'application-update-install': if (typeof value.token === 'string' && value.token.length > 0 && value.bytes instanceof Uint8Array) return {name: value.name, token: value.token, bytes: value.bytes}; break;
+    case 'application-update-install':
+      if (typeof value.token === 'string' && value.token.length > 0 && (value.bytes === undefined || value.bytes instanceof Uint8Array)) {
+        return value.bytes === undefined ? {name: value.name, token: value.token} : {name: value.name, token: value.token, bytes: value.bytes};
+      }
+      break;
     case 'application-update-restart': return {name: value.name};
     case 'resolve-asset': if (typeof value.path === 'string' && typeof value.https === 'boolean') return {name: value.name, path: value.path, https: value.https};
       break;

@@ -42,7 +42,17 @@ export class UpdateController {
     try {
       if (!await this.prepareInstall()) throw new Error("编辑内容尚未安全保存，请处理后重试安装");
       this.accept(await this.gateway.install());
-    } catch (error) { this.fail(error); }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      const code = error !== null && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : undefined;
+      const causeCode = error !== null && typeof error === "object" && "causeCode" in error && typeof error.causeCode === "string" ? error.causeCode : undefined;
+      if (detail.includes("UPDATE_RESTART_REQUESTED") || code === "UPDATE_RESTART_REQUESTED" || causeCode === "UPDATE_RESTART_REQUESTED") {
+        this.#status = { ...this.#status, phase: "installing", message: "更新已安装，正在重启应用…" };
+        this.emit();
+        return;
+      }
+      this.fail(error);
+    }
     finally { this.#installing = false; }
   }
   activate = async (): Promise<void> => {

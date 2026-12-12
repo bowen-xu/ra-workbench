@@ -22,11 +22,16 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
   private readonly previousMenu = Menu.getApplicationMenu();
   private onWindowClosed: (() => void) | undefined;
   private readonly updaterError = (cause: Error) => this.report(cause.message);
-  private readonly updater = new ElectronUpdaterAdapter();
+  private readonly updater: ElectronUpdaterAdapter;
   constructor(private readonly window: BrowserWindow, private readonly assetRoot: string,
     private readonly receiveEvent: (name: string, bytes: Uint8Array) => void,
-    readonly report: (message: string) => void, private readonly rendererServer?: string) {
+    readonly report: (message: string) => void, private readonly rendererServer?: string,
+    beforeUpdateRelaunch?: () => Promise<void>) {
     if (rendererServer !== undefined) developmentRendererOrigin(rendererServer);
+    this.updater = new ElectronUpdaterAdapter({
+      ...(beforeUpdateRelaunch === undefined ? {} : {beforeRelaunch: beforeUpdateRelaunch}),
+      onDownloadProgress: (token, chunkLength, totalBytes) => this.core?.sendUpdateProgress(token, chunkLength, totalBytes),
+    });
   }
   attach(core: ElectronCoreProcess): void {
     if (this.core !== undefined) throw new Error('CORE_HOST_ALREADY_ATTACHED'); this.core = core;
@@ -107,6 +112,7 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
   dispose(): void {
     if (this.protocolInstalled) {protocol.unhandle('ra-workbench-core'); this.protocolInstalled = false;}
     if (this.updaterInstalled) {autoUpdater.removeListener('error', this.updaterError); this.updaterInstalled = false;}
+    this.updater.dispose();
     if (this.menuInstalled) {Menu.setApplicationMenu(this.previousMenu); this.menuInstalled = false;}
     this.releaseTermination?.(); this.releaseTermination = undefined; this.terminationInstalled = false;
     if (this.onWindowClosed !== undefined) {

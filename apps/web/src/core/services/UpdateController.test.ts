@@ -99,4 +99,18 @@ describe("sidebar updater session", () => {
     await f.controller.activate();
     expect(f.controller.snapshot().phase).toBe("available");
   });
+  it("treats UPDATE_RESTART_REQUESTED during install as a normal relaunch transition rather than an error", async () => {
+    const f = fixture(); await f.controller.connect();
+    vi.mocked(f.gateway.install).mockRejectedValueOnce(
+      Object.assign(new Error("Core command returned an undeclared failure"), {
+        code: "CORE_COMMAND_UNDECLARED_FAILURE",
+        causeCode: "UPDATE_RESTART_REQUESTED",
+      }),
+    );
+    f.publish({phase: "downloaded", version: "0.8.3", readyToInstall: true});
+    await flush();
+    expect(f.controller.snapshot().phase).toBe("installing");
+    expect(f.controller.snapshot().message).toContain("正在重启");
+    expect(f.report).not.toHaveBeenCalled();
+  });
 });

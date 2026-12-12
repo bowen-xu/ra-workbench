@@ -145,6 +145,13 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
       else pending.reject(new Error('CORE_PORT_RESPONSE_INVALID'));
       return;
     }
+    if (value.kind === 'update-progress' && typeof value.token === 'string' && typeof value.chunkLength === 'number'
+      && (value.totalBytes === null || typeof value.totalBytes === 'number')) {
+      if (this.updater instanceof ElectronUpdatePlatform) {
+        this.updater.reportProgress(value.token, value.chunkLength, value.totalBytes);
+      }
+      return;
+    }
     const app = this.application;
     if (value.kind === 'resource' && identifier(value.id) && typeof value.url === 'string' && typeof value.method === 'string') {
       if (this.resourceHandler === undefined) throw new Error('CORE_RESOURCE_HANDLER_MISSING');

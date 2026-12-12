@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import {createHash, randomBytes} from 'node:crypto';
 import {test} from 'node:test';
-import {verifyMinisign} from './minisign-verify.mts';
+import {createBlake2b512, verifyMinisign} from './minisign-verify.mts';
 
 // Public vector from minisign-verify 0.2.5 (MIT). It contains no production key material.
 const publicKey = Buffer.from('untrusted comment: minisign public key\nRWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3\n').toString('base64');
@@ -32,4 +33,25 @@ test('rejects a different public key', () => {
 test('rejects malformed outer envelopes', () => {
   assert.throws(() => verifyMinisign(Buffer.from('test'), 'invalid!', validSignature), /MINISIGN_ENVELOPE_INVALID/u);
   assert.throws(() => verifyMinisign(Buffer.from('test'), publicKey, Buffer.from('invalid!').toString('base64')), /MINISIGN_SIGNATURE_INVALID/u);
+});
+
+test('pure TypeScript streaming BLAKE2b-512 matches OpenSSL across boundary lengths and irregular chunks', () => {
+  for (const length of [0, 1, 3, 63, 64, 127, 128, 129, 255, 256, 257, 1024, 10_000]) {
+    const data = randomBytes(length);
+    const expected = createHash('blake2b512').update(data).digest();
+    const single = createBlake2b512().update(data).digest();
+    assert.deepEqual(single, expected, `single-shot mismatch at length=${length}`);
+
+    const streamed = createBlake2b512();
+    const stepSizes = [1, 7, 13, 64, 128, 131, 257];
+    let offset = 0;
+    let stepIndex = 0;
+    while (offset < data.length) {
+      const size = stepSizes[stepIndex % stepSizes.length]!;
+      streamed.update(data.subarray(offset, Math.min(data.length, offset + size)));
+      offset += size;
+      stepIndex += 1;
+    }
+    assert.deepEqual(streamed.digest(), expected, `streaming mismatch at length=${length}`);
+  }
 });

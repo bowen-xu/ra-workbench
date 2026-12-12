@@ -148,6 +148,9 @@ export class ElectronCoreProcess {
   async requestQuit(): Promise<void> {await this.ready; this.child.postMessage({kind: 'exit-requested'});}
   async reopen(hasVisibleWindows: boolean): Promise<void> {await this.ready; this.child.postMessage({kind: 'reopen', hasVisibleWindows});}
   windowDestroyed(): void {if (!this.joined) this.child.postMessage({kind: 'window-destroyed'});}
+  sendUpdateProgress(token: string, chunkLength: number, totalBytes: number | null): void {
+    if (!this.joined) this.child.postMessage({kind: 'update-progress', token, chunkLength, totalBytes});
+  }
   confirmQuit(): Promise<number> {
     if (this.finalizing !== undefined) return this.finalizing;
     const operation = async () => {

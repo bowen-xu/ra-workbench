@@ -66,17 +66,31 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   let bridge: ElectronRendererBridge | undefined;
   let host: ElectronCoreMainHost | undefined;
   let reloading: Promise<void> | undefined;
+  let relaunching = false;
   const bundledCoreEntry = path.join(applicationRoot, 'services/core/lib/bundle/electron-entry.mjs');
   const coreEntry = existsSync(bundledCoreEntry)
     ? bundledCoreEntry : path.join(applicationRoot, 'services/core/lib/src/app/electron-entry.mjs');
 
   const watchCoreExit = (instance: ElectronCoreProcess): void => {
     void instance.exited.then(code => {
-      if (instance !== core || reloading !== undefined) return;
+      if (instance !== core || reloading !== undefined || relaunching) return;
       bridge?.dispose();
       host?.dispose();
       app.exit(code);
     });
+  };
+
+  const prepareUpdateRelaunch = async (): Promise<void> => {
+    relaunching = true;
+    const activeCore = core;
+    if (activeCore !== undefined) {
+      await Promise.race([
+        activeCore.confirmQuit().catch(() => undefined),
+        new Promise<void>(resolve => setTimeout(resolve, 10_000)),
+      ]);
+    }
+    bridge?.dispose();
+    host?.dispose();
   };
 
   const mountRuntime = (): {readonly host: ElectronCoreMainHost; readonly core: ElectronCoreProcess; readonly bridge: ElectronRendererBridge} => {
@@ -86,6 +100,7 @@ export async function startNativeDesktop(applicationRoot: string, initialization
       (name, bytes) => bridge?.publish(name, bytes),
       message => console.error(message),
       rendererServer,
+      prepareUpdateRelaunch,
     );
     const nextCore = new ElectronCoreProcess(coreEntry, options, nextHost);
     nextHost.attach(nextCore);

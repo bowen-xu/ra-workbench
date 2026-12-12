@@ -83,8 +83,29 @@ export function safeReason(error: OfficialUpdateError): string {
     case 'AuthenticationFailed': return '安装权限认证失败或已取消（AuthenticationFailed）';
     case 'InvalidUpdaterFormat': case 'BinaryNotFoundInArchive': return '更新包不含有效的应用程序（Format/BinaryNotFound）';
     case 'TempDirNotFound': case 'TempDirNotOnSameMountPoint': case 'FailedToDetermineExtractPath': return '无法准备更新暂存目录（TempDir/ExtractPath）';
+    case 'Other': {
+      const detail = sanitizeOtherReason(error.message);
+      if (detail !== null) return detail;
+      break;
+    }
   }
   return '更新器无法完成操作，请核对更新配置与安装权限';
+}
+function sanitizeOtherReason(message: string | undefined): string | null {
+  if (typeof message !== 'string') return null;
+  const trimmed = message.trim();
+  if (trimmed === '') return null;
+  // Strip any URL query string or bearer/token-like fragment before exposing to UI.
+  const redacted = trimmed.replace(/https?:\/\/[^\s)]+/giu, match => {
+    try {
+      const parsed = new URL(match);
+      return `${parsed.origin}${parsed.pathname}`;
+    } catch {
+      return '[url]';
+    }
+  });
+  if (/(?:token|secret|password|authorization)\s*[=:]/iu.test(redacted)) return null;
+  return redacted.length > 240 ? `${redacted.slice(0, 240)}…` : redacted;
 }
 export const applicationUpdateStatus = (state: ApplicationUpdate): UpdateStatus => state.status();
 export const applicationUpdateCheck = (app: ApplicationUpdatePlatform, state: ApplicationUpdate): Promise<UpdateStatus> => state.check(app);
