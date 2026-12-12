@@ -161,7 +161,7 @@ function ChatGptEditor({
   return <section className="api-provider-panel">
     <header className="api-provider-panel-heading">
       <div><div className="api-provider-name"><h3>{provider.displayName}</h3><span>{status === undefined ? "检查中" : status.configured ? "已登录" : "未登录"}</span></div>
-        <small>OpenAI 官方 Codex app-server{versions && ` ${versions.runtimeVersion}`}（仅用于登录与账号状态）· 与端口无关</small></div>
+        <small>内置 ChatGPT OAuth 登录（仅用于登录与账号状态）· 无需 Codex CLI</small></div>
     </header>
     <SettingGroup label="ChatGPT 账号">
       <SettingRow title={status?.email ?? "ChatGPT 账号"} description="凭据保存在本应用独立的数据目录，无需安装 Codex CLI。"><span>{status === undefined ? "检查中" : status.configured ? "已登录" : "未登录"}</span></SettingRow>
@@ -169,8 +169,8 @@ function ChatGptEditor({
       <SettingRow title="模型目录"><span>{models === undefined ? "尚未缓存" : models.length + " 个模型"}</span></SettingRow>
     </SettingGroup>
     {status === undefined
-      ? <p className="api-settings-banner" role="status">正在检查内置运行时与账号状态…</p>
-      : !status.runtimeAvailable && <p className="api-settings-banner">内置 Codex 运行时不可用，请重新安装或更新应用。</p>}
+      ? <p className="api-settings-banner" role="status">正在检查账号状态…</p>
+      : !status.runtimeAvailable && <p className="api-settings-banner">ChatGPT 登录服务暂不可用，请重启应用后重试。</p>}
     <footer className="api-provider-actions">
       {loginId !== undefined
         ? <button disabled={!desktopAvailable} onClick={() => void cancelLogin()} type="button">取消登录</button>

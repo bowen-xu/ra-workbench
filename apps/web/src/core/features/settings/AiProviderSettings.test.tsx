@@ -217,13 +217,13 @@ describe("floating AI API settings", () => {
     const panel = [...document.body.querySelectorAll<HTMLElement>(".api-provider-panel")]
       .find((candidate) => candidate.querySelector("h3")?.textContent === "ChatGPT");
     expect(panel?.textContent).toContain("检查中");
-    expect(panel?.textContent).toContain("正在检查内置运行时与账号状态");
-    expect(panel?.textContent).not.toContain("内置 Codex 运行时不可用");
+    expect(panel?.textContent).toContain("正在检查账号状态");
+    expect(panel?.textContent).not.toContain("ChatGPT 登录服务暂不可用");
     expect(panel?.querySelector<HTMLButtonElement>(".api-provider-actions button")?.disabled).toBe(true);
 
     await act(async () => finish({ runtimeAvailable: true, configured: true, authType: "chatgpt" }));
     expect(panel?.textContent).toContain("已登录");
-    expect(panel?.textContent).not.toContain("正在检查内置运行时与账号状态");
+    expect(panel?.textContent).not.toContain("正在检查账号状态");
   });
 
   it("offers login when the remembered account has no usable managed credential", async () => {

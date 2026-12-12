@@ -13,6 +13,7 @@ import type { ChatGptAccountStatus, ChatGptLoginStart } from './model.mts';
 import { AiError } from './error.mts';
 import { PendingRequest, type Pending } from './codex-app-server/pending-request.mts';
 import { spawnReader, failPending } from './codex-app-server/process-reader.mts';
+import { ChatGptOAuthClient, isAllowedOpenAiAuthUrl, type ChatGptOAuthOptions } from './chatgpt-oauth.mts';
 
 export const REQUEST_TIMEOUT = 30000;
 
@@ -87,6 +88,7 @@ export class CodexAppServerManager implements AsyncDisposable {
   private startLock = new AsyncMutex();
   readonly authLock = new AsyncMutex();
   readonly authEpoch = new WatchValue<string>(randomUUID());
+  readonly oauth: ChatGptOAuthClient;
   readonly process: {
     generation: string;
     child: ChildProcessWithoutNullStreams | null;
@@ -98,7 +100,23 @@ export class CodexAppServerManager implements AsyncDisposable {
     stdin: null,
     initialized: false,
   };
-  constructor(readonly codexPath: string, readonly codexHome: string, readonly workRoot: string, private readonly applicationVersion: string) { }
+  constructor(
+    readonly codexPath: string,
+    readonly codexHome: string,
+    readonly workRoot: string,
+    private readonly applicationVersion: string,
+    oauthOptions?: Omit<ChatGptOAuthOptions, 'codexHome' | 'onAuthChanged'>,
+  ) {
+    this.oauth = new ChatGptOAuthClient({
+      ...oauthOptions,
+      codexHome,
+      onAuthChanged: () => {
+        if (!this.authEpoch.isClosed()) {
+          this.authEpoch.sendReplace(randomUUID());
+        }
+      },
+    });
+  }
   clone() {
     return this;
   }
@@ -182,7 +200,7 @@ export class CodexAppServerManager implements AsyncDisposable {
     return this.requestStarted(method, params, timeout);
   }
   authStatus() {
-    return this.request('getAuthStatus', { includeToken: true, refreshToken: true }, REQUEST_TIMEOUT);
+    return this.oauth.authStatus();
   }
   private async requestStarted(method: string, params: unknown, timeout: number, signal?: AbortSignal): Promise<unknown> {
     signal?.throwIfAborted();
@@ -233,48 +251,25 @@ export class CodexAppServerManager implements AsyncDisposable {
     await new Promise<void>((resolve, reject) => stdin.write(bytes, cause => cause ? reject(new AiError('TemporaryUnavailable')) : resolve()));
   }
   async accountStatus(): Promise<ChatGptAccountStatus> {
-    await this.ensureStarted();
-    let account: AccountProbe;
-    try {
-      account = {
-        ok: true,
-        value: await this.requestStarted('account/read', { refreshToken: false }, REQUEST_TIMEOUT),
-      };
-    } catch (cause) {
-      account = { ok: false, error: cause };
-    }
-    let credential: unknown | null = null;
-    try {
-      credential = await this.requestStarted('getAuthStatus', { includeToken: true, refreshToken: true }, REQUEST_TIMEOUT);
-    } catch { /* Original Option probe: account failure is retained separately. */ }
-    return accountStatusFromProbes(account, credential);
+    return this.oauth.accountStatus();
   }
   async startLogin(): Promise<ChatGptLoginStart> {
     this.authEpoch.sendReplace(randomUUID());
     await using auth = await this.authLock.lock();
     this.authEpoch.sendReplace(randomUUID());
-    const result = await this.request('account/login/start', {
-      type: 'chatgpt',
-      useHostedLoginSuccessPage: true,
-      appBrand: 'chatgpt',
-    }, REQUEST_TIMEOUT);
-    if (typeof result !== 'object' || result === null || !('loginId' in result) || typeof result.loginId !== 'string' || !('authUrl' in result) || typeof result.authUrl !== 'string' || !authUrlAllowed(result.authUrl)) {
-      throw new AiError('Provider', 'invalid_response');
-    }
-    return { loginId: result.loginId, authUrl: result.authUrl };
+    return this.oauth.startLogin();
   }
   async cancelLogin(loginId: string): Promise<void> {
-    if (loginId.trim() === '')
-      return;
-    await this.request('account/login/cancel', { loginId }, REQUEST_TIMEOUT);
+    await this.oauth.cancelLogin(loginId);
   }
   async logout(): Promise<void> {
     this.authEpoch.sendReplace(randomUUID());
     await using auth = await this.authLock.lock();
     this.authEpoch.sendReplace(randomUUID());
-    await this.request('account/logout', {}, REQUEST_TIMEOUT);
+    await this.oauth.logout();
   }
   async stop(): Promise<void> {
+    await this.oauth.stop();
     await using lock = await this.processLock.lock();
     this.process.generation = randomUUID();
     this.authEpoch.sendReplace(randomUUID());
@@ -310,12 +305,7 @@ export function hasManagedCredential(value: any): boolean {
 }
 
 export function authUrlAllowed(value: string): boolean {
-  try {
-    const url = new URL(value), host = url.hostname;
-    return url.protocol === 'https:' && (host === 'openai.com' || host.endsWith('.openai.com') || host === 'chatgpt.com' || host.endsWith('.chatgpt.com')) && url.username === '' && url.password === '';
-  } catch {
-    return false;
-  }
+  return isAllowedOpenAiAuthUrl(value);
 }
 export type AccountProbe = {
   readonly ok: true;

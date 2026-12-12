@@ -9,6 +9,7 @@ export { cancelAiRun, cancelChatgptLogin, deleteAiCredential, fetchLlmProviderMo
 export { EmbeddingAccess, EmbeddingCallError, PreparedEmbedding } from './embedding.mts';
 export { AgentModelResolver } from './agent-configuration.mts';
 export { CodexAppServerManager } from './codex-app-server.mts';
+export { ChatGptOAuthClient } from './chatgpt-oauth.mts';
 export { JsonCredentialStore, ProviderSecret } from './credential.mts';
 export { validateBaseUrl } from './llm-configuration.mts';
 export { CancellationSignal, ProviderError } from './provider/index.mts';
