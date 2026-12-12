@@ -92,62 +92,22 @@ export class ChatTransport extends ModelTransport implements AsyncDisposable {
   }
   async start(request: ModelRequest, signal?: AbortSignal): Promise<ChatHttpStream> {
     checkModelSignal(signal);
-    if (request.model.providerId !== this.config.provider_id) {
-      throw new ModelError('InvalidRequest');
-    }
-    const value = this.encode(request);
-    apply(this.config.request_policy, request, value);
-    let body;
-    try {
-      body = encodeCanonicalJsonValue(value);
-    } catch {
-      throw new ModelError('InvalidRequest');
-    }
-    if (BigInt(body.length) > MAX_REQUEST_BYTES)
-      throw new ModelError('BudgetExceeded');
+    const body = this.encodeRequestBody(request);
     const exchange = new HttpExchange(this.config.timeout);
     const owner = new AbortController();
     const bound = signal === undefined ? owner.signal : AbortSignal.any([signal, owner.signal]);
     let retained = false;
+
     try {
-      let response: Response;
-      try {
-        const operation = exchange.send(new Request(this.endpoint, {
-          method: 'POST',
-          headers: {
-            authorization: this.#authorization,
-            accept: 'text/event-stream',
-            'content-type': 'application/json',
-            'X-Client-Request-Id': request.requestId,
-          },
-          body,
-        }), request => {
-          const init: RequestInit & {
-            dispatcher: Agent;
-          } = { redirect: 'manual', dispatcher: this.client };
-          return fetch(request, init);
-        });
-        try {
-          response = await operation.run(bound);
-        } finally {
-          await operation[Symbol.asyncDispose]();
-        }
-      } catch (error) {
-        if (signal?.aborted)
-          throw new ModelError('Canceled');
-        throw exchange.timedOut ? new ModelError('TimedOut') : transportError.request(error);
-      }
-      if (!response.ok)
-        throw statusError(response.status);
-      const contentType = rustTrim((response.headers.get('content-type') ?? '').split(';')[0] ?? '');
-      if (contentType.toLowerCase() !== 'text/event-stream') {
-        throw new ModelError('InvalidStream');
-      }
-      const length = response.headers.get('content-length');
-      if (length !== null && /^\d+$/u.test(length) && BigInt(length) > MAX_RESPONSE_BYTES) {
-        throw new ModelError('BudgetExceeded');
-      }
-      const stream = new ChatHttpStream(response, exchange, owner, new SseDecoder(MAX_EVENT_BYTES), new ChatDecoder(this.config.provider_id, MAX_TOOL_CALLS, MAX_EVENT_BYTES));
+      const response = await this.sendHttpRequest(exchange, request.requestId, body, bound, signal);
+      validateSseResponse(response);
+      const stream = new ChatHttpStream(
+        response,
+        exchange,
+        owner,
+        new SseDecoder(MAX_EVENT_BYTES),
+        new ChatDecoder(this.config.provider_id, MAX_TOOL_CALLS, MAX_EVENT_BYTES),
+      );
       retained = true;
       return stream;
     } finally {
@@ -157,13 +117,91 @@ export class ChatTransport extends ModelTransport implements AsyncDisposable {
       }
     }
   }
+
+  private encodeRequestBody(request: ModelRequest): Uint8Array<ArrayBuffer> {
+    if (request.model.providerId !== this.config.provider_id) {
+      throw new ModelError('InvalidRequest');
+    }
+    const value = this.encode(request);
+    apply(this.config.request_policy, request, value);
+
+    let body: Uint8Array<ArrayBuffer>;
+    try {
+      body = encodeCanonicalJsonValue(value);
+    } catch {
+      throw new ModelError('InvalidRequest');
+    }
+    if (BigInt(body.length) > MAX_REQUEST_BYTES) {
+      throw new ModelError('BudgetExceeded');
+    }
+    return body;
+  }
+
+  private async sendHttpRequest(
+    exchange: HttpExchange,
+    requestId: string,
+    body: Uint8Array<ArrayBuffer>,
+    boundSignal: AbortSignal,
+    callerSignal?: AbortSignal,
+  ): Promise<Response> {
+    try {
+      const httpRequest = new Request(this.endpoint, {
+        method: 'POST',
+        headers: {
+          authorization: this.#authorization,
+          accept: 'text/event-stream',
+          'content-type': 'application/json',
+          'X-Client-Request-Id': requestId,
+        },
+        body,
+      });
+      const operation = exchange.send(httpRequest, req => {
+        const init: RequestInit & { dispatcher: Agent } = {
+          redirect: 'manual',
+          dispatcher: this.client,
+        };
+        return fetch(req, init);
+      });
+      try {
+        return await operation.run(boundSignal);
+      } finally {
+        await operation[Symbol.asyncDispose]();
+      }
+    } catch (error) {
+      if (callerSignal?.aborted) {
+        throw new ModelError('Canceled');
+      }
+      throw exchange.timedOut ? new ModelError('TimedOut') : transportError.request(error);
+    }
+  }
+
   async [Symbol.asyncDispose]() {
     await this.client.close();
   }
 }
 
+function validateSseResponse(response: Response): void {
+  if (!response.ok) {
+    throw statusError(response.status);
+  }
+  const contentType = rustTrim((response.headers.get('content-type') ?? '').split(';')[0] ?? '');
+  if (contentType.toLowerCase() !== 'text/event-stream') {
+    throw new ModelError('InvalidStream');
+  }
+  const length = response.headers.get('content-length');
+  if (length !== null && /^\d+$/u.test(length) && BigInt(length) > MAX_RESPONSE_BYTES) {
+    throw new ModelError('BudgetExceeded');
+  }
+}
+
 export function statusError(status: number): ModelError {
-  return status === 401 || status === 403 ? new ModelError('HttpAuthentication', status) : status === 429 ? new ModelError('HttpRateLimited', status) : new ModelError('UnexpectedStatus', status);
+  if (status === 401 || status === 403) {
+    return new ModelError('HttpAuthentication', status);
+  }
+  if (status === 429) {
+    return new ModelError('HttpRateLimited', status);
+  }
+  return new ModelError('UnexpectedStatus', status);
 }
 
 export class ChatHttpStream implements ModelStream, AsyncDisposable {

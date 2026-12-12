@@ -85,88 +85,143 @@ function registerAdapter(registry: ExtensionRegistry, tools: McpTools[], server:
   tools.push(adapter);
 }
 
+async function resolveServerCredentials(
+  server: ConfiguredServer,
+  credentials: CredentialResolver,
+): Promise<ReadonlyMap<string, string>> {
+  if (server.credentialHandle === null) {
+    return new Map();
+  }
+  try {
+    return await credentials.resolve(server.credentialHandle);
+  } catch {
+    throw new McpRuntimeError('Authorization');
+  }
+}
+
+async function discoverServerAdapter(
+  server: ConfiguredServer,
+  resolvedCredentials: ReadonlyMap<string, string>,
+  timeoutMs: number,
+  ownedStdioClients: StdioClient[],
+): Promise<McpTools> {
+  if (server.transport.kind === 'stdio') {
+    const spec = server.processSpec();
+    if (!spec) {
+      throw new McpRuntimeError('Process');
+    }
+    const environment = new Map(spec.environment);
+    for (const [key, value] of resolvedCredentials) {
+      if (environment.has(key)) {
+        throw new McpRuntimeError('Authorization');
+      }
+      environment.set(key, value);
+    }
+
+    let client: StdioClient;
+    try {
+      client = StdioClient.spawn({ ...spec, environment });
+      ownedStdioClients.push(client);
+    } catch {
+      throw new McpRuntimeError('Process');
+    }
+
+    try {
+      return await McpTools.discover(server.serverId, server.revision, client, false, timeoutMs);
+    } catch {
+      throw new McpRuntimeError('Discovery');
+    }
+  }
+
+  let client: HttpClient;
+  try {
+    client = new HttpClient(
+      server.transport.url,
+      resolvedCredentials.get('RESEARCH_ASSISTANT_MCP_SECRET') ?? null,
+    );
+  } catch {
+    throw new McpRuntimeError('Process');
+  }
+
+  try {
+    return await McpTools.discoverClient(
+      server.serverId,
+      server.revision,
+      new Client('http', client),
+      false,
+      timeoutMs,
+    );
+  } catch {
+    throw new McpRuntimeError('Discovery');
+  }
+}
+
+function compareServerIdentities(
+  a: readonly [string, string, string],
+  b: readonly [string, string, string],
+): number {
+  for (let index = 0; index < 3; index++) {
+    const compared = Buffer.compare(Buffer.from(a[index]!), Buffer.from(b[index]!));
+    if (compared !== 0) {
+      return compared;
+    }
+  }
+  return 0;
+}
+
 export class McpRuntime extends ToolExecutor implements McpToolProvider {
-  private constructor(private readonly extensionRegistry: ExtensionRegistry, readonly adapters: readonly McpTools[], private readonly serverIdentities: readonly (readonly [string, string, string])[], private readonly lifetime: RuntimeOwnership) {
+  private readonly release: () => Promise<void>;
+
+  private constructor(
+    private readonly extensionRegistry: ExtensionRegistry,
+    readonly adapters: readonly McpTools[],
+    private readonly serverIdentities: readonly (readonly [string, string, string])[],
+    private readonly lifetime: RuntimeOwnership,
+  ) {
     super();
     this.release = lifetime.acquire();
   }
-  private readonly release: () => Promise<void>;
+
   retain(): McpRuntime {
     return new McpRuntime(this.extensionRegistry, this.adapters, this.serverIdentities, this.lifetime);
   }
+
   [Symbol.asyncDispose](): Promise<void> {
     return this.release();
   }
+
   scoped(allowedServers: ReadonlySet<string>) {
     return new ScopedMcpRuntime(this, new Set(allowedServers));
   }
+
   namespaced(allowedServers: ReadonlySet<string>) {
     return new NamespacedMcpRuntime(this, new Set(allowedServers));
   }
+
   static build(servers: readonly ConfiguredServer[], approved: ReadonlySet<string>, timeoutMs: number) {
     return McpRuntime.buildWithCredentials(servers, approved, timeoutMs, new NoCredentials());
   }
-  static async buildWithCredentials(servers: readonly ConfiguredServer[], approved: ReadonlySet<string>, timeoutMs: number, credentials: CredentialResolver) {
+
+  static async buildWithCredentials(
+    servers: readonly ConfiguredServer[],
+    approved: ReadonlySet<string>,
+    timeoutMs: number,
+    credentials: CredentialResolver,
+  ) {
     validateServerIdentities(servers);
     const registry = new ExtensionRegistry();
     const tools: McpTools[] = [];
     const identities: [string, string, string][] = [];
     const clients: StdioClient[] = [];
+
     try {
-      for (const server of servers.filter(server => server.enabled)) {
+      for (const server of servers.filter(item => item.enabled)) {
         identities.push([server.serverId, server.environmentId, server.revision]);
-        let resolved: ReadonlyMap<string, string>;
-        try {
-          resolved = server.credentialHandle === null ? new Map() : await credentials.resolve(server.credentialHandle);
-        } catch {
-          throw new McpRuntimeError('Authorization');
-        }
-        let adapter: McpTools;
-        if (server.transport.kind === 'stdio') {
-          const spec = server.processSpec();
-          if (!spec)
-            throw new McpRuntimeError('Process');
-          const environment = new Map(spec.environment);
-          for (const [key, value] of resolved) {
-            if (environment.has(key))
-              throw new McpRuntimeError('Authorization');
-            environment.set(key, value);
-          }
-          let client: StdioClient;
-          try {
-            client = StdioClient.spawn({ ...spec, environment });
-            clients.push(client);
-          } catch {
-            throw new McpRuntimeError('Process');
-          }
-          try {
-            adapter = await McpTools.discover(server.serverId, server.revision, client, false, timeoutMs);
-          } catch {
-            throw new McpRuntimeError('Discovery');
-          }
-        } else {
-          let client: HttpClient;
-          try {
-            client = new HttpClient(server.transport.url, resolved.get('RESEARCH_ASSISTANT_MCP_SECRET') ?? null);
-          } catch {
-            throw new McpRuntimeError('Process');
-          }
-          try {
-            adapter = await McpTools.discoverClient(server.serverId, server.revision, new Client('http', client), false, timeoutMs);
-          } catch {
-            throw new McpRuntimeError('Discovery');
-          }
-        }
+        const resolved = await resolveServerCredentials(server, credentials);
+        const adapter = await discoverServerAdapter(server, resolved, timeoutMs, clients);
         registerAdapter(registry, tools, server, adapter, approved);
       }
-      identities.sort((a, b) => {
-        for (let index = 0; index < 3; index++) {
-          const compared = Buffer.compare(Buffer.from(a[index]!), Buffer.from(b[index]!));
-          if (compared)
-            return compared;
-        }
-        return 0;
-      });
+      identities.sort(compareServerIdentities);
       return new McpRuntime(registry, tools, identities, new RuntimeOwnership(() => closeClients(clients)));
     } catch (cause) {
       try {

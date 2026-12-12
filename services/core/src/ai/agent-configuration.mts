@@ -286,79 +286,153 @@ export class PreparedAgentModel {
   }
 }
 
-async function prepare(connection: Connection, credentials: JsonCredentialStore, host: AgentHost, selection: AgentModelSelection | null, chatgpt: ChatGptCredentialSource | null): Promise<PreparedAgentModel> {
-  const serviceTier = selection?.serviceTier ?? null;
-  const overrideEffort = selection?.reasoningEffort ?? null;
-  let selected;
+const MIN_TIMEOUT_MS = 1000n;
+const MAX_TIMEOUT_MS = 300_000n;
+
+function validateSelectionOverrides(
+  providerId: string,
+  reasoningEffort: string | null,
+  serviceTier: string | null,
+): void {
+  if (serviceTier !== null && (providerId !== 'openai' || !['fast', 'default'].includes(serviceTier))) {
+    throw new AgentModelPreparationError('Settings');
+  }
+  if (
+    reasoningEffort !== null &&
+    (reasoningEffort.length === 0 ||
+      Buffer.byteLength(reasoningEffort) > 1024 ||
+      rustTrim(reasoningEffort) !== reasoningEffort ||
+      reasoningEffort.includes('\0'))
+  ) {
+    throw new AgentModelPreparationError('Settings');
+  }
+}
+
+async function prepareOpenAiChatGptModel(
+  connection: Connection,
+  chatgpt: ChatGptCredentialSource | null,
+  selected: { readonly providerId: string; readonly modelId: string },
+  reasoningEffort: string | null,
+  serviceTier: string | null,
+): Promise<PreparedAgentModel> {
+  if (!chatgpt) {
+    throw new AgentModelPreparationError('ChatGptTransportUnavailable');
+  }
+
+  let row: SqlRow | undefined;
   try {
-    selected = await resolveModelSelection(connection, route(host), selection ? {
-      providerId: selection.providerId,
-      modelId: selection.modelId,
-      reasoningEffort: selection.reasoningEffort,
-    } : null);
+    row = (await connection.get(
+      "select enabled,timeout_ms,base_url from llm_provider_configs where provider_id='openai'",
+    )) as SqlRow | undefined;
   } catch {
     throw new AgentModelPreparationError('Settings');
   }
-  const reasoningEffort = overrideEffort ?? selected.reasoningEffort;
-  if (serviceTier !== null && (selected.providerId !== 'openai' || !['fast', 'default'].includes(serviceTier))) {
+
+  if (!row || integer(row, 'enabled') === 0n) {
+    throw new AgentModelPreparationError('Disabled');
+  }
+  const timeout = integer(row, 'timeout_ms');
+  if (timeout < MIN_TIMEOUT_MS || timeout > MAX_TIMEOUT_MS || rustTrim(text(row, 'base_url')) !== '') {
     throw new AgentModelPreparationError('Settings');
   }
-  if (reasoningEffort !== null && (reasoningEffort.length === 0 || Buffer.byteLength(reasoningEffort) > 1024 || rustTrim(reasoningEffort) !== reasoningEffort || reasoningEffort.includes('\0'))) {
-    throw new AgentModelPreparationError('Settings');
-  }
-  if (selected.providerId === 'openai') {
-    if (!chatgpt)
-      throw new AgentModelPreparationError('ChatGptTransportUnavailable');
-    let row;
-    try {
-      row = await connection.get("select enabled,timeout_ms,base_url from llm_provider_configs where provider_id='openai'") as SqlRow | undefined;
-    } catch {
-      throw new AgentModelPreparationError('Settings');
-    }
-    if (!row || integer(row, 'enabled') === 0n) {
-      throw new AgentModelPreparationError('Disabled');
-    }
-    const timeout = integer(row, 'timeout_ms');
-    if (timeout < 1000n || timeout > 300000n || rustTrim(text(row, 'base_url')) !== '') {
-      throw new AgentModelPreparationError('Settings');
-    }
-    return new PreparedAgentModel({
-      providerId: selected.providerId,
-      modelId: selected.modelId,
-      revision: null,
-    }, reasoningEffort, serviceTier, '', timeout, { kind: 'ChatGpt', source: chatgpt });
-  }
+
+  return new PreparedAgentModel(
+    { providerId: selected.providerId, modelId: selected.modelId, revision: null },
+    reasoningEffort,
+    serviceTier,
+    '',
+    timeout,
+    { kind: 'ChatGpt', source: chatgpt },
+  );
+}
+
+async function prepareOpenAiCompatibleModel(
+  connection: Connection,
+  credentials: JsonCredentialStore,
+  selected: { readonly providerId: string; readonly modelId: string },
+  reasoningEffort: string | null,
+  serviceTier: string | null,
+): Promise<PreparedAgentModel> {
   let configuration;
   try {
     configuration = await getConfiguration(connection, credentials);
   } catch {
     throw new AgentModelPreparationError('Settings');
   }
+
   const provider = configuration.providers.find(value => value.providerId === selected.providerId);
-  if (!provider)
+  if (!provider) {
     throw new AgentModelPreparationError('Settings');
-  if (!provider.enabled)
+  }
+  if (!provider.enabled) {
     throw new AgentModelPreparationError('Disabled');
-  if (provider.protocol !== 'openai-compatible' || provider.authMode !== 'api-key' || !provider.modelKinds.includes('text')) {
+  }
+  if (
+    provider.protocol !== 'openai-compatible' ||
+    provider.authMode !== 'api-key' ||
+    !provider.modelKinds.includes('text')
+  ) {
     throw new AgentModelPreparationError('UnsupportedProtocol');
   }
+
   try {
     validateBaseUrl(provider.providerId, provider.baseUrl);
   } catch {
     throw new AgentModelPreparationError('Settings');
   }
-  if (provider.timeoutMs < 1000n || provider.timeoutMs > 300000n) {
+  if (provider.timeoutMs < MIN_TIMEOUT_MS || provider.timeoutMs > MAX_TIMEOUT_MS) {
     throw new AgentModelPreparationError('Settings');
   }
+
   let secret;
   try {
     secret = await credentials.resolve(provider.providerId);
   } catch {
     throw new AgentModelPreparationError('Credentials');
   }
-  return new PreparedAgentModel({
-    providerId: provider.providerId,
-    modelId: selected.modelId,
-    revision: null,
-  }, reasoningEffort, serviceTier, provider.baseUrl, provider.timeoutMs, { kind: 'ApiKey', secret });
+
+  return new PreparedAgentModel(
+    { providerId: provider.providerId, modelId: selected.modelId, revision: null },
+    reasoningEffort,
+    serviceTier,
+    provider.baseUrl,
+    provider.timeoutMs,
+    { kind: 'ApiKey', secret },
+  );
+}
+
+async function prepare(
+  connection: Connection,
+  credentials: JsonCredentialStore,
+  host: AgentHost,
+  selection: AgentModelSelection | null,
+  chatgpt: ChatGptCredentialSource | null,
+): Promise<PreparedAgentModel> {
+  const serviceTier = selection?.serviceTier ?? null;
+  const overrideEffort = selection?.reasoningEffort ?? null;
+
+  let selected;
+  try {
+    selected = await resolveModelSelection(
+      connection,
+      route(host),
+      selection
+        ? {
+            providerId: selection.providerId,
+            modelId: selection.modelId,
+            reasoningEffort: selection.reasoningEffort,
+          }
+        : null,
+    );
+  } catch {
+    throw new AgentModelPreparationError('Settings');
+  }
+
+  const reasoningEffort = overrideEffort ?? selected.reasoningEffort;
+  validateSelectionOverrides(selected.providerId, reasoningEffort, serviceTier);
+
+  if (selected.providerId === 'openai') {
+    return prepareOpenAiChatGptModel(connection, chatgpt, selected, reasoningEffort, serviceTier);
+  }
+  return prepareOpenAiCompatibleModel(connection, credentials, selected, reasoningEffort, serviceTier);
 }

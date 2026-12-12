@@ -259,60 +259,52 @@ export class ResponsesTransport extends ModelTransport implements AsyncDisposabl
   startOwned(request: ModelRequest, compaction: boolean, signal?: AbortSignal) {
     return this.startOwnedInner(request, compaction, false, null, signal);
   }
-  async startOwnedInner(request: ModelRequest, compaction: boolean, textCompaction: boolean, inputAccounting: accounting.ContextAccounting | null, signal?: AbortSignal): Promise<ResponsesHttpStream> {
+  async startOwnedInner(
+    request: ModelRequest,
+    compaction: boolean,
+    textCompaction: boolean,
+    inputAccounting: accounting.ContextAccounting | null,
+    signal?: AbortSignal,
+  ): Promise<ResponsesHttpStream> {
     checkModelSignal(signal);
     const body = this.requestBody(request, compaction);
     let lease = await this.acquireChatgptLease();
     const account = lease?.scopeId() ?? this.config.credential_scope_id;
-    if (isNilUuid(account))
+    if (isNilUuid(account)) {
       throw new ModelError('Authentication');
+    }
     this.validateNativeHistoryScope(request, account);
-    if (!Array.isArray(body.input))
+    if (!Array.isArray(body.input)) {
       throw new ModelError('InvalidRequest');
+    }
+
     const normalized = structuredClone(body.input);
     const inputLen = BigInt(normalized.length) - (compaction ? 1n : 0n);
-    if (inputLen < 0n)
+    if (inputLen < 0n) {
       throw new ModelError('InvalidRequest');
+    }
     checkModelSignal(signal);
+
     const captured = captureRequest(request, inputLen, textCompaction, !compaction && !textCompaction);
-    const metadata = await this.prepareBodyInput(body, request, account, normalized, captured);
+    const requestMetadata = await this.prepareBodyInput(body, request, account, normalized, captured);
     checkModelSignal(signal);
+
     if (compaction) {
       compactionInput.budget.trimBody(body, request, inputAccounting);
       compactionInput.normalizeBody(body, this.capabilities().vision);
     } else {
       compactionInput.normalizeRestoredMedia(body, this.capabilities().vision);
     }
-    let bytes;
-    try {
-      bytes = encodeCanonicalJsonValue(body);
-    } catch {
-      throw new ModelError('InvalidRequest');
-    }
-    if (BigInt(bytes.length) > MAX_REQUEST)
-      throw new ModelError('BudgetExceeded');
+
+    const bytes = encodeBoundedResponsesBody(body);
     let retried = false;
     let owned: OwnedHttpResponse | null = null;
+
     try {
       for (;;) {
-        let http;
-        try {
-          http = new Request(this.endpoint, {
-            method: 'POST',
-            headers: {
-              accept: 'text/event-stream',
-              'content-type': 'application/json',
-              'X-Client-Request-Id': request.requestId,
-            },
-            body: bytes,
-          });
-        } catch {
-          throw new ModelError('InvalidRequest');
-        }
-        this.authorize(http, lease);
-        metadata?.applyHeaders(http);
-        this.applyTurnState(http, account);
+        const http = this.buildHttpRequest(request.requestId, bytes, lease, requestMetadata, account);
         owned = await this.executeWithLease(http, lease, this.config.timeout, signal);
+
         if (!retried && this.canRefreshChatgptLease() && [401, 403].includes(owned.response.status)) {
           await owned.close();
           owned = null;
@@ -324,21 +316,62 @@ export class ResponsesTransport extends ModelTransport implements AsyncDisposabl
           retried = true;
           continue;
         }
+
         validateResponse(owned.response, this.kind);
         this.captureTurnState(owned.response, account);
         break;
       }
-      let decoder = compaction ? ResponsesDecoder.forCompaction(this.config.provider_id, MAX_RESPONSE) : ResponsesDecoder.new({ model: structuredClone(request.model), account_scope: account }, MAX_RESPONSE, 128n);
-      const model = owned.response.headers.get('openai-model');
-      if (model !== null && /^[\t\x20-\x7e]*$/u.test(model)) {
-        decoder = decoder.withServerModel(model);
-      }
+
+      const decoder = this.createStreamDecoder(request.model, account, compaction, owned.response);
       const stream = new ResponsesHttpStream(compaction, account, owned, lease, new SseDecoder(MAX_EVENT), decoder);
       owned = null;
       return stream;
     } finally {
       await owned?.close();
     }
+  }
+
+  private buildHttpRequest(
+    requestId: string,
+    body: Uint8Array<ArrayBuffer>,
+    lease: ChatGptLease | null,
+    requestMetadata: ResponsesRequestMetadata | null,
+    account: string,
+  ): Request {
+    let http: Request;
+    try {
+      http = new Request(this.endpoint, {
+        method: 'POST',
+        headers: {
+          accept: 'text/event-stream',
+          'content-type': 'application/json',
+          'X-Client-Request-Id': requestId,
+        },
+        body,
+      });
+    } catch {
+      throw new ModelError('InvalidRequest');
+    }
+    this.authorize(http, lease);
+    requestMetadata?.applyHeaders(http);
+    this.applyTurnState(http, account);
+    return http;
+  }
+
+  private createStreamDecoder(
+    requestedModel: ModelIdentity,
+    account: string,
+    compaction: boolean,
+    response: Response,
+  ): ResponsesDecoder {
+    let decoder = compaction
+      ? ResponsesDecoder.forCompaction(this.config.provider_id, MAX_RESPONSE)
+      : ResponsesDecoder.new({ model: structuredClone(requestedModel), account_scope: account }, MAX_RESPONSE, 128n);
+    const serverModel = response.headers.get('openai-model');
+    if (serverModel !== null && /^[\t\x20-\x7e]*$/u.test(serverModel)) {
+      decoder = decoder.withServerModel(serverModel);
+    }
+    return decoder;
   }
   async execute(request: Request, timeout: bigint, signal?: AbortSignal): Promise<OwnedHttpResponse> {
     const exchange = new HttpExchange(timeout);
@@ -429,6 +462,19 @@ export class ResponsesTransport extends ModelTransport implements AsyncDisposabl
   async [Symbol.asyncDispose]() {
     await this.client.close();
   }
+}
+
+function encodeBoundedResponsesBody(body: Record<string, JsonValue>): Uint8Array<ArrayBuffer> {
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = encodeCanonicalJsonValue(body);
+  } catch {
+    throw new ModelError('InvalidRequest');
+  }
+  if (BigInt(bytes.length) > MAX_REQUEST) {
+    throw new ModelError('BudgetExceeded');
+  }
+  return bytes;
 }
 
 export async function revoked(lease: ChatGptLease | null, signal?: AbortSignal): Promise<void> {

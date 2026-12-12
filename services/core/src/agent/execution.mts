@@ -116,13 +116,16 @@ class NativeIds implements RunIdSource {
   }
 }
 
-class TokioRetryWait implements RetryWait {
+class CancellableRetryWait implements RetryWait {
   constructor(readonly cancellation: AgentCancellation) { }
+
   async wait(delayMs: bigint, external?: AbortSignal): Promise<void> {
+    const signal =
+      external === undefined
+        ? this.cancellation.signalOwner.signal
+        : AbortSignal.any([external, this.cancellation.signalOwner.signal]);
     try {
-      await delay(Number(delayMs), undefined, {
-        signal: external === undefined ? this.cancellation.signalOwner.signal : AbortSignal.any([external, this.cancellation.signalOwner.signal]),
-      });
+      await delay(Number(delayMs), undefined, { signal });
     } catch (cause) {
       if (this.cancellation.isCancelled() || external?.aborted) {
         throw RunError.fromModel(new ModelError('Canceled'));
@@ -272,18 +275,104 @@ export class AgentExecution implements AsyncDisposable {
   startWithSteering(service: AgentSessionService, submissions: SubmissionStore, id: ConversationId, requestId: string, steering: SteeringStore | null): Promise<SubmissionAdmission> {
     return service.startSubmission(submissions, id, requestId, (record, history, signal) => this.run(service, submissions, record, history, signal, steering, null));
   }
-  async run(service: AgentSessionService, submissions: SubmissionStore, record: SubmissionRecord, history: ConversationProjection, signal: AgentCancellation, steering: SteeringStore | null, materializer: ImageMaterializer | null): Promise<void> {
-    await using retainedMcp = this.mcpOwner?.retain() ?? null;
+  async run(
+    service: AgentSessionService,
+    submissions: SubmissionStore,
+    record: SubmissionRecord,
+    history: ConversationProjection,
+    signal: AgentCancellation,
+    steering: SteeringStore | null,
+    materializer: ImageMaterializer | null,
+  ): Promise<void> {
+    await using _retainedMcp = this.mcpOwner?.retain() ?? null;
     const sink = new ServiceTurnSink(service, record.conversation_id, record.request_id, signal.signalOwner.signal);
     const tokenBudget = NativeTokenBudgetTools.new(this, service, record, signal);
+    const registry = await this.buildToolRegistry(record, tokenBudget, sink);
+
+    const canonical: ModelMessage[] = [];
+    const retainedImages: RetainedUserImages = new Map();
+    const prepared = await this.prepareTurnRequest({
+      service,
+      submissions,
+      record,
+      history,
+      signal,
+      materializer,
+      tokenBudget,
+      toolDefinitions: registry.definitions(),
+      canonical,
+      retainedImages,
+      sink,
+    });
+
+    const transport = new BudgetedTransport(this.transport, this.maxInputBytes);
+    const input =
+      steering === null
+        ? null
+        : new SessionTurnInput(
+            service,
+            steering,
+            { conversation_id: record.conversation_id, turn_id: record.turn_id },
+            submissions,
+            new Set(record.input.skillInstructions.map(prompt => prompt.identity)),
+            signal,
+          );
+    const stopRuntime =
+      process.platform === 'darwin' && this.stopHooks !== null
+        ? new NativeStopRuntime(
+            this.stopHooks.handlers,
+            service,
+            this.stopHooks.audit,
+            record,
+            signal,
+            'default',
+            this.stopHooks.target,
+          )
+        : null;
+    const sampling = new NativeSamplingContext(
+      this,
+      service,
+      submissions,
+      record,
+      signal,
+      canonical,
+      retainedImages,
+      tokenBudget,
+      stopRuntime,
+    );
+    const runner = new TurnRunner({
+      transport,
+      tools: registry,
+      sink,
+      ids: new NativeIds(),
+      limits: this.limits,
+    });
+    await runCancellableTurnWithSamplingContext(
+      runner,
+      record.turn_id,
+      prepared,
+      signal.clone(),
+      input,
+      new CancellableRetryWait(signal.clone()),
+      sampling,
+    );
+  }
+
+  private async buildToolRegistry(
+    record: SubmissionRecord,
+    tokenBudget: NativeTokenBudgetTools | null,
+    sink: ServiceTurnSink,
+  ): Promise<ToolRegistry> {
     const budgetTools = new TokenBudgetTools(tokenBudget);
     const sourceTools = new SubmissionTools(record);
-    let registry;
+    const sourceDefinitions = record.input.context.some(source => resource(source) !== null)
+      ? []
+      : definitions(record);
     try {
-      registry = ToolRegistry.fromRegistrations([
+      return ToolRegistry.fromRegistrations([
         this.hostTools.borrowed(),
         budgetTools.registration(),
-        ToolRegistration.new(record.input.context.some(source => resource(source) !== null) ? [] : definitions(record), sourceTools),
+        ToolRegistration.new(sourceDefinitions, sourceTools),
       ]);
     } catch {
       await sink.emit({
@@ -293,12 +382,26 @@ export class AgentExecution implements AsyncDisposable {
       });
       throw RunError.fromModel(new ModelError('InvalidRequest'));
     }
-    const canonical: ModelMessage[] = [];
-    const retainedImages: RetainedUserImages = new Map();
-    let prepared;
+  }
+
+  private async prepareTurnRequest(params: {
+    readonly service: AgentSessionService;
+    readonly submissions: SubmissionStore;
+    readonly record: SubmissionRecord;
+    readonly history: ConversationProjection;
+    readonly signal: AgentCancellation;
+    readonly materializer: ImageMaterializer | null;
+    readonly tokenBudget: NativeTokenBudgetTools | null;
+    readonly toolDefinitions: readonly ToolDefinition[];
+    readonly canonical: ModelMessage[];
+    readonly retainedImages: RetainedUserImages;
+    readonly sink: ServiceTurnSink;
+  }): Promise<ModelRequest> {
+    const { service, submissions, record, history, signal, materializer, tokenBudget, toolDefinitions, canonical, retainedImages, sink } = params;
     try {
-      if (signal.isCancelled())
+      if (signal.isCancelled()) {
         throw RunError.fromModel(new ModelError('Canceled'));
+      }
       if (tokenBudget !== null) {
         try {
           await service.prepareTokenBudgetWindow(record.conversation_id, record.turn_id);
@@ -309,58 +412,56 @@ export class AgentExecution implements AsyncDisposable {
           throw new RunError('EventSink');
         }
       }
-      prepared = await this.request(service, submissions, record, history, {
+      return await this.request(service, submissions, record, history, {
         compactOnly: false,
         signal,
         materializer,
-        toolDefinitions: registry.definitions(),
+        toolDefinitions,
         canonicalOut: canonical,
         retainedImagesOut: retainedImages,
       });
     } catch (cause) {
-      const error = cause as RunError;
-      if (error.isEventSink())
-        throw error;
-      const canceled = error.modelError?.code === 'Canceled';
-      const terminal = signal.isCancelled() ? sink.withoutSignal() : sink;
-      const attemptId = randomUUID();
-      await terminal.emit({
-        type: 'phaseChanged',
-        turnId: record.turn_id,
-        phase: 'runningModel',
-      });
-      await terminal.emit({
-        type: 'modelRequestStarted',
-        turnId: record.turn_id,
-        attemptId,
-        model: record.input.model,
-      });
-      await terminal.emit({
-        type: 'modelRequestFailed',
-        turnId: record.turn_id,
-        attemptId,
-        error: error.message,
-        retryable: false,
-        category: error.failureCategory(),
-      });
-      await terminal.emit({
-        type: 'turnFinished',
-        turnId: record.turn_id,
-        outcome: canceled ? 'canceled' : 'failed',
-      });
-      throw error;
+      await this.emitPreparationFailure(record, signal, sink, cause as RunError);
+      throw cause;
     }
-    const transport = new BudgetedTransport(this.transport, this.maxInputBytes);
-    const input = steering === null ? null : new SessionTurnInput(service, steering, { conversation_id: record.conversation_id, turn_id: record.turn_id }, submissions, new Set(record.input.skillInstructions.map(prompt => prompt.identity)), signal);
-    const stopRuntime = process.platform === 'darwin' && this.stopHooks !== null ? new NativeStopRuntime(this.stopHooks.handlers, service, this.stopHooks.audit, record, signal, 'default', this.stopHooks.target) : null;
-    const sampling = new NativeSamplingContext(this, service, submissions, record, signal, canonical, retainedImages, tokenBudget, stopRuntime);
-    await runCancellableTurnWithSamplingContext(new TurnRunner({
-      transport,
-      tools: registry,
-      sink,
-      ids: new NativeIds(),
-      limits: this.limits,
-    }), record.turn_id, prepared, signal.clone(), input, new TokioRetryWait(signal.clone()), sampling);
+  }
+
+  private async emitPreparationFailure(
+    record: SubmissionRecord,
+    signal: AgentCancellation,
+    sink: ServiceTurnSink,
+    error: RunError,
+  ): Promise<void> {
+    if (error.isEventSink()) {
+      return;
+    }
+    const canceledTurn = error.modelError?.code === 'Canceled';
+    const terminal = signal.isCancelled() ? sink.withoutSignal() : sink;
+    const attemptId = randomUUID();
+    await terminal.emit({
+      type: 'phaseChanged',
+      turnId: record.turn_id,
+      phase: 'runningModel',
+    });
+    await terminal.emit({
+      type: 'modelRequestStarted',
+      turnId: record.turn_id,
+      attemptId,
+      model: record.input.model,
+    });
+    await terminal.emit({
+      type: 'modelRequestFailed',
+      turnId: record.turn_id,
+      attemptId,
+      error: error.message,
+      retryable: false,
+      category: error.failureCategory(),
+    });
+    await terminal.emit({
+      type: 'turnFinished',
+      turnId: record.turn_id,
+      outcome: canceledTurn ? 'canceled' : 'failed',
+    });
   }
   contextInputLimit = contextInputLimit;
   request = request;
