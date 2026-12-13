@@ -16,4 +16,5 @@ export type SdkUiContracts = {
   readonly noteDiagnostics: Compatible<typeof import("@research-assistant/workbench-sdk/note-diagnostics"), typeof import("../core/public/noteDiagnostics")>;
   readonly noteStorage: Compatible<typeof import("@research-assistant/workbench-sdk/note-storage"), typeof import("../core/public/noteStorage")>;
   readonly noteTransfer: Compatible<typeof import("@research-assistant/workbench-sdk/note-transfer"), typeof import("../core/public/noteTransfer")>;
+  readonly ui: Compatible<typeof import("@research-assistant/workbench-sdk/ui"), typeof import("../core/public/ui")>;
 };
