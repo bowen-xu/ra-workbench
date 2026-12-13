@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { Label as LabelPrimitive } from "radix-ui";
 
-import { cn } from "@/core/ui/utils";
+import { cn } from "../utils";
 
 export type LabelProps = React.ComponentProps<typeof LabelPrimitive.Root>;
 

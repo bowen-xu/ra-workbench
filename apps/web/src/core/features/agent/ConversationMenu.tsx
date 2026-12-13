@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
-import { Archive, ArchiveRestore, Download, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Download, MoreHorizontal, Pencil, Trash } from "lucide-react";
 import type { AgentConversationSummary } from "@research-assistant/core/agent";
 import type { AgentCatalogGateway, AgentConversationExportGateway, AgentMetadataGateway } from "@research-assistant/data/agent";
-import { ActionMenu, ActionMenuItem } from "../../components/ActionMenu";
+import { UiDropdownMenu, UiDropdownMenuItem } from "../../public/ui";
 import { agentCatalogGateway, agentConversationExportGateway } from "../../services/agentGateway";
 import { notify } from "../../services/notifications";
 import "./ConversationExportMenu.css";
@@ -85,10 +85,10 @@ export function ConversationMenu({ conversationId, title, gateway = agentConvers
         setPending(null);
     }
   }
-  return <><ActionMenu hint={!contextMenuTrigger} label={pending === "download" ? `正在下载“${title}”` : pending === "archive" ? `正在${archived ? "恢复" : "归档"}“${title}”` : `“${title}”对话操作`} trigger={<MoreHorizontal aria-hidden="true" size={16}/>} triggerRef={retainTrigger} autoFocusOnHide={!renaming && !deleting} className={`conversation-export-menu${contextMenuTrigger ? " conversation-export-menu-context" : ""}`} contentClassName="conversation-export-content" disabled={pending !== null || archivePending}>
-  <ActionMenuItem onClick={() => void download()}><Download aria-hidden="true" size={16}/>下载对话（JSON）</ActionMenuItem>
-  <ActionMenuItem onClick={() => setRenaming(true)}><Pencil aria-hidden="true" size={16}/>重命名对话</ActionMenuItem>
-  {onArchive && <ActionMenuItem onClick={() => void archive()}>{archived ? <ArchiveRestore aria-hidden="true" size={16}/> : <Archive aria-hidden="true" size={16}/>}{archived ? "恢复对话" : "归档对话"}</ActionMenuItem>}
-  {archived && onDelete && <ActionMenuItem onClick={onDelete}><Trash2 aria-hidden="true" size={16}/>永久删除对话</ActionMenuItem>}
-  </ActionMenu>{renaming && <ConversationRenameDialog key={conversationId} conversationId={conversationId} initialTitle={title} catalog={catalog} onClose={closeRename} {...(metadata ? { metadata } : {})} {...(onRenamed ? { onRenamed } : {})} {...(onConflict ? { onConflict } : {})}/>}</>;
+  return <><UiDropdownMenu hint={!contextMenuTrigger} label={pending === "download" ? `正在下载“${title}”` : pending === "archive" ? `正在${archived ? "恢复" : "归档"}“${title}”` : `“${title}”对话操作`} trigger={<MoreHorizontal aria-hidden="true" size={16}/>} triggerRef={retainTrigger} autoFocusOnHide={!renaming && !deleting} className={`conversation-export-menu${contextMenuTrigger ? " conversation-export-menu-context" : ""}`} disabled={pending !== null || archivePending}>
+  <UiDropdownMenuItem icon={<Download size={15}/>} onClick={() => void download()}>下载对话（JSON）</UiDropdownMenuItem>
+  <UiDropdownMenuItem icon={<Pencil size={15}/>} onClick={() => setRenaming(true)}>重命名对话</UiDropdownMenuItem>
+  {onArchive && <UiDropdownMenuItem icon={archived ? <ArchiveRestore size={15}/> : <Archive size={15}/>} onClick={() => void archive()}>{archived ? "恢复对话" : "归档对话"}</UiDropdownMenuItem>}
+  {archived && onDelete && <UiDropdownMenuItem icon={<Trash size={15}/>} destructive onClick={onDelete}>永久删除对话</UiDropdownMenuItem>}
+  </UiDropdownMenu>{renaming && <ConversationRenameDialog key={conversationId} conversationId={conversationId} initialTitle={title} catalog={catalog} onClose={closeRename} {...(metadata ? { metadata } : {})} {...(onRenamed ? { onRenamed } : {})} {...(onConflict ? { onConflict } : {})}/>}</>;
 }

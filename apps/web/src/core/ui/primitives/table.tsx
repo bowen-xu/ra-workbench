@@ -1,6 +1,6 @@
 import type * as React from "react";
 
-import { cn } from "@/core/ui/utils";
+import { cn } from "../utils";
 
 export type TableProps = React.ComponentProps<"table">;
 export type TableHeaderProps = React.ComponentProps<"thead">;

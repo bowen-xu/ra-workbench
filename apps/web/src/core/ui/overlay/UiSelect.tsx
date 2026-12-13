@@ -56,12 +56,12 @@ export function UiSelect<T extends string = string>({
       placement={placement}
       className={cn("inline-flex", className)}
       triggerClassName={cn(
-        "inline-flex min-w-[140px] cursor-pointer items-center justify-between gap-2 rounded-md border border-input bg-background text-foreground transition-colors outline-none hover:bg-accent/60 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex min-w-[140px] cursor-pointer items-center justify-between gap-2 rounded-4xl border border-input bg-background text-foreground transition-colors outline-none hover:bg-accent/60 disabled:pointer-events-none disabled:opacity-50",
         SELECT_TRIGGER_SIZE[size],
         triggerClassName,
       )}
       contentClassName={cn(
-        "min-w-[180px] rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none",
+        "min-w-[180px] rounded-2xl border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none",
         contentClassName,
       )}
       trigger={
@@ -82,7 +82,7 @@ export function UiSelect<T extends string = string>({
             aria-checked={isSelected}
             onClick={() => onValueChange(option.value)}
             className={cn(
-              "flex w-full cursor-pointer items-start gap-2 rounded-md px-2.5 py-1.5 text-left text-[length:var(--ui-font-label)] text-popover-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground data-[active-item]:bg-accent data-[active-item]:text-accent-foreground disabled:pointer-events-none disabled:opacity-45",
+              "flex w-full cursor-pointer items-start gap-2 rounded-xl px-2.5 py-1.5 text-left text-[length:var(--ui-font-label)] text-popover-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground data-[active-item]:bg-accent data-[active-item]:text-accent-foreground disabled:pointer-events-none disabled:opacity-45",
               isSelected && "font-medium",
             )}
           >

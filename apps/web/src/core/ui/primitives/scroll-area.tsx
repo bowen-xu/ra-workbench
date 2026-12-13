@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { ScrollArea as ScrollAreaPrimitive } from "radix-ui";
 
-import { cn } from "@/core/ui/utils";
+import { cn } from "../utils";
 
 export type ScrollAreaProps = React.ComponentProps<
   typeof ScrollAreaPrimitive.Root

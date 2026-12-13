@@ -1,5 +1,5 @@
 .agent-steering-pending {
-  color: #66776d;
+  color: var(--muted-foreground);
   font-size: var(--ui-font-caption);
 }
 .agent-steering-pending p {

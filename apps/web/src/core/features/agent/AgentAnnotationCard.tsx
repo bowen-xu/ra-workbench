@@ -1,4 +1,4 @@
-import { CornerDownLeft, Pencil, Trash2 } from "lucide-react";
+import { CornerDownLeft, Pencil, Trash } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AgentEvidenceImage, AgentEvidenceInput } from "@research-assistant/core/agent";
 import { ControlHint } from "../../components/ControlHint";
@@ -101,7 +101,7 @@ export function AgentAnnotationCard({ item, disabled, number, sourceInfo, select
       <span className="agent-evidence-target-kind">{item.image ? "图片" : "文本"}</span><strong>{item.image ? item.title : quote || item.title}</strong>
     </>}</div><div className="agent-evidence-card-actions">
       {onUpdate && <ControlHint tooltipClassName="agent-evidence-hint" content="编辑批注"><button type="button" className="agent-evidence-icon-action" aria-label={`编辑批注 ${item.title}`} disabled={disabled || locating} onClick={() => void edit()}><Pencil aria-hidden="true"/></button></ControlHint>}
-      {onRemove && <ControlHint tooltipClassName="agent-evidence-hint" content="删除批注"><button type="button" className="agent-evidence-icon-action" aria-label={`移除批注 ${item.title}`} disabled={disabled || locating} onClick={onRemove}><Trash2 aria-hidden="true"/></button></ControlHint>}
+      {onRemove && <ControlHint tooltipClassName="agent-evidence-hint" content="删除批注"><button type="button" className="agent-evidence-icon-action" aria-label={`移除批注 ${item.title}`} disabled={disabled || locating} onClick={onRemove}><Trash aria-hidden="true"/></button></ControlHint>}
     </div></header>
     {selectedText && quote && <blockquote className="agent-evidence-selected-text">{quote}</blockquote>}
     {item.comment.trim() && (selectedText ? <div className="agent-evidence-text-comment">

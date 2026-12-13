@@ -45,7 +45,9 @@ it("restores the selected category and search after remount",async()=>{
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 async function click(text: string): Promise<void> {
-  const button = [...host.querySelectorAll("button")].find(item => item.textContent === text);
+  const button = [...host.querySelectorAll("button")].find(
+    item => item.textContent === text || item.getAttribute("aria-label") === text,
+  );
   expect(button).toBeDefined(); await act(async () => button!.click());
 }
 async function input(node: HTMLInputElement, value: string): Promise<void> {
@@ -102,6 +104,9 @@ it("renders the appearance switcher in general settings, toggles dark theme with
   await act(async () => root.render(<SettingsWorkspace onOpenApiSettings={vi.fn()} />));
   expect(host.querySelector('[aria-label="外观"]')).not.toBeNull();
   expect(host.querySelector('[aria-label="外观模式"]')).not.toBeNull();
+  const appearanceButtons = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="外观模式"] button[data-slot="toggle-group-item"]')];
+  expect(appearanceButtons.map(button => button.getAttribute("aria-label"))).toEqual(["浅色", "深色", "跟随系统"]);
+  expect(appearanceButtons.every(button => button.textContent === "")).toBe(true);
   expect(document.documentElement.classList.contains("dark")).toBe(false);
 
   await click("深色");

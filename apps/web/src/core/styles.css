@@ -1,3 +1,4 @@
+@import "./styles/theme-vars.css";
 @import "./components/hbs/StructuredResourceReview.css";
 
 :root {

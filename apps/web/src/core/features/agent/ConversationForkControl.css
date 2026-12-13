@@ -14,18 +14,18 @@
   height: 28px;
   justify-content: center;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9999px;
   padding: 0;
-  color: #7a877e;
+  color: var(--muted-foreground);
   background: transparent;
   cursor: pointer;
 }
-.conversation-fork-origin { justify-content: initial; width: 100%; margin: 0 0 0.65rem; padding: 0.45rem 0; border-top: 1px solid #e5ebe6; border-bottom: 1px solid #e5ebe6; color: #69786e; }
-.conversation-fork-origin > svg { flex: 0 0 auto; color: #7c8a80; }
+.conversation-fork-origin { justify-content: initial; width: 100%; margin: 0 0 0.65rem; padding: 0.45rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); color: var(--muted-foreground); }
+.conversation-fork-origin > svg { flex: 0 0 auto; color: var(--muted-foreground); }
 .conversation-fork-origin > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.conversation-fork-origin > button { width: auto; min-width: 0; padding: 0 0.35rem; color: #3566b8; font-size: 0.78rem; }
-.conversation-fork-control button:hover:not(:disabled) { color: #2f6e47; background: #edf4ee; }
-.conversation-fork-control button:disabled { color: #aeb8b0; cursor: default; }
+.conversation-fork-origin > button { width: auto; min-width: 0; padding: 0 0.35rem; color: var(--primary); font-size: 0.78rem; }
+.conversation-fork-control button:hover:not(:disabled) { color: var(--accent-foreground); background: var(--accent); }
+.conversation-fork-control button:disabled { color: color-mix(in oklch, var(--muted-foreground) 55%, transparent); cursor: default; }
 .conversation-fork-control-fallback { margin-top: 0.35rem; }
 .conversation-fork-recovery { flex-basis: 100%; font-size: var(--ui-font-meta); overflow-wrap: anywhere; }
 .conversation-fork-recovery button { width: auto; height: auto; min-height: 28px; padding: 0.25rem 0.5rem; font-size: var(--ui-font-label); }

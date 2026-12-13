@@ -1,5 +1,5 @@
 import { ControlHint } from "../../../public/overlay";
-import { Maximize2, Pause, Play, Trash2 } from "lucide-react";
+import { Maximize2, Pause, Play, Trash } from "lucide-react";
 import { useState } from "react";
 import { Dialog } from "../../../public/overlay";
 import type { AgentInputQueueProps } from "./AgentInputQueue";
@@ -55,7 +55,7 @@ function AgentGoalRow({ goal }: {
     <strong>{goalStateLabel(goal.state)}</strong>
     <ControlHint content={goal.text}><span className="agent-goal-label">{goal.text}</span></ControlHint>
     <div className="agent-goal-actions">
-    {goal.onDelete && <button aria-label="删除目标" className="agent-goal-action" onClick={goal.onDelete} type="button"><Trash2 aria-hidden="true" size={15}/></button>}
+    {goal.onDelete && <button aria-label="删除目标" className="agent-goal-action" onClick={goal.onDelete} type="button"><Trash aria-hidden="true" size={15}/></button>}
     {goal.onToggle && <button aria-label={goal.state === "running" ? "暂停目标" : "开始目标"} className="agent-goal-action" onClick={goal.onToggle} type="button">{goal.state === "running" ? <Pause aria-hidden="true" size={15}/> : <Play aria-hidden="true" size={15}/>}</button>}
     {canEdit && <button aria-label="编辑目标" className="agent-goal-action" onClick={openEditor} type="button"><Maximize2 aria-hidden="true" size={15}/></button>}
     </div>

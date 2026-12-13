@@ -1,0 +1,115 @@
+/* Pure standard CSS variables for Rhea + Olive (--preset b6u0ULvrE) + Layer 2 research tokens.
+ * Imported by both Tailwind (theme-tokens.css) and global styles.css so plugin previews
+ * (@research-assistant/workbench-preview/styles/global) receive the full Light & Dark palette
+ * without requiring @tailwindcss/vite inside plugin preview servers. */
+
+:root {
+  color-scheme: light;
+
+  /* Subtle warm olive-white background so pure-white cards lift cleanly */
+  --background: oklch(0.982 0.004 106.5);
+  --foreground: oklch(0.153 0.006 107.1);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.153 0.006 107.1);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.153 0.006 107.1);
+  --primary: oklch(0.228 0.013 107.4);
+  --primary-foreground: oklch(0.988 0.003 106.5);
+  --secondary: oklch(0.966 0.005 106.5);
+  --secondary-foreground: oklch(0.228 0.013 107.4);
+  --muted: oklch(0.966 0.005 106.5);
+  --muted-foreground: oklch(0.58 0.031 107.3);
+  --accent: oklch(0.966 0.005 106.5);
+  --accent-foreground: oklch(0.228 0.013 107.4);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.93 0.007 106.5);
+  --input: oklch(0.93 0.007 106.5);
+  --ring: oklch(0.737 0.021 106.9);
+  --chart-1: oklch(0.88 0.011 106.6);
+  --chart-2: oklch(0.58 0.031 107.3);
+  --chart-3: oklch(0.466 0.025 107.3);
+  --chart-4: oklch(0.394 0.023 107.4);
+  --chart-5: oklch(0.286 0.016 107.4);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.988 0.003 106.5);
+  --sidebar-foreground: oklch(0.153 0.006 107.1);
+  --sidebar-primary: oklch(0.228 0.013 107.4);
+  --sidebar-primary-foreground: oklch(0.988 0.003 106.5);
+  --sidebar-accent: oklch(0.966 0.005 106.5);
+  --sidebar-accent-foreground: oklch(0.228 0.013 107.4);
+  --sidebar-border: oklch(0.93 0.007 106.5);
+  --sidebar-ring: oklch(0.737 0.021 106.9);
+
+  /* Layer 2: Research workbench semantic tokens (Light) */
+  --surface-editor: oklch(0.996 0.003 106.5);
+  --surface-pdf-stage: oklch(0.946 0.007 106.5);
+  --editor-selection: oklch(0.89 0.032 145 / 45%);
+  --diff-add-bg: oklch(0.945 0.028 152);
+  --diff-add-fg: oklch(0.35 0.075 152);
+  --diff-del-bg: oklch(0.948 0.026 24);
+  --diff-del-fg: oklch(0.45 0.13 24);
+  --diff-conflict-bg: oklch(0.952 0.042 82);
+  --diff-conflict-fg: oklch(0.46 0.11 72);
+  --trust-untrusted: oklch(0.54 0.16 25);
+  --trust-reviewable: oklch(0.64 0.13 78);
+  --trust-trusted: oklch(0.49 0.095 152);
+  --canvas-surface: var(--background);
+  --canvas-grid-dot: oklch(0.62 0.015 106.8 / 28%);
+  --canvas-dock-bg: var(--popover);
+  --canvas-dock-shadow: 0 8px 24px oklch(0.153 0.006 107.1 / 10%);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: oklch(0.153 0.006 107.1);
+  --foreground: oklch(0.988 0.003 106.5);
+  --card: oklch(0.228 0.013 107.4);
+  --card-foreground: oklch(0.988 0.003 106.5);
+  --popover: oklch(0.228 0.013 107.4);
+  --popover-foreground: oklch(0.988 0.003 106.5);
+  --primary: oklch(0.93 0.007 106.5);
+  --primary-foreground: oklch(0.228 0.013 107.4);
+  --secondary: oklch(0.286 0.016 107.4);
+  --secondary-foreground: oklch(0.988 0.003 106.5);
+  --muted: oklch(0.286 0.016 107.4);
+  --muted-foreground: oklch(0.737 0.021 106.9);
+  --accent: oklch(0.286 0.016 107.4);
+  --accent-foreground: oklch(0.988 0.003 106.5);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.58 0.031 107.3);
+  --chart-1: oklch(0.88 0.011 106.6);
+  --chart-2: oklch(0.58 0.031 107.3);
+  --chart-3: oklch(0.466 0.025 107.3);
+  --chart-4: oklch(0.394 0.023 107.4);
+  --chart-5: oklch(0.286 0.016 107.4);
+  --sidebar: oklch(0.228 0.013 107.4);
+  --sidebar-foreground: oklch(0.988 0.003 106.5);
+  /* Olive-aligned dark sidebar primary (replaces upstream blue default) */
+  --sidebar-primary: oklch(0.84 0.025 110);
+  --sidebar-primary-foreground: oklch(0.18 0.012 107.4);
+  --sidebar-accent: oklch(0.286 0.016 107.4);
+  --sidebar-accent-foreground: oklch(0.988 0.003 106.5);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.58 0.031 107.3);
+
+  /* Layer 2: Research workbench semantic tokens (Dark) */
+  --surface-editor: oklch(0.185 0.009 107.2);
+  --surface-pdf-stage: oklch(0.13 0.005 107.1);
+  --editor-selection: oklch(0.45 0.05 145 / 45%);
+  --diff-add-bg: oklch(0.25 0.036 152);
+  --diff-add-fg: oklch(0.82 0.08 152);
+  --diff-del-bg: oklch(0.26 0.04 24);
+  --diff-del-fg: oklch(0.82 0.095 24);
+  --diff-conflict-bg: oklch(0.27 0.045 78);
+  --diff-conflict-fg: oklch(0.85 0.09 80);
+  --trust-untrusted: oklch(0.72 0.14 25);
+  --trust-reviewable: oklch(0.78 0.12 80);
+  --trust-trusted: oklch(0.72 0.10 152);
+  --canvas-surface: var(--background);
+  --canvas-grid-dot: oklch(0.78 0.015 106.8 / 18%);
+  --canvas-dock-bg: var(--popover);
+  --canvas-dock-shadow: 0 12px 32px oklch(0 0 0 / 42%);
+}

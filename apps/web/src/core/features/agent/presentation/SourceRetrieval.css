@@ -7,7 +7,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #465249;
+  color: var(--foreground);
   cursor: pointer;
 }
 
@@ -24,18 +24,18 @@
 .context-retrieval > label strong { font-size: 10px; }
 
 .context-retrieval > label small {
-  color: #7d887f;
+  color: var(--muted-foreground);
   font-size: 9px;
 }
 
 .context-retrieval-preview {
   display: grid;
   gap: 7px;
-  border: 1px solid #cbd8cc;
-  border-radius: 9px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 6px);
   padding: 9px;
-  background: #f5f8f3;
-  color: #344039;
+  background: var(--muted);
+  color: var(--foreground);
   font-size: 10px;
 }
 
@@ -61,7 +61,8 @@
 .context-retrieval-items li {
   border-radius: 999px;
   padding: 2px 6px;
-  background: #e4ece2;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
 }
 
 .context-retrieval-preview details ol {
@@ -80,7 +81,7 @@
 }
 
 .context-retrieval-preview q,
-.context-retrieval-trace q { color: #5c685f; }
+.context-retrieval-trace q { color: var(--muted-foreground); }
 
 .context-retrieval-preview > div:last-child {
   display: flex;
@@ -93,17 +94,18 @@
   align-items: center;
   gap: 4px;
   min-height: 28px;
+  border-radius: 9999px;
   font-size: 10px;
 }
 
 .context-retrieval-preview button:last-child {
-  background: #2f6642;
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
 .context-retrieval-trace {
   margin-top: 5px;
-  color: #617067;
+  color: var(--muted-foreground);
   font-size: 10px;
 }
 
@@ -113,7 +115,7 @@
   display: grid;
   gap: 6px;
   margin-top: 6px;
-  border-left: 2px solid #cbd8cc;
+  border-left: 2px solid var(--border);
   padding-left: 8px;
 }
 

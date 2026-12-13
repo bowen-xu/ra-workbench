@@ -1,7 +1,7 @@
 import * as React from "react";
 import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
 
-import { cn } from "@/core/ui/utils";
+import { cn } from "../utils";
 import { toggleVariants, type ToggleVariantProps } from "./toggle";
 
 type ToggleGroupContextValue = {

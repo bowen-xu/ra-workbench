@@ -4,6 +4,7 @@ import {assembleWorkbench} from "../workbenchComposition";
 import {createRuntimePluginWorkbench, type RuntimePluginWorkbench} from "../runtime/plugins/runtimePluginWorkbench";
 import {getAppRuntime, selectAppRuntime} from "../../core/runtime/appRuntime";
 import {getAppStorage} from "../../core/runtime/appStorage";
+import {getActiveThemeController, installThemeController} from "../../core/runtime/themeController";
 import {notify} from "../../core/services/notifications";
 import type {WorkspaceLocation} from "../../core/contracts/workbench";
 import type {RuntimePluginLoadResult} from "../../core/runtime/plugins/loader";
@@ -21,6 +22,7 @@ export interface PreviewWorkbenchProps {
 export function PreviewWorkbench({loadPlugins, ...props}: PreviewWorkbenchProps) {
   const [workbench, setWorkbench] = useState<RuntimePluginWorkbench>();
   useEffect(() => {
+    const ownedTheme = getActiveThemeController() === undefined ? installThemeController() : undefined;
     const priorRuntime = getAppRuntime();
     let previewAgent: PreviewAgentGatewaysHandle | undefined;
     if (priorRuntime.mode !== "desktop") {
@@ -41,6 +43,7 @@ export function PreviewWorkbench({loadPlugins, ...props}: PreviewWorkbenchProps)
       .finally(current.completeInitialLoad);
     return () => {
       active = false;
+      ownedTheme?.dispose();
       void current.dispose().catch((reason: unknown) => notify.error(reason instanceof Error ? reason.message : String(reason)));
       if (previewAgent) {
         previewAgent.dispose();

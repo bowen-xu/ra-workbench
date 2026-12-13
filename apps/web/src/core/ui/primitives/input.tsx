@@ -1,6 +1,6 @@
 import type * as React from "react";
 
-import { cn } from "@/core/ui/utils";
+import { cn } from "../utils";
 
 export type InputProps = React.ComponentProps<"input">;
 

@@ -19,6 +19,8 @@ export interface UiDropdownMenuProps {
   readonly placement?: ComponentProps<typeof ActionMenu>["placement"];
   readonly portal?: boolean;
   readonly keepMounted?: boolean;
+  readonly triggerRef?: ComponentProps<typeof ActionMenu>["triggerRef"];
+  readonly autoFocusOnHide?: boolean;
 }
 
 /** Rhea + Olive dropdown menu wrapping ActionMenu with an explicit opaque popover surface. */
@@ -39,6 +41,8 @@ export function UiDropdownMenu({
   placement,
   portal = true,
   keepMounted,
+  triggerRef,
+  autoFocusOnHide,
 }: UiDropdownMenuProps): React.JSX.Element {
   return (
     <ActionMenu
@@ -48,7 +52,7 @@ export function UiDropdownMenu({
       showTitle={showTitle}
       portal={portal}
       contentClassName={cn(
-        "min-w-[168px] rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none",
+        "min-w-[168px] rounded-2xl border border-border bg-popover p-1 text-popover-foreground shadow-md outline-none",
         contentClassName,
       )}
       {...(menuLabel === undefined ? {} : { menuLabel })}
@@ -60,6 +64,8 @@ export function UiDropdownMenu({
       {...(onOpenChange === undefined ? {} : { setOpen: onOpenChange })}
       {...(placement === undefined ? {} : { placement })}
       {...(keepMounted === undefined ? {} : { keepMounted })}
+      {...(triggerRef === undefined ? {} : { triggerRef })}
+      {...(autoFocusOnHide === undefined ? {} : { autoFocusOnHide })}
     >
       {children}
     </ActionMenu>
@@ -87,7 +93,7 @@ export function UiDropdownMenuItem({
     <ActionMenuItem
       hideOnClick={hideOnClick}
       className={cn(
-        "flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-[length:var(--ui-font-label)] transition-colors outline-none disabled:pointer-events-none disabled:opacity-45",
+        "flex w-full cursor-pointer items-center gap-2 rounded-xl border-0 bg-transparent px-2.5 py-1.5 text-left text-[length:var(--ui-font-label)] transition-colors outline-none disabled:pointer-events-none disabled:opacity-45",
         destructive
           ? "text-destructive hover:bg-destructive/10 hover:text-destructive data-[active-item]:bg-destructive/10 data-[active-item]:text-destructive"
           : "text-popover-foreground hover:bg-accent hover:text-accent-foreground data-[active-item]:bg-accent data-[active-item]:text-accent-foreground",

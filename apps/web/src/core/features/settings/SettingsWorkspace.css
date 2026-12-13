@@ -38,14 +38,14 @@
 .setting-copy p { margin: 5px 0 0; color: var(--settings-muted); font-size: var(--ui-font-label); line-height: 1.65; }
 .setting-control { flex: none; max-width: 55%; display: flex; align-items: center; gap: 12px; color: var(--foreground, #526256); font-size: var(--ui-font-label); }
 .settings-workspace button:not(.settings-navigation button), .settings-workspace select { cursor: pointer; }
-.settings-content button { min-height: 33px; border: 1px solid var(--border, #d9dfd4); border-radius: 10px; padding: 7px 13px; background: var(--secondary, #edf0e8); color: var(--secondary-foreground, #405944); font-size: var(--ui-font-label); }
-.settings-content button:hover:not(:disabled), .settings-content button:focus-visible { background: var(--accent, #e0e8dc); color: var(--accent-foreground, #405944); }
-.settings-content button:disabled { opacity: .5; cursor: not-allowed; }
+.settings-content button:not([data-slot]) { min-height: 33px; border: 1px solid var(--border, #d9dfd4); border-radius: 10px; padding: 7px 13px; background: var(--secondary, #edf0e8); color: var(--secondary-foreground, #405944); font-size: var(--ui-font-label); }
+.settings-content button:not([data-slot]):hover:not(:disabled), .settings-content button:not([data-slot]):focus-visible { background: var(--accent, #e0e8dc); color: var(--accent-foreground, #405944); }
+.settings-content button:not([data-slot]):disabled { opacity: .5; cursor: not-allowed; }
 .settings-content button.primary-button { border-color: var(--settings-accent); background: var(--settings-accent); color: var(--primary-foreground, #fff); }
 .settings-content button.primary-button:hover:not(:disabled), .settings-content button.primary-button:focus-visible { background: color-mix(in oklch, var(--settings-accent) 88%, var(--primary-foreground, #fff)); color: var(--primary-foreground, #fff); }
-.settings-content input:not([type="checkbox"]), .settings-content select, .settings-content textarea { min-width: 0; max-width: 100%; border: 1px solid var(--input, #d6dcd1); border-radius: 9px; padding: 8px 11px; background: var(--surface-editor, #fffefa); color: var(--foreground, #34483a); font-size: var(--ui-font-label); }
-.settings-content input:disabled { opacity: .6; }
-.settings-content textarea { width: 100%; line-height: 1.7; resize: vertical; }
+.settings-content input:not([type="checkbox"]):not([data-slot]), .settings-content select:not([data-slot]), .settings-content textarea:not([data-slot]) { min-width: 0; max-width: 100%; border: 1px solid var(--input, #d6dcd1); border-radius: 9px; padding: 8px 11px; background: var(--surface-editor, #fffefa); color: var(--foreground, #34483a); font-size: var(--ui-font-label); }
+.settings-content input:not([data-slot]):disabled { opacity: .6; }
+.settings-content textarea:not([data-slot]) { width: 100%; line-height: 1.7; resize: vertical; }
 .settings-content input[type="checkbox"] { accent-color: var(--settings-accent); }
 .settings-workspace .settings-card { min-height: 0; border: 0; border-radius: 0; padding: 0; background: transparent; }
 .settings-workspace .settings-card + .settings-card { margin-top: 44px; }

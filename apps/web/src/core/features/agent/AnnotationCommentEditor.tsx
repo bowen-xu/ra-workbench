@@ -1,6 +1,6 @@
 import { useNotificationState } from "../../services/useNotificationState";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Trash2 } from "lucide-react";
+import { ArrowUp, Check, Trash } from "lucide-react";
 import { ControlHint } from "../../components/ControlHint";
 import { SpeechInputButton } from "../speech/SpeechInputButton";
 import type { SpeechInputState } from "../speech/speechRecognition";
@@ -155,7 +155,7 @@ export function AnnotationCommentEditor({ title, initialComment = "", onSave, on
   </div>
 
   {!creating && <footer className="agent-evidence-edit-actions">
-    {onRemove && <ControlHint tooltipClassName="agent-evidence-hint" content="删除批注"><button type="button" className="agent-evidence-icon-action" aria-label={`移除批注 ${title}`} disabled={busy || disabled || speaking} onClick={() => void commit(onRemove)}><Trash2 aria-hidden="true"/></button></ControlHint>}
+    {onRemove && <ControlHint tooltipClassName="agent-evidence-hint" content="删除批注"><button type="button" className="agent-evidence-icon-action" aria-label={`移除批注 ${title}`} disabled={busy || disabled || speaking} onClick={() => void commit(onRemove)}><Trash aria-hidden="true"/></button></ControlHint>}
     <div>{voice}<button type="button" className="agent-evidence-cancel" disabled={busy || disabled} onClick={onCancel}>取消</button>
     <button type="button" className="agent-evidence-save" disabled={busy || disabled || speaking} onClick={() => void commit(() => onSave(comment))}>保存</button></div>
   </footer>}

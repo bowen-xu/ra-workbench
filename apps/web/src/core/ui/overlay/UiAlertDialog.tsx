@@ -69,7 +69,7 @@ export function UiAlertDialog({
           <button
             type="button"
             onClick={handleCancel}
-            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-md border border-border bg-background px-3 text-[length:var(--ui-font-label)] font-medium text-foreground transition-colors outline-none hover:bg-muted"
+            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-4xl border border-border bg-background px-3 text-[length:var(--ui-font-label)] font-medium text-foreground transition-colors outline-none hover:bg-muted"
           >
             {cancelLabel}
           </button>
@@ -82,7 +82,7 @@ export function UiAlertDialog({
               void onConfirm();
             }}
             className={cn(
-              "inline-flex h-8 cursor-pointer items-center justify-center rounded-md border-0 px-3 text-[length:var(--ui-font-label)] font-medium transition-colors outline-none disabled:pointer-events-none disabled:opacity-50",
+              "inline-flex h-8 cursor-pointer items-center justify-center rounded-4xl border-0 px-3 text-[length:var(--ui-font-label)] font-medium transition-colors outline-none disabled:pointer-events-none disabled:opacity-50",
               variant === "destructive"
                 ? "bg-destructive text-white hover:bg-destructive/90"
                 : "bg-primary text-primary-foreground hover:bg-primary/90",

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Blocks, Box, Database, Keyboard, Monitor, Moon, Search, Settings2, SlidersHorizontal, Sun, Unplug, X } from "lucide-react";
-import { ToggleGroup, ToggleGroupItem } from "@/core/ui";
+import { ToggleGroup, ToggleGroupItem, UiTooltip } from "../../ui";
 import { AppUpdateControl } from "../../components/AppUpdateControl";
 import { Switch } from "../../components/Switch";
 import { isDesktopRuntime } from "../../runtime/platformCore";
@@ -232,18 +232,21 @@ export function SettingsWorkspace({ onOpenApiSettings, onOpenPluginHub, pluginSe
                 }}
                 aria-label="外观模式"
               >
-                <ToggleGroupItem value="light" aria-label="浅色">
-                  <Sun size={14} aria-hidden="true" />
-                  <span>浅色</span>
-                </ToggleGroupItem>
-                <ToggleGroupItem value="dark" aria-label="深色">
-                  <Moon size={14} aria-hidden="true" />
-                  <span>深色</span>
-                </ToggleGroupItem>
-                <ToggleGroupItem value="system" aria-label="跟随系统">
-                  <Monitor size={14} aria-hidden="true" />
-                  <span>跟随系统</span>
-                </ToggleGroupItem>
+                <UiTooltip content="浅色">
+                  <ToggleGroupItem value="light" aria-label="浅色">
+                    <Sun className="size-3.5" aria-hidden="true" />
+                  </ToggleGroupItem>
+                </UiTooltip>
+                <UiTooltip content="深色">
+                  <ToggleGroupItem value="dark" aria-label="深色">
+                    <Moon className="size-3.5" aria-hidden="true" />
+                  </ToggleGroupItem>
+                </UiTooltip>
+                <UiTooltip content="跟随系统">
+                  <ToggleGroupItem value="system" aria-label="跟随系统">
+                    <Monitor className="size-3.5" aria-hidden="true" />
+                  </ToggleGroupItem>
+                </UiTooltip>
               </ToggleGroup>
             </SettingRow></SettingGroup>
           </section>

@@ -47,7 +47,7 @@ export function UiPopover({
         {...(triggerRender === undefined ? {} : { render: triggerRender })}
         className={cn(
           triggerRender === undefined
-            ? "inline-flex cursor-pointer items-center justify-center rounded-md border border-border bg-background px-2.5 py-1.5 text-[length:var(--ui-font-label)] text-foreground transition-colors outline-none hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+            ? "inline-flex cursor-pointer items-center justify-center rounded-4xl border border-border bg-background px-2.5 py-1.5 text-[length:var(--ui-font-label)] text-foreground transition-colors outline-none hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
             : undefined,
           triggerClassName,
         )}
@@ -60,7 +60,7 @@ export function UiPopover({
         {...(ariaLabel === undefined ? {} : { "aria-label": ariaLabel })}
         data-slot="popover"
         className={cn(
-          "max-w-[calc(100vw-24px)] rounded-lg border border-border bg-popover p-3 text-[length:var(--ui-font-label)] text-popover-foreground shadow-md outline-none",
+          "max-w-[calc(100vw-24px)] rounded-2xl border border-border bg-popover p-3 text-[length:var(--ui-font-label)] text-popover-foreground shadow-md outline-none",
           className,
         )}
       >

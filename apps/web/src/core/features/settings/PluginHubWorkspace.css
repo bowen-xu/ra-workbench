@@ -530,18 +530,19 @@
   gap: 6px;
   height: 28px;
   padding: 0 12px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--secondary, #eceee8);
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--secondary) 94%, var(--foreground));
   color: var(--secondary-foreground, #2b3d31);
   font-size: var(--ui-font-label);
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .plugin-hub-btn:hover:not(:disabled) {
-  background: var(--accent, #e1e5dc);
+  background: color-mix(in oklch, var(--accent) 88%, var(--foreground));
+  border-color: color-mix(in oklch, var(--border) 60%, var(--ring));
   color: var(--accent-foreground, #2b3d31);
 }
 
@@ -551,32 +552,38 @@
 }
 
 .plugin-hub-btn-primary {
+  border-color: transparent;
   background: var(--primary, var(--ui-action-submit-background, #5f7b68));
   color: var(--primary-foreground, #fff);
 }
 
 .plugin-hub-btn-primary:hover:not(:disabled) {
+  border-color: transparent;
   background: color-mix(in oklch, var(--primary, var(--ui-action-submit-hover-background, #4d6957)) 88%, var(--primary-foreground, #fff));
   color: var(--primary-foreground, #fff);
 }
 
 .plugin-hub-btn-danger {
+  border-color: transparent;
   background: var(--diff-del-bg, #faf0ee);
   color: var(--destructive, #9b3a30);
 }
 
 .plugin-hub-btn-danger:hover:not(:disabled) {
+  border-color: transparent;
   background: color-mix(in oklch, var(--destructive, #f4e2de) 18%, var(--diff-del-bg, #f4e2de));
   color: var(--destructive, #9b3a30);
 }
 
 .plugin-hub-btn-ghost {
+  border-color: transparent;
   background: transparent;
   color: var(--diff-conflict-fg, #5c4318);
   padding: 0 8px;
 }
 
 .plugin-hub-btn-ghost:hover:not(:disabled) {
+  border-color: transparent;
   background: color-mix(in oklch, var(--trust-reviewable, #c27c1e) 16%, transparent);
 }
 
@@ -603,7 +610,7 @@
   padding: 0;
   border: 0;
   border-left: 1px solid color-mix(in oklch, var(--primary-foreground, #fff) 24%, transparent);
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 9999px 9999px 0;
   background: var(--primary, var(--ui-action-submit-background, #5f7b68));
   color: var(--primary-foreground, #fff);
   cursor: pointer;

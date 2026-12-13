@@ -19,18 +19,17 @@ import {
   MoreHorizontal,
   Plus,
   RefreshCw,
-  Send,
   ShieldAlert,
   Sparkles,
   Sun,
-  Terminal,
   Trash2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { AppToaster } from "../../../core/components/AppToaster";
 import { ContentTrustIndicator } from "../../../core/components/ContentTrustIndicator";
-import { ShimmerText } from "../../../core/components/ShimmerText";
+import { AiElementsShowcase } from "./AiElementsShowcase";
+import { CustomAgentChatPreview } from "./CustomAgentChatPreview";
 import {
   installThemeController,
   type ResolvedTheme,
@@ -134,7 +133,7 @@ interface SampleSourceRow {
 const SAMPLE_SOURCES: readonly SampleSourceRow[] = [
   {
     id: "src-01",
-    title: "Local-First Knowledge Graphs for Long-Horizon Literature Reviews",
+    title: "Local-First Knowledge Graphs for Long-Horizon Corpus Reviews",
     venue: "Nature Computational Science",
     year: 2026,
     trust: "trusted",
@@ -160,7 +159,7 @@ const SAMPLE_SOURCES: readonly SampleSourceRow[] = [
 
 const SCROLL_ACTIVITY_ITEMS: readonly { readonly id: string; readonly time: string; readonly message: string }[] = [
   { id: "a1", time: "14:32", message: "HBS 快照 #418 已与本地 SQLite 完成基线对齐" },
-  { id: "a2", time: "14:29", message: "导入 3 篇 Nature 子刊 PDF，自动提取 DOI 与题录" },
+  { id: "a2", time: "14:29", message: "导入 3 份 PDF 来源，自动提取元数据与条目索引" },
   { id: "a3", time: "14:24", message: "检测到文献 src-03 缺少同行评议来源，标记为 untrusted" },
   { id: "a4", time: "14:18", message: "稿件《Method》段落 2.3 生成 2 处修订建议等待审阅" },
   { id: "a5", time: "14:11", message: "FTS5 索引增量重建完成（耗时 18 ms，共 1,248 条）" },
@@ -199,11 +198,11 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
   const [autoSync, setAutoSync] = useState(true);
   const [compactDensity, setCompactDensity] = useState(false);
   const [includeAbstract, setIncludeAbstract] = useState(true);
-  const [verifyDoi, setVerifyDoi] = useState(true);
+  const [verifyRecordId, setVerifyRecordId] = useState(true);
   const [collapsibleOpen, setCollapsibleOpen] = useState(false);
   const [alignment, setAlignment] = useState("left");
   const [activeFilters, setActiveFilters] = useState<string[]>(["pdf", "cited"]);
-  const [manuscriptTitle, setManuscriptTitle] = useState("Local-First Research Workbench Architecture");
+  const [draftTitle, setDraftTitle] = useState("Local-First Research Workbench Architecture");
   const [abstractNote, setAbstractNote] = useState(
     "结合 HBS 同步模型与内容可信度分级，在离线桌面端维持可审计的文献引用与批注工作流。",
   );
@@ -216,10 +215,7 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
   const [citationStyle, setCitationStyle] = useState<"nature" | "apa" | "ieee" | "gbt7714">("nature");
   const [syncScope, setSyncScope] = useState<"workspace" | "collection" | "draft">("workspace");
   const [canvasZoom, setCanvasZoom] = useState(100);
-  const [aiReasoningOpen, setAiReasoningOpen] = useState(true);
-  const [aiToolOpen, setAiToolOpen] = useState(false);
-  const [aiPrompt, setAiPrompt] = useState("");
-  const [aiModel, setAiModel] = useState("claude-sonnet");
+  const [agentPreviewTab, setAgentPreviewTab] = useState<"native" | "custom" | "compare">("compare");
 
   useEffect(() => {
     return controller.subscribe((state) => {
@@ -343,7 +339,7 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
                     <Trash2 className="size-3.5" />
                     移除快照
                   </Button>
-                  <Button variant="link">查看 DOI 详情</Button>
+                  <Button variant="link">查看来源详情</Button>
                 </div>
                 <Separator />
                 <div className="flex flex-wrap items-center gap-2">
@@ -381,7 +377,7 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="default">同行评议</Badge>
                   <Badge variant="secondary">PDF 已解析</Badge>
-                  <Badge variant="outline">DOI 10.1038/s41586</Badge>
+                  <Badge variant="outline">ID src-2026-0142</Badge>
                   <Badge variant="destructive">存在同步冲突</Badge>
                   <Badge variant="ghost">草稿 v0.8</Badge>
                 </div>
@@ -460,18 +456,18 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
                   <Label htmlFor="ui-kit-title">稿件标题</Label>
                   <Input
                     id="ui-kit-title"
-                    value={manuscriptTitle}
-                    onChange={(event) => setManuscriptTitle(event.target.value)}
-                    placeholder="输入论文标题..."
+                    value={draftTitle}
+                    onChange={(event) => setDraftTitle(event.target.value)}
+                    placeholder="输入文档标题..."
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="ui-kit-doi">DOI（校验失败示例）</Label>
+                  <Label htmlFor="ui-kit-entry-id">条目编号（校验失败示例）</Label>
                   <Input
-                    id="ui-kit-doi"
-                    defaultValue="invalid-doi-format"
+                    id="ui-kit-entry-id"
+                    defaultValue="invalid-entry-id"
                     aria-invalid="true"
-                    placeholder="10.xxxx/xxxxx"
+                    placeholder="src-xxxx-xxxx"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -534,11 +530,11 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
                   </div>
                   <div className="flex items-center gap-2.5">
                     <Checkbox
-                      id="ui-kit-check-doi"
-                      checked={verifyDoi}
-                      onCheckedChange={(checked) => setVerifyDoi(checked === true)}
+                      id="ui-kit-check-record-id"
+                      checked={verifyRecordId}
+                      onCheckedChange={(checked) => setVerifyRecordId(checked === true)}
                     />
-                    <Label htmlFor="ui-kit-check-doi">联网核对 CrossRef 元数据并更新可信度标记</Label>
+                    <Label htmlFor="ui-kit-check-record-id">联网核对远端元数据并更新可信度标记</Label>
                   </div>
                 </div>
               </CardContent>
@@ -717,7 +713,7 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
   title   = {Local-First Knowledge Graphs},
   journal = {Nat. Comput. Sci.},
   year    = {2026},
-  doi     = {10.1038/s43588-026-0001}
+  entryId = {src-2026-0001}
 }`}
                       </pre>
                     </CollapsibleContent>
@@ -857,7 +853,7 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-[length:var(--ui-font-meta)]">仅显示已验证来源</span>
-                      <Switch size="sm" checked={verifyDoi} onCheckedChange={setVerifyDoi} />
+                      <Switch size="sm" checked={verifyRecordId} onCheckedChange={setVerifyRecordId} />
                     </div>
                     <div className="flex justify-end">
                       <Button
@@ -955,7 +951,7 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
               <Button
                 size="sm"
                 variant="destructive"
-                onClick={() => notify.error("DOI 校验失败（ERR_CROSSREF_TIMEOUT · req_84a2）")}
+                onClick={() => notify.error("元数据校验失败（ERR_METADATA_TIMEOUT · req_84a2）")}
               >
                 <ShieldAlert className="size-3.5" />
                 notify.error
@@ -973,163 +969,56 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
 
         <Separator />
 
-        {/* Section 5: AI Elements Preview (Rhea + Olive) */}
+        {/* Section 5: Dual Agent Chat Preview (Native AI Elements vs. Existing Production AgentPanel) */}
         <section className="flex flex-col gap-4">
-          <SectionHeader
-            eyebrow="Phase 4 Preview · AI Elements"
-            title="AI Elements（思考折叠 · 工具调用 · 行内引用 · 增强输入框）"
-            description="基于同一套 Rhea + Olive 组件骨架预演科研 Agent 对话流与工具卡片（底层保留现有 Agent 控制器）。"
-          />
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <SectionHeader
+              eyebrow="Phase 4 Preview · Agent Chat"
+              title="聊天窗双预览：原生 AI Elements vs. 当前项目定制聊天窗"
+              description="左侧/标签 1 为官方 shadcn/ui AI Elements 规范实现；右侧/标签 2 直接渲染未改动的现有生产 AgentPanel，后续可在此对照调优整合。"
+            />
+            <Tabs
+              value={agentPreviewTab}
+              onValueChange={(value) => {
+                if (value === "native" || value === "custom" || value === "compare") {
+                  setAgentPreviewTab(value);
+                }
+              }}
+            >
+              <TabsList>
+                <TabsTrigger value="compare">双栏并排对照</TabsTrigger>
+                <TabsTrigger value="native">1. 原生 AI Elements</TabsTrigger>
+                <TabsTrigger value="custom">2. 当前项目定制 UI</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
 
-          <Card className="overflow-hidden">
-            <CardContent className="flex flex-col gap-4 pt-4">
-              {/* User message */}
-              <div className="flex justify-end">
-                <div className="max-w-xl rounded-2xl bg-secondary px-3.5 py-2 text-[length:var(--ui-font-body)] text-secondary-foreground">
-                  对比本地库中关于离线块同步的两篇论文，给出核心收敛条件的出处。
+          {agentPreviewTab === "compare" ? (
+            <div className="grid gap-4 xl:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[length:var(--ui-font-label)] font-semibold text-foreground">
+                    1. 原生 shadcn/ui AI Elements
+                  </span>
+                  <Badge variant="outline">Conversation · Reasoning · Tool · Sources</Badge>
                 </div>
+                <AiElementsShowcase />
               </div>
-
-              {/* Assistant turn: Reasoning + Tool Execution + Streaming Answer + Sources */}
-              <div className="flex flex-col gap-2.5">
-                {/* Reasoning collapsible */}
-                <Collapsible open={aiReasoningOpen} onOpenChange={setAiReasoningOpen}>
-                  <CollapsibleTrigger asChild>
-                    <button
-                      type="button"
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[length:var(--ui-font-meta)] text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
-                    >
-                      <Sparkles className="size-3.5" aria-hidden="true" />
-                      <ShimmerText>推理过程 · 耗时 1.2s（2 步检索）</ShimmerText>
-                      {aiReasoningOpen ? (
-                        <ChevronUp className="size-3.5" aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className="size-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent className="mt-1.5 ml-2 border-l-2 border-border pl-3 text-[length:var(--ui-font-meta)] leading-relaxed text-muted-foreground">
-                    1. 检索本地 FTS5 索引命中 2 篇文献与 3 条阅读批注。<br />
-                    2. 核对 HBS 参考实现中的 `S / B / H / S'` 审阅状态转移与原文第 3.2 节定理边界。
-                  </CollapsibleContent>
-                </Collapsible>
-
-                {/* Tool Execution card */}
-                <Collapsible open={aiToolOpen} onOpenChange={setAiToolOpen}>
-                  <div className="rounded-xl border border-border bg-muted/35">
-                    <CollapsibleTrigger asChild>
-                      <button
-                        type="button"
-                        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-[length:var(--ui-font-meta)] text-foreground"
-                      >
-                        <span className="inline-flex items-center gap-2 font-mono">
-                          <Terminal className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                          <span>search_local_literature</span>
-                          <Badge variant="secondary">已完成 · 2 命中</Badge>
-                        </span>
-                        {aiToolOpen ? (
-                          <ChevronUp className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                        ) : (
-                          <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                        )}
-                      </button>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent className="border-t border-border px-3 py-2 font-mono text-[length:var(--ui-font-caption)] text-muted-foreground">
-                      <div>args: {`{ "query": "hierarchical block sync convergence", "limit": 5 }`}</div>
-                      <div className="mt-1 text-foreground">
-                        result: 2 papers · 3 anchored passages (source://pdf/uist-2025/p6, source://note/hbs-review)
-                      </div>
-                    </CollapsibleContent>
-                  </div>
-                </Collapsible>
-
-                {/* Assistant response with inline citation + sources */}
-                <div className="flex flex-col gap-2.5 text-[length:var(--ui-font-body)] leading-relaxed text-foreground">
-                  <p className="m-0">
-                    两篇论文均证明：只要将保存基线（<code>B</code>）与人工确认态（<code>H</code>）解耦，离线编辑在三路合并时可保持确定性收敛，且不会覆盖未审阅的远端修订
-                    <UiTooltip content="UIST 2025 · Section 3.2, Theorem 1 (p.6)">
-                      <button
-                        type="button"
-                        onClick={() => notify.info("已定位至 source://pdf/uist-2025/p6")}
-                        className="ml-1 inline-flex cursor-pointer items-center rounded bg-secondary px-1.5 py-0.5 font-mono text-[length:var(--ui-font-caption)] font-medium text-secondary-foreground hover:bg-accent"
-                      >
-                        [1]
-                      </button>
-                    </UiTooltip>
-                    。
-                  </p>
-
-                  {/* Source chips + action bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge variant="outline" className="font-mono">source://pdf/uist-2025/p6</Badge>
-                      <Badge variant="outline" className="font-mono">source://note/hbs-review</Badge>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <UiTooltip content="复制回答">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          aria-label="复制回答"
-                          onClick={() => notify.success("已复制回答文本")}
-                        >
-                          <Copy className="size-3.5" />
-                        </Button>
-                      </UiTooltip>
-                      <UiTooltip content="重新生成">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          aria-label="重新生成"
-                          onClick={() => notify.info("已触发重新生成")}
-                        >
-                          <RefreshCw className="size-3.5" />
-                        </Button>
-                      </UiTooltip>
-                    </div>
-                  </div>
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-[length:var(--ui-font-label)] font-semibold text-foreground">
+                    2. 当前项目定制聊天窗（原生产 UI）
+                  </span>
+                  <Badge variant="secondary">未改动原有设计</Badge>
                 </div>
+                <CustomAgentChatPreview />
               </div>
-
-              <Separator />
-
-              {/* Prompt Input composer */}
-              <div className="flex flex-col gap-2 rounded-xl border border-border bg-background p-2.5">
-                <Textarea
-                  rows={2}
-                  value={aiPrompt}
-                  onChange={(event) => setAiPrompt(event.target.value)}
-                  placeholder="继续追问，或输入 @ 引用文献与笔记上下文…"
-                  className="min-h-11 resize-none border-0 bg-transparent p-1 shadow-none"
-                />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <UiSelect
-                      label="模型路由"
-                      size="sm"
-                      value={aiModel}
-                      onValueChange={setAiModel}
-                      options={[
-                        { value: "claude-sonnet", label: "主推理模型" },
-                        { value: "fast-extract", label: "快速抽取模型" },
-                      ]}
-                    />
-                    <Badge variant="secondary" className="font-mono">1 个已附加来源</Badge>
-                  </div>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      notify.success(aiPrompt.trim() ? `已发送：${aiPrompt.trim()}` : "已发送示例追问");
-                      setAiPrompt("");
-                    }}
-                  >
-                    <Send className="size-3.5" />
-                    发送
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+          ) : agentPreviewTab === "native" ? (
+            <AiElementsShowcase />
+          ) : (
+            <CustomAgentChatPreview />
+          )}
         </section>
 
         <Separator />

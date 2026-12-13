@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { Separator as SeparatorPrimitive } from "radix-ui";
 
-import { cn } from "@/core/ui/utils";
+import { cn } from "../utils";
 
 export type SeparatorProps = React.ComponentProps<typeof SeparatorPrimitive.Root>;
 

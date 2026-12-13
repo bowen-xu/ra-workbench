@@ -51,7 +51,7 @@ export function UiDialog({
       }
       data-slot="dialog"
       className={cn(
-        "fixed left-1/2 top-1/2 flex max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-lg transition-all duration-150 outline-none",
+        "fixed left-1/2 top-1/2 flex max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-2xl border border-border bg-popover p-5 text-popover-foreground shadow-lg transition-all duration-150 outline-none",
         DIALOG_SIZE_CLASS[size],
         className,
       )}
@@ -61,7 +61,7 @@ export function UiDialog({
           type="button"
           aria-label={closeLabel}
           onClick={() => onOpenChange(false)}
-          className="absolute right-3.5 top-3.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground"
+          className="absolute right-3.5 top-3.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-4xl text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground"
         >
           <X className="size-4" aria-hidden="true" />
         </button>

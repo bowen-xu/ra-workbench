@@ -13,21 +13,21 @@
 }
 .agent-composer-preparing-state {
   min-width: 0;
-  color: #9aa39d;
+  color: var(--muted-foreground);
   font-size: var(--ui-font-body);
   line-height: 1.55;
 }
 .agent-composer-state-action {
   flex: none;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9999px;
   padding: 0 6px;
   background: transparent;
-  color: #77847b;
+  color: var(--muted-foreground);
   font: inherit;
   font-size: var(--ui-font-body);
   cursor: pointer;
   pointer-events: auto;
 }
-.agent-composer-state-action:hover:not(:disabled) { color: #2f6e47; background: #edf4ee; }
+.agent-composer-state-action:hover:not(:disabled) { color: var(--accent-foreground); background: var(--accent); }
 .agent-composer-state-action:disabled { opacity: .5; cursor: default; }

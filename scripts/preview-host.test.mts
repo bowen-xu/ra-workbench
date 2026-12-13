@@ -58,6 +58,26 @@ test("rewrites TypeScript source extensions in published declaration imports", a
   assert.doesNotMatch(declaration, /\.\/types\.ts/u);
 });
 
+test("rewrites inherited tsconfig path aliases to relative imports in emitted JS and declarations", async () => {
+  const options = await fixture('export {cn, type ClassName} from "@/ui/utils"; export {Button} from "@/ui";');
+  await fs.mkdir(path.join(options.root, "src/ui"), {recursive: true});
+  await fs.writeFile(path.join(options.root, "src/ui/utils.ts"), "export type ClassName = string; export const cn = (value: ClassName): ClassName => value;\n");
+  await fs.writeFile(path.join(options.root, "src/ui/index.ts"), 'export const Button = "button";\n');
+  await fs.writeFile(path.join(options.root, "tsconfig.base.json"), JSON.stringify({
+    compilerOptions: {module: "ESNext", moduleResolution: "Bundler", target: "ES2022", types: [], paths: {"@/*": ["./src/*"]}},
+  }));
+  await fs.writeFile(options.config, JSON.stringify({extends: "./tsconfig.base.json", files: ["src/index.ts"]}));
+  await emitPreviewModules(options);
+  const js = await fs.readFile(path.join(options.output, "src/index.js"), "utf8");
+  const dts = await fs.readFile(path.join(options.output, "src/index.d.ts"), "utf8");
+  assert.match(js, /from "\.\/ui\/utils\.js"/u);
+  assert.match(js, /from "\.\/ui\/index\.js"/u);
+  assert.doesNotMatch(js, /@\//u);
+  assert.match(dts, /from "\.\/ui\/utils\.js"/u);
+  assert.match(dts, /from "\.\/ui\/index\.js"/u);
+  assert.doesNotMatch(dts, /@\//u);
+});
+
 /** A package as pnpm installs it for the web application: one directory in the
  * store, linked under the application. */
 async function installed(root: string, name: string): Promise<string> {

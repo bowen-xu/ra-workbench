@@ -116,6 +116,116 @@ async function files(directory: string): Promise<string[]> {
   return nested.flat();
 }
 
+async function resolveTsconfigPaths(configPath: string): Promise<{readonly base: string; readonly paths: Readonly<Record<string, readonly string[]>>} | undefined> {
+  let current = path.resolve(configPath);
+  let childBaseUrl: string | undefined;
+  const visited = new Set<string>();
+  while (!visited.has(current)) {
+    visited.add(current);
+    const parsed = JSON.parse(await fs.readFile(current, "utf8")) as {
+      extends?: string | readonly string[];
+      compilerOptions?: {baseUrl?: string; paths?: Record<string, readonly string[]>};
+    };
+    const dir = path.dirname(current);
+    if (childBaseUrl === undefined && typeof parsed.compilerOptions?.baseUrl === "string") {
+      childBaseUrl = path.resolve(dir, parsed.compilerOptions.baseUrl);
+    }
+    if (parsed.compilerOptions?.paths) {
+      return {base: childBaseUrl ?? dir, paths: parsed.compilerOptions.paths};
+    }
+    const parent = Array.isArray(parsed.extends) ? parsed.extends[0] : parsed.extends;
+    if (typeof parent !== "string") return undefined;
+    current = path.resolve(dir, parent);
+    if (!current.endsWith(".json") && existsSync(current + ".json")) current += ".json";
+  }
+  return undefined;
+}
+
+async function isFile(file: string): Promise<boolean> {
+  return fs.stat(file).then(value => value.isFile(), () => false);
+}
+
+async function rewriteTsconfigPathImports(
+  emittedFiles: readonly string[],
+  root: string,
+  output: string,
+  configPaths: {readonly base: string; readonly paths: Readonly<Record<string, readonly string[]>>},
+): Promise<void> {
+  const entries = Object.entries(configPaths.paths);
+  const pattern = /(\b(?:from|export)\s*|\bimport\s*(?:\(\s*)?)(["'])([^"'\n]+)\2/gu;
+  for (const file of emittedFiles) {
+    const original = await fs.readFile(file, "utf8");
+    const isDeclaration = file.endsWith(".d.ts");
+    let text = original;
+    let changed = false;
+    const matches = [...original.matchAll(pattern)];
+    for (const match of matches) {
+      const prefix = match[1];
+      const quote = match[2];
+      const rawSpecifier = match[3];
+      if (prefix === undefined || quote === undefined || rawSpecifier === undefined) continue;
+      if (rawSpecifier.startsWith(".")) continue;
+      const queryIndex = rawSpecifier.search(/[?#]/u);
+      const specifier = queryIndex === -1 ? rawSpecifier : rawSpecifier.slice(0, queryIndex);
+      const suffixQuery = queryIndex === -1 ? "" : rawSpecifier.slice(queryIndex);
+      let resolved: string | undefined;
+      let matchedAlias = false;
+      for (const [aliasPattern, targets] of entries) {
+        const star = aliasPattern.indexOf("*");
+        let matched: string | undefined;
+        if (star === -1) {
+          if (specifier === aliasPattern) matched = "";
+        } else {
+          const head = aliasPattern.slice(0, star);
+          const tail = aliasPattern.slice(star + 1);
+          if (specifier.startsWith(head) && specifier.endsWith(tail) && specifier.length >= head.length + tail.length) {
+            matched = specifier.slice(head.length, tail.length ? -tail.length : undefined);
+          }
+        }
+        if (matched === undefined) continue;
+        matchedAlias = true;
+        for (const target of targets) {
+          const mapped = star === -1 ? target : target.replace("*", matched);
+          const sourceTarget = path.resolve(configPaths.base, mapped);
+          if (!sourceTarget.startsWith(root + path.sep)) continue;
+          const outputTarget = path.join(output, path.relative(root, sourceTarget));
+          const candidates: readonly {readonly check: string; readonly emit: string}[] = isDeclaration
+            ? [
+              {check: outputTarget + ".d.ts", emit: outputTarget + ".js"},
+              {check: outputTarget + ".js", emit: outputTarget + ".js"},
+              {check: path.join(outputTarget, "index.d.ts"), emit: path.join(outputTarget, "index.js")},
+              {check: path.join(outputTarget, "index.js"), emit: path.join(outputTarget, "index.js")},
+              {check: outputTarget, emit: outputTarget},
+            ]
+            : [
+              {check: outputTarget + ".js", emit: outputTarget + ".js"},
+              {check: path.join(outputTarget, "index.js"), emit: path.join(outputTarget, "index.js")},
+              {check: outputTarget, emit: outputTarget},
+            ];
+          for (const candidate of candidates) {
+            if (await isFile(candidate.check)) {
+              let relative = path.relative(path.dirname(file), candidate.emit).split(path.sep).join("/");
+              if (!relative.startsWith(".")) relative = "./" + relative;
+              resolved = relative + suffixQuery;
+              break;
+            }
+          }
+          if (resolved !== undefined) break;
+        }
+        if (resolved !== undefined) break;
+      }
+      if (matchedAlias && resolved === undefined) {
+        throw new Error("preview_resource_missing: " + path.relative(output, file) + " -> " + rawSpecifier);
+      }
+      if (resolved !== undefined) {
+        text = text.replace(match[0], `${prefix}${quote}${resolved}${quote}`);
+        changed = true;
+      }
+    }
+    if (changed && text !== original) await fs.writeFile(file, text);
+  }
+}
+
 /** Emit an immutable ESM snapshot, retaining real module identities and mocks. */
 export async function emitPreviewModules({root, config, sourceRoots, output, workDirectory, logDirectory, entryFiles = []}: PreviewModuleOptions): Promise<string[]> {
   root = path.resolve(root);
@@ -149,6 +259,11 @@ export async function emitPreviewModules({root, config, sourceRoots, output, wor
     const target = path.join(output, path.relative(root, file));
     await fs.mkdir(path.dirname(target), {recursive: true});
     await fs.copyFile(file, target);
+  }
+  const configPaths = await resolveTsconfigPaths(config);
+  if (configPaths) {
+    const emitted = (await files(output)).filter((file: string) => file.endsWith(".js") || file.endsWith(".d.ts"));
+    await rewriteTsconfigPathImports(emitted, root, output, configPaths);
   }
   // TypeScript keeps source extensions in declaration imports when emitting a
   // snapshot with `rewriteRelativeImportExtensions`. The preview package only

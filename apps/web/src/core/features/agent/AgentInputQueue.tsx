@@ -2,11 +2,11 @@ import { ReorderableListRow, ReorderDragHandle } from "../../components/Reordera
 import { usePointerReorder } from "../../components/reorder/usePointerReorder";
 import { ReorderGroup } from "../../components/reorder/ReorderGroup";
 import { ControlHint } from "../../components/ControlHint";
-import { Copy, CornerUpRight, ListPlus, MoreHorizontal, Pencil, RotateCw, Trash2 } from "lucide-react";
+import { Copy, CornerUpRight, ListPlus, MoreHorizontal, Pencil, RotateCw, Trash } from "lucide-react";
 import { notify } from "../../services/notifications";
 import { ShimmerText } from "../../components/ShimmerText";
 import { useEffect, useRef } from "react";
-import { ActionMenu, ActionMenuItem } from "../../components/ActionMenu";
+import { UiDropdownMenu, UiDropdownMenuItem } from "../../public/ui";
 import type { AgentQueueEdit, AgentQueueState } from "@research-assistant/core/agent";
 import type { AgentInputQueueState } from "@research-assistant/data/agent";
 import "./AgentInputQueue.css";
@@ -114,10 +114,10 @@ export function AgentInputQueue({ state, disabled, compaction, onEdit, onEditInC
         if (!compactionId)
           void onSteer(input.inputId, input.text);
       }}><CornerUpRight aria-hidden="true" size={14}/><span>引导</span></button></ControlHint>}
-      <button type="button" className="agent-input-queue-inline-action agent-input-queue-icon-action" aria-label={`移除第 ${index + 1} 条消息`} disabled={busy || queue.preparingInputId === input.inputId} onClick={() => void onEdit({ type: "remove", inputId: input.inputId })}><Trash2 aria-hidden="true" size={15}/></button>
-      <ActionMenu showTitle={false} label={`第 ${index + 1} 条消息菜单`} trigger={<MoreHorizontal aria-hidden="true" size={16}/>} className="agent-input-queue-item-menu-shell" triggerClassName="agent-input-queue-item-more" contentClassName="agent-input-queue-menu">
-        <ActionMenuItem disabled={busy || !onEditInComposer || queue.preparingInputId === input.inputId} onClick={() => void onEditInComposer?.(input, queue.inputs.findIndex(item => item.inputId === input.inputId), queue)}><Pencil aria-hidden="true" size={14}/>编辑消息</ActionMenuItem>
-      </ActionMenu>
+      <button type="button" className="agent-input-queue-inline-action agent-input-queue-icon-action" aria-label={`移除第 ${index + 1} 条消息`} disabled={busy || queue.preparingInputId === input.inputId} onClick={() => void onEdit({ type: "remove", inputId: input.inputId })}><Trash aria-hidden="true" size={15}/></button>
+      <UiDropdownMenu showTitle={false} label={`第 ${index + 1} 条消息菜单`} trigger={<MoreHorizontal aria-hidden="true" size={16}/>} className="agent-input-queue-item-menu-shell" triggerClassName="agent-input-queue-item-more" contentClassName="min-w-[148px]">
+        <UiDropdownMenuItem icon={<Pencil size={14}/>} disabled={busy || !onEditInComposer || queue.preparingInputId === input.inputId} onClick={() => void onEditInComposer?.(input, queue.inputs.findIndex(item => item.inputId === input.inputId), queue)}>编辑消息</UiDropdownMenuItem>
+      </UiDropdownMenu>
       </div>
     </div>
     </ReorderableListRow>)}</ReorderGroup>

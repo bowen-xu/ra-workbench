@@ -1,5 +1,6 @@
 import { Check, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ControlHint } from "../../public/overlay";
 import type { AgentMessageView } from "./presentation/AgentMessageView";
 import { copyText } from "./copyText";
 
@@ -26,14 +27,24 @@ export function AgentFailureMessage({ message, retry }: {
   const label = state === "copied" ? "已复制" : state === "failed" ? "复制失败，请重试"
     : state === "copying" ? "正在复制…" : "复制诊断信息";
   return <>
-  <p>{message.content}</p>
-  <div className="agent-failure-actions" data-agent-message-actions>
-    {retry && <button type="button" onClick={retry.onClick}>{retry.label}</button>}
-    <button type="button" aria-label="复制诊断信息" disabled={state === "copying"} onClick={() => void copy()}>
-    {state === "copied" ? <Check size={14} aria-hidden="true"/> : <Copy size={14} aria-hidden="true"/>}
-    <span aria-live="polite">{label}</span>
+  <ControlHint content={label}>
+    <button
+      type="button"
+      className="agent-failure-copy"
+      aria-label="复制诊断信息"
+      disabled={state === "copying"}
+      onClick={() => void copy()}
+    >
+      {state === "copied" ? <Check size={14} aria-hidden="true"/> : <Copy size={14} aria-hidden="true"/>}
+      <span className="sr-only" aria-live="polite">{label}</span>
     </button>
-  </div>
+  </ControlHint>
+  <p>{message.content}</p>
+  {retry && (
+    <div className="agent-failure-actions" data-agent-message-actions>
+      <button type="button" onClick={retry.onClick}>{retry.label}</button>
+    </div>
+  )}
   </>;
 }
 /** A transient local failure uses the same presentation without writing history. */
