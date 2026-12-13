@@ -19,16 +19,18 @@ import {
   MoreHorizontal,
   Plus,
   RefreshCw,
+  Send,
   ShieldAlert,
-  ShieldCheck,
-  ShieldQuestion,
   Sparkles,
   Sun,
+  Terminal,
   Trash2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import { AppToaster } from "../../../core/components/AppToaster";
+import { ContentTrustIndicator } from "../../../core/components/ContentTrustIndicator";
+import { ShimmerText } from "../../../core/components/ShimmerText";
 import {
   installThemeController,
   type ResolvedTheme,
@@ -214,6 +216,10 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
   const [citationStyle, setCitationStyle] = useState<"nature" | "apa" | "ieee" | "gbt7714">("nature");
   const [syncScope, setSyncScope] = useState<"workspace" | "collection" | "draft">("workspace");
   const [canvasZoom, setCanvasZoom] = useState(100);
+  const [aiReasoningOpen, setAiReasoningOpen] = useState(true);
+  const [aiToolOpen, setAiToolOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiModel, setAiModel] = useState("claude-sonnet");
 
   useEffect(() => {
     return controller.subscribe((state) => {
@@ -967,106 +973,208 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
 
         <Separator />
 
-        {/* Section 5: Layer 2 Research Semantic Tokens */}
-        <section className="flex flex-col gap-4 pb-8">
+        {/* Section 5: AI Elements Preview (Rhea + Olive) */}
+        <section className="flex flex-col gap-4">
           <SectionHeader
-            eyebrow="Layer 2 · Research Semantics"
-            title="HBS Diff · ContentTrust · Dot-Grid Canvas & Floating Dock"
-            description="面向科研工作台的领域中立语义令牌，自动随 Light / Dark 模式切换对比度。"
+            eyebrow="Phase 4 Preview · AI Elements"
+            title="AI Elements（思考折叠 · 工具调用 · 行内引用 · 增强输入框）"
+            description="基于同一套 Rhea + Olive 组件骨架预演科研 Agent 对话流与工具卡片（底层保留现有 Agent 控制器）。"
           />
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            {/* HBS Diff Tokens */}
-            <Card>
-              <CardHeader>
-                <CardTitle>HBS Diff 审阅语义</CardTitle>
-                <CardDescription>
-                  <code>--diff-add-*</code> · <code>--diff-del-*</code> · <code>--diff-conflict-*</code>
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2 font-mono text-[length:var(--ui-font-meta)]">
-                <div
-                  className="flex items-start gap-2.5 rounded-lg px-3 py-2"
-                  style={{ backgroundColor: "var(--diff-add-bg)", color: "var(--diff-add-fg)" }}
-                >
-                  <span className="font-bold">+</span>
-                  <span>新增段落：采用确定性三路合并保留作者的离线批注锚点。</span>
+          <Card className="overflow-hidden">
+            <CardContent className="flex flex-col gap-4 pt-4">
+              {/* User message */}
+              <div className="flex justify-end">
+                <div className="max-w-xl rounded-2xl bg-secondary px-3.5 py-2 text-[length:var(--ui-font-body)] text-secondary-foreground">
+                  对比本地库中关于离线块同步的两篇论文，给出核心收敛条件的出处。
                 </div>
-                <div
-                  className="flex items-start gap-2.5 rounded-lg px-3 py-2"
-                  style={{ backgroundColor: "var(--diff-del-bg)", color: "var(--diff-del-fg)" }}
-                >
-                  <span className="font-bold">−</span>
-                  <span className="line-through">删除旧句：仅在远端覆盖写入后才重新扫描 PDF 偏移量。</span>
-                </div>
-                <div
-                  className="flex items-start gap-2.5 rounded-lg px-3 py-2"
-                  style={{ backgroundColor: "var(--diff-conflict-bg)", color: "var(--diff-conflict-fg)" }}
-                >
-                  <span className="font-bold">!</span>
-                  <span>冲突待裁决：本地修订与 Agent 建议同时修改了第 3 节实验结论。</span>
-                </div>
-              </CardContent>
-            </Card>
+              </div>
 
-            {/* ContentTrust + Editor/PDF Surfaces */}
-            <Card>
-              <CardHeader>
-                <CardTitle>ContentTrust 可信度与工作台表面</CardTitle>
-                <CardDescription>
-                  <code>--trust-*</code> · <code>--surface-editor</code> · <code>--surface-pdf-stage</code>
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-4">
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-background p-3">
-                    <div className="flex items-center gap-1.5" style={{ color: "var(--trust-trusted)" }}>
-                      <ShieldCheck className="size-4" aria-hidden="true" />
-                      <span className="text-[length:var(--ui-font-label)] font-semibold">Trusted</span>
-                    </div>
-                    <span className="text-[length:var(--ui-font-caption)] text-muted-foreground">
-                      已通过 DOI 与原文核验
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-background p-3">
-                    <div className="flex items-center gap-1.5" style={{ color: "var(--trust-reviewable)" }}>
-                      <ShieldQuestion className="size-4" aria-hidden="true" />
-                      <span className="text-[length:var(--ui-font-label)] font-semibold">Reviewable</span>
-                    </div>
-                    <span className="text-[length:var(--ui-font-caption)] text-muted-foreground">
-                      AI 抽取结果待人工复核
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-background p-3">
-                    <div className="flex items-center gap-1.5" style={{ color: "var(--trust-untrusted)" }}>
-                      <ShieldAlert className="size-4" aria-hidden="true" />
-                      <span className="text-[length:var(--ui-font-label)] font-semibold">Untrusted</span>
-                    </div>
-                    <span className="text-[length:var(--ui-font-caption)] text-muted-foreground">
-                      缺少出处或未验证预印本
-                    </span>
-                  </div>
-                </div>
+              {/* Assistant turn: Reasoning + Tool Execution + Streaming Answer + Sources */}
+              <div className="flex flex-col gap-2.5">
+                {/* Reasoning collapsible */}
+                <Collapsible open={aiReasoningOpen} onOpenChange={setAiReasoningOpen}>
+                  <CollapsibleTrigger asChild>
+                    <button
+                      type="button"
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-[length:var(--ui-font-meta)] text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground"
+                    >
+                      <Sparkles className="size-3.5" aria-hidden="true" />
+                      <ShimmerText>推理过程 · 耗时 1.2s（2 步检索）</ShimmerText>
+                      {aiReasoningOpen ? (
+                        <ChevronUp className="size-3.5" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="size-3.5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-1.5 ml-2 border-l-2 border-border pl-3 text-[length:var(--ui-font-meta)] leading-relaxed text-muted-foreground">
+                    1. 检索本地 FTS5 索引命中 2 篇文献与 3 条阅读批注。<br />
+                    2. 核对 HBS 参考实现中的 `S / B / H / S'` 审阅状态转移与原文第 3.2 节定理边界。
+                  </CollapsibleContent>
+                </Collapsible>
 
-                <div className="grid grid-cols-2 gap-2.5 text-[length:var(--ui-font-caption)]">
-                  <div
-                    className="rounded-xl border border-border p-3"
-                    style={{ backgroundColor: "var(--surface-editor)" }}
-                  >
-                    <div className="font-medium text-foreground">Editor Surface</div>
-                    <div className="text-muted-foreground">--surface-editor</div>
+                {/* Tool Execution card */}
+                <Collapsible open={aiToolOpen} onOpenChange={setAiToolOpen}>
+                  <div className="rounded-xl border border-border bg-muted/35">
+                    <CollapsibleTrigger asChild>
+                      <button
+                        type="button"
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-[length:var(--ui-font-meta)] text-foreground"
+                      >
+                        <span className="inline-flex items-center gap-2 font-mono">
+                          <Terminal className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                          <span>search_local_literature</span>
+                          <Badge variant="secondary">已完成 · 2 命中</Badge>
+                        </span>
+                        {aiToolOpen ? (
+                          <ChevronUp className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                        )}
+                      </button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="border-t border-border px-3 py-2 font-mono text-[length:var(--ui-font-caption)] text-muted-foreground">
+                      <div>args: {`{ "query": "hierarchical block sync convergence", "limit": 5 }`}</div>
+                      <div className="mt-1 text-foreground">
+                        result: 2 papers · 3 anchored passages (source://pdf/uist-2025/p6, source://note/hbs-review)
+                      </div>
+                    </CollapsibleContent>
                   </div>
-                  <div
-                    className="rounded-xl border border-border p-3"
-                    style={{ backgroundColor: "var(--surface-pdf-stage)" }}
-                  >
-                    <div className="font-medium text-foreground">PDF Stage Surface</div>
-                    <div className="text-muted-foreground">--surface-pdf-stage</div>
+                </Collapsible>
+
+                {/* Assistant response with inline citation + sources */}
+                <div className="flex flex-col gap-2.5 text-[length:var(--ui-font-body)] leading-relaxed text-foreground">
+                  <p className="m-0">
+                    两篇论文均证明：只要将保存基线（<code>B</code>）与人工确认态（<code>H</code>）解耦，离线编辑在三路合并时可保持确定性收敛，且不会覆盖未审阅的远端修订
+                    <UiTooltip content="UIST 2025 · Section 3.2, Theorem 1 (p.6)">
+                      <button
+                        type="button"
+                        onClick={() => notify.info("已定位至 source://pdf/uist-2025/p6")}
+                        className="ml-1 inline-flex cursor-pointer items-center rounded bg-secondary px-1.5 py-0.5 font-mono text-[length:var(--ui-font-caption)] font-medium text-secondary-foreground hover:bg-accent"
+                      >
+                        [1]
+                      </button>
+                    </UiTooltip>
+                    。
+                  </p>
+
+                  {/* Source chips + action bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className="font-mono">source://pdf/uist-2025/p6</Badge>
+                      <Badge variant="outline" className="font-mono">source://note/hbs-review</Badge>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <UiTooltip content="复制回答">
+                        <Button
+                          size="icon-xs"
+                          variant="ghost"
+                          aria-label="复制回答"
+                          onClick={() => notify.success("已复制回答文本")}
+                        >
+                          <Copy className="size-3.5" />
+                        </Button>
+                      </UiTooltip>
+                      <UiTooltip content="重新生成">
+                        <Button
+                          size="icon-xs"
+                          variant="ghost"
+                          aria-label="重新生成"
+                          onClick={() => notify.info("已触发重新生成")}
+                        >
+                          <RefreshCw className="size-3.5" />
+                        </Button>
+                      </UiTooltip>
+                    </div>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
+
+              <Separator />
+
+              {/* Prompt Input composer */}
+              <div className="flex flex-col gap-2 rounded-xl border border-border bg-background p-2.5">
+                <Textarea
+                  rows={2}
+                  value={aiPrompt}
+                  onChange={(event) => setAiPrompt(event.target.value)}
+                  placeholder="继续追问，或输入 @ 引用文献与笔记上下文…"
+                  className="min-h-11 resize-none border-0 bg-transparent p-1 shadow-none"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <UiSelect
+                      label="模型路由"
+                      size="sm"
+                      value={aiModel}
+                      onValueChange={setAiModel}
+                      options={[
+                        { value: "claude-sonnet", label: "主推理模型" },
+                        { value: "fast-extract", label: "快速抽取模型" },
+                      ]}
+                    />
+                    <Badge variant="secondary" className="font-mono">1 个已附加来源</Badge>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      notify.success(aiPrompt.trim() ? `已发送：${aiPrompt.trim()}` : "已发送示例追问");
+                      setAiPrompt("");
+                    }}
+                  >
+                    <Send className="size-3.5" />
+                    发送
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+
+        <Separator />
+
+        {/* Section 6: Preserved Research Semantics & Dot-Grid Canvas */}
+        <section className="flex flex-col gap-4 pb-8">
+          <SectionHeader
+            eyebrow="Layer 2 · Preserved Semantics & Canvas"
+            title="原三色灯 ContentTrust · 工作台表面 · 点阵画布"
+            description="保留原有 HBS Diff 与三色灯 ContentTrust 交互视觉不改动，仅在背景与画布容器层对齐主题变量。"
+          />
+
+          <Card>
+            <CardHeader>
+              <CardTitle>原生三色灯 ContentTrustIndicator 与工作台表面</CardTitle>
+              <CardDescription>
+                直接渲染生产组件 <code>ContentTrustIndicator</code>（红 / 黄 / 绿三色灯保持原样）
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center gap-6 rounded-xl border border-border bg-background px-4 py-3">
+                <ContentTrustIndicator status="trusted" showLabel />
+                <ContentTrustIndicator status="reviewable" showLabel />
+                <ContentTrustIndicator status="untrusted" showLabel />
+                <ContentTrustIndicator status="neutral" showLabel />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 text-[length:var(--ui-font-caption)]">
+                <div
+                  className="rounded-xl border border-border p-3"
+                  style={{ backgroundColor: "var(--surface-editor)" }}
+                >
+                  <div className="font-medium text-foreground">Editor Surface</div>
+                  <div className="text-muted-foreground">--surface-editor</div>
+                </div>
+                <div
+                  className="rounded-xl border border-border p-3"
+                  style={{ backgroundColor: "var(--surface-pdf-stage)" }}
+                >
+                  <div className="font-medium text-foreground">PDF Stage Surface</div>
+                  <div className="text-muted-foreground">--surface-pdf-stage</div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Dot-Grid Canvas + Floating Dock Sample */}
           <Card className="overflow-hidden p-0">

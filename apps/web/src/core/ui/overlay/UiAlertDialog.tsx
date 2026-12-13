@@ -82,7 +82,7 @@ export function UiAlertDialog({
               void onConfirm();
             }}
             className={cn(
-              "inline-flex h-8 cursor-pointer items-center justify-center rounded-md px-3 text-[length:var(--ui-font-label)] font-medium transition-colors outline-none disabled:pointer-events-none disabled:opacity-50",
+              "inline-flex h-8 cursor-pointer items-center justify-center rounded-md border-0 px-3 text-[length:var(--ui-font-label)] font-medium transition-colors outline-none disabled:pointer-events-none disabled:opacity-50",
               variant === "destructive"
                 ? "bg-destructive text-white hover:bg-destructive/90"
                 : "bg-primary text-primary-foreground hover:bg-primary/90",

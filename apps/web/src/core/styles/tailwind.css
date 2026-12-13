@@ -7,3 +7,20 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "tw-animate-css";
 @import "./theme-tokens.css";
+
+/* Neutralize browser UA button chrome (outset border, buttonface bg, default padding)
+ * inside @layer base so unlayered legacy CSS keeps priority while shadcn/Tailwind
+ * utilities (Switch, DropdownMenu items, Dialog actions) never inherit UA bevels. */
+@layer base {
+  button {
+    border: 0 solid var(--border);
+    background-color: transparent;
+    padding: 0;
+  }
+
+  [data-slot] {
+    border-width: 0;
+    border-style: solid;
+    border-color: var(--border);
+  }
+}

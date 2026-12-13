@@ -87,7 +87,7 @@ export function UiDropdownMenuItem({
     <ActionMenuItem
       hideOnClick={hideOnClick}
       className={cn(
-        "flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[length:var(--ui-font-label)] transition-colors outline-none disabled:pointer-events-none disabled:opacity-45",
+        "flex w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2.5 py-1.5 text-left text-[length:var(--ui-font-label)] transition-colors outline-none disabled:pointer-events-none disabled:opacity-45",
         destructive
           ? "text-destructive hover:bg-destructive/10 hover:text-destructive data-[active-item]:bg-destructive/10 data-[active-item]:text-destructive"
           : "text-popover-foreground hover:bg-accent hover:text-accent-foreground data-[active-item]:bg-accent data-[active-item]:text-accent-foreground",
