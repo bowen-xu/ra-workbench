@@ -16,6 +16,8 @@ import {pluginFailureText} from "./core/runtime/plugins/pluginFailureText";
 import {getAppStorage} from "./core/runtime/appStorage";
 import {readWorkspaceState} from "./core/runtime/workspaceState";
 import {setCapabilityActivationTrigger} from "./core/runtime/plugins/capabilityServices";
+import {installThemeController} from "./core/runtime/themeController";
+import "./core/styles/tailwind.css";
 import "./core/styles.css";
 
 function readSavedViewId(sortedPluginIds: readonly string[]): string | undefined {
@@ -39,8 +41,10 @@ async function bootstrap() {
   let runtimePluginLoading: {dispose(): void} | undefined;
   let releaseCapabilityTrigger: (() => void) | undefined;
   let releaseDeferredActivator: (() => void) | undefined;
+  const themeController = installThemeController();
   const runtime: AppRuntime = {mode: hasElectronBridge() ? "desktop" : "browser", storage: localStorage, gateways: {}, dispose() {
     runtimeDisposed = true;
+    themeController.dispose();
     releaseCapabilityTrigger?.();
     releaseDeferredActivator?.();
     runtimePluginLoading?.dispose();

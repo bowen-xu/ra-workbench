@@ -22,17 +22,20 @@
   --app-sidebar-width: 48px;
   color: #222a25;
   background: #f1f0ea;
-  color-scheme: only light;
   font-family: var(--app-font-family);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 
-* { box-sizing: border-box; }
-html, body, #root { height: 100%; }
-body { margin: 0; min-width: 320px; min-height: 100%; overflow: hidden; }
-button, input, textarea { font: inherit; }
-button { color: inherit; }
+@layer base {
+  * { box-sizing: border-box; }
+  html, body, #root { height: 100%; }
+  body { margin: 0; min-width: 320px; min-height: 100%; overflow: hidden; }
+  button, input, textarea { font: inherit; }
+  button { color: inherit; }
+  /* Focus keeps selection, caret and keyboard behavior without an extra outer frame. */
+  :focus { outline: none !important; }
+}
 
 /* Keep compact labels readable while preserving a soft fade before their trailing control. */
 .ui-fade-truncated {
@@ -43,9 +46,6 @@ button { color: inherit; }
   -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
   mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%);
 }
-
-/* Focus keeps selection, caret and keyboard behavior without an extra outer frame. */
-:focus { outline: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

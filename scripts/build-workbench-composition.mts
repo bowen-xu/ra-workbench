@@ -37,7 +37,9 @@ export async function buildWorkbenchWeb({checkBoundaries = false, planOnly = fal
     const runtimeSdkTypeRoots = (plan.runtimeSdkTypeRoots ?? []) as readonly string[];
     const roots = ["apps/web/src/env.d.ts", "apps/web/src/main.selected.tsx", ...runtimeSdkTypeRoots];
     await fs.writeFile(config, JSON.stringify({extends: path.join(root, "tsconfig.base.json"), compilerOptions: {
-      jsx: "react-jsx", lib: ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"], noEmit: true, resolveJsonModule: true,
+      jsx: "react-jsx", module: "ESNext", moduleResolution: "Bundler",
+      lib: ["ES2022", "ESNext.Disposable", "DOM", "DOM.Iterable"], noEmit: true, resolveJsonModule: true,
+      paths: {"@/*": [path.join(root, "apps/web/src/*")]},
     }, files: roots.map(file => path.join(root, file))}, null, 2));
     run("node", [path.join(root, "apps/web/node_modules/typescript/bin/tsc"), "-p", config, "--pretty", "false"]);
     const list = spawnSync("node", [path.join(root, "apps/web/node_modules/typescript/bin/tsc"), "-p", config, "--listFilesOnly"], {cwd: root, encoding: "utf8"});

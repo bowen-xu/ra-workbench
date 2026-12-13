@@ -1,0 +1,9 @@
+/* Explicit cascade order: legacy unlayered styles are migrated gradually,
+ * and Tailwind Preflight is intentionally omitted so BlockNote, CodeMirror,
+ * PDF.js, and existing feature stylesheets suffer zero regressions. */
+@layer base, legacy, theme, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+@import "./theme-tokens.css";

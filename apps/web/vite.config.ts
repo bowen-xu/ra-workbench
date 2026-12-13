@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -32,13 +33,14 @@ export default defineConfig(({command, mode}) => {
       __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? "0.0.0"),
       __RUNTIME_PLUGINS__: runtime === "1",
     },
-    plugins: [react(), workbenchCompositionPlugin(selection), workbenchSdkSourcePlugin(), runtimeSdkPlugin(runtime, selection), pdfjsAssetsPlugin(), portNotice()],
+    plugins: [react(), tailwindcss(), workbenchCompositionPlugin(selection), workbenchSdkSourcePlugin(), runtimeSdkPlugin(runtime, selection), pdfjsAssetsPlugin(), portNotice()],
     resolve: {
       // Runtime plugin bundles import the public React facade from the Core
       // resource protocol. Dedupe the linked workspace copies so that facade
       // components and the Workbench renderer share one hook dispatcher.
       dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime"],
       alias: {
+        "@": fileURLToPath(new URL("./src", import.meta.url)),
         // Resolve every Core facade and the Workbench source to the exact
         // workspace React instance. Dedupe alone does not cover imports
         // emitted through a protocol-served runtime SDK module.

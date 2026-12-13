@@ -9,6 +9,18 @@
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Research Assistant</title>
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem("ra:theme-mode") || "light";
+          var dark = mode === "dark" || (mode === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          var root = document.documentElement;
+          root.classList.toggle("dark", dark);
+          root.dataset.theme = "olive";
+          root.style.colorScheme = dark ? "dark" : "light";
+        } catch (_) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
