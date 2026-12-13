@@ -22,7 +22,9 @@ export async function ensureFileOwnerForCall(self: TextTools, call: ToolCall) {
   const source = self.fileWorkspace;
   if (source === null)
     return;
-  const isFile = (pathValue: string) => pathValue.startsWith('source://writings/') || pathValue.startsWith('workspace/');
+  const isFile = (pathValue: string) =>
+    (pathValue.startsWith('source://writings/') && (self.store.textResources()?.matchPath(pathValue) ?? null) === null)
+    || pathValue.startsWith('workspace/');
   let needsOwner = false;
   if (call.name === READ) {
     const pathValue = field(call.arguments, 'path');
