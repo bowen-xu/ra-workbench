@@ -32,10 +32,18 @@ function readSavedViewId(sortedPluginIds: readonly string[]): string | undefined
 async function bootstrap() {
   const target = document.getElementById("root");
   if (!target) throw new Error("Root element was not found");
-  if (import.meta.env.DEV && !hasElectronBridge() && new URLSearchParams(location.search).get("preview") === "plugin-settings") {
-    const {mountPluginSettingsPreview} = await import("./app/previews/settings/PluginSettingsPreview");
-    mountPluginSettingsPreview(target);
-    return;
+  if (import.meta.env.DEV && !hasElectronBridge()) {
+    const preview = new URLSearchParams(location.search).get("preview");
+    if (preview === "plugin-settings") {
+      const {mountPluginSettingsPreview} = await import("./app/previews/settings/PluginSettingsPreview");
+      mountPluginSettingsPreview(target);
+      return;
+    }
+    if (preview === "ui-kit") {
+      const {mountUiKitPreview} = await import("./app/previews/ui-kit/UiKitPreview");
+      mountUiKitPreview(target);
+      return;
+    }
   }
   let runtimeDisposed = false;
   let runtimePluginLoading: {dispose(): void} | undefined;
