@@ -3,10 +3,10 @@
   align-items: center;
   gap: 7px;
   padding: 7px 9px;
-  border: 1px solid #ccd9cf;
+  border: 1px solid var(--border, #ccd9cf);
   border-radius: 7px;
-  color: #75857a;
-  background: #fff;
+  color: var(--muted-foreground, #75857a);
+  background: var(--card, #fff);
   font-size: var(--ui-font-caption);
   white-space: nowrap;
   cursor: pointer;
@@ -14,6 +14,6 @@
 .developer-mode-toggle input {
   width: auto;
   margin: 0;
-  accent-color: #486052;
+  accent-color: var(--primary, #486052);
   cursor: inherit;
 }

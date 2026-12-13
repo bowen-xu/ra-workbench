@@ -1,12 +1,17 @@
 // @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_THEME_MODE,
   DEFAULT_THEME_PALETTE,
+  getActiveThemeController,
   installThemeController,
   readStoredThemeMode,
   resolveThemeMode,
   THEME_MODE_STORAGE_KEY,
+  useThemeMode,
+  type UseThemeModeResult,
 } from "./themeController";
 
 function createMemoryStorage(initial: Record<string, string> = {}): Pick<Storage, "getItem" | "setItem"> {
@@ -78,5 +83,88 @@ describe("themeController", () => {
 
     unsubscribe();
     controller.dispose();
+  });
+
+  it("registers and clears the active controller singleton via getActiveThemeController", () => {
+    expect(getActiveThemeController()).toBeUndefined();
+    const controller = installThemeController({ document, storage: createMemoryStorage(), matchMedia: createFakeMatchMedia(false).matchMedia });
+    expect(getActiveThemeController()).toBe(controller);
+    controller.dispose();
+    expect(getActiveThemeController()).toBeUndefined();
+  });
+
+  it("exposes reactive state and setMode through useThemeMode with an active controller", async () => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const storage = createMemoryStorage();
+    const fakeMedia = createFakeMatchMedia(true);
+    const controller = installThemeController({ document, storage, matchMedia: fakeMedia.matchMedia });
+    let latest: UseThemeModeResult | undefined;
+
+    function Probe() {
+      latest = useThemeMode();
+      return createElement("span", null, `${latest.mode}:${latest.resolved}`);
+    }
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(createElement(Probe)));
+      expect(host.textContent).toBe("light:light");
+
+      await act(async () => {
+        latest?.setMode("dark");
+      });
+      expect(host.textContent).toBe("dark:dark");
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+      expect(storage.getItem(THEME_MODE_STORAGE_KEY)).toBe("dark");
+
+      await act(async () => {
+        controller.setMode("system");
+      });
+      expect(host.textContent).toBe("system:dark");
+
+      await act(async () => {
+        fakeMedia.setMatches(false);
+      });
+      expect(host.textContent).toBe("system:light");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      controller.dispose();
+    }
+  });
+
+  it("lazily reads storage and applies theme in useThemeMode when no controller is installed", async () => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    localStorage.clear();
+    document.documentElement.classList.remove("dark");
+    let latest: UseThemeModeResult | undefined;
+
+    function Probe() {
+      latest = useThemeMode();
+      return createElement("span", null, `${latest.mode}:${latest.resolved}`);
+    }
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      expect(getActiveThemeController()).toBeUndefined();
+      await act(async () => root.render(createElement(Probe)));
+      expect(host.textContent).toBe("light:light");
+
+      await act(async () => {
+        latest?.setMode("dark");
+      });
+      expect(host.textContent).toBe("dark:dark");
+      expect(document.documentElement.classList.contains("dark")).toBe(true);
+      expect(localStorage.getItem(THEME_MODE_STORAGE_KEY)).toBe("dark");
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      localStorage.clear();
+      document.documentElement.classList.remove("dark");
+    }
   });
 });

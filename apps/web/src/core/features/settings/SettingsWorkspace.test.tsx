@@ -96,3 +96,27 @@ it("retains category, search and draft when the entire settings workspace is hid
   expect(host.querySelector('[aria-label="测试 MCP 草稿"]')).toBe(draft); expect(draft.value).toBe("未保存草稿");
   expect(host.querySelector('[data-resource-active="true"]')).not.toBeNull();
 });
+
+it("renders the appearance switcher in general settings, toggles dark theme with persistence, and matches appearance search", async () => {
+  document.documentElement.classList.remove("dark");
+  await act(async () => root.render(<SettingsWorkspace onOpenApiSettings={vi.fn()} />));
+  expect(host.querySelector('[aria-label="外观"]')).not.toBeNull();
+  expect(host.querySelector('[aria-label="外观模式"]')).not.toBeNull();
+  expect(document.documentElement.classList.contains("dark")).toBe(false);
+
+  await click("深色");
+  expect(document.documentElement.classList.contains("dark")).toBe(true);
+  expect(document.documentElement.style.colorScheme).toBe("dark");
+  expect(localStorage.getItem("ra:theme-mode")).toBe("dark");
+
+  await click("浅色");
+  expect(document.documentElement.classList.contains("dark")).toBe(false);
+  expect(document.documentElement.style.colorScheme).toBe("light");
+  expect(localStorage.getItem("ra:theme-mode")).toBe("light");
+
+  const search = host.querySelector<HTMLInputElement>('[aria-label="搜索设置"]')!;
+  await input(search, "外观");
+  expect([...host.querySelectorAll("nav button")].map(item => item.textContent)).toEqual(["常规"]);
+  await input(search, "深色");
+  expect([...host.querySelectorAll("nav button")].map(item => item.textContent)).toEqual(["常规"]);
+});

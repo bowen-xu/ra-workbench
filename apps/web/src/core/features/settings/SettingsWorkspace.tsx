@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Blocks, Box, Database, Keyboard, Search, Settings2, SlidersHorizontal, Unplug, X } from "lucide-react";
+import { Blocks, Box, Database, Keyboard, Monitor, Moon, Search, Settings2, SlidersHorizontal, Sun, Unplug, X } from "lucide-react";
+import { ToggleGroup, ToggleGroupItem } from "@/core/ui";
 import { AppUpdateControl } from "../../components/AppUpdateControl";
 import { Switch } from "../../components/Switch";
 import { isDesktopRuntime } from "../../runtime/platformCore";
+import { isThemeMode, useThemeMode } from "../../runtime/themeController";
 import { AgentResourceSettings } from "./AgentResourceSettings";
 import { DeveloperModeSettings } from "./DeveloperMode";
 import { KeyboardShortcutSettings } from "./KeyboardShortcutSettings";
@@ -19,7 +21,7 @@ const DoclingSettings = lazy(async () => ({ default: (await import("./DoclingSet
 const BrowserConnectorSettings = lazy(async () => ({ default: (await import("./BrowserConnectorSettings")).BrowserConnectorSettings }));
 const LocalStorageSettings = lazy(async () => ({ default: (await import("./LocalStorageSettings")).LocalStorageSettings }));
 const pages = [
-  { id: "general", label: "常规", description: "AI API 模型 运行环境 版本 检查更新", icon: Settings2 },
+  { id: "general", label: "常规", description: "外观 主题 浅色 深色 暗黑 跟随系统 theme dark light AI API 模型 运行环境 版本 检查更新", icon: Settings2 },
   { id: "shortcuts", label: "快捷键", description: "聊天 对话列表 键盘", icon: Keyboard },
   { id: "plugins", label: "插件", description: "本地插件 安装 导入 启用 禁用 卸载 依赖", icon: Box },
   { id: "resources", label: "Agent 资源", description: "技能 MCP 服务器 脚本 授权 凭据", icon: Blocks },
@@ -193,6 +195,7 @@ export function SettingsWorkspace({ onOpenApiSettings, onOpenPluginHub, pluginSe
   const [active, setActive] = useWorkspaceState<SettingsPage>("settings-page","general",value=>pages.some(page=>page.id===value)?value as SettingsPage:"general");
   const [visited, setVisited] = useState<readonly SettingsPage[]>([active]);
   const [query, setQuery] = useWorkspaceState("settings-query","",workspaceString);
+  const { mode: themeMode, setMode: setThemeMode } = useThemeMode();
   const matches = pages.filter(page => `${page.label} ${page.description}`.toLowerCase().includes(query.trim().toLowerCase()));
   const choose = (page: SettingsPage): void => {
     setActive(page);
@@ -216,6 +219,34 @@ export function SettingsWorkspace({ onOpenApiSettings, onOpenPluginHub, pluginSe
       {visited.map(page => <div className="settings-page" key={page} hidden={active !== page}>
         {page === "general" && <>
           <header className="settings-page-heading"><h2>常规</h2><p>管理应用的基础配置与运行信息。</p></header>
+          <section className="settings-section"><h3>外观</h3>
+            <SettingGroup label="外观"><SettingRow title="外观" description="选择浅色、深色主题，或跟随系统外观自动切换。">
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                size="sm"
+                spacing={0}
+                value={themeMode}
+                onValueChange={next => {
+                  if (isThemeMode(next)) setThemeMode(next);
+                }}
+                aria-label="外观模式"
+              >
+                <ToggleGroupItem value="light" aria-label="浅色">
+                  <Sun size={14} aria-hidden="true" />
+                  <span>浅色</span>
+                </ToggleGroupItem>
+                <ToggleGroupItem value="dark" aria-label="深色">
+                  <Moon size={14} aria-hidden="true" />
+                  <span>深色</span>
+                </ToggleGroupItem>
+                <ToggleGroupItem value="system" aria-label="跟随系统">
+                  <Monitor size={14} aria-hidden="true" />
+                  <span>跟随系统</span>
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </SettingRow></SettingGroup>
+          </section>
           <section className="settings-section"><h3>AI 与模型</h3>
             <SettingGroup label="AI 与模型"><SettingRow title="AI API 设置" description="管理 Provider、账号、模型目录与功能路由。">
               <button type="button" onClick={event => onOpenApiSettings(event.currentTarget)}>管理</button>

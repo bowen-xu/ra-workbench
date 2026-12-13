@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import {createRequire} from "node:module";
+import {fileURLToPath} from "node:url";
 import { configDefaults, defineConfig } from "vitest/config";
 import {workbenchSdkSourcePlugin} from "./apps/web/runtimeSdkPlugin.ts";
 const webRequire = createRequire(new URL("./apps/web/package.json", import.meta.url));
@@ -7,7 +8,12 @@ const sharedUi = ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-
 
 export default defineConfig({
   plugins: [workbenchSdkSourcePlugin()],
-  resolve: {alias: sharedUi.map(name => ({find: new RegExp("^" + name.replaceAll("/", "\\/") + "$"), replacement: webRequire.resolve(name)}))},
+  resolve: {
+    alias: [
+      {find: "@", replacement: fileURLToPath(new URL("./apps/web/src", import.meta.url))},
+      ...sharedUi.map(name => ({find: new RegExp("^" + name.replaceAll("/", "\\/") + "$"), replacement: webRequire.resolve(name)})),
+    ],
+  },
   test: {
     server: { deps: { inline: ["@research-assistant/common-components"] } },
     setupFiles: ["./tests/setup/browserNotesDatabase.ts", "./apps/web/src/core/features/agent/markdown/markdownWorker.testSetup.ts"],

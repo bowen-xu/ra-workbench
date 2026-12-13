@@ -1,3 +1,5 @@
+import { useCallback, useSyncExternalStore } from "react";
+
 export type ThemeMode = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 export type ThemePalette = "olive";
@@ -8,12 +10,18 @@ export const DEFAULT_THEME_PALETTE: ThemePalette = "olive";
 
 const DARK_MEDIA_QUERY = "(prefers-color-scheme: dark)";
 
+export interface ThemeSnapshot {
+  readonly mode: ThemeMode;
+  readonly resolved: ResolvedTheme;
+  readonly palette: ThemePalette;
+}
+
 export interface ThemeController {
   getMode(): ThemeMode;
   getResolved(): ResolvedTheme;
   getPalette(): ThemePalette;
   setMode(mode: ThemeMode): ResolvedTheme;
-  subscribe(listener: (state: { readonly mode: ThemeMode; readonly resolved: ResolvedTheme; readonly palette: ThemePalette }) => void): () => void;
+  subscribe(listener: (state: ThemeSnapshot) => void): () => void;
   dispose(): void;
 }
 
@@ -22,6 +30,31 @@ export interface ThemeControllerOptions {
   readonly storage?: Pick<Storage, "getItem" | "setItem"> | undefined;
   readonly matchMedia?: ((query: string) => MediaQueryList) | undefined;
   readonly palette?: ThemePalette | undefined;
+}
+
+export interface UseThemeModeResult {
+  readonly mode: ThemeMode;
+  readonly resolved: ResolvedTheme;
+  readonly setMode: (mode: ThemeMode) => void;
+}
+
+const DEFAULT_SNAPSHOT: ThemeSnapshot = {
+  mode: DEFAULT_THEME_MODE,
+  resolved: "light",
+  palette: DEFAULT_THEME_PALETTE,
+};
+
+interface InternalThemeController extends ThemeController {
+  getSnapshot(): ThemeSnapshot;
+}
+
+let activeThemeController: InternalThemeController | undefined;
+let fallbackThemeController: InternalThemeController | undefined;
+let fallbackSubscriberCount = 0;
+const activeControllerListeners = new Set<() => void>();
+
+function notifyActiveControllerChange(): void {
+  for (const listener of activeControllerListeners) listener();
 }
 
 export function isThemeMode(value: unknown): value is ThemeMode {
@@ -49,7 +82,7 @@ export function applyDocumentTheme(doc: Document, resolved: ResolvedTheme, palet
   root.style.colorScheme = resolved;
 }
 
-export function installThemeController(options: ThemeControllerOptions = {}): ThemeController {
+function createThemeController(options: ThemeControllerOptions = {}, onDispose?: (controller: InternalThemeController) => void): InternalThemeController {
   const doc = options.document ?? (typeof document !== "undefined" ? document : undefined);
   const storage = options.storage ?? (typeof localStorage !== "undefined" ? localStorage : undefined);
   const matchMediaFn = options.matchMedia ?? (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia.bind(window) : undefined);
@@ -58,12 +91,15 @@ export function installThemeController(options: ThemeControllerOptions = {}): Th
 
   let mode: ThemeMode = readStoredThemeMode(storage);
   let resolved: ResolvedTheme = resolveThemeMode(mode, media?.matches ?? false);
-  const listeners = new Set<(state: { readonly mode: ThemeMode; readonly resolved: ResolvedTheme; readonly palette: ThemePalette }) => void>();
+  let snapshot: ThemeSnapshot = { mode, resolved, palette };
+  const listeners = new Set<(state: ThemeSnapshot) => void>();
 
   const sync = (): ResolvedTheme => {
     resolved = resolveThemeMode(mode, media?.matches ?? false);
     if (doc) applyDocumentTheme(doc, resolved, palette);
-    const snapshot = { mode, resolved, palette } as const;
+    if (snapshot.mode !== mode || snapshot.resolved !== resolved || snapshot.palette !== palette) {
+      snapshot = { mode, resolved, palette };
+    }
     for (const listener of listeners) listener(snapshot);
     return resolved;
   };
@@ -75,10 +111,11 @@ export function installThemeController(options: ThemeControllerOptions = {}): Th
   };
   media?.addEventListener?.("change", onMediaChange);
 
-  return {
+  const controller: InternalThemeController = {
     getMode: () => mode,
     getResolved: () => resolved,
     getPalette: () => palette,
+    getSnapshot: () => snapshot,
     setMode(nextMode: ThemeMode): ResolvedTheme {
       mode = nextMode;
       try {
@@ -97,6 +134,108 @@ export function installThemeController(options: ThemeControllerOptions = {}): Th
     dispose(): void {
       media?.removeEventListener?.("change", onMediaChange);
       listeners.clear();
+      onDispose?.(controller);
     },
+  };
+
+  return controller;
+}
+
+export function getActiveThemeController(): ThemeController | undefined {
+  return activeThemeController;
+}
+
+export function installThemeController(options: ThemeControllerOptions = {}): ThemeController {
+  if (fallbackThemeController) {
+    const staleFallback = fallbackThemeController;
+    fallbackThemeController = undefined;
+    fallbackSubscriberCount = 0;
+    staleFallback.dispose();
+  }
+  const controller = createThemeController(options, disposed => {
+    if (activeThemeController === disposed) {
+      activeThemeController = undefined;
+      notifyActiveControllerChange();
+    }
+  });
+  activeThemeController = controller;
+  notifyActiveControllerChange();
+  return controller;
+}
+
+function ensureThemeController(): InternalThemeController {
+  if (activeThemeController) return activeThemeController;
+  if (!fallbackThemeController) {
+    fallbackThemeController = createThemeController();
+  }
+  return fallbackThemeController;
+}
+
+function subscribeThemeStore(onStoreChange: () => void): () => void {
+  let currentUnsubscribe: (() => void) | undefined;
+  let subscribedToFallback = false;
+
+  const attach = (): void => {
+    currentUnsubscribe?.();
+    currentUnsubscribe = undefined;
+    if (subscribedToFallback) {
+      subscribedToFallback = false;
+      fallbackSubscriberCount = Math.max(0, fallbackSubscriberCount - 1);
+      if (fallbackSubscriberCount === 0 && fallbackThemeController) {
+        const unused = fallbackThemeController;
+        fallbackThemeController = undefined;
+        unused.dispose();
+      }
+    }
+
+    const controller = ensureThemeController();
+    if (controller === fallbackThemeController) {
+      subscribedToFallback = true;
+      fallbackSubscriberCount += 1;
+    }
+    currentUnsubscribe = controller.subscribe(onStoreChange);
+  };
+
+  attach();
+
+  const onActiveChange = (): void => {
+    attach();
+    onStoreChange();
+  };
+  activeControllerListeners.add(onActiveChange);
+
+  return () => {
+    activeControllerListeners.delete(onActiveChange);
+    currentUnsubscribe?.();
+    currentUnsubscribe = undefined;
+    if (subscribedToFallback) {
+      subscribedToFallback = false;
+      fallbackSubscriberCount = Math.max(0, fallbackSubscriberCount - 1);
+      if (fallbackSubscriberCount === 0 && fallbackThemeController) {
+        const unused = fallbackThemeController;
+        fallbackThemeController = undefined;
+        unused.dispose();
+      }
+    }
+  };
+}
+
+function getThemeStoreSnapshot(): ThemeSnapshot {
+  return ensureThemeController().getSnapshot();
+}
+
+function getServerThemeSnapshot(): ThemeSnapshot {
+  return DEFAULT_SNAPSHOT;
+}
+
+export function useThemeMode(): UseThemeModeResult {
+  const snapshot = useSyncExternalStore(subscribeThemeStore, getThemeStoreSnapshot, getServerThemeSnapshot);
+  const setMode = useCallback((nextMode: ThemeMode) => {
+    ensureThemeController().setMode(nextMode);
+  }, []);
+  return {
+    mode: snapshot.mode,
+    resolved: snapshot.resolved,
+    setMode,
   };
 }
