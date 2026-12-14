@@ -98,11 +98,15 @@ export class TextResourceProviders {
   }
 
   write(provider: TextResourceProvider, request: JsonValue, signal?: AbortSignal): Promise<unknown> {
+    const requestId = object(request) && typeof request.requestId === 'string' && request.requestId.length > 0
+      ? request.requestId
+      : undefined;
     return this.run({
       packageKey: provider.packageKey,
       capability: provider.writeCapability,
       operation: provider.writeOperation,
       payload: {request},
+      ...(requestId === undefined ? {} : {requestId}),
       ...(signal === undefined ? {} : {signal}),
     });
   }

@@ -229,12 +229,14 @@ export class PluginTextBackend implements TextBackend {
     }
     const db = await this.store.connection();
     try {
-      await db.raw.run('insert into agent_text_patch_journal(conversation_id,call_id,patch_hash,results_json,updated_at) values(?1,?2,?3,?4,strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\')) on conflict(conversation_id,call_id) do update set results_json=excluded.results_json,updated_at=excluded.updated_at', [
+      await journal.beginSql(db.raw, this.record.conversation_id, requestId, requestId);
+      await journal.recordSql(
+        db.raw,
         this.record.conversation_id,
         requestId,
-        createHash('sha256').update(requestId).digest('hex'),
-        jsonText({ targets: decodeJsonValue(TargetsSerde.encode(results)) }),
-      ]);
+        { targets: decodeJsonValue(TargetsSerde.encode(results)) },
+        !results.some(result => result.status === 'unknown'),
+      );
     } catch { }
     finally {
       await db.close();

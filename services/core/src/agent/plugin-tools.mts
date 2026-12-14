@@ -24,6 +24,7 @@ export interface PluginToolCall {
   readonly capability: string;
   readonly operation: string;
   readonly payload: JsonValue;
+  readonly requestId?: string;
   readonly signal?: AbortSignal;
 }
 export type PluginToolRunner = (call: PluginToolCall) => Promise<JsonValue>;

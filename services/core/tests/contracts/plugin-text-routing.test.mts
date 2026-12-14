@@ -93,3 +93,78 @@ test('regular source://writings/ paths without a matching textResources provider
   await ensureFileOwnerForCall(self, makeCall('call-file', READ, {path: 'source://writings/project-1/doc.md'}));
   assert.equal(getWorkspaceCalls(), 1);
 });
+
+test('PluginTextBackend.commit forwards top-level requestId to TextResourceProviders.write and notifies structured resource changes', async () => {
+  const seenCalls: Array<{operation: string; requestId?: string | undefined; payload: unknown}> = [];
+  const notifications: Array<{resourceId: string; ownerId: string | null}> = [];
+  const {providers} = TextResourceProviders.new([{
+    pluginId: 'example-plugin',
+    packageKey: 'pkg-example',
+    textResources: [{
+      id: 'example-doc',
+      pathPrefixes: ['source://writings/ex-'],
+      inspectOperation: 'inspect_doc',
+      inspectCapability: 'example.storage',
+      writeOperation: 'write_doc',
+      writeCapability: 'example.storage',
+    }],
+  }], async call => {
+    seenCalls.push({operation: call.operation, requestId: call.requestId, payload: call.payload});
+    if (call.operation === 'inspect_doc') {
+      return {
+        kind: 'object',
+        id: 'proj-1',
+        ownerId: 'proj-1',
+        resourceType: 'exampleDoc',
+        title: 'Example Doc',
+        sourceUri: 'source://writings/ex-1/doc.json',
+      };
+    }
+    if (call.operation === 'write_doc') {
+      return {
+        status: 'applied',
+        resourceId: 'doc:proj-1',
+        ownerId: 'proj-1',
+        name: 'Example Doc',
+        changeId: 'chg-1',
+        feedback: {status: 'applied'},
+      };
+    }
+    throw new Error(`unexpected op: ${call.operation}`);
+  });
+  const db = {
+    raw: {
+      get: async () => undefined,
+      run: async () => ({changes: 1}),
+    },
+    close: async () => undefined,
+  };
+  const store = {
+    textResources: () => providers,
+    connection: async () => db,
+    notifyStructuredResourceChanged: async (resourceId: string, ownerId: string | null) => {
+      notifications.push({resourceId, ownerId});
+    },
+  } as unknown as AppStore;
+
+  const backend = new PluginTextBackend(store, makeRecord(), providers!.first()!);
+  const results = await backend.commit('req-1:call-1:file:0', [{
+    path: 'source://writings/ex-1/doc.json',
+    destination: null,
+    edits: [],
+    before: {
+      path: 'source://writings/ex-1/doc.json',
+      name: 'Example Doc',
+      text: '{"a":1}\n',
+      version: 'learning:1::0',
+    },
+    after: '{"a":2}\n',
+  }]);
+  assert.equal(results.length, 1);
+  assert.equal(results[0]?.status, 'applied');
+  const writeCall = seenCalls.find(c => c.operation === 'write_doc');
+  assert.ok(writeCall);
+  assert.equal(typeof writeCall.requestId, 'string');
+  assert.ok(writeCall.requestId!.length > 0 && writeCall.requestId!.length <= 128);
+  assert.deepEqual(notifications, [{resourceId: 'doc:proj-1', ownerId: 'proj-1'}]);
+});
