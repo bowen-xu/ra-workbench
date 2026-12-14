@@ -4,9 +4,9 @@ import type {SourceRole} from "../runtime/plugins/sourceWorkspaceContribution";
 import { createElement, useEffect, useRef, useState } from "react";
 import { formatSourceLink, resolveSourcePath } from "@research-assistant/core/source";
 import { notePageId, type NoteLinkTarget, type NotePageId } from "@research-assistant/core/notes";
-import { getSourceCatalogGateway, getProjectSourceDirectory, projectSourceProviderId } from "../../core/services/sourceDomainGateways";
+import { getSourceCatalogGateway, getProjectSourceDirectory, projectSourceProviderId, type ProjectSourceAccessWithNavigation } from "../../core/services/sourceDomainGateways";
 import { getNotesGateway } from "../../core/features/notes/gateways/index";
-import type {ProjectSourceAccess, ProjectSourceFile} from "@research-assistant/workbench-sdk/domain-capabilities";
+import type {ProjectSourceFile} from "@research-assistant/workbench-sdk/domain-capabilities";
 import {openTextDocument} from "../../core/components/text-editor/textDocumentEvents";
 import {revealTextDocumentSource, whenTextDocumentClaimed} from "../../core/components/text-editor/textDocumentSources";
 import type { ReaderSourceNavigation } from "../../core/contracts/sourceNavigation";
@@ -18,7 +18,7 @@ import type {SourceObject} from "../../core/features/agent/sourceDirectory";
 import type {WorkspaceView} from "../../core/useWorkspaceNavigation";
 
 /** The project objects of the directory, told apart without naming any plugin's kind. */
-type ProjectSourceObject = SourceObject & {readonly access?: ProjectSourceAccess; readonly file?: ProjectSourceFile};
+type ProjectSourceObject = SourceObject & {readonly access?: ProjectSourceAccessWithNavigation; readonly file?: ProjectSourceFile};
 const ownsTextFiles = (object: ProjectSourceObject): boolean => object.access?.readTextFile !== undefined;
 const isNoteFilePath = (path: string | undefined): boolean => path?.toLowerCase().endsWith(".ranote") === true;
 
@@ -116,13 +116,20 @@ export function useSourceNavigationHost(options: Options) {
             if (workspace) await visitWorkspace(workspace);
             request.resolve(); return;
           }
+          // The link names the project; its provider supplies the title.
+          const projectId = request.link.path[1];
+          if (projectId === undefined) throw new Error("找不到文件对象");
+          const openResource = object.access?.openResource;
+          if (request.link.locator === undefined && request.options?.presentation !== "document" && typeof openResource === "function") {
+            if (workspace) await visitWorkspace(workspace);
+            const handled = await openResource({projectId, relativePath: object.file.relativePath});
+            assertCurrent();
+            if (handled === true) { request.resolve(); return; }
+          }
           const source = formatSourceLink({path: request.link.path});
           const focus = {source, ...(request.link.locator ? {locator: request.link.locator} : {}),
             ...(request.options?.locate ? {locate: true} : {}), resolve: located, reject: request.reject};
           if (revealTextDocumentSource(focus)) return;
-          // The link names the project; its provider supplies the title.
-          const projectId = request.link.path[1];
-          if (projectId === undefined) throw new Error("找不到文件对象");
           const file = {projectId, relativePath: object.file.relativePath};
           const read = object.access!.readTextFile!, write = object.access!.writeTextFile;
           const content = await read(file);

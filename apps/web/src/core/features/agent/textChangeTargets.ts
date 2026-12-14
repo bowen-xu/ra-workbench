@@ -81,9 +81,12 @@ export function textPatchTargets(content: string): readonly TextPatchTarget[] {
         try { structured = record(JSON.parse(target.message)); } catch { /* Ordinary tool text. */ }
       }
       const receipt = record(structured?.receipt);
-      const reviewMode = structured?.reviewMode === "text" || structured?.reviewMode === "structured"
-        ? structured.reviewMode : undefined;
-      const structuredResource = structured && typeof structured.resourceId === "string"
+      const reviewMode: "structured" | "text" | undefined = structured?.reviewMode === "text"
+        ? "text"
+        : structured?.reviewMode === "structured"
+          ? "structured"
+          : undefined;
+      const structuredResource: StructuredChangeTarget | undefined = structured && typeof structured.resourceId === "string"
         && Number.isSafeInteger(structured.revision) && Number(structured.revision) > 0
         ? {
             resourceId: structured.resourceId,

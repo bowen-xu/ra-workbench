@@ -90,7 +90,7 @@ export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly Pa
       }
     })).then(previews => {
       if (active)
-        setResolved({ key, previews: previews.filter((preview): preview is Record<string, unknown> => preview !== null) });
+        setResolved({ key, previews: previews.filter((preview): preview is NonNullable<typeof preview> => preview !== null) });
     });
     return () => {
       active = false;

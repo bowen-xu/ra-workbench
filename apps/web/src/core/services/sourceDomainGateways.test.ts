@@ -2,10 +2,10 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import {getAppRuntime, selectAppRuntime, type AppRuntime} from "../runtime/appRuntime";
 import {createTestNamespacedStorage} from "../runtime/testing/createTestNamespacedStorage";
-import {getSourceCatalogGateway, getProjectSourceGateway, projectSourceOwner, projectSourceProviderId} from "./sourceDomainGateways";
+import {getSourceCatalogGateway, getProjectSourceDirectory, getProjectSourceGateway, projectSourceOwner, projectSourceProviderId} from "./sourceDomainGateways";
 import {provideCapabilityService} from "../runtime/plugins/capabilityServices";
 
-const provide = (pluginId: string, service: Record<string, () => unknown>) =>
+const provide = (pluginId: string, service: Record<string, (...args: never[]) => unknown>) =>
   provideCapabilityService({id: "project.sources", version: 1, pluginId, packageKey: undefined, service, available: () => true});
 
 let previous: AppRuntime, owner: AppRuntime;
@@ -98,4 +98,18 @@ it("reports a missing owner for a project no provider lists", async () => {
   provide("publisher", {listProjects: async () => [{id: "post-1", title: "文章"}], listFiles: async () => []});
   expect(await projectSourceOwner("unknown")).toBeUndefined();
   await expect(getProjectSourceGateway().listFiles("unknown")).rejects.toMatchObject({code: "source_domain_unavailable"});
+});
+
+it("preserves optional openResource on the owner access returned by getProjectSourceDirectory", async () => {
+  const openResource = vi.fn((file: {projectId: string; relativePath: string}) => file.relativePath === "view.json");
+  provide("visual_owner", {
+    listProjects: async () => [{id: "visual-1", title: "空间"}],
+    listFiles: async () => [{relativePath: "view.json", kind: "other"}],
+    openResource,
+  });
+  const access = await getProjectSourceDirectory().owner("visual-1");
+  expect(typeof access?.openResource).toBe("function");
+  await expect(access?.openResource?.({projectId: "visual-1", relativePath: "view.json"})).resolves.toBe(true);
+  await expect(access?.openResource?.({projectId: "visual-1", relativePath: "other.txt"})).resolves.toBe(false);
+  expect(openResource).toHaveBeenCalledTimes(2);
 });

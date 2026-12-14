@@ -4,7 +4,7 @@ import {createRoot} from "react-dom/client";
 import {EditorView} from "@codemirror/view";
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import type {WorkbenchComposition} from "../workbenchComposition";
-import {navigateSource} from "../../core/features/agent/sourceNavigation";
+import {navigateSource, type SourceNavigationOptions} from "../../core/features/agent/sourceNavigation";
 import {getAppRuntime, selectAppRuntime, type AppRuntime} from "../../core/runtime/appRuntime";
 import {selectAppStorage} from "../../core/runtime/appStorage";
 import {provideCapabilityService} from "../../core/runtime/plugins/capabilityServices";
@@ -57,7 +57,7 @@ function editor(): EditorView { return EditorView.findFromDOM(host.querySelector
 type Outcome = {ok: true; value: unknown} | {ok: false; reason: unknown};
 /** A source link opens its tab through React state and effects, so the promise settles
  * only after those have flushed; each turn lets one batch of work run. */
-async function navigate(href: string, options?: {locate?: boolean}): Promise<Outcome> {
+async function navigate(href: string, options?: SourceNavigationOptions): Promise<Outcome> {
   let outcome!: Promise<Outcome>;
   await act(async () => { outcome = navigateSource(href, options).then(value => ({ok: true as const, value}), reason => ({ok: false as const, reason})); });
   for (let turn = 0; turn < 50; turn++) {
@@ -127,4 +127,46 @@ it("keeps the writing editor route and its message for projects whose provider o
 it("reports a project that no provider lists", async () => {
   await act(async () => root.render(<Shell />));
   expect(rejected(await navigate(`source://writings/${project}/draft.md`))).toContain("找不到文件对象");
+});
+
+it("delegates visual project-file navigation to openResource and still opens the text editor for document presentation or fallback", async () => {
+  const order: string[] = [];
+  chooseView.mockImplementation((view: string, _destination: string | undefined, ready: () => void) => {
+    order.push(`view:${view}`);
+    ready();
+    return true;
+  });
+  const openResource = vi.fn(async (file: {projectId: string; relativePath: string}) => {
+    order.push(`open:${file.projectId}:${file.relativePath}`);
+    return file.relativePath === "draft.md";
+  });
+  const service = {...postProvider(), openResource};
+  provide("publisher", service);
+  await act(async () => root.render(<Shell />));
+
+  // Default file click (no locator, no document presentation) switches workspace first, then delegates to openResource.
+  const visual = await navigate(`source://writings/${project}/draft.md`);
+  expect(visual).toEqual({ok: true, value: undefined});
+  expect(order).toEqual(["view:publisher", `open:${project}:draft.md`]);
+  expect(openResource).toHaveBeenCalledExactlyOnceWith({projectId: project, relativePath: "draft.md"});
+  expect(service.readTextFile).not.toHaveBeenCalled();
+  expect(host.querySelector(".cm-editor")).toBeNull();
+
+  // Explicit presentation: "document" bypasses openResource and opens the shared text editor.
+  const documentOutcome = await navigate(`source://writings/${project}/draft.md`, {presentation: "document"});
+  expect(documentOutcome).toEqual({ok: true, value: undefined});
+  expect(openResource).toHaveBeenCalledTimes(1);
+  expect(service.readTextFile).toHaveBeenCalledExactlyOnceWith({projectId: project, relativePath: "draft.md"});
+  expect(host.querySelectorAll(".cm-editor")).toHaveLength(1);
+
+  // Even when the document tab is open, a plain visual click still invokes openResource instead of hijacking to the raw tab.
+  const visualAgain = await navigate(`source://writings/${project}/draft.md`);
+  expect(visualAgain).toEqual({ok: true, value: undefined});
+  expect(openResource).toHaveBeenCalledTimes(2);
+
+  // Returning false from openResource falls back to opening the shared text editor.
+  const fallbackOutcome = await navigate(`source://writings/${project}/source.md`);
+  expect(fallbackOutcome).toEqual({ok: true, value: undefined});
+  expect(openResource).toHaveBeenLastCalledWith({projectId: project, relativePath: "source.md"});
+  expect(service.readTextFile).toHaveBeenCalledWith({projectId: project, relativePath: "source.md"});
 });

@@ -37,12 +37,19 @@ const catalog: SourceCatalogAccess = {
 };
 /** One inventory for every plugin that owns projects. A project belongs to the
  * provider that lists it; no provider answers for another provider's project. */
-export interface ProjectSourceOwner {readonly pluginId: string; readonly access: ProjectSourceAccess}
+export interface ProjectSourceResourceTarget {
+  readonly projectId: string;
+  readonly relativePath: string;
+}
+export type ProjectSourceAccessWithNavigation = ProjectSourceAccess & {
+  readonly openResource?: (file: ProjectSourceResourceTarget) => boolean | Promise<boolean>;
+};
+export interface ProjectSourceOwner {readonly pluginId: string; readonly access: ProjectSourceAccessWithNavigation}
 const providerIds = new WeakMap<ProjectSourceAccess, string>();
 /** The plugin behind a project provider's service; empty for an application-selected port. */
 export function projectSourceProviderId(access: ProjectSourceAccess): string | undefined { return providerIds.get(access); }
 export async function projectSourceOwners(): Promise<readonly ProjectSourceOwner[]> {
-  const owners = getOptionalCapabilityProviders<ProjectSourceAccess>("project.sources", 1).map(provider => ({pluginId: provider.pluginId, access: provider.service}));
+  const owners = getOptionalCapabilityProviders<ProjectSourceAccessWithNavigation>("project.sources", 1).map(provider => ({pluginId: provider.pluginId, access: provider.service}));
   for (const owner of owners) providerIds.set(owner.access, owner.pluginId);
   return owners;
 }
@@ -75,7 +82,7 @@ export function getSourceCatalogGateway(): SourceCatalogAccess { return catalog;
 export function getProjectSourceGateway(): ProjectSourceAccess { return projects; }
 /** The same inventory for directory resolution, naming the provider behind each project. */
 export interface ProjectSourceDirectory extends Pick<ProjectSourceAccess, "listProjects" | "listFiles"> {
-  readonly owner: (projectId: string) => Promise<ProjectSourceAccess | undefined>;
+  readonly owner: (projectId: string) => Promise<ProjectSourceAccessWithNavigation | undefined>;
 }
 const projectDirectory: ProjectSourceDirectory = {
   listProjects: projects.listProjects, listFiles: projects.listFiles,
