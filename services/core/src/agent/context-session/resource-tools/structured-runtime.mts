@@ -13,7 +13,9 @@ import { evaluate } from '../../source-tools.mts';
 import { Error } from '../error.mts';
 import { isAttachmentResource } from '../sources.mts';
 import { ResourceTools, ReadSerde, withoutVersions, encode } from '../resource-tools.mts';
+import type { LabelAnswers } from '../label-questions.mts';
 import type { InventoryAnswers } from '../inventory-questions.mts';
+import type { OwnershipAnswers } from '../ownership-questions.mts';
 import { find, id as fileId } from './file-handle.mts';
 import { name } from './discovery.mts';
 import { address } from './source-link.mts';
@@ -46,11 +48,14 @@ export async function runtimeStructuredRead(this: ResourceTools, call: ToolCall,
   if (providers === null || kind === null) {
     return errorOutput(this.record, call, '当前会话未安装提供结构化来源视图的插件。');
   }
+  // Observe plugin-provided labels and ownership alongside inventories before taking a SQL connection.
+  const labels = await this.labelsFor(call, signal);
   const inventories = await this.inventoriesFor(signal);
+  const ownership = await this.ownershipFor(signal);
   let authorized: AuthorizedStructuredRead;
   const guard = await this.store.connection();
   try {
-    authorized = await capture(this.store, this.record, guard.raw, call, this.scope, inventories);
+    authorized = await capture(this.store, this.record, guard.raw, call, this.scope, inventories, labels, ownership);
   } catch (cause) {
     return errorOutput(this.record, call, cause instanceof globalThis.Error ? cause.message : String(cause));
   } finally {
@@ -92,7 +97,7 @@ export interface AuthorizedStructuredRead {
   fileId: string | null;
 }
 
-export async function capture(store: AppStore, record: SubmissionRecord, db: Connection, call: ToolCall, scope: OwnedWorkspaceScope | null, inventories?: InventoryAnswers): Promise<AuthorizedStructuredRead> {
+export async function capture(store: AppStore, record: SubmissionRecord, db: Connection, call: ToolCall, scope: OwnedWorkspaceScope | null, inventories?: InventoryAnswers, labels?: LabelAnswers, ownership?: OwnershipAnswers): Promise<AuthorizedStructuredRead> {
   let args;
   try {
     args = ReadSerde.decode(encodeCanonicalJsonValue(call.arguments));
@@ -103,13 +108,13 @@ export async function capture(store: AppStore, record: SubmissionRecord, db: Con
     throw new Error('InvalidInput');
   }
   const tools = new ResourceTools(store, record, scope);
-  const entries = await tools.selectedEntries(db, call, undefined, inventories);
+  const entries = await tools.selectedEntries(db, call, labels, inventories, ownership);
   const entry = find(entries, args.sourceId, args.fileId);
   const selected = entry.resource;
   if (selected === null || !isAttachmentResource(selected) || selected.attachmentId === null) {
     throw new Error('InvalidInput');
   }
-  const scopes = (await tools.entries(db, undefined, inventories)).flatMap(entry => entry.resource !== null && isAttachmentResource(entry.resource) && entry.resource.kind === selected.kind && entry.resource.resourceId === selected.resourceId && entry.resource.attachmentId !== null ? [[entry.resource.attachmentId, entry.resource.pageIndex] as [string, number | null]] : []);
+  const scopes = (await tools.entries(db, labels, inventories, ownership)).flatMap(entry => entry.resource !== null && isAttachmentResource(entry.resource) && entry.resource.kind === selected.kind && entry.resource.resourceId === selected.resourceId && entry.resource.attachmentId !== null ? [[entry.resource.attachmentId, entry.resource.pageIndex] as [string, number | null]] : []);
   scopes.sort(([a, x], [b, y]) => Buffer.compare(Buffer.from(a), Buffer.from(b)) || (x === null ? y === null ? 0 : -1 : y === null ? 1 : x - y));
   const unique = scopes.filter((item, index) => index === 0 || item[0] !== scopes[index - 1]![0] || item[1] !== scopes[index - 1]![1]);
   return {
