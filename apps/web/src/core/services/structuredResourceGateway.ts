@@ -21,6 +21,10 @@ export type StructuredResourceEvidence = AiEvidenceItem & {
 };
 
 export interface StructuredResourceGateway {
+  supportsTarget?(target: {
+    readonly resourceId: string;
+    readonly path?: string;
+  }): boolean | Promise<boolean>;
   subscribeChanges?(changed: (change: {
     resourceId: string;
     ownerId: string | null;
@@ -74,6 +78,11 @@ function requireProvider(): StructuredResourceGateway {
 }
 
 const native: StructuredResourceGateway = {
+  supportsTarget: (target) => {
+    const provider = optionalProvider();
+    if (!provider) return false;
+    return provider.supportsTarget ? provider.supportsTarget(target) : true;
+  },
   subscribeChanges: async (changed) => {
     const cleanups: (() => void)[] = [];
     const provider = optionalProvider();

@@ -33,7 +33,7 @@ export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly Pa
           /* Plain diagnostics have no saved resource identity. */
         }
       }
-      if (typeof target?.path !== "string" || typeof resource?.resourceId !== "string" || typeof resource.revision !== "number" || !Number.isSafeInteger(resource.revision) || resource.revision < 1 || previews.some(preview => preview?.path === target.path && preview?.comparison === "saved")) {
+      if (typeof target?.path !== "string" || typeof resource?.resourceId !== "string" || resource.reviewMode === "text" || typeof resource.revision !== "number" || !Number.isSafeInteger(resource.revision) || resource.revision < 1 || previews.some(preview => preview?.path === target.path && preview?.comparison === "saved")) {
         return [];
       }
       return [{
@@ -55,6 +55,9 @@ export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly Pa
     void Promise.all(targets.map(async (target) => {
       try {
         const gateway = getStructuredResourceGateway();
+        if (gateway.supportsTarget && !(await gateway.supportsTarget({ resourceId: target.resourceId, path: target.path }))) {
+          return null;
+        }
         const [after, before] = await Promise.all([
           gateway.getVersion(target.resourceId, target.revision),
           target.revision === 1 ? Promise.resolve(null) : gateway.getVersion(target.resourceId, target.revision - 1),
@@ -87,7 +90,7 @@ export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly Pa
       }
     })).then(previews => {
       if (active)
-        setResolved({ key, previews });
+        setResolved({ key, previews: previews.filter((preview): preview is Record<string, unknown> => preview !== null) });
     });
     return () => {
       active = false;
@@ -104,6 +107,9 @@ export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly Pa
     } : file);
   }
   const value = result(row);
+  if (resolved.previews.length === 0)
+    return files;
+  const resolvedPaths = new Set(resolved.previews.map(preview => preview.path));
   const previews = Array.isArray(value?.fileDiffs) ? value.fileDiffs : [];
   return toolPatchDiffFiles({
     ...row,
@@ -111,7 +117,7 @@ export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly Pa
       ...row.result!,
       content: JSON.stringify({
         ...value,
-        fileDiffs: [...previews.filter(value => !targets.some(target => object(value)?.path === target.path)), ...resolved.previews],
+        fileDiffs: [...previews.filter(value => !resolvedPaths.has(object(value)?.path)), ...resolved.previews],
       }),
     },
   });

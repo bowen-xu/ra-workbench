@@ -5,8 +5,17 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { StructuredResource } from "@research-assistant/core/structured-resources";
 import { AgentTextChangeCard } from "./AgentTextChangeCard";
 
-const mock = vi.hoisted(() => ({ get: vi.fn(), getVersion: vi.fn(), review: vi.fn(), open: vi.fn(), changed: undefined as undefined | ((value: { resourceId: string; sourceId: string | null }) => void) }));
-vi.mock("../../services/structuredResourceGateway", () => ({ getStructuredResourceGateway: () => ({ ...mock,
+const mock = vi.hoisted(() => ({
+  get: vi.fn(),
+  getVersion: vi.fn(),
+  review: vi.fn(),
+  open: vi.fn(),
+  supportsTarget: undefined as undefined | ((target: { resourceId: string; path?: string }) => boolean | Promise<boolean>),
+  changed: undefined as undefined | ((value: { resourceId: string; sourceId: string | null }) => void),
+}));
+vi.mock("../../services/structuredResourceGateway", () => ({ getStructuredResourceGateway: () => ({
+  ...mock,
+  ...(mock.supportsTarget ? { supportsTarget: mock.supportsTarget } : {}),
   subscribeChanges: async (changed: typeof mock.changed) => { mock.changed = changed; return () => { mock.changed = undefined; }; },
 }) }));
 vi.mock("./sourceNavigation", () => ({ openSourceLink: mock.open }));
@@ -15,6 +24,7 @@ vi.mock("./textPatchGateway", () => ({ notifyTextPatchesChanged: vi.fn() }));
 const saved: StructuredResource = { id: "portrait", title: "文献画像", kind: "portrait", sourceUri: "source://library/source/portrait", revision: 1,
   content: { claims: [{ text: "Saved claim" }] }, reviewBaseline: null, pendingFieldIds: ["claim"], reviewedFieldIds: [] };
 beforeEach(() => {
+  mock.supportsTarget = undefined;
   mock.open.mockReset(); mock.get.mockReset().mockResolvedValue(saved); mock.getVersion.mockReset().mockResolvedValue(saved);
   mock.review.mockReset().mockResolvedValue({ ...saved, revision: 2, content: null, pendingFieldIds: [] });
 });
@@ -157,4 +167,65 @@ it("reports partial Undo and recovers only the uncertain resource with its origi
     expect(view.host.textContent).not.toContain("已撤销 1/2 项修改");
     expect(view.button("Undo").disabled).toBe(true);
   } finally { await view.close(); }
+});
+it("renders generic plugin textResources (reviewMode=text) with Edited file card + diff stats without calling structured-resource gateway", async () => {
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const payload = {
+    targets: [{
+      path: "source://writings/ex-1/doc.json",
+      name: "示例文档 · doc.json",
+      status: "applied",
+      message: "已保存",
+      changeId: "text:abc",
+      structuredResource: { resourceId: "ex-1/doc.json", revision: 3, reviewMode: "text" },
+    }],
+    fileDiffs: [{
+      path: "source://writings/ex-1/doc.json",
+      hunks: [{ oldStart: 1, newStart: 1, lines: [" context", "-old line", "+new line 1", "+new line 2"] }],
+    }],
+  };
+  await act(async () => root.render(<AgentTextChangeCard content={JSON.stringify(payload)} />));
+  try {
+    expect(host.querySelector("header strong")?.textContent).toBe("Edited file 示例文档 · doc.json");
+    expect(host.querySelector(".agent-inline-diff-counts b")?.textContent).toBe("+2");
+    expect(host.querySelector(".agent-inline-diff-counts em")?.textContent).toBe("−1");
+    expect(host.querySelector(".agent-inline-diff-undo")).toBeNull();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(mock.getVersion).not.toHaveBeenCalled();
+    expect(mock.get).not.toHaveBeenCalled();
+    const openBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "示例文档 · doc.json")!;
+    await act(async () => openBtn.click());
+    expect(mock.open).toHaveBeenCalledWith("source://writings/ex-1/doc.json");
+  } finally {
+    await act(async () => root.unmount()); host.remove();
+  }
+});
+it("routes persisted legacy non-owned plugin receipts to generic Edited file card when gateway.supportsTarget returns false or Promise<false>", async () => {
+  mock.supportsTarget = async ({ path }) => Boolean(path?.startsWith("source://library/"));
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  const payload = {
+    targets: [{
+      path: "source://writings/ex-2/doc.json",
+      name: "历史文档 · doc.json",
+      status: "applied",
+      message: "已保存",
+      changeId: "text:legacy",
+      structuredResource: { resourceId: "ex-2/doc.json", revision: 2 },
+    }],
+    fileDiffs: [{
+      path: "source://writings/ex-2/doc.json",
+      hunks: [{ oldStart: 1, newStart: 1, lines: ["-before", "+after"] }],
+    }],
+  };
+  await act(async () => root.render(<AgentTextChangeCard content={JSON.stringify(payload)} />));
+  try {
+    expect(host.querySelector("header strong")?.textContent).toBe("Edited file 历史文档 · doc.json");
+    expect(host.querySelector(".agent-inline-diff-counts b")?.textContent).toBe("+1");
+    expect(host.querySelector(".agent-inline-diff-counts em")?.textContent).toBe("−1");
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(mock.getVersion).not.toHaveBeenCalled();
+    expect(mock.get).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount()); host.remove();
+  }
 });

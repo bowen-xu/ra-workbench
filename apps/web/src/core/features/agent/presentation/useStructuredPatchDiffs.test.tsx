@@ -6,12 +6,12 @@ import {useStructuredPatchDiffs} from "./useStructuredPatchDiffs";
 import {toolPatchDiffFiles} from "./toolPatchDiffModel";
 import {toolActivityRows,type ToolActivityRow} from "./toolActivityModel";
 import {countTextChangedLines} from "./textLineDiffStats";
-const gateway=vi.hoisted(()=>({getVersion:vi.fn(),get:vi.fn()}));
+const gateway=vi.hoisted(()=>({getVersion:vi.fn(),get:vi.fn(),supportsTarget:undefined as undefined | ((target:{resourceId:string;path?:string})=>boolean | Promise<boolean>)}));
 const resolveGateway=vi.hoisted(()=>vi.fn());
-vi.mock("../../../services/structuredResourceGateway",()=>({getStructuredResourceGateway:()=>{resolveGateway();return gateway;}}));
+vi.mock("../../../services/structuredResourceGateway",()=>({getStructuredResourceGateway:()=>{resolveGateway();return {...gateway,...(gateway.supportsTarget?{supportsTarget:gateway.supportsTarget}:{})};}}));
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
 const cleanups:(()=>Promise<void>)[]=[];
-afterEach(async()=>{for(const cleanup of cleanups.splice(0))await cleanup();vi.resetAllMocks();});
+afterEach(async()=>{gateway.supportsTarget=undefined;for(const cleanup of cleanups.splice(0))await cleanup();vi.resetAllMocks();});
 function row(native=false){return toolActivityRows([{type:"tool-call",name:"research_apply_patch",callId:"a",content:JSON.stringify({patch:"*** Begin Patch\n*** Update File: portrait.json\n@@\n-invalid-draft\n*** End Patch"})},{type:"tool-result",name:"research_apply_patch",callId:"a",content:JSON.stringify({status:"complete",targets:[{path:"portrait.json",status:"applied",structuredResource:{resourceId:"synthetic",revision:1}}],fileDiffs:[native?{path:"portrait.json",comparison:"saved",beforeSaved:null,afterSaved:{saved:true}}:{path:"portrait.json",hunks:[{lines:["-invalid-draft"]}]}]})}])[0]!;}
 function Fixture({row}:{row:ToolActivityRow}){const files=useStructuredPatchDiffs(row,toolPatchDiffFiles(row));return <output>{JSON.stringify(files)}</output>;}
 async function mount(row:ToolActivityRow){const host=document.createElement("div"),root=createRoot(host);document.body.append(host);cleanups.push(async()=>{await act(async()=>root.unmount());host.remove();});await act(async()=>root.render(<Fixture row={row}/>));return {file:()=>JSON.parse(host.textContent??"[]")[0],rerender:async()=>act(async()=>root.render(<Fixture row={{...row}}/>))};}
@@ -48,4 +48,26 @@ it("compares a later saved revision to its immediate predecessor, including pre-
  const f=await mount({...original,result:{...original.result!,content:JSON.stringify(receipt)}});
  expect(f.file().additions).toBe(1);expect(f.file().deletions).toBe(1);
  expect(gateway.getVersion.mock.calls).toEqual([["synthetic",2],["synthetic",1]]);expect(gateway.get).not.toHaveBeenCalled();
+});
+it("keeps native fileDiffs without resolving structured gateway when reviewMode is text",async()=>{
+ resolveGateway.mockImplementation(()=>{throw new Error("domain gateway unavailable");});
+ const textRow=toolActivityRows([
+  {type:"tool-call",name:"research_apply_patch",callId:"t1",content:JSON.stringify({patch:"*** Begin Patch\n*** Update File: source://writings/ex-1/doc.json\n@@\n-old\n+new\n*** End Patch"})},
+  {type:"tool-result",name:"research_apply_patch",callId:"t1",content:JSON.stringify({status:"complete",targets:[{path:"source://writings/ex-1/doc.json",status:"applied",structuredResource:{resourceId:"ex-1/doc.json",revision:2,reviewMode:"text"}}],fileDiffs:[{path:"source://writings/ex-1/doc.json",hunks:[{oldStart:1,newStart:1,lines:["-old","+new"]}]}]})},
+ ])[0]!;
+ const f=await mount(textRow);
+ expect(f.file().omitted).toBe(false);
+ expect({additions:f.file().additions,deletions:f.file().deletions}).toEqual({additions:1,deletions:1});
+ expect(resolveGateway).not.toHaveBeenCalled();
+});
+it("keeps native fileDiffs when gateway.supportsTarget resolves to false for a non-owned plugin receipt",async()=>{
+ gateway.supportsTarget=async({path})=>Boolean(path?.startsWith("source://library/"));
+ const legacyRow=toolActivityRows([
+  {type:"tool-call",name:"research_apply_patch",callId:"t2",content:JSON.stringify({patch:"*** Begin Patch\n*** Update File: source://writings/ex-2/doc.json\n@@\n-old\n+new1\n+new2\n*** End Patch"})},
+  {type:"tool-result",name:"research_apply_patch",callId:"t2",content:JSON.stringify({status:"complete",targets:[{path:"source://writings/ex-2/doc.json",status:"applied",structuredResource:{resourceId:"ex-2/doc.json",revision:3}}],fileDiffs:[{path:"source://writings/ex-2/doc.json",hunks:[{oldStart:1,newStart:1,lines:["-old","+new1","+new2"]}]}]})},
+ ])[0]!;
+ const f=await mount(legacyRow);
+ expect(f.file().omitted).toBe(false);
+ expect({additions:f.file().additions,deletions:f.file().deletions}).toEqual({additions:2,deletions:1});
+ expect(gateway.getVersion).not.toHaveBeenCalled();
 });
