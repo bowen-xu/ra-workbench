@@ -1,4 +1,4 @@
-// Run with node --experimental-transform-types --test.
+// Run with node --test.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';

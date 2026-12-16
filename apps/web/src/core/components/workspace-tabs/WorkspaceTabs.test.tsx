@@ -132,3 +132,34 @@ it("isolates the fixed Home button from the horizontally scrollable file-tab str
   });
   expect([...tablist.querySelectorAll<HTMLElement>("[data-tab-id]")].map(el => el.dataset.tabId)).toEqual(["library:home", "pdf:b", "pdf:a"]);
 });
+
+it("renders the unsaved dot inside the fixed close-button slot without altering the tab button contents", async () => {
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  const select = vi.fn(), close = vi.fn();
+  function Shell({ dirty }: { readonly dirty: boolean }) {
+    return <WorkspaceTabsProvider>
+      <Group id="notes" tabs={[
+        { id: "notes:closable", owner: "notes", title: "Draft", active: true, dirty, select, close },
+        { id: "notes:pinned", owner: "notes", title: "Pinned", active: false, dirty, select },
+      ]} />
+      <WorkspaceTabBar owner="notes" textActive={false} navigate={(_, __, ready) => { ready(); return true; }} />
+    </WorkspaceTabsProvider>;
+  }
+  await act(async () => root!.render(<Shell dirty={false} />));
+  const closableTab = host.querySelector<HTMLElement>('[data-tab-id="notes:closable"]')!;
+  const tabButton = closableTab.querySelector<HTMLButtonElement>('button[role="tab"]')!;
+  const cleanChildCount = tabButton.childNodes.length;
+  expect(closableTab.dataset.dirty).toBeUndefined();
+  expect(closableTab.querySelector('[aria-label="未保存"]')).toBeNull();
+
+  await act(async () => root!.render(<Shell dirty={true} />));
+  expect(closableTab.dataset.dirty).toBe("true");
+  expect(tabButton.childNodes.length).toBe(cleanChildCount);
+  expect(tabButton.textContent).toBe("Draft");
+  expect(tabButton.querySelector('[aria-label="未保存"]')).toBeNull();
+  expect(closableTab.querySelector('button.workspace-tab-close > span.workspace-tab-dirty[aria-label="未保存"]')).not.toBeNull();
+
+  const pinnedTab = host.querySelector<HTMLElement>('[data-tab-id="notes:pinned"]')!;
+  expect(pinnedTab.querySelector('button[role="tab"] [aria-label="未保存"]')).toBeNull();
+  expect(pinnedTab.querySelector('span.workspace-tab-dirty--standalone[aria-label="未保存"]')).not.toBeNull();
+});

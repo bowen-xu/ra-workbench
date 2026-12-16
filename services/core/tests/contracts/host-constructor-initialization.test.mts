@@ -8,7 +8,7 @@ const execute = promisify(execFile);
 test('file spill adapter imports before its parent without a partially initialized base class', async () => {
   const adapter = new URL('../../src/agent/compaction-hook-spill/file.mts', import.meta.url).href;
   const store = new URL('../../src/agent/compaction-hook-spill/store.mts', import.meta.url).href;
-  await execute(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', `
+  await execute(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     const {FileHookSpillStore} = await import(${JSON.stringify(adapter)});
     const {HookSpillStore} = await import(${JSON.stringify(store)});
@@ -21,7 +21,7 @@ test('file spill adapter imports before its parent without a partially initializ
 
 test('shell base host imports without application adapters and keeps original scope identity', async () => {
   const host = new URL('../../src/agent/shell-tools/host.mts', import.meta.url).href;
-  await execute(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', `
+  await execute(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     const {ShellHost} = await import(${JSON.stringify(host)});
     class Host extends ShellHost {
@@ -37,7 +37,7 @@ for (const first of ['compaction-hook-spill.mts', 'compaction-hook-spill/file.mt
   'compaction-hook-spill/native.mts', 'shell-tools.mts', 'shell-tools/workspace-host.mts']) {
   test(`fresh ${first} entry retains canonical constructors across the complete adapter graph`, async () => {
     const root = new URL('../../src/agent/', import.meta.url).href;
-    await execute(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', `
+    await execute(process.execPath, ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';
       const root = ${JSON.stringify(root)};
       await import(new URL(${JSON.stringify(first)}, root));

@@ -16,9 +16,9 @@ function childCode(hold: boolean): string {
 
 test('independent desktop development supervisors cannot share one profile', async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'electron-profile-lock-')), profile = path.join(root, 'profile'); await mkdir(profile); t.after(() => rm(root, {recursive: true, force: true}));
-  const first = spawn(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', childCode(true), profile], {stdio: ['pipe', 'pipe', 'pipe']});
+  const first = spawn(process.execPath, ['--input-type=module', '-e', childCode(true), profile], {stdio: ['pipe', 'pipe', 'pipe']});
   await once(first.stdout, 'data');
-  const second = spawn(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', childCode(false), profile], {stdio: ['ignore', 'pipe', 'pipe']});
+  const second = spawn(process.execPath, ['--input-type=module', '-e', childCode(false), profile], {stdio: ['ignore', 'pipe', 'pipe']});
   const errors: Buffer[] = []; second.stderr.on('data', chunk => errors.push(Buffer.from(chunk)));
   const [secondCode, secondSignal] = await once(second, 'exit') as [number | null, NodeJS.Signals | null];
   assert.equal(secondSignal, null); assert.equal(secondCode, 1);

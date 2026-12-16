@@ -8,7 +8,7 @@ async function child(root:string,job:Job,recover:boolean,crash:boolean):Promise<
  if(!recover){await mkdir(root,{recursive:true});await writeFile(path.join(root,MARKER),MARKER_BYTES);}
  // The selected entry must be the self-contained generated Node test artifact,
  // just as current_exe was the original Rust test artifact. No parent DB is opened.
- const childArgs=(process.argv[1]?.endsWith('.mts')?['--experimental-transform-types']:[]);childArgs.push('--test','--test-name-pattern',`^${recover?RECOVERY_CHILD:WRITE_CHILD}$`,process.argv[1]!);
+ const childArgs=['--test','--test-name-pattern',`^${recover?RECOVERY_CHILD:WRITE_CHILD}$`,process.argv[1]!];
  const childEnvironment={...process.env};delete childEnvironment.NODE_TEST_CONTEXT;delete childEnvironment.NODE_TEST_WORKER_ID;Object.assign(childEnvironment,{RESEARCH_AGENT_IO_CHILD_PATH:root,RESEARCH_AGENT_IO_CHILD_JOB:Buffer.from(encode(job)).toString(),RESEARCH_AGENT_IO_CHILD_CRASH:crash?'1':'0'});
  const output=await new Promise<{status:number|null;stdout:Buffer;stderr:Buffer}>((resolve,reject)=>{const processChild=spawn(process.execPath,childArgs,{env:childEnvironment}),stdout:Buffer[]=[],stderr:Buffer[]=[];processChild.stdout.on('data',(data:Buffer)=>stdout.push(data));processChild.stderr.on('data',(data:Buffer)=>stderr.push(data));processChild.once('error',reject);processChild.once('close',status=>resolve({status,stdout:Buffer.concat(stdout),stderr:Buffer.concat(stderr)}));});
  assert.equal(output.status,0,`synthetic child failed: ${output.stdout.toString()} ${output.stderr.toString()}`);

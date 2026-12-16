@@ -12,7 +12,7 @@ const execute = promisify(execFile), root = fileURLToPath(new URL('../../../../'
 const entry = path.join(root, 'apps/desktop/src/bin/workbench-composition-check.mts');
 
 test('production composition entry stays disabled with a development NODE_ENV', async () => {
-  await assert.rejects(execute(process.execPath, ['--experimental-transform-types', entry],
+  await assert.rejects(execute(process.execPath, [entry],
     {cwd: root, env: {...process.env, NODE_ENV: 'development'}, timeout: 15_000}), cause => {
     assert.ok(cause instanceof Error && 'stderr' in cause && typeof cause.stderr === 'string');
     assert.match(cause.stderr, /workbench composition acceptance is development-only/); return true;
@@ -35,7 +35,7 @@ test('explicit development profile executes original Core startup, save and pair
       }
       return nextResolve(specifier,context);
     }});`);
-  const result = await execute(process.execPath, ['--experimental-transform-types', '--import', pathToFileURL(loader).href, entry],
+  const result = await execute(process.execPath, ['--import', pathToFileURL(loader).href, entry],
     {cwd: root, timeout: 45_000, maxBuffer: 256 * 1024});
   const reply = decodeJsonValue(Buffer.from(result.stdout.trim()));
   assert.ok(isJsonObject(reply)); assert.equal(reply.ok, true); assert.deepEqual(reply.selectedPlugins, []);

@@ -138,5 +138,5 @@ test('eval caller input-type flag does not change the owned worker file entry', 
   const path = await fixture(t), extension = import.meta.url.endsWith('.mts') ? '.mts' : '.mjs';
   const entry = new URL(`./file-lock${extension}`, import.meta.url).href;
   const source = `const {FileLock}=await import(${JSON.stringify(entry)});const lock=await FileLock.acquire(${JSON.stringify(path)},'exclusive');await lock.close();`;
-  await promisify(execFile)(process.execPath, ['--experimental-transform-types', '--input-type=module', '--eval', source], {timeout: 5000});
+  await promisify(execFile)(process.execPath, ['--input-type=module', '--eval', source], {timeout: 5000});
 });

@@ -55,7 +55,7 @@ function sourceEntry(): {readonly url: URL; readonly execArgv: string[]} {
   const extension = import.meta.url.endsWith('.mts') ? '.mts' : '.mjs';
   return {
     url: new URL(`./cpu-worker.worker${extension}`, import.meta.url),
-    execArgv: extension === '.mts' ? ['--experimental-transform-types'] : [],
+    execArgv: [],
   };
 }
 

@@ -34,7 +34,7 @@ for (const entry of ['agent/workspace-discard-commands.mts', 'agent/workspace-di
       });
       process.stdout.write('original command entry ready');
     `;
-    const result = await execute(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', source], {cwd: root, timeout: 45_000, maxBuffer: 128 * 1024});
+    const result = await execute(process.execPath, ['--input-type=module', '-e', source], {cwd: root, timeout: 45_000, maxBuffer: 128 * 1024});
     assert.equal(result.stdout, 'original command entry ready');
   });
 }

@@ -205,3 +205,42 @@ test("leaves React's CommonJS entries to the dependency optimizer and binds the 
   // Nothing of the Workbench imports it any more; listed, it only warns in every preview.
   assert.equal(config.optimizeDeps.include, undefined);
 });
+
+test("re-resolves a repointed preview-host symlink in the same process without stale require.resolve caching", async () => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), "workbench-preview-relink-"));
+  temporary.push(root);
+  const preview = path.join(root, "preview");
+  const modules = path.join(preview, "node_modules/@research-assistant");
+  const web = path.join(project, "apps/web/node_modules");
+  await fs.mkdir(modules, {recursive: true});
+  await fs.symlink(path.join(web, "react"), path.join(preview, "node_modules/react"), "dir");
+  await fs.writeFile(path.join(preview, "package.json"), JSON.stringify({
+    name: "@example/preview",
+    dependencies: {"@research-assistant/workbench-preview": "link:node_modules/@research-assistant/workbench-preview", react: "19.0.0"},
+  }));
+  await fs.writeFile(path.join(preview, "public-modules.json"), "[]");
+  const makeHost = async (name: string): Promise<string> => {
+    const dir = path.join(root, name);
+    await fs.mkdir(path.join(dir, "public"), {recursive: true});
+    await fs.mkdir(path.join(dir, "node_modules/@vitejs"), {recursive: true});
+    await fs.writeFile(path.join(dir, "package.json"), JSON.stringify({
+      name: "@research-assistant/workbench-preview",
+      exports: {"./package.json": "./package.json", "./app-toaster": "./modules/AppToaster.js"},
+    }));
+    await fs.writeFile(path.join(dir, "preview-host.json"), JSON.stringify({version: "0.0.0", sdkFacades: []}));
+    for (const dep of ["@vitejs/plugin-react", "decode-named-character-reference", "hast-util-from-html-isomorphic", "pdfjs-dist"]) {
+      await fs.symlink(path.join(web, ...dep.split("/")), path.join(dir, "node_modules", ...dep.split("/")), "dir");
+    }
+    return dir;
+  };
+  const hostA = await makeHost("host-a");
+  const hostB = await makeHost("host-b");
+  const link = path.join(modules, "workbench-preview");
+  await fs.symlink(hostA, link, "dir");
+  const first = await createPluginPreviewConfig({root, previewDirectory: preview});
+  assert.equal(first.publicDir, path.join(await fs.realpath(hostA), "public"));
+  await fs.rm(link);
+  await fs.symlink(hostB, link, "dir");
+  const second = await createPluginPreviewConfig({root, previewDirectory: preview});
+  assert.equal(second.publicDir, path.join(await fs.realpath(hostB), "public"));
+});

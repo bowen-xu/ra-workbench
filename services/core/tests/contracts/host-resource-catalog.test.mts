@@ -25,7 +25,7 @@ test('resource and note command entries load independently without a previously 
   const emitted = import.meta.url.endsWith('.mjs');
   for (const entry of ['agent/resource-catalog', 'agent/note-submission']) {
     const url = new URL('../../src/' + entry + (emitted ? '.mjs' : '.mts'), import.meta.url).href;
-    const {stdout} = await promisify(execFile)(process.execPath, [emitted ? '--no-experimental-strip-types' : '--experimental-transform-types', '--input-type=module', '-e',
+    const {stdout} = await promisify(execFile)(process.execPath, [...(emitted ? ['--no-experimental-strip-types'] : []), '--input-type=module', '-e',
       `await import(${JSON.stringify(url)}); console.log('loaded');`]);
     assert.equal(stdout.trim(), 'loaded');
   }

@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { ArrowRight, ArrowUp, RotateCw, Search, Square, Undo2, X } from "lucide-react";
 import { ControlHint } from "../components/ControlHint";
+import { Button } from "../ui/primitives/button";
 
 export interface NotificationAction {
   readonly id: string;
@@ -17,20 +18,28 @@ export function NotificationActions({ actions, pendingActionId, onRun }: {
   readonly onRun: (action: NotificationAction, event: MouseEvent<HTMLButtonElement>) => Promise<void>;
 }): React.JSX.Element {
   function icon(label: string): ReactNode {
-    if (/核对|查看|读取/u.test(label)) return <Search aria-hidden="true" />;
-    if (/返回|撤销/u.test(label)) return <Undo2 aria-hidden="true" />;
-    if (/重试|刷新|恢复/u.test(label)) return <RotateCw aria-hidden="true" />;
-    if (/发送/u.test(label)) return <ArrowUp aria-hidden="true" />;
-    if (/终止|停止/u.test(label)) return <Square aria-hidden="true" />;
-    if (/取消|关闭|放弃/u.test(label)) return <X aria-hidden="true" />;
-    return <ArrowRight aria-hidden="true" />;
+    if (/核对|查看|读取/u.test(label)) return <Search aria-hidden="true" className="size-3.5" />;
+    if (/返回|撤销/u.test(label)) return <Undo2 aria-hidden="true" className="size-3.5" />;
+    if (/重试|刷新|恢复/u.test(label)) return <RotateCw aria-hidden="true" className="size-3.5" />;
+    if (/发送/u.test(label)) return <ArrowUp aria-hidden="true" className="size-3.5" />;
+    if (/终止|停止/u.test(label)) return <Square aria-hidden="true" className="size-3.5" />;
+    if (/取消|关闭|放弃/u.test(label)) return <X aria-hidden="true" className="size-3.5" />;
+    return <ArrowRight aria-hidden="true" className="size-3.5" />;
   }
   return <span className="app-notification-actions">
     {actions.map(action => <ControlHint key={action.id} content={action.label} wrap>
-      <button type="button" className="app-toast-action app-toast-icon-action"
-      aria-label={action.label}
-      disabled={action.disabled || pendingActionId !== undefined} aria-busy={pendingActionId === action.id}
-      onClick={event => { void onRun(action, event); }}>{action.icon ?? icon(action.label)}</button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className="app-toast-icon-action text-muted-foreground hover:text-foreground"
+        aria-label={action.label}
+        disabled={action.disabled || pendingActionId !== undefined}
+        aria-busy={pendingActionId === action.id}
+        onClick={event => { void onRun(action, event); }}
+      >
+        {action.icon ?? icon(action.label)}
+      </Button>
     </ControlHint>)}
   </span>;
 }

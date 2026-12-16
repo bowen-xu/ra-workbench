@@ -39,6 +39,4 @@
 .text-editor-prose .cm-changedLine, .text-editor-prose .text-editor-current-conflict { padding: 3px 5px; border-left: 2px solid; border-left-color: var(--editor-diff-added-marker, #2b2); }
 .text-editor-prose .text-editor-incoming { padding: 3px 5px; border-left: 2px solid; }
 
-.text-selection-ask-ai-popover { padding: 3px; border: 1px solid #dce1d7; border-radius: 8px; background: #fffefb; box-shadow: 0 6px 18px #24382b1f; }
-.text-selection-ask-ai-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #263a2d; cursor: pointer; }
-.text-selection-ask-ai-button:hover:not(:disabled) { background: #e6ece2; }
+.text-selection-ask-ai-popover { padding: 0; border: 0; background: transparent; box-shadow: none; }

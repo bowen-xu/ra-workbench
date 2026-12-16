@@ -1,4 +1,4 @@
-// Run with node --experimental-transform-types --experimental-test-module-mocks --test.
+// Run with node --experimental-test-module-mocks --test.
 import assert from 'node:assert/strict';
 import {mock, test} from 'node:test';
 import {ModelError} from '@research-assistant/agent-core/model';

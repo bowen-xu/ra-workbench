@@ -91,14 +91,21 @@ export function WorkspaceTabBar({ owner, homeOwner = owner, textActive, navigate
     <ReorderGroup className="workspace-tabs-strip" containerRef={host} axis="horizontal" order={drag.order} dragging={!!drag.drag}>
       {orderedFileTabs.map(tab => <ReorderItem className="workspace-tab" itemId={tab.id} axis="horizontal" offset={drag.offsetFor(tab.id)} dragging={drag.drag?.id===tab.id}
         ref={element=>{if(element)drag.rows.current.set(tab.id,element);else drag.rows.current.delete(tab.id);}}
-        data-tab-id={tab.id} data-owner={tab.owner} data-active={tab.id === selected?.id} data-preview={tab.preview || undefined} data-pending={tab.pending || undefined} key={tab.id}>
+        data-tab-id={tab.id} data-owner={tab.owner} data-active={tab.id === selected?.id} data-preview={tab.preview || undefined} data-dirty={tab.dirty || undefined} data-pending={tab.pending || undefined} key={tab.id}>
         <ControlHint content={tab.preview ? `${tab.title}（临时标签，双击固定）` : tab.title}><button type="button" role="tab" aria-selected={tab.id === selected?.id} tabIndex={tab.id === selected?.id || !selected ? 0 : -1}
           ref={element => { if (element) refs.current.set(tab.id, element); else refs.current.delete(tab.id); }}
           onPointerDown={event=>drag.start(tab.id,event)}
           onClick={() => {if(!drag.consumeClick())navigate(tab.owner, tab.destination, tab.select, tab.presentation);}} onDoubleClick={() => tab.pin?.()}>
-          {tab.icon === "pdf" ? <span className="workspace-tab-pdf" aria-hidden="true">PDF</span> : tab.icon === "code" ? <FileCode2 size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}<span className="workspace-tab-title">{tab.title}</span>{tab.dirty && <span className="workspace-tab-dirty" aria-label="未保存">•</span>}{tab.pending && <span className="workspace-tab-pending" aria-label="待审变更" />}
+          {tab.icon === "pdf" ? <span className="workspace-tab-pdf" aria-hidden="true">PDF</span> : tab.icon === "code" ? <FileCode2 size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}<span className="workspace-tab-title">{tab.title}</span>{tab.pending && <span className="workspace-tab-pending" aria-label="待审变更" />}
         </button></ControlHint>
-        {tab.close && <button className="workspace-tab-close" type="button" aria-label={`关闭 ${tab.title}`} onClick={tab.close}><X size={13} aria-hidden="true" /></button>}
+        {tab.close ? (
+          <button className="workspace-tab-close" type="button" aria-label={`关闭 ${tab.title}`} onClick={tab.close}>
+            <X className="workspace-tab-close-icon" size={13} aria-hidden="true" />
+            {tab.dirty && <span className="workspace-tab-dirty" aria-label="未保存" />}
+          </button>
+        ) : (
+          tab.dirty && <span className="workspace-tab-dirty workspace-tab-dirty--standalone" aria-label="未保存" />
+        )}
       </ReorderItem>)}
     </ReorderGroup>
   </div>;

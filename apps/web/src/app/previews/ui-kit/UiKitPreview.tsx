@@ -4,6 +4,7 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ArrowUpRight,
   Bell,
   BookOpen,
   CheckCircle2,
@@ -12,6 +13,7 @@ import {
   Copy,
   FileText,
   Filter,
+  FolderCode,
   GitCompare,
   Layers,
   Monitor,
@@ -51,6 +53,12 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
   Input,
   Label,
   ScrollArea,
@@ -743,6 +751,43 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
               </Card>
             </div>
           </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Empty 空状态</CardTitle>
+              <CardDescription>
+                用于空工作区、无检索结果或首次引导场景（对应官方 shadcn/ui Empty 原语）
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Empty className="border border-dashed border-border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <FolderCode />
+                  </EmptyMedia>
+                  <EmptyTitle>暂无项目</EmptyTitle>
+                  <EmptyDescription>
+                    你还没有创建任何工作区项目，可以从新建或导入现有目录开始。
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent className="flex-row justify-center gap-2">
+                  <Button onClick={() => notify.success("触发新建项目流程")}>新建项目</Button>
+                  <Button variant="outline" onClick={() => notify.info("触发导入项目流程")}>
+                    导入项目
+                  </Button>
+                </EmptyContent>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="text-muted-foreground"
+                  onClick={() => notify.info("查看使用说明")}
+                >
+                  了解更多
+                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </Button>
+              </Empty>
+            </CardContent>
+          </Card>
         </section>
 
         <Separator />

@@ -89,7 +89,7 @@ const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["ap
   const patches = {"@codemirror/autocomplete@6.20.3": "patches/@codemirror__autocomplete@6.20.3.patch", "pdfjs-dist@6.1.200": "patches/pdfjs-dist@6.1.200.patch"};
   await fs.cp(path.join(root, "apps/web/public"), path.join(output, "public"), {recursive: true});
   const previewToolingSource = await fs.readFile(path.join(root, "preview-host/plugin-preview.mts"), "utf8");
-  const previewTooling = stripTypeScriptTypes(previewToolingSource, {mode: "transform", sourceMap: false});
+  const previewTooling = stripTypeScriptTypes(previewToolingSource, {mode: "strip"});
   await fs.writeFile(path.join(output, "tooling.mjs"), previewTooling);
   for (const extension of ["mjs", "d.mts"]) {
     const sourceExtension = extension === "mjs" ? "mts" : extension;

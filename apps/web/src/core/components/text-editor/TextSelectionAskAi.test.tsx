@@ -51,6 +51,7 @@ async function ask(props: Omit<React.ComponentProps<typeof TextSelectionAskAi>, 
   act(() => {
     root!.render(<TextSelectionAskAi editorRef={{ current: view }} selection={{ from, to }} {...props} />);
   });
+  expect(document.querySelector('.text-selection-ask-ai-popover [role="toolbar"].workbench-selection-toolbar')).not.toBeNull();
   act(() => { document.querySelector<HTMLButtonElement>('button[aria-label="问AI"]')!.click(); });
   const textarea = document.querySelector<HTMLTextAreaElement>(".annotation-comment-popover textarea");
   act(() => {

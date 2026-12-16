@@ -1,12 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentConversationController, type AgentConversationSnapshot } from "./conversationController";
-import { agentSessionGateway } from "../../services/agentGateway";
+import { agentCatalogGateway, agentSessionGateway } from "../../services/agentGateway";
 import { notify } from "../../services/notifications";
 import type { AgentSessionGateway } from "@research-assistant/data/agent";
 import { agentHistoryErrorMessage } from "./agentHistoryError";
 
 const projectionCache = new Map<string, AgentConversationSnapshot["projection"]>();
 const MAX_CACHED_CONVERSATIONS = 24;
+const RECONNECT_DELAYS_MS = [1_500, 3_000, 6_000, 12_000, 20_000] as const;
+const NON_RECOVERABLE_ERROR_STRINGS = new Set([
+  "historySnapshotTooLarge",
+  "corrupt",
+  "notFound",
+  "invalidInput",
+]);
+
+function isRecoverableHistoryError(error: unknown): boolean {
+  if (typeof error === "string") {
+    return !NON_RECOVERABLE_ERROR_STRINGS.has(error);
+  }
+  if (error && typeof error === "object") {
+    if ("name" in error && error.name === "AgentSessionDecodeError") {
+      return false;
+    }
+    if ("code" in error && error.code === "agent_legacy_migration_incomplete") {
+      return false;
+    }
+  }
+  return true;
+}
 
 function cacheProjection(id: string, projection: AgentConversationSnapshot["projection"]): void {
   if (!projection)
@@ -61,6 +83,34 @@ export function useAgentConversation(id: string | null, activation?: object | nu
     const cached = projectionCache.get(identity) ?? undefined;
     const controller = new AgentConversationController(gateway, cached);
     controllerRef.current = controller;
+    let disposed = false;
+    let retryAttempt = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let notifiedCurrentOutage = false;
+
+    const clearRetryTimer = (): void => {
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+    };
+
+    const triggerImmediateReconnect = (): void => {
+      if (disposed) return;
+      const current = controller.getSnapshot();
+      if (current.status === "paused") {
+        clearRetryTimer();
+        retryAttempt = 0;
+        void controller.resume();
+        return;
+      }
+      if (current.status === "error" && isRecoverableHistoryError(current.error)) {
+        clearRetryTimer();
+        retryAttempt = 0;
+        void controller.resume();
+      }
+    };
+
     const unsubscribe = controller.subscribe(() => {
       const next = controller.getSnapshot();
       cacheProjection(identity, next.projection);
@@ -71,12 +121,70 @@ export function useAgentConversation(id: string | null, activation?: object | nu
         activation,
         snapshot: next,
       });
+      if (next.status === "ready") {
+        clearRetryTimer();
+        retryAttempt = 0;
+        notifiedCurrentOutage = false;
+        return;
+      }
       if (next.status === "error") {
-        notify.error(agentHistoryErrorMessage(next.error, id));
+        if (!notifiedCurrentOutage) {
+          notifiedCurrentOutage = true;
+          notify.error(agentHistoryErrorMessage(next.error, id));
+        }
+        if (
+          !disposed
+          && isRecoverableHistoryError(next.error)
+          && retryAttempt < RECONNECT_DELAYS_MS.length
+          && retryTimer === null
+        ) {
+          const delayMs = RECONNECT_DELAYS_MS[retryAttempt]!;
+          retryAttempt += 1;
+          retryTimer = setTimeout(() => {
+            retryTimer = null;
+            if (!disposed && controller.getSnapshot().status === "error") {
+              void controller.resume();
+            }
+          }, delayMs);
+        }
       }
     });
+
+    const onVisibilityChange = (): void => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        triggerImmediateReconnect();
+      }
+    };
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+
+    let unlistenActivity: (() => void) | undefined;
+    const subscribeActivity = agentCatalogGateway?.subscribeActivity;
+    if (typeof subscribeActivity === "function") {
+      void subscribeActivity(() => {
+        triggerImmediateReconnect();
+      }).then(
+        unlisten => {
+          if (disposed) {
+            unlisten();
+          } else {
+            unlistenActivity = unlisten;
+          }
+        },
+        () => undefined,
+      );
+    }
+
     void controller.open(id);
     return () => {
+      disposed = true;
+      clearRetryTimer();
+      unlistenActivity?.();
+      unlistenActivity = undefined;
+      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
       unsubscribe();
       if (controllerRef.current === controller)
         controllerRef.current = null;

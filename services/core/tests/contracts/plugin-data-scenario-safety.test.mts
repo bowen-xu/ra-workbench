@@ -17,7 +17,7 @@ test('scenario payloads reject absolute and parent paths before opening a packag
       const scenario = path.join(root, 'scenario.json');
       await writeFile(scenario, JSON.stringify({schemaVersion: 1, expectedMigration: 0,
         steps: [{name: 'synthetic', capability: 'example.read', operation: 'read', payload: {nested: [input]}}]}));
-      const result = spawnSync(process.execPath, ['--experimental-transform-types', runner], {
+      const result = spawnSync(process.execPath, [runner], {
         encoding: 'utf8', timeout: 30_000,
         env: {...process.env, RA_PLUGIN_PACKAGE: path.join(root, 'never-opened'), RA_PLUGIN_SCENARIO: scenario},
       });

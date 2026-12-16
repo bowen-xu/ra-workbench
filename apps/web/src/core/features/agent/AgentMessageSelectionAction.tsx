@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { usePopoverStore } from "@ariakit/react";
+import { SelectionFloatingToolbar, SelectionToolbarAction } from "@research-assistant/common-components/selection-toolbar";
 import { Popover } from "../../components/overlay/OverlayPopup";
 import { AnnotationCommentEditor } from "./AnnotationCommentEditor";
 import "./AgentMessageSelectionAction.css";
@@ -225,14 +226,16 @@ export function AgentMessageSelectionAction({ root, enabled, scope, onAdd }: {
       setEditing(false);
       setSelection(null);
     }}/>
-      : <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => {
-        drafts.set(scope, {
-          text: selection.text,
-          messageId: selection.messageId,
-          comment: "",
-        });
-        editingRef.current = true;
-        setEditing(true);
-      }}>添加批注</button>}
+      : <SelectionFloatingToolbar variant="pill" ariaLabel="对话选段操作">
+        <SelectionToolbarAction onClick={() => {
+          drafts.set(scope, {
+            text: selection.text,
+            messageId: selection.messageId,
+            comment: "",
+          });
+          editingRef.current = true;
+          setEditing(true);
+        }}>添加批注</SelectionToolbarAction>
+      </SelectionFloatingToolbar>}
   </Popover>;
 }

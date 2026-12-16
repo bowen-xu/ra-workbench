@@ -52,25 +52,33 @@ export function NotePageHeader(props: NotePageHeaderProps): React.JSX.Element {
   const held = useTextEditorHeld(props.page.id);
   const writing = held || props.saveStatus === "conflict" || props.page.status !== "active";
   const breadcrumbs = useMemo(() => notePageBreadcrumb(props.pages, props.page), [props.page, props.pages]);
-  return <>
-    <div className="note-page-topline">
-      {breadcrumbs.length > 0 && <nav aria-label="页面路径" className="note-page-breadcrumbs">
-        {breadcrumbs.map((page, index) => <span key={page.id}>
-          {index > 0 && <ChevronRight aria-hidden="true" size={13} />}
-          <button onClick={() => props.onOpenPage(page.id)} type="button">{page.title}</button>
-        </span>)}
-      </nav>}
-      <div className="note-page-diff-controls" ref={props.onDiffControlsTarget} />
-      <NotePageToolbar lifecycleActions={props.lifecycleActions} disabled={writing} onRetrySave={props.onRetrySave} pageId={props.page.id} saveStatus={props.saveStatus} saveMessage={props.saveMessage} favorite={props.page.isFavorite} onFavoriteChange={props.onFavoriteChange}
-        {...(props.moreButtonRef === undefined ? {} : { moreButtonRef: props.moreButtonRef })}>
-          <ActionMenuItem onClick={props.onOpenRelations}><GitCompareArrows aria-hidden="true" size={16} />出链与反链</ActionMenuItem>
-          <ActionMenuItem onClick={props.onOpenHistory}><History aria-hidden="true" size={16} />版本历史</ActionMenuItem>
-          <NoteExportMenu pageId={props.page.id} title={props.page.title}/>
-          <HbsNoteOperationLogMenu pageId={props.page.id}/>
-          <ActionMenuItem disabled={writing} onClick={props.onDuplicate}><Copy aria-hidden="true" size={16} />创建副本</ActionMenuItem>
-          <ActionMenuItem disabled={writing} onClick={props.onArchive}><Archive aria-hidden="true" size={16} />归档</ActionMenuItem>
-          <ActionMenuItem disabled={writing} className="danger-text" onClick={props.onTrash}><Trash2 aria-hidden="true" size={16} />移到回收站</ActionMenuItem>
-      </NotePageToolbar>
-    </div>
-    </>;
+  return <NotePageToolbar
+    variant="bar"
+    borderless
+    className="note-page-topline"
+    leading={breadcrumbs.length > 0 ? <nav aria-label="页面路径" className="note-page-breadcrumbs">
+      {breadcrumbs.map((page, index) => <span key={page.id}>
+        {index > 0 && <ChevronRight aria-hidden="true" size={13} />}
+        <button onClick={() => props.onOpenPage(page.id)} type="button">{page.title}</button>
+      </span>)}
+    </nav> : undefined}
+    center={<div className="note-page-diff-controls" ref={props.onDiffControlsTarget} />}
+    lifecycleActions={props.lifecycleActions}
+    disabled={writing}
+    onRetrySave={props.onRetrySave}
+    pageId={props.page.id}
+    saveStatus={props.saveStatus}
+    saveMessage={props.saveMessage}
+    favorite={props.page.isFavorite}
+    onFavoriteChange={props.onFavoriteChange}
+    {...(props.moreButtonRef === undefined ? {} : { moreButtonRef: props.moreButtonRef })}
+  >
+    <ActionMenuItem onClick={props.onOpenRelations}><GitCompareArrows aria-hidden="true" size={16} />出链与反链</ActionMenuItem>
+    <ActionMenuItem onClick={props.onOpenHistory}><History aria-hidden="true" size={16} />版本历史</ActionMenuItem>
+    <NoteExportMenu pageId={props.page.id} title={props.page.title}/>
+    <HbsNoteOperationLogMenu pageId={props.page.id}/>
+    <ActionMenuItem disabled={writing} onClick={props.onDuplicate}><Copy aria-hidden="true" size={16} />创建副本</ActionMenuItem>
+    <ActionMenuItem disabled={writing} onClick={props.onArchive}><Archive aria-hidden="true" size={16} />归档</ActionMenuItem>
+    <ActionMenuItem disabled={writing} className="danger-text" onClick={props.onTrash}><Trash2 aria-hidden="true" size={16} />移到回收站</ActionMenuItem>
+  </NotePageToolbar>;
 }

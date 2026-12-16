@@ -73,10 +73,9 @@ function windowsErrno(api: Extract<ReturnType<typeof load>, {readonly platform: 
 /** One bounded blocking acquisition; this owner never terminates a live syscall. */
 async function runLockInWorker(fd: number, mode: LockMode): Promise<number> {
   const extension = import.meta.url.endsWith('.mts') ? '.mts' : '.mjs';
-  // This finite file entry needs only source TypeScript transformation. Eval
-  // directives and the test runner's normalized process flags are not valid
+  // Eval directives and the test runner's normalized process flags are not valid
   // explicit Worker options and must not replace the worker file entry.
-  const execArgv = extension === '.mts' ? ['--experimental-transform-types'] : [];
+  const execArgv: string[] = [];
   const worker = new Worker(new URL(`./file-lock.worker${extension}`, import.meta.url), {
     workerData: {fd, mode}, trackUnmanagedFds: false, execArgv,
   });

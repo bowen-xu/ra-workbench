@@ -382,10 +382,21 @@ export function hostDependencies(host: string): string[] {
   return [];
 }
 
+/** Resolve the linked preview host through the filesystem directly before
+ * falling back to Node's CJS resolver, because Node caches `Module._pathCache`
+ * and `Module._realpathCache` for the lifetime of the process — an in-process
+ * Vite config reload after `preview-host:link` would otherwise stay pinned to
+ * the previous content-addressed host snapshot. */
+function resolvePreviewHostRoot(preview: string, require: NodeJS.Require): string {
+  const direct = path.join(preview, "node_modules/@research-assistant/workbench-preview");
+  if (existsSync(path.join(direct, "package.json"))) return realpathSync(direct);
+  return path.dirname(require.resolve("@research-assistant/workbench-preview/package.json"));
+}
+
 export async function createPluginPreviewConfig({root, previewDirectory = path.join(root, "preview")}: {readonly root: string; readonly previewDirectory?: string}) {
   const preview = previewDirectory;
   const require = createRequire(path.join(preview, "package.json"));
-  const host = path.dirname(require.resolve("@research-assistant/workbench-preview/package.json"));
+  const host = resolvePreviewHostRoot(preview, require);
   const metadata = JSON.parse(await fs.readFile(path.join(host, "preview-host.json"), "utf8")) as PreviewHostMetadata;
   const own = JSON.parse(await fs.readFile(path.join(preview, "package.json"), "utf8")) as PreviewMetadata;
   const entries = JSON.parse(await fs.readFile(path.join(preview, "public-modules.json"), "utf8")) as PreviewEntry[];

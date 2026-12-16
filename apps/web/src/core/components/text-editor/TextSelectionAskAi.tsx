@@ -1,5 +1,6 @@
 import { Popover } from "../overlay/OverlayPopup";
 import { usePopoverStore } from "@ariakit/react";
+import { SelectionFloatingToolbar } from "@research-assistant/common-components/selection-toolbar";
 import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
@@ -130,13 +131,14 @@ export function DocumentSelectionAskAi({ host, documentPath, documentSource }: {
         autoFocusOnShow={false}
         autoFocusOnHide={false}
         className="text-selection-ask-ai-popover"
-        aria-label="文本选区操作"
       >
-        <SelectionAskAiButton
-          className="text-selection-ask-ai-button"
-          onMouseDown={event => event.preventDefault()}
-          onClick={open}
-        />
+        <SelectionFloatingToolbar ariaLabel="文本选区操作">
+          <SelectionAskAiButton
+            className="workbench-selection-toolbar__btn text-selection-ask-ai-button"
+            onMouseDown={event => event.preventDefault()}
+            onClick={open}
+          />
+        </SelectionFloatingToolbar>
       </Popover>
     )}
     {target !== null && (

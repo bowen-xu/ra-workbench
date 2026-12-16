@@ -22,6 +22,8 @@ import {useNotesShortcuts} from "./useNotesShortcuts";
 import {applyNotePageStatus} from "../noteMetadataActions";
 import {useNoteLifecycleNotice} from "./useNoteLifecycleNotice";
 import {requestReadingNotePanelTransfer} from "../reading-notes/readingNotePanelTransfer";
+import {BookOpen} from "lucide-react";
+import {Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "../../../ui/primitives";
 import "./CoreNoteWorkspace.css";
 
 import type {CoreNoteWorkspaceProps} from "@research-assistant/workbench-sdk/note-presentation";
@@ -183,7 +185,17 @@ function CoreNoteWorkspaceContent({initialPageId, initialSnapshot, openRequestKe
         readingPageIds={new Set([...metadata.readingNotes.flatMap(note => note.pageId ? [note.pageId] : []), ...(readingSource?.pageId ? [readingSource.pageId] : [])])} activeId={active && !pending ? snapshot?.page.id : undefined}
         onInstallPort={acceptance.registerEditor} diffControlsTarget={diffTarget} conflictLocked={saveStatus === "conflict"} sourceNavigation={sourceNavigation}
         onChange={session.onRetainedDocumentChange} onAssetStatus={message} pageTargets={pageTargets} readingTargets={readingTargets} queryNoteTargets={targets} researchTargets={researchTargets}/>
-      {!snapshot && !initialPageId && <div className="note-empty-state"><p>可通过已有文档标签或资源链接打开笔记。笔记管理插件未装配时，正文、资产与历史仍由工作台保留。</p></div>}
+      {!snapshot && !initialPageId && (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <BookOpen aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle>未打开笔记</EmptyTitle>
+            <EmptyDescription>可通过已有文档标签或资源链接打开笔记。笔记管理插件未装配时，正文、资产与历史仍由工作台保留。</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
     </main>
   </section>;
 }

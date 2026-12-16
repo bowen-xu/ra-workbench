@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
-import { MoreHorizontal, Search, SlidersHorizontal, Star } from "lucide-react";
+import { MoreHorizontal, Search, SlidersHorizontal } from "lucide-react";
+import { WorkspaceHeader } from "@research-assistant/common-components/header";
 import { ActionMenu } from "../../../components/ActionMenu";
 import { requestActiveBlockEditorSearch } from "../../../components/block-editor/blockEditorSearch";
 import { ControlHint } from "../../../components/ControlHint";
@@ -10,6 +11,11 @@ import "./NotePageToolbar.css";
 import { useTextEditorHeld } from "../editor/noteTextEditorPorts";
 
 interface Props {
+  readonly variant?: "bar" | "toolbar";
+  readonly borderless?: boolean;
+  readonly className?: string;
+  readonly leading?: ReactNode;
+  readonly center?: ReactNode;
   readonly lifecycleActions?: ReactNode;
   readonly pageId?: string;
   readonly disabled?: boolean;
@@ -32,13 +38,35 @@ export function NotePageToolbar(props: Props): React.JSX.Element {
   const held = useTextEditorHeld(props.pageId ?? "");
   const writing = held || !!props.disabled || props.saveStatus === "conflict";
   const favoriteLabel = props.favorite ? "取消收藏" : "收藏页面";
-  return <div className="note-page-toolbar" role="toolbar" aria-label="笔记页面操作">
-    {props.lifecycleActions}
-    {props.onRetrySave && <NoteSaveRecoveryActions saveStatus={props.saveStatus} saveMessage={props.saveMessage} onRetrySave={props.onRetrySave} />}
-    <NoteSaveState status={props.saveStatus} message={props.saveMessage} {...(props.pageId ? { pageId: props.pageId } : {})} />
-    {(props.onOpenSearch !== undefined || props.onToggleProperties === undefined) && <ControlHint content="在笔记中查找（Cmd/Ctrl+F）"><button aria-label="在笔记中查找" className="note-page-icon-button" onClick={event => { if (props.onOpenSearch) props.onOpenSearch(); else requestActiveBlockEditorSearch(event.currentTarget); }} type="button"><Search aria-hidden="true" size={17} /></button></ControlHint>}
-    {props.canFavorite !== false && <ControlHint content={favoriteLabel}><button disabled={writing} aria-label={favoriteLabel} aria-pressed={props.favorite} className="note-page-icon-button" onClick={() => props.onFavoriteChange(!props.favorite)} type="button"><Star aria-hidden="true" fill={props.favorite ? "currentColor" : "none"} size={17} /></button></ControlHint>}
-    {props.onToggleProperties && <ControlHint content="页面属性"><button aria-label="页面属性" aria-controls={props.propertiesId} aria-expanded={props.showProperties} className="note-page-icon-button" onClick={props.onToggleProperties} type="button"><SlidersHorizontal aria-hidden="true" size={17} /></button></ControlHint>}
-    <ActionMenu hint portal className="note-page-menu" contentClassName="note-page-action-menu" label="更多页面操作" trigger={<MoreHorizontal aria-hidden="true" size={18} />} triggerClassName="note-page-icon-button" {...(props.moreButtonRef === undefined ? {} : { triggerRef: props.moreButtonRef })}>{props.children}</ActionMenu>
-  </div>;
+  const variant = props.variant ?? "toolbar";
+  const className = variant === "toolbar"
+    ? ["note-page-toolbar", props.className].filter(Boolean).join(" ")
+    : props.className;
+
+  return <WorkspaceHeader
+    variant={variant}
+    borderless={props.borderless}
+    className={className}
+    leading={props.leading}
+    center={props.center}
+    actionsLabel="笔记页面操作"
+    leadingActions={(props.lifecycleActions || props.onRetrySave) ? <>
+      {props.lifecycleActions}
+      {props.onRetrySave && <NoteSaveRecoveryActions saveStatus={props.saveStatus} saveMessage={props.saveMessage} onRetrySave={props.onRetrySave} />}
+    </> : undefined}
+    saveIndicator={<NoteSaveState status={props.saveStatus} message={props.saveMessage} {...(props.pageId ? { pageId: props.pageId } : {})} />}
+    extraActions={(props.onOpenSearch !== undefined || props.onToggleProperties === undefined)
+      ? <ControlHint content="在笔记中查找（Cmd/Ctrl+F）"><button aria-label="在笔记中查找" className="workbench-workspace-header__icon-btn note-page-icon-button" onClick={event => { if (props.onOpenSearch) props.onOpenSearch(); else requestActiveBlockEditorSearch(event.currentTarget); }} type="button"><Search aria-hidden="true" size={17} /></button></ControlHint>
+      : undefined}
+    favorite={props.favorite}
+    canFavorite={props.canFavorite !== false}
+    favoriteDisabled={writing}
+    favoriteLabel={favoriteLabel}
+    onFavoriteToggle={() => props.onFavoriteChange(!props.favorite)}
+    trailingActions={props.onToggleProperties
+      ? <ControlHint content="页面属性"><button aria-label="页面属性" aria-controls={props.propertiesId} aria-expanded={props.showProperties} className="workbench-workspace-header__icon-btn note-page-icon-button" onClick={props.onToggleProperties} type="button"><SlidersHorizontal aria-hidden="true" size={17} /></button></ControlHint>
+      : undefined}
+    moreMenu={<ActionMenu hint portal className="note-page-menu" contentClassName="note-page-action-menu" label="更多页面操作" trigger={<MoreHorizontal aria-hidden="true" size={18} />} triggerClassName="workbench-workspace-header__icon-btn note-page-icon-button" {...(props.moreButtonRef === undefined ? {} : { triggerRef: props.moreButtonRef })}>{props.children}</ActionMenu>}
+    hint={ControlHint}
+  />;
 }

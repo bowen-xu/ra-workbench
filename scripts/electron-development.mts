@@ -49,6 +49,15 @@ export async function selectDevelopmentPort(preferred = DEFAULT_DEVELOPMENT_PORT
   return ephemeral;
 }
 
+function parseOptionalCdpPort(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const trimmed = raw.trim();
+  if (!/^\d{4,5}$/u.test(trimmed)) throw new Error('DESKTOP_DEV_CDP_PORT_INVALID');
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed < 1024 || parsed > 65535) throw new Error('DESKTOP_DEV_CDP_PORT_INVALID');
+  return parsed;
+}
+
 function isPortInUseError(cause: unknown): boolean {
   if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'EADDRINUSE') return true;
   return cause instanceof Error && /Port \d+ is already in use/u.test(cause.message);
@@ -141,7 +150,16 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
         RESEARCH_ASSISTANT_RUNTIME_PLUGIN_DIRECTORY: path.join(profile, 'plugins'),
         ...(service ? {} : {RESEARCH_ASSISTANT_PLUGIN_MARKET_DIRECTORY: pluginMarket}), ORT_DISABLE_TELEMETRY: '1'};
       delete environment.ELECTRON_RUN_AS_NODE; delete environment.RA_MIGRATION_VERIFY;
-      const child = spawn(executable, [generation, '--desktop-development', ...(options.verify ? ['--verify-desktop-development'] : [])],
+      const cdpPort = parseOptionalCdpPort(process.env.RA_DESKTOP_CDP_PORT);
+      if (cdpPort !== undefined) {
+        console.log(`[desktop-development] remote debugging enabled on http://127.0.0.1:${cdpPort}`);
+      }
+      const child = spawn(executable, [
+        ...(cdpPort === undefined ? [] : [`--remote-debugging-port=${cdpPort}`, '--remote-debugging-address=127.0.0.1']),
+        generation,
+        '--desktop-development',
+        ...(options.verify ? ['--verify-desktop-development'] : []),
+      ],
         {cwd: root, env: environment, detached: true, stdio: ['ignore', 'inherit', 'inherit', 'ipc']});
       const ready = Promise.withResolvers<void>(), exit = Promise.withResolvers<number>();
       const checks = new Map<string, {resolve(value: unknown): void; reject(cause: unknown): void}>();

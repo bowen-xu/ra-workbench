@@ -1,26 +1,11 @@
+/* Outer Ariakit Popover wrapper; surface & action chrome come from SelectionFloatingToolbar / AnnotationCommentEditor. */
 .agent-message-selection-action {
-  padding: 6px 10px;
-  border: 1px solid var(--border);
-  border-radius: 9999px;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  box-shadow: var(--canvas-dock-shadow);
-  font-size: var(--ui-font-label);
-  white-space: nowrap;
-}
-.agent-message-selection-action:not(.is-editing) > button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.agent-message-selection-action:not(.is-editing):hover { background: var(--accent); color: var(--accent-foreground); }
-.agent-message-selection-action.is-editing {
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
+}
+
+.agent-message-selection-action.is-editing {
   white-space: normal;
 }

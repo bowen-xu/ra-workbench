@@ -45,4 +45,17 @@ describe("worker Markdown compilation", () => {
     expect(json).not.toContain('"src":"data:');
     expect(json).toContain('"href":"source://notes/id"');
   });
+  it("renders CJK bold, italic, and GFM strikethrough adjacent to full-width punctuation without corrupting inline code", () => {
+    const result = new MarkdownCompiler().render(input(
+      "内容围绕脉络展开：**智能表现不等于主观体验；不同理论提出不同条件。**另整理了“**核心术语**”与~~旧说法（注）~~新说法，且保留 `**代码内不解析。**字`。",
+    ));
+    const json = JSON.stringify(result);
+    expect(json).toContain('"tagName":"strong"');
+    expect(json).toContain('"tagName":"del"');
+    expect(json).toContain('"value":"智能表现不等于主观体验；不同理论提出不同条件。"');
+    expect(json).toContain('"value":"核心术语"');
+    expect(json).toContain('"value":"旧说法（注）"');
+    expect(json).toContain('"value":"**代码内不解析。**字"');
+    expect(json).not.toContain('不同条件。**另整理');
+  });
 });

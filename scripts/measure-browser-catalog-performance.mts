@@ -16,7 +16,7 @@ if (!Number.isSafeInteger(rounds) || rounds < 2 || rounds > 10) throw new Error(
 
 const outputDirectory = path.join(root, ".tmp/stages-3/browser-catalog-performance");
 const harnessDirectory = path.join(root, ".tmp/browser-catalog-performance");
-execFileSync(process.execPath, ["--experimental-transform-types", "scripts/prepare-note-query.mts"], {cwd: root, stdio: "inherit"});
+execFileSync(process.execPath, ["scripts/prepare-note-query.mts"], {cwd: root, stdio: "inherit"});
 await mkdir(harnessDirectory, {recursive: true});
 await mkdir(outputDirectory, {recursive: true});
 await writeFile(path.join(harnessDirectory, "index.html"), '<!doctype html><title>Browser catalog benchmark</title><p id="state">Loading benchmark</p><script type="module" src="./entry.ts"></script>');

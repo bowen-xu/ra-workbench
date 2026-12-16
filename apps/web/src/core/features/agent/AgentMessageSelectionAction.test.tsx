@@ -31,6 +31,7 @@ it("offers the same action for sent, assistant and pending bubbles, and clears s
     await select(0);
     expect(document.querySelector(".agent-message-selection-action")).toBeNull();
     await act(async () => document.dispatchEvent(new PointerEvent("pointerup", {button:0, bubbles:true})));
+    expect(document.querySelector(".agent-message-selection-action [role='toolbar'].workbench-selection-toolbar.workbench-selection-toolbar--pill")).not.toBeNull();
     expect(document.querySelector(".agent-message-selection-action")?.textContent).toBe("添加批注");
     await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowRight", shiftKey:true, bubbles:true})));
     await select(0);

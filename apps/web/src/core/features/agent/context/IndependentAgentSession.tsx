@@ -208,6 +208,14 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
   const [chatModel, setChatModel] = useState<LlmModelSelection | undefined>(undefined);
   const access = useMemo(() => ({ identity: "independent", gateway: gateway.sessions }), [gateway]);
   const history = useAgentConversation(pending ? null : id, undefined, access);
+  const wasOpenRef = useRef(open);
+  useEffect(() => {
+    const reopened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+    if (reopened && !pending && (history.status === "error" || history.status === "paused")) {
+      history.reconnect();
+    }
+  }, [open, pending, history.status, history.reconnect]);
   const projection = history.projection;
   const contextUsage = useAgentContextUsage(projection, undefined, chatModel);
   const activeTurn = projection?.activeTurn ?? null;

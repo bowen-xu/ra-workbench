@@ -1,4 +1,4 @@
-// Run with node --experimental-transform-types --test.
+// Run with node --test.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { confirmAppQuit, type QuitOwners, type QuitPlatform } from '../../src/app/desktop-lifecycle.mts';

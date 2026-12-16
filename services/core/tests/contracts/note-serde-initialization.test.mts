@@ -10,7 +10,7 @@ for (const entry of ['storage/app-store.mts', 'notes/text-change-set.mts',
   'agent/text-tools/decisions.mts', 'agent/text-tools/note-review/index.mts',
   'agent/text-tools/note-review/history.mts']) {
   test(`fresh ${entry} preserves the original note codec owner and nested wire data`, async () => {
-    await execute(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', `
+    await execute(process.execPath, ['--input-type=module', '-e', `
       import assert from 'node:assert/strict';
       const root = ${JSON.stringify(root)};
       await import(new URL(${JSON.stringify(entry)}, root));
