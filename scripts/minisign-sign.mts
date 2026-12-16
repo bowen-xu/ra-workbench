@@ -1,11 +1,12 @@
 import {createHash, createPrivateKey, scryptSync, sign} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {decodeMinisignEnvelope, verifyMinisign} from './minisign-verify.mts';
+import {decodeMinisignEnvelope, verifyMinisign, type MinisignDigestAlgorithm} from './minisign-verify.mts';
 
 const SECRET_KEY_BYTES = 158;
 const SIGNATURE_ALGORITHM_ED = Buffer.from('Ed', 'ascii');
 const SIGNATURE_ALGORITHM_PREHASH = Buffer.from('ED', 'ascii');
+const SIGNATURE_ALGORITHM_SHA512 = Buffer.from('S5', 'ascii');
 const KDF_SCRYPT = Buffer.from('Sc', 'ascii');
 const KDF_NONE = Buffer.from('\0\0', 'ascii');
 const CHECKSUM_BLAKE2B = Buffer.from('B2', 'ascii');
@@ -100,17 +101,26 @@ export function signMinisignBytes(
   archive: Uint8Array,
   secretKeyRaw: string,
   publicKeyEnvelope: string,
-  options: {readonly filename?: string; readonly password?: string; readonly timestampSeconds?: number} = {},
+  options: {
+    readonly filename?: string;
+    readonly password?: string;
+    readonly timestampSeconds?: number;
+    readonly digestAlgorithm?: MinisignDigestAlgorithm;
+  } = {},
 ): string {
   const expectedPublic = parsePublicKeyEnvelope(publicKeyEnvelope);
   const {keyId, seed} = parseSecretKey(decodeSecretKeyText(secretKeyRaw), expectedPublic, options.password ?? '');
   const privateKey = createPrivateKey({format: 'der', type: 'pkcs8', key: Buffer.concat([ED25519_PKCS8_PREFIX, seed])});
-  const digest = createHash('blake2b512').update(archive).digest();
+  const digestAlgorithm: MinisignDigestAlgorithm = options.digestAlgorithm ?? 'sha512';
+  const digest = createHash(digestAlgorithm).update(archive).digest();
   const signatureBytes = sign(null, digest, privateKey);
-  const payload = Buffer.concat([SIGNATURE_ALGORITHM_PREHASH, keyId, signatureBytes]);
+  const algPrefix = digestAlgorithm === 'sha512' ? SIGNATURE_ALGORITHM_SHA512 : SIGNATURE_ALGORITHM_PREHASH;
+  const payload = Buffer.concat([algPrefix, keyId, signatureBytes]);
   const timestamp = options.timestampSeconds ?? Math.floor(Date.now() / 1000);
   const fileLabel = options.filename ? path.basename(options.filename) : 'archive';
-  const trustedComment = `timestamp:${timestamp}\tfile:${fileLabel}\tprehashed`;
+  const trustedComment = digestAlgorithm === 'sha512'
+    ? `timestamp:${timestamp}\tfile:${fileLabel}\tsha512`
+    : `timestamp:${timestamp}\tfile:${fileLabel}\tprehashed`;
   const globalSignature = sign(null, Buffer.concat([signatureBytes, Buffer.from(trustedComment, 'utf8')]), privateKey);
   const keyIdHex = keyId.toString('hex').toUpperCase();
   const signatureText = [

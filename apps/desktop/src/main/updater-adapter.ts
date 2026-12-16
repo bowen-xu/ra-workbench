@@ -5,8 +5,11 @@ import {lstat, mkdir, mkdtemp, readdir, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {promisify} from 'node:util';
 import {compareUpdaterVersions, validateUpdaterManifest, updaterTarget, type UpdaterManifest} from '../../../../scripts/updater-manifest.mts';
-import {createBlake2b512, verifyMinisignDigest} from '../../../../scripts/minisign-verify.mts';
-import {installDirectory} from './updater-install-transaction.ts';
+import {createBlake2b512, signatureDigestAlgorithm, verifyMinisignDigest} from '../../../../scripts/minisign-verify.mts';
+import {installDirectory} from './updater-install-transaction.js';
+
+const PROGRESS_THROTTLE_MS = 80;
+const PROGRESS_THROTTLE_BYTES = 2 * 1024 * 1024;
 
 const execFileAsync = promisify(execFile);
 
@@ -208,30 +211,43 @@ export class MainProcessUpdaterAdapter {
     const parsedLength = contentLengthHeader !== null && /^\d+$/u.test(contentLengthHeader) ? Number(contentLengthHeader) : null;
     const totalBytes = parsedLength !== null && Number.isSafeInteger(parsedLength) && parsedLength > 0 ? parsedLength : null;
 
+    const digestAlg = signatureDigestAlgorithm(update.signature);
     const stagingDir = await mkdtemp(path.join(this.tempDirectory(), 'research-assistant-download-'));
     const dmgPath = path.join(stagingDir, 'update.dmg');
-    const blake2b = createBlake2b512();
+    const archiveHash = digestAlg === 'sha512' ? createHash('sha512') : createBlake2b512();
     const sha256 = createHash('sha256');
-    const writer = createWriteStream(dmgPath, {flags: 'wx', mode: 0o600});
+    const writer = createWriteStream(dmgPath, {flags: 'wx', mode: 0o600, highWaterMark: 1024 * 1024});
     const reader = response.body.getReader();
     let sizeBytes = 0;
+    let pendingProgressBytes = 0;
+    let lastProgressAt = 0;
 
     try {
       for (;;) {
         const {done, value} = await reader.read();
         if (done) break;
         if (value.byteLength === 0) continue;
-        blake2b.update(value);
+        archiveHash.update(value);
         sha256.update(value);
         await writeStreamChunk(writer, value);
         sizeBytes += value.byteLength;
-        this.onDownloadProgress?.(token, value.byteLength, totalBytes);
+        pendingProgressBytes += value.byteLength;
+        const now = Date.now();
+        if (pendingProgressBytes >= PROGRESS_THROTTLE_BYTES || now - lastProgressAt >= PROGRESS_THROTTLE_MS) {
+          this.onDownloadProgress?.(token, pendingProgressBytes, totalBytes);
+          pendingProgressBytes = 0;
+          lastProgressAt = now;
+        }
+      }
+      if (pendingProgressBytes > 0) {
+        this.onDownloadProgress?.(token, pendingProgressBytes, totalBytes);
+        pendingProgressBytes = 0;
       }
       await closeWriteStream(writer);
       if (totalBytes !== null && sizeBytes !== totalBytes) {
         throw failure('UPDATER_ARCHIVE_TRUNCATED', `更新包下载不完整（已接收 ${sizeBytes}/${totalBytes} 字节）`);
       }
-      verifyMinisignDigest(blake2b.digest(), this.publicKey, update.signature);
+      verifyMinisignDigest(archiveHash.digest(), this.publicKey, update.signature, digestAlg);
       const digestHex = sha256.digest('hex');
       update.staged = {directory: stagingDir, dmgPath, sha256: digestHex, sizeBytes};
       return {token, version: update.version, sizeBytes, sha256: digestHex};

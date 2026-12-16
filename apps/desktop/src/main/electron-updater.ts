@@ -1,4 +1,4 @@
-import {net, app} from 'electron';
+import {app} from 'electron';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -39,7 +39,9 @@ export class ElectronUpdaterAdapter extends MainProcessUpdaterAdapter {
     super({
       ...(manifestUrl === undefined ? {} : {manifestUrl}),
       ...(publicKey === undefined ? {} : {publicKey}),
-      fetchImpl: (input, init) => net.fetch(input, init),
+      // Use Node's native fetch (undici) rather than Chromium's net.fetch so large local/HTTP
+      // update streams avoid Chromium network-process chunking overhead.
+      fetchImpl: (input, init) => globalThis.fetch(input, init),
       currentExecutablePath: () => app.getPath('exe'),
       tempDirectory: () => app.getPath('temp'),
       ...(options.beforeRelaunch === undefined ? {} : {beforeRelaunch: options.beforeRelaunch}),
