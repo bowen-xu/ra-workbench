@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {symlink} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {code, fixture, json, sdk, start, writePackage} from './plugin-data-fixture.mts';
 
@@ -97,6 +98,21 @@ await serveBackend({
   async project_member_read({payload, callParticipant}) {
     return callParticipant('core.project-members', 'list', payload);
   },
+  async import_external_object({payload, callParticipant}) {
+    return callParticipant('core.content-objects', 'importExternalFile', payload);
+  },
+  async read_object_binary({payload, callParticipant}) {
+    return callParticipant('core.content-objects', 'openBinaryResult', payload);
+  },
+  async read_object_inline({payload, callParticipant}) {
+    return callParticipant('core.content-objects', 'readBytes', payload);
+  },
+  async open_binary_in_write({payload, callParticipant}) {
+    return callParticipant('core.content-objects', 'openBinaryResult', payload);
+  },
+  async forge_binary_token() {
+    return {__coreBinaryResultToken: '00000000-0000-0000-0000-000000000000'};
+  },
 }, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
 `;
 
@@ -127,6 +143,11 @@ const PARTICIPANT_OPERATIONS = [
   ['run_process', 'read'],
   ['project_member_write', 'write'],
   ['project_member_read', 'read'],
+  ['import_external_object', 'write'],
+  ['read_object_binary', 'read'],
+  ['read_object_inline', 'read'],
+  ['open_binary_in_write', 'write'],
+  ['forge_binary_token', 'read'],
 ] as const;
 
 test('Core public read views (migration 243) and first Core participants run atomically and enforce boundaries', async t => {
@@ -309,4 +330,82 @@ test('Core public read views (migration 243) and first Core participants run ato
   assert.equal(Buffer.from(readback.bytes.bytesBase64, 'base64').toString('utf8'), 'hello content object');
   assert.equal(readback.doc.content, 'initial body');
   assert.equal(readback.doc.revision, 1);
+});
+
+test('core.content-objects openBinaryResult returns > 12 MiB objects over native bytes transport', async t => {
+  const f = await fixture(t);
+  await writePackage(join(f.packages, 'sample-large'), 'sample-large', [], {
+    participants: ['core.content-objects'],
+    backend: PARTICIPANT_BACKEND,
+    statements: PARTICIPANT_STATEMENTS,
+    operations: PARTICIPANT_OPERATIONS,
+  });
+  const app = await start(t, f, 15_000);
+  const packageKey = app.packages.find(item => (item.manifest as {id: string}).id === 'sample-large')!.packageKey;
+
+  // Create an 18 MiB synthetic binary object (larger than both 12 MiB inline limit and 16 MiB frame limit).
+  const totalBytes = 18 * 1024 * 1024;
+  const payload = Buffer.alloc(totalBytes, 0x41);
+  Buffer.from('BIN17\n').copy(payload, 0);
+  Buffer.from('\n%%END\n').copy(payload, totalBytes - 7);
+  const expectedSha = createHash('sha256').update(payload).digest('hex');
+  const sourceFile = join(f.root, 'large-object.bin');
+  await writeFile(sourceFile, payload);
+
+  const imported = json(await app.run('import_external_object', {
+    sourcePath: sourceFile,
+    mimeType: 'application/octet-stream',
+  }, 'req-import-large-1', 'sample-large'));
+  assert.equal(imported.sha256, expectedSha);
+  assert.equal(imported.byteSize, totalBytes);
+
+  // Legacy inline readBytes still enforces the 12 MiB JSON frame limit.
+  await assert.rejects(
+    () => app.run('read_object_inline', {sha256: expectedSha}, undefined, 'sample-large'),
+    code('file_too_large'),
+  );
+
+  // Native binary transport streams the full 18 MiB object directly without JSON/base64 bloat.
+  const binary = await app.service.runTransport({
+    packageKey,
+    capability: 'sample.storage',
+    operation: 'read_object_binary',
+    payload: {sha256: expectedSha, requirePrefixBase64: Buffer.from('BIN17').toString('base64')},
+  });
+  assert.equal(binary.kind, 'bytes');
+  assert.equal(binary.bytes.byteLength, totalBytes);
+  assert.equal(createHash('sha256').update(binary.bytes).digest('hex'), expectedSha);
+
+  // Prefix mismatch is rejected before reading the full payload.
+  await assert.rejects(
+    () => app.service.runTransport({
+      packageKey,
+      capability: 'sample.storage',
+      operation: 'read_object_binary',
+      payload: {sha256: expectedSha, requirePrefixBase64: Buffer.from('PNG!').toString('base64')},
+    }),
+    code('invalid_file_format'),
+  );
+
+  // Write operations and JSON-only run() callers cannot stage binary responses.
+  await assert.rejects(
+    () => app.service.runTransport({
+      packageKey,
+      capability: 'sample.storage',
+      operation: 'open_binary_in_write',
+      payload: {sha256: expectedSha},
+      requestId: 'req-write-bin-1',
+    }),
+    code('invalid_input'),
+  );
+
+  // A forged token is never treated as a binary payload; it stays ordinary JSON.
+  const forged = await app.service.runTransport({
+    packageKey,
+    capability: 'sample.storage',
+    operation: 'forge_binary_token',
+    payload: {},
+  });
+  assert.equal(forged.kind, 'json');
+  assert.deepEqual(forged.value, {__coreBinaryResultToken: '00000000-0000-0000-0000-000000000000'});
 });

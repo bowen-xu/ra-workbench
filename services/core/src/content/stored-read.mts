@@ -1,5 +1,5 @@
 // Port of Core content/stored_read.rs at Workbench c54f79601cc6bd5fb778b939535a4ef95dd32d70.
-import {readFile, realpath, stat} from 'node:fs/promises';
+import {open, readFile, realpath, stat} from 'node:fs/promises';
 import path from 'node:path';
 
 type ReadFailure = {readonly kind: 'io'; readonly cause: unknown}
@@ -64,6 +64,17 @@ export class StoredObjectRead {
     const regularFile = await stat(canonicalPath).then(metadata => metadata.isFile(), () => false);
     if (!regularFile) throw new StoredObjectReadError({kind: 'unsafe_path'});
     return new StoredObjectRead(canonicalPath);
+  }
+
+  /** Reads up to `byteLength` leading bytes without consuming the read handle. */
+  async readPrefix(byteLength: number): Promise<Buffer> {
+    const canonicalPath = this.#canonicalPath;
+    if (canonicalPath === undefined) throw new Error('STORED_OBJECT_READ_ALREADY_CONSUMED');
+    if (byteLength <= 0) return Buffer.alloc(0);
+    await using handle = await open(canonicalPath, 'r');
+    const buffer = Buffer.alloc(byteLength);
+    const {bytesRead} = await handle.read(buffer, 0, byteLength, 0);
+    return buffer.subarray(0, bytesRead);
   }
 
   /** Call after releasing the database guard. Late I/O errors remain native I/O errors. */

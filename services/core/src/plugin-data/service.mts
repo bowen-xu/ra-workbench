@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {decodeJsonValue, encodeCanonicalJsonValue, encodeJsonValue, isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {DataResult} from '@research-assistant/workbench-backend-sdk/data';
 import {MAX_PLUGIN_BACKEND_FRAME_BYTES, PluginBackendProtocolError} from '@research-assistant/workbench-backend-sdk/plugin-backend';
@@ -16,7 +16,7 @@ import {notifyDeleteListeners} from './delete-notifications.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError, PluginDeclaredError} from './errors.mts';
 import type {PreparationObservations} from '../agent/context-session/label-questions.mts';
-import {createDefaultParticipantRegistry, ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from './participants/index.mts';
+import {CORE_BINARY_RESULT_TOKEN_KEY, createDefaultParticipantRegistry, ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from './participants/index.mts';
 import {BackendSlot, findReadProvider, invokeNestedRead, serveRead, transportJson, type NestedReadHost} from './nested-read.mts';
 import {PluginBackgroundWork} from './background-work.mts';
 import type {PluginReadSelection, PluginReadScope} from './read-scope.mts';
@@ -42,6 +42,10 @@ export interface PluginOperationRequest {
   readonly signal?: AbortSignal;
   readonly preparationObservations?: PreparationObservations;
 }
+
+export type PluginOperationResult =
+  | {readonly kind: 'json'; readonly value: JsonValue}
+  | {readonly kind: 'bytes'; readonly bytes: Uint8Array};
 
 /** Resolves the MCP credential document of one plugin's backend, the same kind
  * of store the Agent's configured MCP servers use. */
@@ -138,13 +142,26 @@ export class PluginDataService implements AsyncDisposable {
   }
 
   async run(request: PluginOperationRequest): Promise<JsonValue> {
-    return this.runOperation(request, false);
+    const result = await this.runOperation(request, false, false);
+    if (result.kind !== 'json') {
+      throw new PluginDataError('plugin_data_storage_error', '插件操作返回了意外的二进制结果。', 'notStarted');
+    }
+    return result.value;
+  }
+  /** Dispatches an operation that may resolve to either JSON or Core-owned
+   * native binary bytes (for top-level read operations via `core.content-objects`). */
+  async runTransport(request: PluginOperationRequest): Promise<PluginOperationResult> {
+    return this.runOperation(request, false, request.valueFormat === undefined);
   }
   /** Only the background owner may invoke its registered phase operations. */
   async runBackgroundPhase(request: PluginOperationRequest): Promise<JsonValue> {
-    return this.runOperation(request, true);
+    const result = await this.runOperation(request, true, false);
+    if (result.kind !== 'json') {
+      throw new PluginDataError('plugin_data_storage_error', '后台工作阶段返回了意外的二进制结果。', 'notStarted');
+    }
+    return result.value;
   }
-  private async runOperation(request: PluginOperationRequest, background: boolean): Promise<JsonValue> {
+  private async runOperation(request: PluginOperationRequest, background: boolean, allowBinaryResult: boolean): Promise<PluginOperationResult> {
     if (this.stopped || (this.stopping && !background)) throw new PluginDataError('plugin_data_stopping', '应用正在关闭，插件操作未执行。', 'notStarted');
     const store = this.store;
     if (store === undefined) throw new PluginDataError('plugin_data_unavailable', '数据库尚未就绪。', 'notStarted');
@@ -185,10 +202,19 @@ export class PluginDataService implements AsyncDisposable {
       }
       if (fileResult !== undefined) {
         await data.ensureStatements?.();
-        return exchangeFileResult(this.catalog, slot, store, data, schema, fileResult, request, FILE_RESULT_LIMITS);
+        return {kind: 'json', value: await exchangeFileResult(this.catalog, slot, store, data, schema, fileResult, request, FILE_RESULT_LIMITS)};
       }
       await data.ensureStatements?.();
       if (operation.access === 'write') await store.ensureNoteProjectionReady();
+      const stagedBinaryResults = allowBinaryResult && !background && operation.access === 'read' && request.valueFormat === undefined
+        ? new Map<string, () => Promise<Uint8Array>>()
+        : undefined;
+      const stageBinaryResult = stagedBinaryResults === undefined ? undefined : (reader: () => Promise<Uint8Array>): string => {
+        const token = randomUUID();
+        stagedBinaryResults.set(token, reader);
+        return token;
+      };
+      let result: JsonValue;
       const guard = await store.connection();
       try {
         const host = this.host, chain = [data.pluginId];
@@ -201,9 +227,33 @@ export class PluginDataService implements AsyncDisposable {
           if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
           return findReadProvider(host, chain, capability, opName, valueFormat).then(target => target !== undefined);
         };
-        return await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead, this.embeddingAccess);
+        result = await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead, this.embeddingAccess, stageBinaryResult);
       }
       finally {await guard.close();}
+      if (stagedBinaryResults !== undefined && stagedBinaryResults.size > 0 && isJsonObject(result)) {
+        const token = result[CORE_BINARY_RESULT_TOKEN_KEY];
+        const reader = typeof token === 'string' ? stagedBinaryResults.get(token) : undefined;
+        stagedBinaryResults.clear();
+        if (reader !== undefined) {
+          if (request.signal?.aborted) {
+            throw new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted');
+          }
+          try {
+            const bytes = await reader();
+            return {kind: 'bytes', bytes};
+          } catch (cause) {
+            if (cause instanceof ParticipantError) {
+              const details = cause.details !== undefined && isJsonObject(cause.details)
+                ? Object.fromEntries(Object.entries(cause.details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
+                : cause.details === undefined ? {} : {details: cause.details};
+              throw new PluginDeclaredError(cause.code, cause.message, details);
+            }
+            throw cause;
+          }
+        }
+      }
+      stagedBinaryResults?.clear();
+      return {kind: 'json', value: result};
     }, request.signal === undefined ? undefined : {signal: request.signal,
       cancelled: () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted')});
   }
@@ -353,7 +403,7 @@ function responseValue(value: JsonValue, valueFormat: PluginOperationRequest['va
   return value;
 }
 
-async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: ParticipantContext['invokePluginRead'], probePluginRead?: ParticipantContext['probePluginRead'], embeddingAccess?: EmbeddingAccess): Promise<JsonValue> {
+async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: ParticipantContext['invokePluginRead'], probePluginRead?: ParticipantContext['probePluginRead'], embeddingAccess?: EmbeddingAccess, stageBinaryResult?: ParticipantContext['stageBinaryResult']): Promise<JsonValue> {
   const db = guard.raw;
   if (db.pluginPolicy === undefined) throw new PluginDataError('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', 'notStarted');
   const digest = payloadDigest(request.operation, request.payload);
@@ -465,6 +515,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
             ...(revealFiles === undefined ? {} : {revealFiles}),
             ...(invokePluginRead === undefined ? {} : {invokePluginRead}),
             ...(probePluginRead === undefined ? {} : {probePluginRead}),
+            ...(stageBinaryResult === undefined ? {} : {stageBinaryResult}),
           }, message.participant, message.action, message.payload);
           // Conversion belongs to the participant reply: a v1 caller may not
           // represent an exact v2 result, so return its declared failure.

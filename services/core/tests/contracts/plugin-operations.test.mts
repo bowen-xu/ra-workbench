@@ -134,3 +134,29 @@ test('declared data operations route through PluginDataService with exact capabi
     valueFormat: 'exact-json',
   }]);
 });
+
+test('dispatchPluginOperation preserves native binary replies from PluginDataService.runTransport', async t => {
+  const root = await isolated(t), ctx = context(root);
+  await plugin(root, 'binary-plugin', ['example.binary']);
+  await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
+  const packageKey = (await catalog.discover()).packages[0]!.packageKey;
+  const payload = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d]);
+  ctx.application.manage('PluginDataService', {
+    async serves(key: string, capability: string, operation: string) {
+      return key === packageKey && capability === 'example.binary' && operation === 'read_binary';
+    },
+    async runTransport() {
+      return {kind: 'bytes', bytes: payload};
+    },
+  } as unknown as PluginDataService);
+
+  const reply = await dispatchPluginOperation(ctx, 'req-bin', encode({
+    packageKey,
+    capability: 'example.binary',
+    operation: 'read_binary',
+    payload: {},
+  }));
+  assert.equal(reply.ok, true);
+  assert.equal(reply.result.kind, 'bytes');
+  assert.deepEqual(Array.from(reply.result.bytes), Array.from(payload));
+});

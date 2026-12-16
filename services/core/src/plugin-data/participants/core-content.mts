@@ -4,6 +4,7 @@ import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {StoredObjectRead, StoredObjectReadError} from '../../content/stored-read.mts';
 import {
+  CORE_BINARY_RESULT_TOKEN_KEY,
   ParticipantError,
   optionalPayloadString,
   requirePayloadObject,
@@ -110,6 +111,68 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
           }
           throw new ParticipantError('storage_error', '内容对象读取失败。');
         }
+      },
+    },
+    openBinaryResult: {
+      access: 'read',
+      async handle(context, payload) {
+        if (context.stageBinaryResult === undefined) {
+          throw new ParticipantError('invalid_input', '当前操作不支持二进制直传返回。');
+        }
+        const record = requirePayloadObject(payload, '内容对象读取请求无效。');
+        const sha256 = requirePayloadString(record, 'sha256', '内容摘要无效。');
+        if (!SHA256_RE.test(sha256)) throw new ParticipantError('invalid_input', '内容摘要格式无效。');
+        const rawMax = record.maxBytes;
+        const maxBytes = rawMax === undefined ? MAX_WORKSPACE_IMPORT_BYTES
+          : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax > 0 && rawMax <= MAX_WORKSPACE_IMPORT_BYTES
+            ? rawMax : (() => {throw new ParticipantError('invalid_input', '读取大小上限无效。');})();
+        const requirePrefixBase64 = optionalPayloadString(record, 'requirePrefixBase64', '魔数前缀无效。');
+        const row = await context.db.get<{relative_path: string; mime_type: string; byte_size: number | bigint}>(
+          'select relative_path, mime_type, byte_size from content_objects where sha256 = ?1',
+          sha256,
+        );
+        if (row === undefined) throw new ParticipantError('not_found', '内容对象不存在。');
+        if (Number(row.byte_size) > maxBytes) {
+          throw new ParticipantError('file_too_large', '内容对象超过读取大小上限。');
+        }
+        let reader: StoredObjectRead;
+        try {
+          reader = await StoredObjectRead.resolve(context.store.contentDirectory(), String(row.relative_path));
+          if (requirePrefixBase64 !== null) {
+            const prefix = Buffer.from(requirePrefixBase64, 'base64');
+            const actual = await reader.readPrefix(prefix.byteLength);
+            if (!actual.equals(prefix)) {
+              throw new ParticipantError('invalid_file_format', '内容对象格式头与要求不匹配。');
+            }
+          }
+        } catch (cause) {
+          if (cause instanceof ParticipantError) throw cause;
+          if (cause instanceof StoredObjectReadError && cause.kind === 'missing_file') {
+            throw new ParticipantError('not_found', '内容对象文件已不存在。');
+          }
+          throw new ParticipantError('storage_error', '内容对象读取失败。');
+        }
+        const token = context.stageBinaryResult(async () => {
+          try {
+            const bytes = await reader.read();
+            if (bytes.byteLength > maxBytes) {
+              throw new ParticipantError('file_too_large', '内容对象超过读取大小上限。');
+            }
+            return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          } catch (cause) {
+            if (cause instanceof ParticipantError) throw cause;
+            if (cause instanceof StoredObjectReadError && cause.kind === 'missing_file') {
+              throw new ParticipantError('not_found', '内容对象文件已不存在。');
+            }
+            throw new ParticipantError('storage_error', '内容对象读取失败。');
+          }
+        });
+        return {
+          [CORE_BINARY_RESULT_TOKEN_KEY]: token,
+          sha256,
+          mimeType: String(row.mime_type),
+          byteSize: Number(row.byte_size),
+        };
       },
     },
     putBytes: {

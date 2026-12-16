@@ -65,9 +65,15 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
     // Operations a package declares itself run in its own backend.
     const data = context.application.tryState('PluginDataService');
     if (data !== null && await data.serves(request.packageKey, request.capability, request.operation)) {
-      const result = await data.run({packageKey: request.packageKey, capability: request.capability, operation: request.operation,
+      const opRequest = {packageKey: request.packageKey, capability: request.capability, operation: request.operation,
         payload: request.payload, ...(request.requestId === undefined ? {} : {requestId: request.requestId}),
-        ...(request.valueFormat === undefined ? {} : {valueFormat: request.valueFormat})});
+        ...(request.valueFormat === undefined ? {} : {valueFormat: request.valueFormat})};
+      if (request.valueFormat === undefined && typeof data.runTransport === 'function') {
+        const result = await data.runTransport(opRequest);
+        if (result.kind === 'bytes') return {...identity, ok: true, result: {kind: 'bytes', bytes: result.bytes}};
+        return {...identity, ok: true, result: {kind: 'json', bytes: encodeJsonValue(result.value)}};
+      }
+      const result = await data.run(opRequest);
       return {...identity, ok: true, result: {kind: 'json', bytes: encodeJsonValue(result)}};
     }
     const package_: RuntimePluginPackage = await context.application.state('RuntimePluginCatalog').package(request.packageKey);

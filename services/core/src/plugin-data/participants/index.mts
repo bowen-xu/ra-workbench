@@ -21,6 +21,9 @@ export class ParticipantError extends Error {
   }
 }
 
+/** Wire field carrying a Core-minted single-request token for native binary replies. */
+export const CORE_BINARY_RESULT_TOKEN_KEY = '__coreBinaryResultToken';
+
 /** Active transaction context passed to Core participants after Core removes
  * the plugin SQLite authorizer; Core restores the authorizer in `finally`. */
 export interface ParticipantContext {
@@ -39,6 +42,10 @@ export interface ParticipantContext {
   readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
   readonly invokePluginRead?: (capability: string, operation: string, payload: JsonValue, valueFormat?: 'exact-json') => Promise<JsonValue>;
   readonly probePluginRead?: (capability: string, operation: string, valueFormat?: 'exact-json') => Promise<boolean>;
+  /** Registers a Core-owned binary reader scoped to the current top-level read
+   * operation so large content objects can return over `{kind: 'bytes'}` IPC
+   * without crossing the plugin backend's 16 MiB JSON frame limit. */
+  readonly stageBinaryResult?: (reader: () => Promise<Uint8Array>) => string;
 }
 
 export interface ParticipantAction {
