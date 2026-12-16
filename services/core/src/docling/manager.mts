@@ -18,6 +18,8 @@ import type { ParseControl } from './task-control.mts';
 import { convertPdf } from './manager/conversion.mts';
 import * as lifecycle from './manager/lifecycle.mts';
 import { deleteModels } from './manager/storage.mts';
+import { clearManagerPageCache, pageCacheDirectory, pageCacheStorageBytes } from './page-cache.mts';
+import type { PageCacheClearReport } from './page-cache.mts';
 
 export const REGISTRY_FILE_NAME = 'docling-service.json';
 export const TOKEN_FILE_NAME = 'docling-service.token';
@@ -219,6 +221,9 @@ export class DoclingServiceManager {
   updateInstanceCounts(instanceId: string, clients: number | null, requests: number | null) { lifecycle.updateInstanceCounts(this, instanceId, clients, requests); }
   clearStaleFiles() { return lifecycle.clearStaleFiles(this); }
   deleteModels() { return deleteModels(this); }
+  pageCacheDirectory(): string { return pageCacheDirectory(this.serviceDirectory); }
+  pageCacheBytes(): Promise<bigint> { return pageCacheStorageBytes(this.pageCacheDirectory()); }
+  clearPageCache(): Promise<PageCacheClearReport> { return clearManagerPageCache(this); }
   convertPdf(service: RunningDoclingService, filePath: string, displayName: string, timeoutMs: bigint, control: ParseControl): Promise<JsonValue> {
     return convertPdf(this, service, filePath, displayName, timeoutMs, control);
   }

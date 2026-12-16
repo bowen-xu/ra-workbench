@@ -487,12 +487,19 @@ impl OcrModel {
         let batches = width_batches(lines);
         let lanes = self.recs.len().min(batches.len()).max(1);
         let chars = &self.chars;
+        let budget = crate::page_guard::current();
+        if budget.as_ref().is_some_and(|b| b.is_stopped()) {
+            return Err("page stopped".into());
+        }
         // One result slot per batch keeps the merge order independent of
         // which lane finished first.
         let mut per_batch: Vec<Option<Result<Vec<Recognized>, String>>> =
             (0..batches.len()).map(|_| None).collect();
         if lanes <= 1 {
             for (slot, (w, chunk)) in per_batch.iter_mut().zip(&batches) {
+                if budget.as_ref().is_some_and(|b| b.is_stopped()) {
+                    return Err("page stopped".into());
+                }
                 *slot = Some(recognize_batch(&mut self.recs[0], chars, *w, chunk, lines));
             }
         } else {
@@ -504,15 +511,21 @@ impl OcrModel {
                     .enumerate()
                     .map(|(lane, rec)| {
                         let batches = &batches;
+                        let budget = budget.clone();
                         s.spawn(move || {
-                            batches
+                            let mut lane_out = Vec::new();
+                            for (k, (w, chunk)) in batches
                                 .iter()
                                 .enumerate()
                                 .filter(|(k, _)| k % lanes == lane)
-                                .map(|(k, (w, chunk))| {
-                                    (k, recognize_batch(rec, chars, *w, chunk, lines))
-                                })
-                                .collect::<Vec<_>>()
+                            {
+                                if budget.as_ref().is_some_and(|b| b.is_stopped()) {
+                                    lane_out.push((k, Err("page stopped".into())));
+                                    break;
+                                }
+                                lane_out.push((k, recognize_batch(rec, chars, *w, chunk, lines)));
+                            }
+                            lane_out
                         })
                     })
                     .collect();
@@ -522,6 +535,9 @@ impl OcrModel {
                     }
                 }
             });
+        }
+        if budget.as_ref().is_some_and(|b| b.is_stopped()) {
+            return Err("page stopped".into());
         }
         let mut out = Vec::with_capacity(lines.len());
         for ((_, chunk), slot) in batches.iter().zip(per_batch) {

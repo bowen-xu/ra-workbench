@@ -6,7 +6,7 @@ export const ParseProgressSerde = defineSerde<ParseProgress>({kind: 'struct', de
   stage: {shape: {kind: 'string'}}, completedPages: {shape: {kind: 'usize'}}, totalPages: {shape: {kind: 'usize'}},
 }});
 export function isValidProgress(progress: ParseProgress): boolean {
-  return ['queued', 'parsing', 'exporting', 'cancelling'].includes(progress.stage)
+  return ['queued', 'loading_models', 'parsing', 'exporting', 'cancelling'].includes(progress.stage)
     && typeof progress.completedPages === 'bigint' && progress.completedPages >= 0n && progress.completedPages <= 18446744073709551615n
     && typeof progress.totalPages === 'bigint' && progress.totalPages >= 0n && progress.totalPages <= 18446744073709551615n
     && progress.completedPages <= progress.totalPages;

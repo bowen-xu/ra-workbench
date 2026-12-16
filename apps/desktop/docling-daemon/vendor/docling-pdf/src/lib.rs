@@ -55,6 +55,8 @@ pub mod ocr_prep;
 #[cfg(feature = "ml")]
 mod orient;
 pub mod outline;
+#[cfg(feature = "ml")]
+mod page_guard;
 pub mod pdfium_backend;
 #[cfg(feature = "ml")]
 pub mod picture;
@@ -164,6 +166,12 @@ pub enum PdfError {
     /// never sees it from [`Pipeline::convert`] — the conversion returns the
     /// pages it finished and reports the cut through [`Completion`].
     Timeout(String),
+    /// A single page exceeded the per-page timeout budget
+    /// ([`Pipeline::set_page_timeout`]). Previously completed pages remain
+    /// cached on disk when a [`PageCache`] is configured.
+    PageTimeout { page: usize, timeout_ms: u64 },
+    /// Cooperative cancellation was triggered via [`Pipeline::set_cancel_flag`].
+    Cancelled,
     /// The document is encrypted and the password given (or none) does not
     /// open it (#636) — the typed value a caller prompts for a password on,
     /// reachable through [`std::error::Error::source`] too. Its text is the
@@ -179,6 +187,10 @@ impl fmt::Display for PdfError {
             PdfError::Layout(m) => write!(f, "pdf: {m}"),
             PdfError::Ocr(m) => write!(f, "pdf: {m}"),
             PdfError::Timeout(m) => write!(f, "pdf: {m}"),
+            PdfError::PageTimeout { page, timeout_ms } => {
+                write!(f, "pdf: page {page} exceeded per-page timeout of {timeout_ms}ms")
+            }
+            PdfError::Cancelled => f.write_str("pdf: conversion cancelled"),
             PdfError::Encrypted(EncryptionError::WrongPassword) => {
                 f.write_str("pdf: the PDF is encrypted and the password is wrong")
             }
@@ -629,13 +641,27 @@ pub struct ImageOutput {
 /// One page's assembled output: typed nodes plus the page's hyperlinks (kept
 /// separate so pages processed out of order can be stitched back in page
 /// order) and its confidence scores (#183).
-type PageOut = (
+pub type PageOut = (
     Vec<Node>,
     Vec<(String, String)>,
     docling_core::confidence::PageConfidence,
     // The page image, when page images are requested (#520).
     Option<docling_core::PictureImage>,
 );
+
+/// Resumable per-page cache hook for buffered PDF conversions.
+///
+/// Pages loaded from the cache skip rendering and ML inference while still
+/// joining the final document-wide assembly pass (page-number stamping,
+/// continuation merging, heading hierarchy and confidence aggregation) so the
+/// output matches an uninterrupted full parse byte-for-byte.
+#[cfg(feature = "ml")]
+pub trait PageCache: Send + Sync {
+    /// Load a previously completed 0-based page output, or `None` on cache miss.
+    fn load(&self, page_index: usize) -> Option<PageOut>;
+    /// Persist one completed 0-based page output immediately after it finishes.
+    fn save(&self, page_index: usize, out: &PageOut) -> Result<(), String>;
+}
 
 #[cfg(feature = "ml")]
 /// A page between region resolution and TableFormer: what `prepare_page`
@@ -1073,6 +1099,7 @@ impl Worker {
     /// into its nodes and links. Pure given the page (mutates only the worker's
     /// lazily-loaded OCR model), so it is safe to run concurrently across pages.
     fn process(&mut self, n: usize, page: &mut PdfPage) -> Result<PageOut, PdfError> {
+        page_guard::check()?;
         if self.no_ocr {
             // Fastest path: no layout/OCR/TableFormer inference at all. The PDF's
             // embedded text cells (if any) become flat, line-grouped paragraphs in
@@ -1086,13 +1113,17 @@ impl Worker {
             let table_rows = vec![None; regions.len()];
             let enrich_out = vec![None; regions.len()];
             let conf = quality::page_confidence(parse, &regions, &[]);
+            page_guard::check()?;
             let (nodes, links) = timing::timed("assemble_page", || {
                 assemble::assemble_page(page, regions, &table_rows, &enrich_out, self.images.scale)
             });
+            page_guard::check()?;
             return Ok((nodes, links, conf, self.page_image(n, page)));
         }
         self.normalize_orientation(n, page)?;
+        page_guard::check()?;
         let det_pages = self.det_candidates(std::slice::from_ref(&(n, &*page)))?;
+        page_guard::check()?;
         let regions = {
             let Self {
                 layout,
@@ -1110,9 +1141,11 @@ impl Worker {
             })
         }
         .map_err(|e| PdfError::Layout(format!("page {}: {e}", n + 1)))?;
+        page_guard::check()?;
         // The 2x bitmap, rendered meanwhile (#682): everything from here on
         // reads it.
         page.resolve_image()?;
+        page_guard::check()?;
         self.finish_page(n, page, regions)
     }
 
@@ -1258,22 +1291,37 @@ impl Worker {
     /// then run each page's remaining stages (OCR / TableFormer / enrichment /
     /// assembly) per page. Index-aligned with `items`; a layout failure fails
     /// every page in the batch (they shared the one inference call).
-    fn process_batch(&mut self, items: &mut [(usize, PdfPage)]) -> Vec<Result<Staged, PdfError>> {
+    fn process_batch(
+        &mut self,
+        items: &mut [(usize, PdfPage, page_guard::PageClock)],
+    ) -> Vec<Result<Staged, PdfError>> {
         if self.no_ocr {
             // No layout model to batch — the text-layer-only path is per page.
             return items
                 .iter_mut()
-                .map(|(n, page)| {
+                .map(|(n, page, clock)| {
                     let n = *n;
-                    self.process(n, page).map(Staged::Done)
+                    clock.run(|| self.process(n, page)).map(Staged::Done)
                 })
                 .collect();
         }
         // Orientation-normalize every scanned page before the shared layout
         // call — the batched inference must see upright bitmaps too (#225).
-        for (n, page) in items.iter_mut() {
+        for (idx_pos, (n, page, clock)) in items.iter_mut().enumerate() {
             let n = *n;
-            if let Err(e) = self.normalize_orientation(n, page) {
+            if let Err(e) = clock.run(|| self.normalize_orientation(n, page)) {
+                if matches!(e, PdfError::PageTimeout { .. } | PdfError::Cancelled) {
+                    let mut out: Vec<Result<Staged, PdfError>> = Vec::with_capacity(items.len());
+                    let mut first_err = Some(e);
+                    for i in 0..items.len() {
+                        if i == idx_pos {
+                            out.push(Err(first_err.take().unwrap()));
+                        } else {
+                            out.push(Err(PdfError::Cancelled));
+                        }
+                    }
+                    return out;
+                }
                 // Model-load failure — every page in the batch needs the same
                 // model, so they all fail alike (mirrors the layout-error arm).
                 let msg = e.to_string();
@@ -1285,9 +1333,9 @@ impl Worker {
         }
         let inputs: Vec<(layout::LayoutSrc<'_>, f32, f32)> = items
             .iter()
-            .map(|(_, page)| (layout_src(page), page.width, page.height))
+            .map(|(_, page, _)| (layout_src(page), page.width, page.height))
             .collect();
-        let refs: Vec<(usize, &PdfPage)> = items.iter().map(|(n, page)| (*n, page)).collect();
+        let refs: Vec<(usize, &PdfPage)> = items.iter().map(|(n, page, _)| (*n, page)).collect();
         let det_pages = match self.det_candidates(&refs) {
             Ok(p) => p,
             Err(e) => {
@@ -1298,6 +1346,7 @@ impl Worker {
                     .collect();
             }
         };
+        let layout_started = std::time::Instant::now();
         let batched = {
             let Self {
                 layout,
@@ -1311,19 +1360,26 @@ impl Worker {
                 timing::timed("layout.predict", || layout.predict_batch(&inputs))
             })
         };
+        let shared_elapsed = layout_started
+            .elapsed()
+            .checked_div(items.len().max(1) as u32)
+            .unwrap_or_default();
+        for (_, _, clock) in items.iter_mut() {
+            clock.charge(shared_elapsed);
+        }
         match batched {
             Ok(all) => items
                 .iter_mut()
                 .zip(all)
-                .map(|((n, page), regions)| {
-                    // The 2x bitmap, rendered meanwhile (#682).
-                    page.resolve_image()?;
-                    self.stage_page(*n, page, regions)
+                .map(|((n, page, clock), regions)| {
+                    let n = *n;
+                    clock.run(|| page.resolve_image())?;
+                    self.stage_page(n, page, regions, clock)
                 })
                 .collect(),
             Err(e) => items
                 .iter()
-                .map(|(n, _)| Err(PdfError::Layout(format!("page {}: {e}", n + 1))))
+                .map(|(n, _, _)| Err(PdfError::Layout(format!("page {}: {e}", n + 1))))
                 .collect(),
         }
     }
@@ -1343,31 +1399,39 @@ impl Worker {
     /// callers reassemble by page index.
     fn run_pool(
         &mut self,
-        work_rx: &Mutex<Receiver<(usize, PdfPage)>>,
+        work_rx: &Mutex<Receiver<(usize, PdfPage, page_guard::PageClock)>>,
         layout_batch: usize,
         deadline: Option<std::time::Instant>,
         cancel: Option<&std::sync::atomic::AtomicBool>,
+        abort: Option<&std::sync::atomic::AtomicBool>,
         mut deliver: impl FnMut(usize, Result<PageOut, PdfError>) -> bool,
     ) {
         use std::sync::mpsc::TryRecvError;
-        let mut deferred: std::collections::VecDeque<(usize, PdfPage, Prepared)> =
+        let mut deferred: std::collections::VecDeque<(usize, PdfPage, Prepared, page_guard::PageClock)> =
             std::collections::VecDeque::new();
         loop {
-            // The document budget (#497), checked between pages: once it is
-            // spent, every page still queued or parked is reported as timed
-            // out instead of processed — the renderer stops feeding at the
-            // same check, so the queue drains quickly.
-            if expired(deadline) || cancelled(cancel) {
-                while let Some((idx, _, _)) = deferred.pop_front() {
-                    if !deliver(idx, Err(timeout_sentinel())) {
+            // The document budget (#497) or cooperative cancel/abort, checked
+            // between pages.
+            let is_cancelled = cancelled(cancel) || cancelled(abort);
+            let is_expired = expired(deadline);
+            if is_cancelled || is_expired {
+                let stop_err = || {
+                    if is_cancelled {
+                        PdfError::Cancelled
+                    } else {
+                        timeout_sentinel()
+                    }
+                };
+                while let Some((idx, _, _, _)) = deferred.pop_front() {
+                    if !deliver(idx, Err(stop_err())) {
                         return;
                     }
                 }
                 let rx = work_rx.lock().unwrap();
                 loop {
                     match rx.recv() {
-                        Ok((idx, _page)) => {
-                            if !deliver(idx, Err(timeout_sentinel())) {
+                        Ok((idx, _page, _clock)) => {
+                            if !deliver(idx, Err(stop_err())) {
                                 return;
                             }
                         }
@@ -1378,11 +1442,20 @@ impl Worker {
             // Any parked page the slot has since freed up for, oldest first.
             let mut i = 0;
             while i < deferred.len() {
-                let (_, page, prepared) = &deferred[i];
-                match self.table_rows_try(page, &prepared.regions) {
-                    Some(rows) => {
-                        let (idx, mut page, prepared) = deferred.remove(i).expect("index in range");
-                        if !deliver(idx, self.complete_page(idx, &mut page, prepared, rows)) {
+                let (idx, page, prepared, clock) = &mut deferred[i];
+                let idx_val = *idx;
+                match self.table_rows_try_with_clock(page, &prepared.regions, clock) {
+                    Some(Ok(rows)) => {
+                        let (_, mut page, prepared, mut clock) =
+                            deferred.remove(i).expect("index in range");
+                        let res = clock.run(|| self.complete_page(idx_val, &mut page, prepared, rows));
+                        if !deliver(idx_val, res) {
+                            return;
+                        }
+                    }
+                    Some(Err(err)) => {
+                        let _ = deferred.remove(i);
+                        if !deliver(idx_val, Err(err)) {
                             return;
                         }
                     }
@@ -1392,7 +1465,7 @@ impl Worker {
             // Hold the receiver lock only for the recv (plus a non-blocking drain
             // up to the layout batch size); release before the (long) per-page
             // work so other workers can pull concurrently.
-            let mut batch: Vec<(usize, PdfPage)> = Vec::new();
+            let mut batch: Vec<(usize, PdfPage, page_guard::PageClock)> = Vec::new();
             let mut closed = false;
             {
                 let rx = work_rx.lock().unwrap();
@@ -1419,9 +1492,13 @@ impl Worker {
                 // Nothing new rendered (or the channel is closed): wait our turn
                 // on the oldest parked page instead.
                 match deferred.pop_front() {
-                    Some((idx, mut page, prepared)) => {
-                        let rows = self.table_rows_blocking(&page, &prepared.regions);
-                        if !deliver(idx, self.complete_page(idx, &mut page, prepared, rows)) {
+                    Some((idx, mut page, prepared, mut clock)) => {
+                        let out = self
+                            .table_rows_blocking_with_clock(&page, &prepared.regions, &mut clock)
+                            .and_then(|rows| {
+                                clock.run(|| self.complete_page(idx, &mut page, prepared, rows))
+                            });
+                        if !deliver(idx, out) {
                             return;
                         }
                         continue;
@@ -1431,16 +1508,20 @@ impl Worker {
                 }
             }
             let outs = self.process_batch(&mut batch);
-            for ((idx, mut page), out) in batch.into_iter().zip(outs) {
+            for ((idx, mut page, mut clock), out) in batch.into_iter().zip(outs) {
                 let delivered = match out {
                     Ok(Staged::Done(out)) => deliver(idx, Ok(out)),
                     Ok(Staged::NeedsTables(prepared)) => {
                         if deferred.len() < MAX_DEFERRED_PAGES {
-                            deferred.push_back((idx, page, prepared));
+                            deferred.push_back((idx, page, prepared, clock));
                             true
                         } else {
-                            let rows = self.table_rows_blocking(&page, &prepared.regions);
-                            deliver(idx, self.complete_page(idx, &mut page, prepared, rows))
+                            let res = self
+                                .table_rows_blocking_with_clock(&page, &prepared.regions, &mut clock)
+                                .and_then(|rows| {
+                                    clock.run(|| self.complete_page(idx, &mut page, prepared, rows))
+                                });
+                            deliver(idx, res)
                         }
                     }
                     Err(e) => deliver(idx, Err(e)),
@@ -1463,7 +1544,9 @@ impl Worker {
         regions: Vec<layout::Region>,
     ) -> Result<PageOut, PdfError> {
         let prepared = self.prepare_page(n, page, regions)?;
+        page_guard::check()?;
         let table_rows = self.table_rows_blocking(page, &prepared.regions);
+        page_guard::check()?;
         self.complete_page(n, page, prepared, table_rows)
     }
 
@@ -1475,10 +1558,14 @@ impl Worker {
         n: usize,
         page: &mut PdfPage,
         regions: Vec<layout::Region>,
+        clock: &mut page_guard::PageClock,
     ) -> Result<Staged, PdfError> {
-        let prepared = self.prepare_page(n, page, regions)?;
-        match self.table_rows_try(page, &prepared.regions) {
-            Some(rows) => Ok(Staged::Done(self.complete_page(n, page, prepared, rows)?)),
+        let prepared = clock.run(|| self.prepare_page(n, page, regions))?;
+        match self.table_rows_try_with_clock(page, &prepared.regions, clock) {
+            Some(Ok(rows)) => {
+                Ok(Staged::Done(clock.run(|| self.complete_page(n, page, prepared, rows))?))
+            }
+            Some(Err(err)) => Err(err),
             None => Ok(Staged::NeedsTables(prepared)),
         }
     }
@@ -1539,19 +1626,45 @@ impl Worker {
         }
     }
 
-    /// Non-blocking variant: `None` when the slot is held by another worker
-    /// right now — the caller parks the page and tries again later.
-    fn table_rows_try(
+    fn table_rows_blocking_with_clock(
         &self,
         page: &PdfPage,
         regions: &[layout::Region],
-    ) -> Option<Vec<Option<tf_core::TableGrid>>> {
+        clock: &mut page_guard::PageClock,
+    ) -> Result<Vec<Option<tf_core::TableGrid>>, PdfError> {
+        clock.check()?;
         let Some(slot) = self.tables.as_ref().filter(|_| self.needs_tables(regions)) else {
-            return Some(vec![None; regions.len()]);
+            return Ok(vec![None; regions.len()]);
+        };
+        let mut guard = slot.lock().unwrap();
+        clock.run(|| {
+            let rows = timing::timed("tableformer", || {
+                Self::predict_tables(&mut guard, page, regions)
+            });
+            page_guard::check()?;
+            Ok(rows)
+        })
+    }
+
+    fn table_rows_try_with_clock(
+        &self,
+        page: &PdfPage,
+        regions: &[layout::Region],
+        clock: &mut page_guard::PageClock,
+    ) -> Option<Result<Vec<Option<tf_core::TableGrid>>, PdfError>> {
+        if let Err(err) = clock.check() {
+            return Some(Err(err));
+        }
+        let Some(slot) = self.tables.as_ref().filter(|_| self.needs_tables(regions)) else {
+            return Some(Ok(vec![None; regions.len()]));
         };
         match slot.try_lock() {
-            Ok(mut guard) => Some(timing::timed("tableformer", || {
-                Self::predict_tables(&mut guard, page, regions)
+            Ok(mut guard) => Some(clock.run(|| {
+                let rows = timing::timed("tableformer", || {
+                    Self::predict_tables(&mut guard, page, regions)
+                });
+                page_guard::check()?;
+                Ok(rows)
             })),
             Err(std::sync::TryLockError::WouldBlock) => None,
             Err(std::sync::TryLockError::Poisoned(e)) => panic!("TableFormer slot poisoned: {e}"),
@@ -1735,7 +1848,12 @@ impl Worker {
                 let cells = timing::timed("ocr.page", || {
                     ocr.ocr_page_with(img, &regions, scl, det_lines)
                 })
-                .map_err(|e| PdfError::Ocr(format!("page {}: {e}", n + 1)))?;
+                .map_err(|e| {
+                    page_guard::check()
+                        .err()
+                        .unwrap_or_else(|| PdfError::Ocr(format!("page {}: {e}", n + 1)))
+                })?;
+                page_guard::check()?;
                 ocr_confs.extend(cells.iter().map(|(_, conf)| conf));
                 page.cells = cells.into_iter().map(|(cell, _)| cell).collect();
                 // Table interiors carry no words yet: region-scoped OCR skips
@@ -1750,7 +1868,12 @@ impl Worker {
                     let words = timing::timed("ocr.table_words", || {
                         ocr.ocr_table_words(img, &regions, scl, det_lines)
                     })
-                    .map_err(|e| PdfError::Ocr(format!("page {}: {e}", n + 1)))?;
+                    .map_err(|e| {
+                        page_guard::check()
+                            .err()
+                            .unwrap_or_else(|| PdfError::Ocr(format!("page {}: {e}", n + 1)))
+                    })?;
+                    page_guard::check()?;
                     ocr_confs.extend(words.iter().map(|(_, conf)| conf));
                     let words: Vec<_> = words.into_iter().map(|(cell, _)| cell).collect();
                     page.cells.extend(words.iter().cloned());
@@ -1777,7 +1900,12 @@ impl Worker {
                 if let (false, Some(ocr)) = (uncovered.is_empty(), self.ocr_model()?) {
                     let scored =
                         timing::timed("ocr.det_lines", || ocr.ocr_page(img, &uncovered, scl))
-                            .map_err(|e| PdfError::Ocr(format!("page {}: {e}", n + 1)))?;
+                            .map_err(|e| {
+                                page_guard::check()
+                                    .err()
+                                    .unwrap_or_else(|| PdfError::Ocr(format!("page {}: {e}", n + 1)))
+                            })?;
+                    page_guard::check()?;
                     ocr_confs.extend(scored.iter().map(|(_, conf)| conf));
                     det_cells = scored.into_iter().map(|(cell, _)| cell).collect();
                     page.cells.extend(det_cells.iter().cloned());
@@ -1831,7 +1959,12 @@ impl Worker {
             if let (false, Some(ocr)) = (bare.is_empty(), self.ocr_model()?) {
                 let (img, scl) = ocr_input(&mut ocr_view, &page.image, page.scale, ocr_scale);
                 let scored = timing::timed("ocr.pictures", || ocr.ocr_page(img, &bare, scl))
-                    .map_err(|e| PdfError::Ocr(format!("page {}: {e}", n + 1)))?;
+                    .map_err(|e| {
+                        page_guard::check()
+                            .err()
+                            .unwrap_or_else(|| PdfError::Ocr(format!("page {}: {e}", n + 1)))
+                    })?;
+                page_guard::check()?;
                 // Speculative in-picture OCR counts toward ocr_score only on
                 // OCR'd pages, where the recognized lines actually join the
                 // output; on a digital page they may be discarded below.
@@ -2092,9 +2225,11 @@ impl Worker {
             .map(|(r, _)| r.clone())
             .collect();
         let conf = quality::page_confidence(parse, &elements, &ocr_confs);
+        page_guard::check()?;
         let (nodes, links) = timing::timed("assemble_page", || {
             assemble::assemble_page(page, regions, &table_rows, &enrich_out, self.images.scale)
         });
+        page_guard::check()?;
         Ok((nodes, links, conf, self.page_image(n, page)))
     }
 }
@@ -2257,6 +2392,10 @@ pub struct Pipeline {
     progress: Option<Arc<dyn Fn(usize, usize) + Send + Sync>>,
     // Research Assistant: cooperative cancellation for buffered conversion.
     cancel_flag: Option<Arc<std::sync::atomic::AtomicBool>>,
+    // Research Assistant: per-page active work timeout (no whole-document cap).
+    page_timeout: Option<std::time::Duration>,
+    // Research Assistant: resumable per-page cache hook.
+    page_cache: Option<Arc<dyn PageCache>>,
     /// Per-document wall-clock budget (docling's `document_timeout`, #497).
     /// See [`Pipeline::document_timeout`].
     document_timeout: Option<std::time::Duration>,
@@ -2294,6 +2433,8 @@ impl Pipeline {
             heading_hierarchy: HeadingHierarchyOptions::default(),
             progress: None,
             cancel_flag: None,
+            page_timeout: None,
+            page_cache: None,
             document_timeout: None,
         })
     }
@@ -2384,6 +2525,18 @@ impl Pipeline {
     /// Cancel buffered conversion between pages. In-flight page work finishes.
     pub fn set_cancel_flag(&mut self, flag: Option<Arc<std::sync::atomic::AtomicBool>>) {
         self.cancel_flag = flag;
+    }
+
+    /// Set (or clear) the per-page active work timeout budget for buffered
+    /// conversion. Whole-document conversion has no total timeout unless
+    /// [`set_document_timeout`](Self::set_document_timeout) is set separately.
+    pub fn set_page_timeout(&mut self, timeout: Option<std::time::Duration>) {
+        self.page_timeout = timeout;
+    }
+
+    /// Install (or clear) a resumable per-page cache for buffered conversion.
+    pub fn set_page_cache(&mut self, cache: Option<Arc<dyn PageCache>>) {
+        self.page_cache = cache;
     }
 
     /// Install (or clear) the per-page progress hook: called with
@@ -2873,12 +3026,33 @@ impl Pipeline {
         // Serial vs parallel is decided by the pages actually converted: a
         // 3-page window over a 500-page PDF should not pay the pool load.
         let selected = range.map_or(pages, |(a, b)| b - a + 1);
-        let (document, done, timed_out) =
-            if self.target_workers >= 2 && selected >= self.parallel_min {
-                self.convert_parallel(bytes, password, name, range, selected, deadline)?
-            } else {
-                self.convert_serial(bytes, password, name, range, selected, deadline)?
-            };
+        let (first, last) = range.unwrap_or((0, pages.saturating_sub(1)));
+        let mut cached: BTreeMap<usize, PageOut> = BTreeMap::new();
+        if let Some(cache) = &self.page_cache {
+            if pages > 0 {
+                for idx in first..=last.min(pages.saturating_sub(1)) {
+                    self.check_cancelled()?;
+                    if let Some(out) = cache.load(idx) {
+                        cached.insert(idx, out);
+                    }
+                }
+            }
+        }
+        if !cached.is_empty() {
+            if let Some(cb) = &self.progress {
+                cb(cached.len(), selected);
+            }
+        }
+        let missing = selected.saturating_sub(cached.len());
+        let (document, done, timed_out) = if missing == 0 {
+            let done = cached.len();
+            let doc = self.assemble_document(bytes, name, cached);
+            (doc, done, false)
+        } else if self.target_workers >= 2 && missing >= self.parallel_min {
+            self.convert_parallel(bytes, password, name, range, selected, deadline, cached)?
+        } else {
+            self.convert_serial(bytes, password, name, range, selected, deadline, cached)?
+        };
         self.check_cancelled()?;
         timing::report();
         Ok(Converted {
@@ -2887,9 +3061,32 @@ impl Pipeline {
         })
     }
 
+    fn assemble_document(
+        &self,
+        bytes: &[u8],
+        name: &str,
+        results: BTreeMap<usize, PageOut>,
+    ) -> DoclingDocument {
+        let mut doc = DoclingDocument::new(name);
+        let mut confs = std::collections::BTreeMap::new();
+        for (idx, (mut nodes, links, conf, page_image)) in results {
+            assemble::stamp_page_no(&mut nodes, idx + 1);
+            if let Some(img) = page_image {
+                doc.page_images.insert(idx + 1, img);
+            }
+            doc.nodes.extend(nodes);
+            doc.links.extend(links);
+            confs.insert(idx + 1, conf);
+        }
+        assemble::merge_continuations(&mut doc.nodes);
+        self.apply_heading_hierarchy(&mut doc.nodes, Some(bytes));
+        doc.confidence = Some(docling_core::ConfidenceReport::from_pages(confs));
+        doc
+    }
+
     fn check_cancelled(&self) -> Result<(), PdfError> {
         if cancelled(self.cancel_flag.as_deref()) {
-            return Err(PdfError::Pdfium("conversion cancelled".into()));
+            return Err(PdfError::Cancelled);
         }
         Ok(())
     }
@@ -2904,33 +3101,43 @@ impl Pipeline {
         range: Option<(usize, usize)>,
         selected: usize,
         deadline: Option<std::time::Instant>,
+        mut results: BTreeMap<usize, PageOut>,
     ) -> Result<(DoclingDocument, usize, bool), PdfError> {
-        let mut doc = DoclingDocument::new(name);
-        let mut confs = std::collections::BTreeMap::new();
         let render_image = !self.no_ocr;
         let extract_text = self.extract_text_layer();
         let progress = self.progress.clone();
         let cancel_flag = self.cancel_flag.clone();
-        let cancel = cancel_flag.as_deref();
-        let mut done = 0usize;
+        let page_timeout = self.page_timeout;
+        let page_cache = self.page_cache.clone();
+        let abort = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let cached_indices: std::collections::HashSet<usize> = results.keys().copied().collect();
+        let mut done = results.len();
         let worker = self.primary()?;
-        let timed_out = Self::render_ahead(
+        let timed_out = Self::render_ahead_filtered(
             bytes,
             password,
             render_image,
             extract_text,
             range,
             deadline,
-            cancel,
-            |n, mut page| {
-                let (mut nodes, links, conf, page_image) = worker.process(n, &mut page)?;
-                assemble::stamp_page_no(&mut nodes, n + 1);
-                if let Some(img) = page_image {
-                    doc.page_images.insert(n + 1, img);
+            cancel_flag.clone(),
+            Some(abort.clone()),
+            page_timeout,
+            cached_indices,
+            |n, mut page, mut clock| {
+                let out = match clock.run(|| worker.process(n, &mut page)) {
+                    Ok(out) => out,
+                    Err(e) => {
+                        abort.store(true, std::sync::atomic::Ordering::Release);
+                        return Err(e);
+                    }
+                };
+                if let Some(cache) = &page_cache {
+                    if let Err(e) = cache.save(n, &out) {
+                        eprintln!("docling-pdf: page {} cache save failed: {e}", n + 1);
+                    }
                 }
-                doc.nodes.extend(nodes);
-                doc.links.extend(links);
-                confs.insert(n + 1, conf);
+                results.insert(n, out);
                 done += 1;
                 if let Some(cb) = &progress {
                     cb(done, selected);
@@ -2938,23 +3145,10 @@ impl Pipeline {
                 Ok(())
             },
         )?;
-        assemble::merge_continuations(&mut doc.nodes);
-        self.apply_heading_hierarchy(&mut doc.nodes, Some(bytes));
-        doc.confidence = Some(docling_core::ConfidenceReport::from_pages(confs));
+        let doc = self.assemble_document(bytes, name, results);
         Ok((doc, done, timed_out))
     }
 
-    /// The serial path's schedule (#682): pages render on a scoped thread
-    /// and queue through a [`RENDER_AHEAD`]-page channel while the primary
-    /// worker processes the previous one on the calling thread, so a page's
-    /// two rasters (about a third of a digital page's cost) hide behind
-    /// layout and TableFormer instead of preceding them — the render-ahead
-    /// the worker pool always had, for documents too small for the pool.
-    /// One consumer, pages in order: the output is byte-identical to the
-    /// sequential walk. `consume` runs on the calling thread (a streaming
-    /// `emit` need not be `Send`). A spent budget (#497) ends the walk at
-    /// the renderer and the consumer alike; a consumer error closes the
-    /// channel, which stops the renderer, and is the one reported.
     fn render_ahead<F>(
         bytes: &[u8],
         password: Option<&str>,
@@ -2968,32 +3162,88 @@ impl Pipeline {
     where
         F: FnMut(usize, PdfPage) -> Result<(), PdfError>,
     {
-        let (tx, rx) = sync_channel::<(usize, PdfPage)>(RENDER_AHEAD);
+        let cancel_arc = cancel.map(|flag| {
+            let copy = Arc::new(std::sync::atomic::AtomicBool::new(
+                flag.load(std::sync::atomic::Ordering::Acquire),
+            ));
+            copy
+        });
+        Self::render_ahead_filtered(
+            bytes,
+            password,
+            render_image,
+            extract_text,
+            range,
+            deadline,
+            cancel_arc,
+            None,
+            None,
+            std::collections::HashSet::new(),
+            |n, page, _clock| consume(n, page),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_ahead_filtered<F>(
+        bytes: &[u8],
+        password: Option<&str>,
+        render_image: bool,
+        extract_text: bool,
+        range: Option<(usize, usize)>,
+        deadline: Option<std::time::Instant>,
+        cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+        abort: Option<Arc<std::sync::atomic::AtomicBool>>,
+        page_timeout: Option<std::time::Duration>,
+        cached_indices: std::collections::HashSet<usize>,
+        mut consume: F,
+    ) -> Result<bool, PdfError>
+    where
+        F: FnMut(usize, PdfPage, page_guard::PageClock) -> Result<(), PdfError>,
+    {
+        let (tx, rx) = sync_channel::<(usize, PdfPage, page_guard::PageClock)>(RENDER_AHEAD);
+        let render_cancel = cancel.clone();
+        let render_abort = abort.clone();
         std::thread::scope(|s| {
             let render = s.spawn(move || {
-                pdfium_backend::for_each_page(
+                pdfium_backend::for_each_page_where(
                     bytes,
                     password,
                     render_image,
                     extract_text,
                     range,
-                    |n, _total, page| {
-                        if expired(deadline) || cancelled(cancel) {
+                    |idx| cached_indices.contains(&idx),
+                    |n, _total, page, render_elapsed| {
+                        if cancelled(render_cancel.as_deref()) || cancelled(render_abort.as_deref()) {
+                            return Err(PdfError::Cancelled);
+                        }
+                        if expired(deadline) {
                             return Err(timeout_sentinel());
                         }
-                        tx.send((n, page))
+                        let mut clock = page_guard::PageClock::new(
+                            n,
+                            page_timeout,
+                            render_cancel.clone(),
+                            render_abort.clone(),
+                        );
+                        clock.charge(render_elapsed);
+                        clock.check()?;
+                        tx.send((n, page, clock))
                             .map_err(|_| PdfError::Pdfium("page channel closed".into()))
                     },
                 )
             });
             let mut timed_out = false;
             let mut failed = None;
-            for (n, page) in rx.iter() {
-                if expired(deadline) || cancelled(cancel) {
+            for (n, page, clock) in rx.iter() {
+                if cancelled(cancel.as_deref()) || cancelled(abort.as_deref()) {
+                    failed = Some(PdfError::Cancelled);
+                    break;
+                }
+                if expired(deadline) {
                     timed_out = true;
                     break;
                 }
-                if let Err(e) = consume(n, page) {
+                if let Err(e) = consume(n, page, clock) {
                     failed = Some(e);
                     break;
                 }
@@ -3020,6 +3270,7 @@ impl Pipeline {
     /// handful of page bitmaps are resident at once; results carry their page
     /// index and are reassembled in order, so the output is byte-identical to the
     /// serial path.
+    #[allow(clippy::too_many_arguments)]
     fn convert_parallel(
         &mut self,
         bytes: &[u8],
@@ -3028,24 +3279,49 @@ impl Pipeline {
         range: Option<(usize, usize)>,
         selected: usize,
         deadline: Option<std::time::Instant>,
+        mut results_map: BTreeMap<usize, PageOut>,
     ) -> Result<(DoclingDocument, usize, bool), PdfError> {
         self.ensure_pool_for(selected)?;
         let progress = self.progress.clone();
         let cancel_flag = self.cancel_flag.clone();
         let cancel = cancel_flag.as_deref();
-        let pages_done = std::sync::atomic::AtomicUsize::new(0);
+        let page_timeout = self.page_timeout;
+        let page_cache = self.page_cache.clone();
+        let abort = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let cached_indices: std::collections::HashSet<usize> = results_map.keys().copied().collect();
+        let pages_done = std::sync::atomic::AtomicUsize::new(results_map.len());
         let timed_out = std::sync::atomic::AtomicBool::new(false);
         let n_workers = self.pool.len();
         let render_image = !self.no_ocr;
         let extract_text = self.extract_text_layer();
-        let layout_batch = pdf_layout_batch();
+        let layout_batch = if page_timeout.is_some_and(|t| t < std::time::Duration::from_secs(2)) {
+            1
+        } else {
+            pdf_layout_batch()
+        };
         // Bound sized so every worker can accumulate a full layout batch while
         // rendering stays ahead (and never below the pre-#73 render-ahead of
         // two pages per worker); still a hard cap on resident page bitmaps.
-        let (work_tx, work_rx) = sync_channel::<(usize, PdfPage)>(n_workers * layout_batch.max(2));
-        let work_rx: Arc<Mutex<Receiver<(usize, PdfPage)>>> = Arc::new(Mutex::new(work_rx));
+        let (work_tx, work_rx) =
+            sync_channel::<(usize, PdfPage, page_guard::PageClock)>(n_workers * layout_batch.max(2));
+        let work_rx: Arc<Mutex<Receiver<(usize, PdfPage, page_guard::PageClock)>>> =
+            Arc::new(Mutex::new(work_rx));
         let results: Arc<Mutex<Vec<(usize, PageOut)>>> = Arc::new(Mutex::new(Vec::new()));
         let first_err: Arc<Mutex<Option<PdfError>>> = Arc::new(Mutex::new(None));
+
+        let record_err = |slot_lock: &Mutex<Option<PdfError>>, err: PdfError| {
+            let mut slot = slot_lock.lock().unwrap();
+            let replace = match slot.as_ref() {
+                None => true,
+                // Never let a secondary cooperative cancel hide a root-cause
+                // error such as PageTimeout.
+                Some(PdfError::Cancelled) if !matches!(err, PdfError::Cancelled) => true,
+                _ => false,
+            };
+            if replace {
+                *slot = Some(err);
+            }
+        };
 
         // Move the pool into the scope so each worker gets an exclusive `&mut`.
         let mut workers = std::mem::take(&mut self.pool);
@@ -3055,52 +3331,79 @@ impl Pipeline {
                 let results = Arc::clone(&results);
                 let first_err = Arc::clone(&first_err);
                 let progress = progress.clone();
+                let page_cache = page_cache.clone();
+                let abort = Arc::clone(&abort);
                 let pages_done = &pages_done;
                 let timed_out = &timed_out;
                 s.spawn(move || {
-                    worker.run_pool(&work_rx, layout_batch, deadline, cancel, |idx, out| {
-                        match out {
-                            Ok(out) => {
-                                results.lock().unwrap().push((idx, out));
-                                let d = pages_done
-                                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-                                    + 1;
-                                if let Some(cb) = &progress {
-                                    cb(d, selected);
+                    worker.run_pool(
+                        &work_rx,
+                        layout_batch,
+                        deadline,
+                        cancel,
+                        Some(abort.as_ref()),
+                        |idx, out| {
+                            match out {
+                                Ok(out) => {
+                                    if let Some(cache) = &page_cache {
+                                        if let Err(e) = cache.save(idx, &out) {
+                                            eprintln!(
+                                                "docling-pdf: page {} cache save failed: {e}",
+                                                idx + 1
+                                            );
+                                        }
+                                    }
+                                    results.lock().unwrap().push((idx, out));
+                                    let d = pages_done
+                                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                                        + 1;
+                                    if let Some(cb) = &progress {
+                                        cb(d, selected);
+                                    }
+                                }
+                                // The budget ran out before this page's turn: the
+                                // page is left out, the document is partial.
+                                Err(PdfError::Timeout(_)) => {
+                                    timed_out.store(true, std::sync::atomic::Ordering::Relaxed);
+                                }
+                                Err(e) => {
+                                    abort.store(true, std::sync::atomic::Ordering::Release);
+                                    record_err(&first_err, e);
                                 }
                             }
-                            // The budget ran out before this page's turn: the
-                            // page is left out, the document is partial.
-                            Err(PdfError::Timeout(_)) => {
-                                timed_out.store(true, std::sync::atomic::Ordering::Relaxed);
-                            }
-                            Err(e) => {
-                                let mut slot = first_err.lock().unwrap();
-                                if slot.is_none() {
-                                    *slot = Some(e);
-                                }
-                            }
-                        }
-                        true
-                    });
+                            true
+                        },
+                    );
                 });
             }
             // Render on this thread and feed the workers; backpressure blocks here
             // when the channel is full. Dropping `work_tx` afterwards signals the
             // workers (recv → Err) to finish. A spent budget ends the walk before
             // the next page is rendered.
-            let render = pdfium_backend::for_each_page(
+            let render = pdfium_backend::for_each_page_where(
                 bytes,
                 password,
                 render_image,
                 extract_text,
                 range,
-                |i, _total, page| {
-                    if expired(deadline) || cancelled(cancel) {
+                |idx| cached_indices.contains(&idx),
+                |i, _total, page, render_elapsed| {
+                    if cancelled(cancel) || cancelled(Some(abort.as_ref())) {
+                        return Err(PdfError::Cancelled);
+                    }
+                    if expired(deadline) {
                         return Err(timeout_sentinel());
                     }
+                    let mut clock = page_guard::PageClock::new(
+                        i,
+                        page_timeout,
+                        cancel_flag.clone(),
+                        Some(abort.clone()),
+                    );
+                    clock.charge(render_elapsed);
+                    clock.check()?;
                     work_tx
-                        .send((i, page))
+                        .send((i, page, clock))
                         .map_err(|_| PdfError::Pdfium("page-worker channel closed".into()))
                 },
             );
@@ -3111,39 +3414,29 @@ impl Pipeline {
                     timed_out.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
                 Err(e) => {
-                    let mut slot = first_err.lock().unwrap();
-                    if slot.is_none() {
-                        *slot = Some(e);
-                    }
+                    abort.store(true, std::sync::atomic::Ordering::Release);
+                    record_err(&first_err, e);
                 }
             }
         });
         // Threads have joined; restore the pool for the next conversion.
         self.pool = workers;
 
+        if cancelled(cancel) {
+            return Err(PdfError::Cancelled);
+        }
         if let Some(e) = first_err.lock().unwrap().take() {
             return Err(e);
         }
-        let mut results = Arc::try_unwrap(results)
+        let results = Arc::try_unwrap(results)
             .unwrap_or_else(|arc| Mutex::new(arc.lock().unwrap().clone()))
             .into_inner()
             .unwrap();
-        results.sort_by_key(|(idx, _)| *idx);
-        let done = results.len();
-        let mut doc = DoclingDocument::new(name);
-        let mut confs = std::collections::BTreeMap::new();
-        for (idx, (mut nodes, links, conf, page_image)) in results {
-            assemble::stamp_page_no(&mut nodes, idx + 1);
-            if let Some(img) = page_image {
-                doc.page_images.insert(idx + 1, img);
-            }
-            doc.nodes.extend(nodes);
-            doc.links.extend(links);
-            confs.insert(idx + 1, conf);
+        for (idx, out) in results {
+            results_map.insert(idx, out);
         }
-        assemble::merge_continuations(&mut doc.nodes);
-        self.apply_heading_hierarchy(&mut doc.nodes, Some(bytes));
-        doc.confidence = Some(docling_core::ConfidenceReport::from_pages(confs));
+        let done = results_map.len();
+        let doc = self.assemble_document(bytes, name, results_map);
         let timed_out = timed_out.load(std::sync::atomic::Ordering::Relaxed);
         Ok((doc, done, timed_out))
     }
@@ -3268,8 +3561,10 @@ impl Pipeline {
         // Bound sized so every worker can accumulate a full layout batch while
         // rendering stays ahead (and never below the pre-#73 render-ahead of
         // two pages per worker); still a hard cap on resident page bitmaps.
-        let (work_tx, work_rx) = sync_channel::<(usize, PdfPage)>(n_workers * layout_batch.max(2));
-        let work_rx: Arc<Mutex<Receiver<(usize, PdfPage)>>> = Arc::new(Mutex::new(work_rx));
+        let (work_tx, work_rx) =
+            sync_channel::<(usize, PdfPage, page_guard::PageClock)>(n_workers * layout_batch.max(2));
+        let work_rx: Arc<Mutex<Receiver<(usize, PdfPage, page_guard::PageClock)>>> =
+            Arc::new(Mutex::new(work_rx));
         // Workers and the renderer report here; the calling thread drains it in
         // page order. Bounded so workers block (bounding resident bitmaps) when the
         // consumer falls behind.
@@ -3289,7 +3584,7 @@ impl Pipeline {
                 let work_rx = Arc::clone(&work_rx);
                 let res_tx = res_tx.clone();
                 s.spawn(move || {
-                    worker.run_pool(&work_rx, layout_batch, deadline, None, |idx, out| {
+                    worker.run_pool(&work_rx, layout_batch, deadline, None, None, |idx, out| {
                         // `false` once the consumer is gone.
                         res_tx.send(out.map(|o| (idx, o))).is_ok()
                     });
@@ -3312,7 +3607,7 @@ impl Pipeline {
                                 return Err(timeout_sentinel());
                             }
                             work_tx
-                                .send((i, page))
+                                .send((i, page, page_guard::PageClock::unlimited(i)))
                                 .map_err(|_| PdfError::Pdfium("page-worker channel closed".into()))
                         },
                     );

@@ -1,4 +1,5 @@
 import { resolveAppGateway } from "../runtime/appRuntime";
+import { getCapabilityService } from "../runtime/plugins/capabilityServices";
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
 import { runDoclingParse } from "./doclingParseTask";
 import { doclingErrorMessage } from "./doclingError";
@@ -22,11 +23,35 @@ const DEFAULT_SETTINGS: DoclingSettings = {
   updatedAt: "",
 };
 
-const unavailableMetadata: DoclingAttachmentMetadataPort = {
-  async describe() {
-    throw Object.assign(new Error("Docling 来源元数据服务未接入，请先启用对应资料来源。"), {
-      code: "DOCLING_SOURCE_PROVIDER_UNAVAILABLE",
-    });
+interface SourceCatalogAttachmentRecord {
+  readonly id?: string;
+  readonly displayName?: string;
+}
+
+interface SourceCatalogItemRecord {
+  readonly title?: string;
+  readonly attachments?: readonly SourceCatalogAttachmentRecord[];
+}
+
+interface SourceCatalogLookup {
+  get(id: string): Promise<SourceCatalogItemRecord | null | undefined>;
+}
+
+const capabilityMetadata: DoclingAttachmentMetadataPort = {
+  async describe(itemId, attachmentId) {
+    const catalog = getCapabilityService<SourceCatalogLookup>("source.catalog", 1);
+    if (catalog) {
+      try {
+        const item = await catalog.get(itemId);
+        const sourceTitle = item?.title?.trim() || "PDF 文档";
+        const fileName =
+          item?.attachments?.find((attachment) => attachment.id === attachmentId)?.displayName?.trim() || "PDF 附件";
+        return { sourceTitle, fileName };
+      } catch {
+        // Metadata only decorates progress notifications; never block actual PDF parsing.
+      }
+    }
+    return { sourceTitle: "PDF 文档", fileName: "PDF 附件" };
   },
 };
 
@@ -38,7 +63,7 @@ const browserGateway: DoclingGateway = {
   async startParseTask() { throw desktopOnly(); },
   async getParseTask() { throw desktopOnly(); },
   async cancelParseTask() { throw desktopOnly(); },
-  async getModelStorage() { return { totalBytes: 0, downloading: false }; },
+  async getModelStorage() { return { totalBytes: 0, pageCacheBytes: 0, downloading: false }; },
   async deleteModels() { throw desktopOnly(); },
   async getModelStatus() { return { state: "browser_unavailable", downloadedBytes: 0, totalBytes: 0 }; },
   async checkModelUpdate() { throw desktopOnly(); },
@@ -104,7 +129,7 @@ const desktopGateway: DoclingGateway = {
   connectService: () => invokeDocling("connect_docling_service"),
   disconnectService: () => invokeDocling("disconnect_docling_service"),
   parseAttachment: async (itemId, attachmentId, options) => {
-    const metadata = await resolveAppGateway("doclingAttachmentMetadata", unavailableMetadata).describe(itemId, attachmentId);
+    const metadata = await resolveAppGateway("doclingAttachmentMetadata", capabilityMetadata).describe(itemId, attachmentId);
     const result = await runDoclingParse(desktopGateway, itemId, attachmentId, metadata, options?.force ?? false);
     if (!result) throw Object.assign(new Error("Docling 解析已终止"), { code: "cancelled" });
     return result;

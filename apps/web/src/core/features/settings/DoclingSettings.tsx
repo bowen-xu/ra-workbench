@@ -191,14 +191,24 @@ export function DoclingSettings({ onManageModels, active: visible = true }: { re
         </SettingRow>
         {(
           [
-            ["defaultPort", "默认端口", 1, 65535],
-            ["fallbackStartPort", "fallback 起始", 1, 65535],
-            ["fallbackEndPort", "fallback 结束", 1, 65535],
-            ["idleShutdownMs", "空闲退出（毫秒）", 60_000, undefined],
-            ["requestTimeoutMs", "解析无响应超时（毫秒）", 10_000, undefined],
+            ["defaultPort", "默认端口", 1, 65535, undefined],
+            ["fallbackStartPort", "fallback 起始", 1, 65535, undefined],
+            ["fallbackEndPort", "fallback 结束", 1, 65535, undefined],
+            ["idleShutdownMs", "空闲退出（毫秒）", 60_000, undefined, undefined],
+            [
+              "requestTimeoutMs",
+              "单页解析超时（毫秒）",
+              10_000,
+              undefined,
+              "仅限制单页解析耗时，整篇文档不设总超时；已完成的页面会本地缓存，重试时自动续传。",
+            ],
           ] as const
-        ).map(([field, label, min, max]) => (
-          <SettingRow key={field} title={label}>
+        ).map(([field, label, min, max, description]) => (
+          <SettingRow
+            key={field}
+            title={label}
+            {...(description !== undefined ? { description } : {})}
+          >
             <input
               aria-label={label}
               disabled={disabled}

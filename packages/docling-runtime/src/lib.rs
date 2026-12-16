@@ -8,7 +8,7 @@ pub const ENGINE_COMMIT: &str = "a90192cd3096b5db26db928ded4d3f024d7e4ed4";
 /// Application assembly semantics; changing this must fence services and parse caches.
 pub const PARSER_REVISION: u32 = 2;
 /// Service control capabilities; fences daemons without invalidating parse caches or model bundles.
-pub const SERVICE_REVISION: u32 = 2;
+pub const SERVICE_REVISION: u32 = 3;
 pub const PROTOCOL_VERSION: u32 = 2;
 pub const DEFAULT_MANIFEST_URL: &str = "http://127.0.0.1:4174/models/docling/latest.json";
 pub const REQUIRED_FILES: &[&str] = &[

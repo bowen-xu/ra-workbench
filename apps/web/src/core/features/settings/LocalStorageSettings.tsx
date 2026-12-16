@@ -87,7 +87,10 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
       const nextResult = await gateway.clean(includeGracePeriod);
       setResult(nextResult);
       await refresh();
-      setNotice(`清理完成，释放 ${formatBytes(nextResult.deletedBytes)}（${nextResult.deletedObjectCount.toLocaleString("zh-CN")} 个对象）。`);
+      const activeCacheNote = nextResult.cleanupWarnings?.includes("docling_page_cache_active_skipped")
+        ? "；进行中的 Docling 解析任务缓存已保留"
+        : "";
+      setNotice(`清理完成，释放 ${formatBytes(nextResult.deletedBytes)}（${nextResult.deletedObjectCount.toLocaleString("zh-CN")} 个对象${activeCacheNote}）。`);
     } catch (reason: unknown) {
       const message = errorMessage(reason);
       setError(message.includes("取消") ? "清理已取消，已完成的原子步骤保持一致。" : message);
@@ -108,12 +111,16 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
     { label: "可回收", bytes: report.reclaimableBytes, color: "#b3b98c" },
   ];
   const categorized = categories.reduce((sum, item) => sum + item.bytes, 0);
+  const pageCacheBytes = models?.pageCacheBytes ?? 0;
   if (report && report.totalBytes > categorized) categories.push({ label: "其他对象", bytes: report.totalBytes - categorized, color: "#c9c9ba" });
-  if (models) categories.push({ label: "Docling 模型", bytes: models.totalBytes, color: "#8a9fac" });
-  const totalBytes = (report?.totalBytes ?? 0) + (models?.totalBytes ?? 0);
+  if (models) {
+    categories.push({ label: "Docling 模型", bytes: models.totalBytes, color: "#8a9fac" });
+    categories.push({ label: "Docling 解析缓存", bytes: pageCacheBytes, color: "#c2a878" });
+  }
+  const totalBytes = (report?.totalBytes ?? 0) + (models?.totalBytes ?? 0) + pageCacheBytes;
   const denominator = Math.max(totalBytes, categorized, 1);
   return <section className="settings-card local-storage-settings">
-    <h2>本地存储</h2><p>管理保存在这台设备上的图片、附件、历史版本和模型资源。</p>
+    <h2>本地存储</h2><p>管理保存在这台设备上的图片、附件、历史版本、解析缓存和模型资源。</p>
     {report?.isLowDiskSpace && <div className="storage-banner warning" role="alert">磁盘可用空间偏低。建议先扫描并清理到期对象。</div>}
     <section className="settings-storage-overview">
       <h3>当前设备</h3><p>{hasPlatformCapabilities() ? "内容保存在本机，按引用状态分类。" : "浏览器存储显示当前适配器的用量估算，自动回收只在桌面应用中运行。"}</p>
@@ -131,7 +138,7 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
     </SettingGroup>
     <div className="settings-panel-gap"><SettingGroup label="存储清理">
       <SettingRow title="扫描可回收空间" description="检查已不再被正文或保留历史引用的对象。"><button disabled={action !== "idle" || !hasPlatformCapabilities()} onClick={() => void scan()} type="button">{action === "scan" ? "正在扫描…" : "扫描"}</button></SettingRow>
-      <SettingRow title="清理到期对象" description={report ? `当前可回收 ${formatBytes(report.reclaimableBytes)} · ${report.reclaimableObjectCount.toLocaleString("zh-CN")} 个对象` : "读取报告后可清理到期对象。"}><button className="settings-primary" disabled={action !== "idle" || !hasPlatformCapabilities()} onClick={() => void clean()} type="button">{action === "clean" ? "正在清理…" : "清理"}</button></SettingRow>
+      <SettingRow title="清理到期对象与缓存" description={report ? `当前可回收 ${formatBytes(report.reclaimableBytes)} · ${report.reclaimableObjectCount.toLocaleString("zh-CN")} 个对象${pageCacheBytes > 0 ? ` · Docling 解析缓存 ${formatBytes(pageCacheBytes)}` : ""}` : "读取报告后可清理到期对象与解析缓存。"}><button className="settings-primary" disabled={action !== "idle" || !hasPlatformCapabilities()} onClick={() => void clean()} type="button">{action === "clean" ? "正在清理…" : "清理"}</button></SettingRow>
       <SettingRow title="同时清理宽限期内的无引用对象" description="提前释放空间，执行时需再次确认。"><input aria-label="同时清理宽限期内的无引用对象（需再次确认）" className="settings-switch" role="switch" checked={includeGracePeriod} disabled={action !== "idle" || !hasPlatformCapabilities()} onChange={event => setIncludeGracePeriod(event.target.checked)} type="checkbox" /></SettingRow>
       {(action === "scan" || action === "clean") && <SettingRow title="当前任务" description="请求停止后，已完成的原子步骤保持一致。"><button onClick={() => void cancel()} type="button">取消</button></SettingRow>}
     </SettingGroup></div>

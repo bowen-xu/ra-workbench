@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sqlite3 from '@appthreat/sqlite3';
@@ -8,7 +9,13 @@ import { SOURCE_ENGINE_VERSION, SERVICE_REVISION } from './model-resources.mts';
 import { migrate } from '../storage/testing-migrations.mts';
 import { acquireStartLock, configureModelEnvironment } from './launcher.mts';
 import { DoclingServiceManager } from './manager.mts';
-import { buildConvertPdfPayload } from './manager/conversion.mts';
+import { buildConvertPdfPayload, convertPdf } from './manager/conversion.mts';
+import { clearPageCacheOnDisk, PAGE_CACHE_ACTIVE_SKIPPED_WARNING, pageCacheStorageBytes } from './page-cache.mts';
+import { ParseControl } from './task-control.mts';
+import { DoclingCommandError } from './error.mts';
+import { AppStore } from '../storage/app-store.mts';
+import { startContentGc } from '../content/commands.mts';
+import { ContentGcManager } from '../content/gc-manager.mts';
 import { shouldStartOnAppStart } from './index.mts';
 import { RegistryRecordSerde, decodeStatus, decodeLeaseGranted, decodeHeartbeatAck, validateModelIdentity, validateRegistry, validateStatus } from './protocol.mts';
 import { getSettings, listParseRuns, saveParseResponse, saveSettings } from './repository.mts';
@@ -23,6 +30,10 @@ test('saves docling settings with fallback range', async t => {
 test('rejects invalid fallback range', async t => { const db = await migratedConnection(); t.after(() => db.close()); await assert.rejects(saveSettings(db, { ...settings(), fallbackStartPort: 5020, fallbackEndPort: 5010 })); });
 test('builds docling convert source payload for file sources', () => {
   assert.deepEqual(buildConvertPdfPayload(Buffer.from('pdf bytes'), 'sample.pdf'), { sources: [{ kind: 'file', filename: 'sample.pdf', base64_string: 'cGRmIGJ5dGVz' }], options: { from_formats: ['pdf'], to_formats: ['json'] } });
+  assert.deepEqual(buildConvertPdfPayload(Buffer.from('pdf bytes'), 'sample.pdf', 45_000n), {
+    sources: [{ kind: 'file', filename: 'sample.pdf', base64_string: 'cGRmIGJ5dGVz' }],
+    options: { from_formats: ['pdf'], to_formats: ['json'], page_timeout_ms: 45_000 },
+  });
 });
 test('startup policy follows enabled setting', async t => {
   const db = await migratedConnection(); t.after(() => db.close()); const value = await getSettings(db);
@@ -98,4 +109,132 @@ test('native service must match selected FP32 model identity', () => {
   const status = decodeStatus({ schemaVersion: 1, protocolVersion: 2, serviceInstanceId: record.serviceInstanceId, state: 'ready', modelIdentity: 'expected-model', precision: 'fp32' });
   validateModelIdentity(record, status, 'expected-model'); status.modelIdentity = 'different-model'; assert.throws(() => validateModelIdentity(record, status, 'expected-model'));
   status.modelIdentity = record.modelIdentity; status.precision = 'int8'; assert.throws(() => validateModelIdentity(record, status, 'expected-model'));
+});
+test('page cache storage measures and clears cached pages while rejecting symlinks', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'docling-page-cache-'));
+  const outside = await mkdtemp(join(tmpdir(), 'docling-page-cache-outside-'));
+  t.after(async () => {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  });
+  const cacheDir = join(root, 'page-cache');
+  assert.equal(await pageCacheStorageBytes(cacheDir), 0n);
+  const docDir = join(cacheDir, 'a'.repeat(64));
+  await mkdir(docDir, { recursive: true });
+  await writeFile(join(docDir, 'page-000000.json'), '{"ok":1}');
+  await writeFile(join(docDir, 'page-000001.json'), '{"ok":22}');
+  assert.equal(await pageCacheStorageBytes(cacheDir), 17n);
+  if (process.platform !== 'win32') {
+    await writeFile(join(outside, 'secret.txt'), 'keep');
+    await symlink(outside, join(cacheDir, 'link'));
+    await assert.rejects(clearPageCacheOnDisk(cacheDir), { kind: 'File' });
+    assert.equal(await readFile(join(outside, 'secret.txt'), 'utf8'), 'keep');
+    await rm(join(cacheDir, 'link'));
+  }
+  const report = await clearPageCacheOnDisk(cacheDir);
+  assert.equal(report.deletedBytes, 17n);
+  assert.equal(report.deletedFileCount, 2n);
+  assert.equal(await pageCacheStorageBytes(cacheDir), 0n);
+});
+test('convertPdf forwards per-page timeout and surfaces structured page_timeout diagnostics', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'docling-convert-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pdfPath = join(root, 'sample.pdf');
+  await writeFile(pdfPath, '%PDF-1.4\n%%EOF\n');
+  let receivedTimeout: unknown;
+  const server = createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/v1/convert/source') {
+      const chunks: Buffer[] = [];
+      req.on('data', chunk => chunks.push(chunk as Buffer));
+      req.on('end', () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { options?: { page_timeout_ms?: unknown } };
+        receivedTimeout = body.options?.page_timeout_ms;
+        res.statusCode = 408;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({
+          error: 'page_timeout',
+          page: 7,
+          timeoutMs: 12000,
+          cachedPages: 6,
+          totalPages: 20,
+          message: '第 7 页解析超过单页超时限制（12000 毫秒）；已缓存 6/20 页，下次解析将自动续传',
+        }));
+      });
+      return;
+    }
+    if (req.method === 'GET' && req.url?.startsWith('/local-service/v1/conversions/')) {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ stage: 'parsing', completedPages: 6, totalPages: 20 }));
+      return;
+    }
+    res.statusCode = 200;
+    res.end('{}');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const manager = DoclingServiceManager.fromPaths(root, join(root, 'daemon'));
+  const control = new ParseControl();
+  const error = await convertPdf(manager, {
+    baseUrl: `http://127.0.0.1:${address.port}`, token: 'tok', port: address.port,
+    instanceId: 'inst', pid: process.pid, leaseId: 'lease', modelIdentity: null,
+  }, pdfPath, 'sample.pdf', 12_000n, control).catch(cause => cause);
+  assert.equal(receivedTimeout, 12_000);
+  assert.ok(error instanceof Error);
+  const command = new DoclingCommandError(error as never);
+  assert.equal(command.code, 'response_timeout');
+  assert.match(command.message, /第 7 页解析超时/);
+  assert.match(command.message, /已缓存 6\/20 页/);
+  assert.ok(command.message.includes(control.id));
+});
+test('clearPageCache calls connected daemon endpoint and startContentGc cleans offline page cache', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'docling-gc-cache-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let clearCalls = 0;
+  const server = createServer((req, res) => {
+    if (req.method === 'DELETE' && req.url === '/local-service/v1/page-cache') {
+      assert.equal(req.headers['x-api-key'], 'tok');
+      clearCalls += 1;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ deletedBytes: 512, deletedFileCount: 3, skippedActiveCount: 1 }));
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const connectedManager = DoclingServiceManager.fromPaths(join(root, 'connected'), join(root, 'daemon'));
+  connectedManager.state.service = {
+    baseUrl: `http://127.0.0.1:${address.port}`, token: 'tok', port: address.port,
+    instanceId: 'inst', pid: process.pid, leaseId: 'lease', modelIdentity: null,
+  };
+  connectedManager.state.state = 'connected';
+  const daemonCleared = await connectedManager.clearPageCache();
+  assert.equal(clearCalls, 1);
+  assert.equal(daemonCleared.deletedBytes, 512n);
+  assert.equal(daemonCleared.deletedFileCount, 3n);
+  assert.deepEqual(daemonCleared.warnings, [PAGE_CACHE_ACTIVE_SKIPPED_WARNING]);
+
+  // Offline cleanup wired through startContentGc frees Docling page cache alongside content GC.
+  const offlineDir = join(root, 'offline');
+  const offlineManager = DoclingServiceManager.fromPaths(offlineDir, join(root, 'daemon'));
+  const cachedDocDir = join(offlineManager.pageCacheDirectory(), 'b'.repeat(64));
+  await mkdir(cachedDocDir, { recursive: true });
+  await writeFile(join(cachedDocDir, 'page-000000.json'), '{"cached":true}');
+  assert.equal(await offlineManager.pageCacheBytes(), 15n);
+
+  const objectsDir = join(root, 'objects');
+  await mkdir(objectsDir, { recursive: true });
+  const db = await migratedConnection();
+  t.after(() => db.close());
+  await db.run("update content_gc_state set backfill_status = 'complete' where id = 1");
+  const store = await AppStore.forTest(db, objectsDir);
+  const gcReport = await startContentGc(store, new ContentGcManager(), false, offlineManager);
+  assert.equal(gcReport.deletedBytes, 15n);
+  assert.equal(gcReport.deletedObjectCount, 1n);
+  assert.equal(await offlineManager.pageCacheBytes(), 0n);
 });

@@ -55,6 +55,7 @@ export const ModelStatusSerde = defineSerde<ModelStatus>({kind: 'struct', denyUn
 }});
 export const ModelStorageReportSerde = defineSerde<ModelStorageReport>({kind: 'struct', denyUnknown: false, fields: {
   totalBytes: {shape: {kind: 'u64'}}, installedVersion: {shape: {kind: 'option', item: {kind: 'string'}}}, downloading: {shape: {kind: 'bool'}},
+  pageCacheBytes: {shape: {kind: 'option', item: {kind: 'u64'}}, skipNone: true},
 }});
 const errorFields = {kind: 'struct', denyUnknown: false, fields: {
   code: {shape: {kind: 'string'}}, message: {shape: {kind: 'string'}},

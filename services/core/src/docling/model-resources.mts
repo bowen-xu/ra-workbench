@@ -7,7 +7,7 @@ import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 export const SOURCE_ENGINE_VERSION = "2.45.7";
 export const SOURCE_ENGINE_COMMIT = "a90192cd3096b5db26db928ded4d3f024d7e4ed4";
 export const PARSER_REVISION = 2;
-export const SERVICE_REVISION = 2;
+export const SERVICE_REVISION = 3;
 export const PROTOCOL_VERSION = 2;
 export const DEFAULT_MANIFEST_URL = "http://127.0.0.1:4174/models/docling/latest.json";
 export const PARSER_IDENTITY = "research-docling-typescript:spike-1";

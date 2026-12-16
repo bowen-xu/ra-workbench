@@ -19,6 +19,7 @@ test('Docling status retains null fields and the original u16/u32 widths', () =>
 test('model storage and ping retain u64 values beyond JavaScript safe integers', () => {
   const maximum = 18446744073709551615n;
   assert.equal(text(ModelStorageReportSerde.encode({totalBytes: maximum, installedVersion: null, downloading: false})), '{"totalBytes":18446744073709551615,"installedVersion":null,"downloading":false}');
+  assert.equal(text(ModelStorageReportSerde.encode({totalBytes: maximum, installedVersion: null, downloading: false, pageCacheBytes: 4096n})), '{"totalBytes":18446744073709551615,"installedVersion":null,"downloading":false,"pageCacheBytes":4096}');
   const status = {...initialModelStatus(), downloadedBytes: 9007199254740993n, totalBytes: maximum};
   assert.match(text(ModelStatusSerde.encode(status)), /"downloadedBytes":9007199254740993,"totalBytes":18446744073709551615,"lastError":null/);
   assert.match(text(DoclingPingResultSerde.encode({status: unavailable('offline'), latencyMs: maximum})), /,"latencyMs":18446744073709551615}$/);

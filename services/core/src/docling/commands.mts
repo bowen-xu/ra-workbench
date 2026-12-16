@@ -19,8 +19,22 @@ async function command<Value>(action: () => Promise<Value>): Promise<Value> {
 async function withConnection<Value>(store: AppStore, action: (db: Awaited<ReturnType<AppStore['connection']>>['raw']) => Promise<Value>): Promise<Value> {
   const guard = await store.connection(); try { return await action(guard.raw); } finally { await guard.close(); }
 }
-export function getDoclingModelStorage(manager: DoclingServiceManager) { return command(() => manager.modelResources().storageReport()); }
-export function deleteDoclingModels(manager: DoclingServiceManager) { return command(() => manager.deleteModels()); }
+export function getDoclingModelStorage(manager: DoclingServiceManager) {
+  return command(async () => {
+    const [report, pageCacheBytes] = await Promise.all([
+      manager.modelResources().storageReport(),
+      manager.pageCacheBytes(),
+    ]);
+    return { ...report, pageCacheBytes };
+  });
+}
+export function deleteDoclingModels(manager: DoclingServiceManager) {
+  return command(async () => {
+    const report = await manager.deleteModels();
+    const pageCacheBytes = await manager.pageCacheBytes();
+    return { ...report, pageCacheBytes };
+  });
+}
 export function getDoclingModelStatus(manager: DoclingServiceManager) { return manager.modelResources().status(); }
 export function checkDoclingModelUpdate(store: AppStore, manager: DoclingServiceManager) {
   return command(async () => { const settings = await withConnection(store, repository.getSettings); return manager.modelResources().check(settings.modelManifestUrl); });

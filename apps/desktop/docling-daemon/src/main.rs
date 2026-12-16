@@ -1,6 +1,7 @@
 //! Native local daemon: the application owns only a lease; the daemon owns inference.
 mod control;
 mod conversion_tasks;
+mod page_cache;
 mod service;
 #[cfg(test)]
 mod tests;
@@ -29,13 +30,89 @@ struct Lifecycle {
     idle: Option<Instant>,
     draining: bool,
 }
+enum PipelineState {
+    Loading,
+    Ready(Arc<Mutex<docling_pdf::Pipeline>>),
+    Failed(String),
+}
+
+pub(crate) enum PipelineWaitError {
+    Cancelled,
+    Failed(String),
+}
+
+pub(crate) struct PipelineSlot {
+    state: Mutex<PipelineState>,
+    ready: Notify,
+}
+
+impl PipelineSlot {
+    pub(crate) fn loading() -> Self {
+        Self {
+            state: Mutex::new(PipelineState::Loading),
+            ready: Notify::new(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn ready(pipeline: docling_pdf::Pipeline) -> Self {
+        Self {
+            state: Mutex::new(PipelineState::Ready(Arc::new(Mutex::new(pipeline)))),
+            ready: Notify::new(),
+        }
+    }
+
+    pub(crate) fn set_ready(&self, pipeline: docling_pdf::Pipeline) {
+        if let Ok(mut guard) = self.state.lock() {
+            *guard = PipelineState::Ready(Arc::new(Mutex::new(pipeline)));
+        }
+        self.ready.notify_waiters();
+    }
+
+    pub(crate) fn set_failed(&self, message: String) {
+        if let Ok(mut guard) = self.state.lock() {
+            *guard = PipelineState::Failed(message);
+        }
+        self.ready.notify_waiters();
+    }
+
+    pub(crate) async fn wait_or_cancel(
+        &self,
+        task: &conversion_tasks::Task,
+    ) -> Result<Arc<Mutex<docling_pdf::Pipeline>>, PipelineWaitError> {
+        loop {
+            let notified = self.ready.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            {
+                let guard = self.state.lock().map_err(|_| {
+                    PipelineWaitError::Failed("inference unavailable; reconnect service".into())
+                })?;
+                match &*guard {
+                    PipelineState::Ready(pipeline) => return Ok(Arc::clone(pipeline)),
+                    PipelineState::Failed(message) => {
+                        return Err(PipelineWaitError::Failed(message.clone()));
+                    }
+                    PipelineState::Loading => {}
+                }
+            }
+            task.stage("loading_models");
+            tokio::select! {
+                _ = task.cancelled() => return Err(PipelineWaitError::Cancelled),
+                _ = notified => {}
+            }
+        }
+    }
+}
+
 struct State {
     token: String,
     instance: String,
     model: ModelManifest,
     lifecycle: Mutex<Lifecycle>,
-    pipeline: Mutex<docling_pdf::Pipeline>,
+    pipeline: PipelineSlot,
     tasks: conversion_tasks::Tasks,
+    page_cache: Arc<page_cache::PageCacheStore>,
     inference: Arc<tokio::sync::Semaphore>,
     shutdown: Notify,
     control: control::Control,
@@ -124,6 +201,43 @@ fn run_runtime(control: control::Control) -> Result<(), Box<dyn std::error::Erro
         .block_on(run_service(control))
 }
 
+fn load_verified_pipeline(
+    models: &Path,
+    manifest: &ModelManifest,
+    control: &control::Control,
+) -> Result<Option<docling_pdf::Pipeline>, String> {
+    manifest.verify(models)?;
+    // Upstream permits degraded OCR/table operation. This product requires every
+    // declared model to load; a broken bundle must never look like a full parse.
+    for file in &manifest.files {
+        if control.stopping() {
+            return Ok(None);
+        }
+        if file.path.ends_with(".onnx") {
+            let _session = docling_pdf::ep::session_builder()
+                .map_err(|e| format!("无法初始化 ONNX 运行时：{e}"))?
+                .commit_from_file(models.join(&file.path))
+                .map_err(|e| format!("加载 ONNX 模型失败（{}）：{e}", file.path))?;
+        }
+    }
+    if control.stopping() {
+        return Ok(None);
+    }
+    // The launcher pins the multilingual PP-OCRv6 model and dictionary; the
+    // language selector only chooses legacy fallback assets, which we do not ship.
+    let mut pipeline = docling_pdf::Pipeline::new()
+        .map_err(|e| format!("初始化 Docling 管线失败：{e}"))?
+        .ocr_engine(Some(docling_pdf::OcrEngine::PpOcr))
+        .ocr_scale(Some(3.0));
+    pipeline
+        .warm_up()
+        .map_err(|e| format!("预热 ONNX 模型失败：{e}"))?;
+    if control.stopping() {
+        return Ok(None);
+    }
+    Ok(Some(pipeline))
+}
+
 async fn run_service(control: control::Control) -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments == ["--version"] {
@@ -156,38 +270,37 @@ async fn run_service(control: control::Control) -> Result<(), Box<dyn std::error
         )?;
     fs2::FileExt::lock_shared(&model_usage)?;
     let manifest: ModelManifest = serde_json::from_slice(&fs::read(models.join("manifest.json"))?)?;
-    manifest.verify(&models)?;
-    // Upstream permits degraded OCR/table operation. This product requires every
-    // declared model to load; a broken bundle must never look like a full parse.
-    for file in &manifest.files {
-        if control.stopping() {
-            return Ok(());
-        }
-        if file.path.ends_with(".onnx") {
-            let _session =
-                docling_pdf::ep::session_builder()?.commit_from_file(models.join(&file.path))?;
-        }
-    }
+    manifest.validate()?;
     if std::env::var("DOCLING_RS_FP32").as_deref() != Ok("1") {
         return Err("FP32 mode is required".into());
     }
-    // The launcher pins the multilingual PP-OCRv6 model and dictionary; the
-    // language selector only chooses legacy fallback assets, which we do not ship.
-    let mut pipeline = docling_pdf::Pipeline::new()?
-        .ocr_engine(Some(docling_pdf::OcrEngine::PpOcr))
-        .ocr_scale(Some(3.0));
-    pipeline.warm_up()?;
-    if args.contains_key("--validate-models") || control.stopping() {
+    if args.contains_key("--validate-models") {
+        let _ = load_verified_pipeline(&models, &manifest, &control)?;
+        return Ok(());
+    }
+    if control.stopping() {
         return Ok(());
     }
     let registry = PathBuf::from(get("--registry-path")?);
     let token_path = PathBuf::from(get("--token-path")?);
+    let page_cache_dir = args
+        .get("--page-cache-directory")
+        .copied()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            models
+                .parent()
+                .and_then(Path::parent)
+                .map(|root| root.join("page-cache"))
+                .unwrap_or_else(|| registry.parent().unwrap_or(Path::new(".")).join("page-cache"))
+        });
     let state = Arc::new(State {
         token: format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()),
         instance: Uuid::new_v4().to_string(),
-        model: manifest,
-        pipeline: Mutex::new(pipeline),
+        model: manifest.clone(),
+        pipeline: PipelineSlot::loading(),
         tasks: conversion_tasks::Tasks::default(),
+        page_cache: page_cache::PageCacheStore::new(page_cache_dir),
         inference: Arc::new(tokio::sync::Semaphore::new(1)),
         lifecycle: Mutex::new(Lifecycle {
             leases: HashMap::new(),
@@ -197,6 +310,21 @@ async fn run_service(control: control::Control) -> Result<(), Box<dyn std::error
         }),
         shutdown: Notify::new(),
         control: control.clone(),
+    });
+    // Verify and warm up FP32 ONNX models asynchronously so clients connect
+    // immediately; any conversion arriving while loading waits in the
+    // `loading_models` stage without counting toward per-page timeouts.
+    let loader_state = state.clone();
+    let loader_models = models.clone();
+    let loader_manifest = manifest;
+    let loader_control = control.clone();
+    tokio::task::spawn_blocking(move || match load_verified_pipeline(&loader_models, &loader_manifest, &loader_control) {
+        Ok(Some(pipeline)) => loader_state.pipeline.set_ready(pipeline),
+        Ok(None) => loader_state.pipeline.set_failed("Docling 服务正在退出".into()),
+        Err(message) => {
+            eprintln!("docling-daemon model load failed: {message}");
+            loader_state.pipeline.set_failed(message);
+        }
     });
     let listener = bind(
         get("--default-port")?.parse()?,

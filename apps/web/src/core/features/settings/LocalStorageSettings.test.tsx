@@ -74,3 +74,17 @@ it("retains the extra confirmation before cleaning objects in the grace period",
   await act(async () => button("清理").click()); expect(confirm).toHaveBeenCalledOnce(); expect(gateway.clean).not.toHaveBeenCalled();
   confirm.mockReturnValue(true); await act(async () => button("清理").click()); expect(gateway.clean).toHaveBeenCalledWith(true);
 });
+it("includes Docling page cache in storage totals and refreshes after cleanup", async () => {
+  models.getModelStorage.mockResolvedValue({ totalBytes: 0, pageCacheBytes: 2048, downloading: false });
+  gateway.clean.mockImplementation(async () => {
+    models.getModelStorage.mockResolvedValue({ totalBytes: 0, pageCacheBytes: 0, downloading: false });
+    return { deletedBytes: 2078, deletedObjectCount: 5, prunedRevisionCount: 0, cleanupWarnings: [] };
+  });
+  await act(async () => root.render(<LocalStorageSettings />));
+  expect(host.textContent).toContain("Docling 解析缓存");
+  expect(host.textContent).toContain("Docling 解析缓存 2 KiB");
+  expect(host.textContent).toContain("2.3 KiB 已使用");
+  await act(async () => button("清理").click());
+  expect(gateway.clean).toHaveBeenCalledWith(false);
+  expect(host.textContent).toContain("300 B 已使用");
+});

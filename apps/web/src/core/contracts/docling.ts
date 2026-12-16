@@ -125,6 +125,7 @@ export interface DoclingModelStorage {
   readonly totalBytes: number;
   readonly installedVersion?: string | null;
   readonly downloading: boolean;
+  readonly pageCacheBytes?: number;
 }
 
 /** Parsing is independently consumable; model installation and service settings remain Core-owned. */

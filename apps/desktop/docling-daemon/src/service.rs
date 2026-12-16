@@ -7,7 +7,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use research_docling_runtime::{ENGINE_VERSION, PROTOCOL_VERSION};
@@ -24,6 +24,7 @@ pub(super) fn router(state: Arc<State>) -> Router {
         .route("/local-service/v1/lease", get(lease))
         .route("/local-service/v1/shutdown-idle", post(shutdown_idle))
         .route("/local-service/v1/shutdown", post(shutdown))
+        .route("/local-service/v1/page-cache", delete(clear_page_cache))
         .route("/v1/convert/source", post(convert))
         .route(
             "/local-service/v1/conversions/{id}",
@@ -50,6 +51,24 @@ async fn shutdown(AppState(state): AppState<Arc<State>>, headers: HeaderMap) -> 
         Err(cause) => (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({"error":"shutdown_failed", "message":cause})),
+        ),
+    }
+}
+async fn clear_page_cache(
+    AppState(state): AppState<Arc<State>>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    if !authorized(&state, &headers) {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({"error":"unauthorized"})),
+        );
+    }
+    match state.page_cache.clear_inactive() {
+        Ok(report) => (StatusCode::OK, Json(json!(report))),
+        Err(message) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({"error":"page_cache_clear_failed", "message":message})),
         ),
     }
 }
@@ -139,6 +158,7 @@ async fn lease_loop(state: Arc<State>, mut socket: WebSocket) {
     } else {
         return;
     }
+    state.publish_status();
     let grant = json!({"type":"lease","leaseId":id,"serviceInstanceId":state.instance,
         "heartbeatIntervalMs":10000,"leaseTimeoutMs":30000,
         "activeClientCount":state.snapshot().ok().and_then(|v|v["activeClientCount"].as_u64()),"activeRequestCount":0});
@@ -261,44 +281,139 @@ async fn convert(
             Err(_) => return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":"inference unavailable"}))),
         }
     };
-    let result = tokio::task::spawn_blocking(move || -> Result<Value, String> {
+    let pipeline_arc = match state.pipeline.wait_or_cancel(&task).await {
+        Ok(pipeline) => pipeline,
+        Err(crate::PipelineWaitError::Cancelled) => {
+            return (StatusCode::GONE, Json(json!({"error":"cancelled"})));
+        }
+        Err(crate::PipelineWaitError::Failed(message)) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"error":"models_load_failed", "message": message})),
+            );
+        }
+    };
+    enum ConvertFailure {
+        Cancelled,
+        PageTimeout {
+            page: usize,
+            timeout_ms: u64,
+            cached_pages: usize,
+            total_pages: usize,
+        },
+        Failed(String),
+    }
+    let result = tokio::task::spawn_blocking(move || -> Result<Value, ConvertFailure> {
         let _guard = guard;
         let _permit = permit;
         let cancelled = || task.cancel.load(std::sync::atomic::Ordering::Acquire);
-        if cancelled() { return Err("cancelled".into()); }
-        let sources = body["sources"].as_array().filter(|s| s.len() == 1).ok_or("one PDF source required")?;
+        if cancelled() {
+            return Err(ConvertFailure::Cancelled);
+        }
+        let sources = body["sources"]
+            .as_array()
+            .filter(|s| s.len() == 1)
+            .ok_or_else(|| ConvertFailure::Failed("one PDF source required".into()))?;
         let source = &sources[0];
-        if source["kind"] != "file" { return Err("only PDF byte input supported".into()); }
-        let bytes = STANDARD.decode(source["base64_string"].as_str().ok_or("missing bytes")?).map_err(|_| "invalid bytes")?;
-        if !bytes.starts_with(b"%PDF-") { return Err("PDF input required".into()); }
+        if source["kind"] != "file" {
+            return Err(ConvertFailure::Failed("only PDF byte input supported".into()));
+        }
+        let bytes = STANDARD
+            .decode(
+                source["base64_string"]
+                    .as_str()
+                    .ok_or_else(|| ConvertFailure::Failed("missing bytes".into()))?,
+            )
+            .map_err(|_| ConvertFailure::Failed("invalid bytes".into()))?;
+        if !bytes.starts_with(b"%PDF-") {
+            return Err(ConvertFailure::Failed("PDF input required".into()));
+        }
+        let page_timeout = body["options"]["page_timeout_ms"]
+            .as_u64()
+            .filter(|ms| *ms > 0)
+            .map(Duration::from_millis);
+        let execution_identity = state
+            .model
+            .execution_identity()
+            .map_err(ConvertFailure::Failed)?;
+        let doc_key = crate::page_cache::doc_key(&bytes, &execution_identity);
+        let (doc_cache, _active_doc) = state
+            .page_cache
+            .open_doc(doc_key)
+            .map_err(ConvertFailure::Failed)?;
+        let total_pages = docling_pdf::pdfium_backend::page_count(&bytes, None).unwrap_or(0);
         let started = Instant::now();
-        let mut pipeline = state.pipeline.lock().map_err(|_| "inference unavailable; reconnect service")?;
-        if cancelled() { return Err("cancelled".into()); }
+        let mut pipeline = pipeline_arc
+            .lock()
+            .map_err(|_| ConvertFailure::Failed("inference unavailable; reconnect service".into()))?;
+        if cancelled() {
+            return Err(ConvertFailure::Cancelled);
+        }
         task.stage("parsing");
+        pipeline.set_document_timeout(None);
+        pipeline.set_page_timeout(page_timeout);
+        pipeline.set_page_cache(Some(doc_cache.clone()));
         pipeline.set_cancel_flag(Some(task.cancel.clone()));
         let progress = task.clone();
         pipeline.set_progress(Some(Arc::new(move |done, total| progress.pages(done, total))));
         let outcome = pipeline.convert_outcome(&bytes, None, "document.pdf");
         pipeline.set_progress(None);
         pipeline.set_cancel_flag(None);
-        if cancelled() { return Err("cancelled".into()); }
-        let outcome = outcome.map_err(|_| "PDF conversion failed")?;
+        pipeline.set_page_cache(None);
+        pipeline.set_page_timeout(None);
+        if cancelled() {
+            return Err(ConvertFailure::Cancelled);
+        }
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(docling_pdf::PdfError::Cancelled) => return Err(ConvertFailure::Cancelled),
+            Err(docling_pdf::PdfError::PageTimeout { page, timeout_ms }) => {
+                return Err(ConvertFailure::PageTimeout {
+                    page,
+                    timeout_ms,
+                    cached_pages: doc_cache.cached_page_count(),
+                    total_pages,
+                });
+            }
+            Err(err) => return Err(ConvertFailure::Failed(err.to_string())),
+        };
         task.stage("exporting");
         let status = if outcome.completion.timed_out() { "partial_success" } else { "success" };
         Ok(json!({"status":status,"document":{"json_content":outcome.document.export_to_json_value()},
             "errors":[],"processing_time":started.elapsed().as_secs_f64(),
             "runtime":{"engine":"docling-rs","engineVersion":ENGINE_VERSION,"precision":"fp32",
                 "modelVersion":state.model.version,"parserRevision":research_docling_runtime::PARSER_REVISION,
-                "identity":state.model.execution_identity()?}}))
-    }).await;
+                "identity":execution_identity}}))
+    })
+    .await;
     match result {
         Ok(Ok(value)) => (StatusCode::OK, Json(value)),
-        Ok(Err(error)) if error == "cancelled" => {
+        Ok(Err(ConvertFailure::Cancelled)) => {
             (StatusCode::GONE, Json(json!({"error":"cancelled"})))
         }
-        _ => (
+        Ok(Err(ConvertFailure::PageTimeout {
+            page,
+            timeout_ms,
+            cached_pages,
+            total_pages,
+        })) => (
+            StatusCode::REQUEST_TIMEOUT,
+            Json(json!({
+                "error": "page_timeout",
+                "page": page,
+                "timeoutMs": timeout_ms,
+                "cachedPages": cached_pages,
+                "totalPages": total_pages,
+                "message": format!("第 {page} 页解析超过单页超时限制（{timeout_ms} 毫秒）；已缓存 {cached_pages}/{total_pages} 页，下次解析将自动续传")
+            })),
+        ),
+        Ok(Err(ConvertFailure::Failed(message))) => (
             StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({"error":"PDF conversion failed"})),
+            Json(json!({"error":"conversion_failed", "message": message})),
+        ),
+        Err(_) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({"error":"conversion_failed", "message": "PDF conversion worker panicked"})),
         ),
     }
 }

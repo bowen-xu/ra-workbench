@@ -4,7 +4,7 @@
 //! this as backends start emitting richer structure.
 
 /// Semantic role of a document item, mirroring docling-core's `DocItemLabel`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum DocItemLabel {
     Title,
     SectionHeader,

@@ -110,7 +110,7 @@ describe("Docling daemon settings", () => {
     expect(document.body.textContent).not.toContain("Docling 命令");
     expect(document.querySelector('[aria-label="Conda 环境"]')).toBeNull();
     expect(document.querySelector('[aria-label="模型更新源"]')).not.toBeNull();
-    expect(document.querySelector('[aria-label="解析无响应超时（毫秒）"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="单页解析超时（毫秒）"]')).not.toBeNull();
     expect(button("连接服务").disabled).toBe(false);
   });
 

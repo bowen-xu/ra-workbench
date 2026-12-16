@@ -312,6 +312,35 @@ where
     E: From<PdfError>,
     F: FnMut(usize, usize, PdfPage) -> Result<(), E>,
 {
+    for_each_page_where(
+        bytes,
+        password,
+        render_image,
+        extract_text,
+        range,
+        |_| false,
+        |i, total, page, _elapsed| f(i, total, page),
+    )
+}
+
+/// Like [`for_each_page`], but skips any 0-based page index where `should_skip`
+/// returns `true` before opening or rasterizing that page (used for resumable
+/// per-page caching), and passes the elapsed extraction/render duration for
+/// each rendered page.
+pub fn for_each_page_where<E, S, F>(
+    bytes: &[u8],
+    password: Option<&str>,
+    render_image: bool,
+    extract_text: bool,
+    range: Option<(usize, usize)>,
+    mut should_skip: S,
+    mut f: F,
+) -> Result<(), E>
+where
+    E: From<PdfError>,
+    S: FnMut(usize) -> bool,
+    F: FnMut(usize, usize, PdfPage, std::time::Duration) -> Result<(), E>,
+{
     // The pure-Rust object model: page count, geometry, `/Rotate`, links.
     // `None` only for a file lopdf cannot read even after the parser's
     // repairs; pdfium (the `pdfium` feature) then answers for it.
@@ -386,6 +415,10 @@ where
             if i >= total {
                 break;
             }
+            if should_skip(i) {
+                continue;
+            }
+            let page_started = std::time::Instant::now();
             let page = match &session {
                 Some(s) => Some(s.page(i)?),
                 None => None,
@@ -415,7 +448,7 @@ where
                 rc,
                 render_image,
             )?;
-            f(i, total, extracted)?;
+            f(i, total, extracted, page_started.elapsed())?;
         }
         // Dropping the job sender ends the helper; the scope joins it.
         drop(defer);
@@ -720,9 +753,16 @@ impl PendingImage {
     fn wait(self) -> Result<RgbImage, PdfError> {
         let rx = self.0.lock().unwrap_or_else(|p| p.into_inner()).take();
         match rx {
-            Some(rx) => rx
-                .recv()
-                .unwrap_or_else(|_| Err(PdfError::Pdfium("page render thread ended early".into()))),
+            Some(rx) => loop {
+                crate::page_guard::check()?;
+                match rx.recv_timeout(std::time::Duration::from_millis(100)) {
+                    Ok(result) => return result,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        return Err(PdfError::Pdfium("page render thread ended early".into()));
+                    }
+                }
+            },
             None => Err(PdfError::Pdfium("page bitmap resolved twice".into())),
         }
     }

@@ -29,7 +29,7 @@ export async function buildDesktopDevelopmentGeneration(root: string): Promise<s
   const mark = (name: string) => {if (timings) console.error(`[desktop-generation] ${name} ${(performance.now() - started).toFixed(1)}ms`);};
   await execute(process.execPath, ['scripts/build-core-runtime.mts', '--incremental'], root);
   mark('core-built');
-  const rustDaemon = await prepareDoclingRuntime({root, profile: 'debug',
+  const rustDaemon = await prepareDoclingRuntime({root, profile: 'release',
     destination: path.join(root, '.tmp/desktop-development/docling-rust', process.platform === 'win32' ? 'research-docling-daemon.exe' : 'research-docling-daemon')});
   mark('docling-prepared');
   return withCoreBuildLock(root, async () => {

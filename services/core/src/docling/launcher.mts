@@ -17,7 +17,8 @@ export async function spawnDaemon(settings: DoclingSettings, daemonScriptPath: s
   tokenPath: string, serviceDirectory: string, modelDirectory: string, serviceRoot: string): Promise<ChildProcess> {
   const executable = await prepareExecutable(daemonScriptPath, serviceRoot);
   const child = spawn(executable, ['--model-directory', modelDirectory, '--registry-path', registryPath,
-    '--token-path', tokenPath, '--default-port', String(settings.defaultPort), '--fallback-start-port', String(settings.fallbackStartPort),
+    '--token-path', tokenPath, '--page-cache-directory', join(serviceRoot, 'page-cache'),
+    '--default-port', String(settings.defaultPort), '--fallback-start-port', String(settings.fallbackStartPort),
     '--fallback-end-port', String(settings.fallbackEndPort), '--idle-shutdown-ms', String(settings.idleShutdownMs)],
   { cwd: serviceDirectory, env: configureModelEnvironment(process.env, modelDirectory), stdio: ['ignore', 'ignore', 'pipe'], detached: true });
   child.stderr?.setEncoding('utf8');

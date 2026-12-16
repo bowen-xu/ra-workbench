@@ -128,7 +128,7 @@ pub enum TreeKind {
 /// whose `pages` entry is the slide size in EMU — rather than the 0–511
 /// DocLang grid the flat [`Node::Located`](crate::Node::Located) carries
 /// (which cannot round-trip those integers).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TreeProv {
     /// 1-based page (slide) number.
     pub page_no: usize,
@@ -147,7 +147,7 @@ pub struct TreeProv {
 
 /// docling's `TrackSource` — where in a time-based track (a WebVTT cue) a
 /// text item came from. Written as the item's `source: [{"kind": "track", …}]`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TreeTrack {
     /// The cue's start offset in seconds (docling's `WebVTTTimestamp.seconds`:
     /// `h*3600 + m*60 + s + millis/1000.0`, so the float is bit-identical).

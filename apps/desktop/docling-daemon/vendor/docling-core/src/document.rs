@@ -80,7 +80,7 @@ pub struct DoclingDocument {
 }
 
 /// A single piece of document content.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Node {
     /// A heading. `level` is 1-6.
     Heading { level: u8, text: String },
@@ -436,7 +436,7 @@ pub enum Node {
 }
 
 /// Vertical text position of an [`InlineRun`] — docling's `Script`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Script {
     #[default]
     Baseline,
@@ -449,7 +449,7 @@ pub enum Script {
 /// tracks. `text` is already whitespace-normalized/trimmed (one segment per
 /// source text node). A hyperlink is intentionally not stored: DocLang drops the
 /// target inside inline scope, keeping only the anchor text.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct InlineRun {
     pub text: String,
     pub bold: bool,
@@ -464,7 +464,7 @@ pub struct InlineRun {
 }
 
 /// A DocLang content layer other than the default `body` (see [`Node::Furniture`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ContentLayer {
     /// Page headers/footers, HTML `<title>`, site navigation/chrome.
     Furniture,
@@ -717,7 +717,7 @@ impl Default for MarkdownExportOptions {
 /// enclosing `<list>` kind, `marker` the `<ldiv><marker>`; content is `runs`
 /// (structured equations/formatting) when non-empty, else `text` re-parsed for
 /// inline markers.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct ListItemDclx {
     pub ordered: bool,
     pub marker: Option<String>,
@@ -782,7 +782,7 @@ pub fn inline_paragraph_node(md_text: String, runs: Vec<InlineRun>, unwrapped: b
 /// One entry of a [`Node::FieldRegion`]: a marker/key/value triple, any of which
 /// may be absent. Mirrors docling's `field_item` with its `marker` / `field_key`
 /// / `field_value` child texts.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct FieldItem {
     pub marker: Option<String>,
     pub key: Option<String>,
@@ -793,7 +793,7 @@ pub struct FieldItem {
 }
 
 /// One node of a [`Node::KeyValueGraph`] — docling-core's `GraphCell`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GraphCell {
     /// docling's `GraphCellLabel` value: `key` or `value` (it also knows
     /// `unspecified` and `checkbox`).
@@ -807,7 +807,7 @@ pub struct GraphCell {
 }
 
 /// One edge of a [`Node::KeyValueGraph`] — docling-core's `GraphLink`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GraphLink {
     /// docling's `GraphLinkLabel` value: `to_value`, `to_child`, `to_parent`
     /// or `to_key`.
@@ -818,7 +818,7 @@ pub struct GraphLink {
 
 /// One DocumentPictureClassifier prediction — docling-core's
 /// `PictureClassificationClass` (`class_name` + `confidence`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PictureClass {
     /// e.g. `bar_chart`, `logo`, `signature` (the classifier's 26-label set).
     pub class_name: String,
@@ -830,7 +830,7 @@ pub struct PictureClass {
 /// writes prose about a picture. The picture-OCR enrichment (#645) fills it
 /// with the lines the OCR engine read off the image, `provenance` naming the
 /// engine (`ppocr` / `tesseract`) the way a VLM description names its model.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PictureDescription {
     pub text: String,
     pub provenance: String,
@@ -860,7 +860,7 @@ impl PictureDescription {
 
 /// An extracted picture's raw encoded bytes plus its mimetype and pixel size —
 /// the docling.rs analogue of docling-core's `ImageRef`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PictureImage {
     /// e.g. `image/png`, `image/jpeg`.
     pub mimetype: String,
@@ -901,7 +901,7 @@ impl PictureImage {
 /// docling's `TableCell`: its text, page geometry, grid rectangle and header
 /// roles. Produced by the PDF TableFormer paths from the predicted OTSL
 /// structure; `bbox` is `[l, t, r, b]` in page points with a top-left origin.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TableCell {
     pub text: String,
     /// `[l, t, r, b]`, page points, top-left origin; `None` without geometry.
@@ -935,7 +935,7 @@ pub struct TableCell {
 /// backend that adds a new captioned item picks the variant matching
 /// upstream's `add_text` call for that format; the default is upstream's
 /// default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum CaptionParent {
     /// `#/body`, listed after the enclosing top-level item — docling's
     /// `add_text` default, which every declarative backend leaves alone.
@@ -955,7 +955,7 @@ pub enum CaptionParent {
 
 /// A simple row-major table. By default `rows[0]` is the header row; a
 /// [`TableStructure`] overlay overrides that and adds column spans.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Table {
     pub rows: Vec<Vec<String>>,
     /// Optional layout provenance: the four DocLang `<location>` values
@@ -1319,7 +1319,7 @@ impl Table {
 }
 
 /// OTSL structure overlay for a [`Table`], parallel to [`Table::rows`].
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct TableStructure {
     /// Per-row: `true` if the row's non-empty cells are column headers
     /// (emitted as `<ched/>` rather than `<fcel/>`).

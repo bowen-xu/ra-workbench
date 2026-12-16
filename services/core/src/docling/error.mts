@@ -5,7 +5,14 @@ export type DoclingErrorKind =
   | 'StartupTimeout' | 'Request' | 'ResponseTimeout' | 'InvalidRegistry'
   | 'Incompatible' | 'Unresponsive' | 'InvalidResponse' | 'ParseRunNotFound' | 'Attachment';
 
-export interface ResponseTimeout { timeoutMs: bigint; requestId: string; lastError: string }
+export interface ResponseTimeout {
+  timeoutMs: bigint;
+  requestId: string;
+  lastError: string;
+  page?: number | undefined;
+  cachedPages?: number | undefined;
+  totalPages?: number | undefined;
+}
 
 const COMMAND_CODES: Record<DoclingErrorKind, string> = {
   Cancelled: 'cancelled', InvalidSettings: 'invalid_settings', Models: 'models_unavailable',
@@ -34,6 +41,9 @@ function errorMessage(kind: DoclingErrorKind, detail: string, timeout?: Response
     case 'Request': return `Docling 服务请求失败：${detail}`;
     case 'ResponseTimeout': {
       if (!timeout) throw new TypeError('ResponseTimeout requires the original request identity and last status');
+      if (timeout.page !== undefined) {
+        return `Docling 第 ${timeout.page} 页解析超时（超过 ${timeout.timeoutMs} 毫秒，任务 ID：${timeout.requestId}）；${timeout.lastError}`;
+      }
       return `Docling 解析连续 ${timeout.timeoutMs} 毫秒未收到有效任务状态响应（任务 ID：${timeout.requestId}）；最后状态：${timeout.lastError}`;
     }
     case 'InvalidRegistry': return `Docling 服务 registry 无效：${detail}`;

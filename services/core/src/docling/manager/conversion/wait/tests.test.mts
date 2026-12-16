@@ -29,6 +29,20 @@ test('unchanged page responses keep a long conversion alive', async () => {
   const work = forResponse(clock.sleep(35_000).then(() => ({ status: 'success' })), async () => progress(), async () => {}, control, 10_000n, clock);
   await clock.advance(35_000); assert.deepEqual(await work, { status: 'success' }); assert.equal(clock.now(), 35_000); assert.equal(control.snapshot().completedPages, 2n);
 });
+test('loading_models stage keeps conversion alive without timing out', async () => {
+  const clock = new Clock(), control = new ParseControl();
+  const work = forResponse(
+    clock.sleep(25_000).then(() => ({ status: 'success' })),
+    async () => ({ stage: 'loading_models', completedPages: 0n, totalPages: 0n }),
+    async () => {},
+    control,
+    10_000n,
+    clock,
+  );
+  await clock.advance(25_000);
+  assert.deepEqual(await work, { status: 'success' });
+  assert.equal(control.snapshot().stage, 'loading_models');
+});
 test('failed polls time out since last valid response with diagnostics', async () => {
   const clock = new Clock(), control = new ParseControl(); let calls = 0;
   const work = forResponse(pending(), async () => { if (++calls <= 2) return progress(); throw new DoclingError('Request', 'Docling status HTTP 503'); }, async () => {}, control, 10_000n, clock);

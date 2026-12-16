@@ -23,12 +23,12 @@ test('reuses an unchanged daemon and rebuilds after a source change', async t =>
 count=0
 if [ -f "$PWD/cargo-count" ]; then count=$(cat "$PWD/cargo-count"); fi
 printf '%s\\n' $((count + 1)) > "$PWD/cargo-count"
-mkdir -p "$PWD/apps/desktop/docling-daemon/target/debug"
-cat > "$PWD/apps/desktop/docling-daemon/target/debug/research-docling-daemon" <<'DAEMON'
+mkdir -p "$PWD/apps/desktop/docling-daemon/target/release"
+cat > "$PWD/apps/desktop/docling-daemon/target/release/research-docling-daemon" <<'DAEMON'
 #!/bin/sh
 printf 'research-docling-daemon 2.45.7 fp32 protocol=2 parser=123 service=456\\n'
 DAEMON
-chmod +x "$PWD/apps/desktop/docling-daemon/target/debug/research-docling-daemon"
+chmod +x "$PWD/apps/desktop/docling-daemon/target/release/research-docling-daemon"
 `);
   await chmod(cargo, 0o755);
   const originalPath = process.env.PATH;

@@ -5,11 +5,14 @@ edition = "2024"
 
 [dependencies]
 research-docling-runtime = { path = "../../../packages/docling-runtime" }
+docling-core = "=2.45.7"
 docling-pdf = "=2.45.7"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls"] }
 axum = { version = "0.8", features = ["ws"] }
 base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "sync"] }
 uuid = { version = "1", features = ["v4"] }
 tempfile = "3"

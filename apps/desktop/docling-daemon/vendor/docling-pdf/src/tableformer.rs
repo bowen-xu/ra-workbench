@@ -532,6 +532,9 @@ impl TableFormer {
             // Each active table's `otsl` grows by one per step, so a shared
             // step counter is the per-table `otsl.len() < MAX_STEPS` bound.
             for _ in 0..MAX_STEPS {
+                if crate::page_guard::is_stopped() {
+                    return Err("page stopped".into());
+                }
                 if !active.iter().any(|a| *a) {
                     break;
                 }
@@ -613,6 +616,9 @@ impl TableFormer {
         let empty = self.empty_cache(1)?;
         crate::timing::timed("tf.decode_loop", || -> Result<(), String> {
             while book.otsl.len() < MAX_STEPS {
+                if crate::page_guard::is_stopped() {
+                    return Err("page stopped".into());
+                }
                 let (raw, hidden) = self.decode_step(&book.tags, &enc, &mut cache, &empty)?;
                 if !book.step(raw, &hidden) {
                     break;
@@ -751,12 +757,20 @@ impl TableFormer {
                     }
                     return out;
                 }
-                Err(e) => docling_core::debug_log!(
-                    "docling-pdf: tableformer batched decode failed ({e}); decoding tables one by one"
-                ),
+                Err(e) => {
+                    if crate::page_guard::is_stopped() {
+                        return out;
+                    }
+                    docling_core::debug_log!(
+                        "docling-pdf: tableformer batched decode failed ({e}); decoding tables one by one"
+                    );
+                }
             }
         }
         for (i, crop) in &crops {
+            if crate::page_guard::is_stopped() {
+                return out;
+            }
             let cells = crate::timing::timed("tableformer.structure", || {
                 self.predict_table_structure(crop)
             });
@@ -777,6 +791,9 @@ impl TableFormer {
     ) -> Result<Vec<Vec<TableCell>>, String> {
         let mut encs = Vec::new();
         for crop in crops {
+            if crate::page_guard::is_stopped() {
+                return Err("page stopped".into());
+            }
             encs.push(self.encode(crop)?);
         }
         let books = self.decode_batch(&encs)?;

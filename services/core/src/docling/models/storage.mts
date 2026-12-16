@@ -4,7 +4,7 @@ import { DoclingError } from '../error.mts';
 import { FileLock, wouldBlock } from '../file-lock.mts';
 import type { ModelResources } from '../models.mts';
 
-export interface ModelStorageReport { totalBytes: bigint; installedVersion: string | null; downloading: boolean }
+export interface ModelStorageReport { totalBytes: bigint; installedVersion: string | null; downloading: boolean; pageCacheBytes?: bigint | null }
 async function size(path: string): Promise<bigint> {
   const metadata = await lstat(path, {bigint: true});
   if (metadata.isSymbolicLink()) throw new DoclingError('Models', '模型目录含符号链接，无法安全清理');

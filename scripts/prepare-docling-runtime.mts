@@ -53,7 +53,7 @@ async function writeSourceFingerprint(file: string, fingerprint: string): Promis
 
 /** Build and publish the independent Rust Docling daemon used by Electron/Core. */
 export async function prepareDoclingRuntime(options: PrepareDoclingRuntimeOptions): Promise<string> {
-  const profile = options.profile ?? 'debug';
+  const profile = options.profile ?? 'release';
   const destination = options.destination ?? path.join(options.root, '.tmp/docling-rust', executableName);
   const artifact = path.join(options.root, 'apps/desktop/docling-daemon/target', profile, executableName);
   const sourceCache = `${destination}.source.json`, fingerprint = await daemonSourceFingerprint(options.root);
@@ -111,6 +111,6 @@ export async function publishDoclingRuntime(source: string, destination: string)
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const root = path.resolve(new URL('../', import.meta.url).pathname);
-  const profile = process.argv.includes('--release') ? 'release' : 'debug';
+  const profile = process.argv.includes('--debug') ? 'debug' : 'release';
   await prepareDoclingRuntime({root, profile});
 }

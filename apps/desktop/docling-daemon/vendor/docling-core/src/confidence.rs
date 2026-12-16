@@ -86,7 +86,7 @@ pub fn nanquantile(values: &[Option<f64>], q: f64) -> Option<f64> {
 }
 
 /// One page's confidence scores (docling's `PageConfidenceScores`).
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PageConfidence {
     pub parse_score: Option<f64>,
     pub layout_score: Option<f64>,

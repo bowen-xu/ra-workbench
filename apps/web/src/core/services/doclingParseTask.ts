@@ -10,7 +10,8 @@ export function doclingTaskMessage(task: DoclingParseTaskStatus): string {
   const labels: Record<string, string> = {
     preparing: "正在准备 PDF 解析…", connecting: "正在连接 Docling 服务…",
     starting_service: "正在启动服务并加载模型…", reading_file: "正在读取 PDF 文件…",
-    queued: "等待解析资源…", parsing: "正在解析 PDF…", exporting: "正在整理结构化结果…", saving: "正在保存解析结果…",
+    queued: "等待解析资源…", loading_models: "正在加载 ONNX 模型…",
+    parsing: "正在解析 PDF…", exporting: "正在整理结构化结果…", saving: "正在保存解析结果…",
   };
   if (task.stage === "parsing" && task.totalPages > 0) return `正在解析 PDF · ${task.completedPages}/${task.totalPages} 页`;
   return labels[task.stage] ?? "正在解析 PDF…";
