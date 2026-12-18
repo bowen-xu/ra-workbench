@@ -449,4 +449,87 @@ describe("AgentModelControl", () => {
     expect(onSelection).toHaveBeenLastCalledWith({ providerId: "openai", modelId: "gpt-5.6", reasoningEffort: "high" });
   });
 
+  it("renders a Rhea searchbox without native type=search, matches provider names, clears cleanly, and shows empty state", async () => {
+    const onSelection = vi.fn();
+    const multiProviderConfig: LlmConfiguration = {
+      providers: [
+        ...configuration.providers,
+        {
+          providerId: "gemini" as LlmConfiguration["providers"][number]["providerId"],
+          displayName: "Gemini API",
+          authMode: "api-key",
+          protocol: "openai-compatible",
+          modelKinds: ["text", "embedding", "vision"],
+          defaultBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"],
+          baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+          usesDefaultBaseUrl: true,
+          enabled: true,
+          timeoutMs: 120_000,
+          credentialConfigured: true,
+        },
+      ],
+      defaultModels: configuration.defaultModels,
+      useCases: [],
+    };
+    const geminiModels: readonly LlmModelDescriptor[] = [
+      { id: "gemini-2.5-pro", displayName: "Gemini 2.5 Pro", description: "", isDefault: false, defaultReasoningEffort: "medium", supportedReasoningEfforts: ["low", "medium", "high"] },
+      { id: "gemma-4-31b-it", displayName: "Gemma 4 31B IT", description: "", isDefault: false, defaultReasoningEffort: "high", supportedReasoningEfforts: ["minimal" as LlmModelDescriptor["supportedReasoningEfforts"][number], "high"] },
+    ];
+    const gateway = {
+      getLlmConfiguration: vi.fn(async () => multiProviderConfig),
+      fetchLlmProviderModels: vi.fn(async (providerId: string) =>
+        providerId === "gemini"
+          ? { providerId: "gemini" as LlmConfiguration["providers"][number]["providerId"], models: geminiModels }
+          : { providerId: "openai" as const, models }),
+    } as unknown as AiAssistanceGateway;
+
+    await act(async () => root.render(<AgentModelControl disabled={false} gateway={gateway} onSelection={onSelection} />));
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="选择 AI 写作模型"]')!.click());
+    await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="选择模型"]')!.click());
+
+    // Must use shadcn InputGroupInput type="text" (role="searchbox") — never native type="search"
+    expect(document.querySelector('input[type="search"]')).toBeNull();
+    const searchInput = document.querySelector<HTMLInputElement>('input[role="searchbox"][aria-label="搜索模型"]')!;
+    expect(searchInput).not.toBeNull();
+    expect(searchInput.type).toBe("text");
+    expect(document.querySelector('[aria-label="清除搜索"]')).toBeNull();
+
+    // Independent non-scrolling header + scrollable viewport container
+    expect(document.querySelector(".agent-model-picker-header")).not.toBeNull();
+    expect(document.querySelector(".agent-model-picker-scroll-viewport")).not.toBeNull();
+
+    const setInputValue = (value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(searchInput, value);
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    // Searching "gemini" matches both Gemini model and Gemma under Gemini API group
+    await act(async () => setInputValue("gemini"));
+    expect(document.querySelector('[aria-label="清除搜索"]')).not.toBeNull();
+    const matchedTexts = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')].map((el) => el.textContent);
+    expect(matchedTexts).toEqual(["Gemini 2.5 Pro", "Gemma 4 31B IT"]);
+
+    // Escape in non-empty searchbox clears query instead of closing the popover
+    await act(async () => {
+      searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(searchInput.value).toBe("");
+    expect(document.querySelector('[aria-label="可用模型"]')).not.toBeNull();
+
+    // Non-matching search renders empty state with quick clear action
+    await act(async () => setInputValue("definitely-not-a-model"));
+    expect(document.querySelector('[data-slot="empty"]')?.textContent).toContain("未找到匹配的模型");
+    const clearBtn = document.querySelector<HTMLButtonElement>('[aria-label="清除搜索"]')!;
+    await act(async () => clearBtn.click());
+    expect(searchInput.value).toBe("");
+    expect(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]').length).toBe(4);
+
+    // Pressing Enter in filtered searchbox selects the first matching model
+    await act(async () => setInputValue("gemini-2.5"));
+    await act(async () => {
+      searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onSelection).toHaveBeenLastCalledWith({ providerId: "gemini", modelId: "gemini-2.5-pro", reasoningEffort: "medium" });
+  });
+
 });

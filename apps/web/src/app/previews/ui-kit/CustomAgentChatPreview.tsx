@@ -4,8 +4,9 @@ import type { AgentMessage } from "../../../core/contracts/agentMessage";
 import { AgentPanel } from "../../../core/features/agent/presentation/AgentPanel";
 import { AgentTaskStack, type AgentGoalState } from "../../../core/features/agent/presentation/AgentTaskStack";
 import { notify } from "../../../core/services/notifications";
+import type { LlmConfiguration, LlmModelDescriptor, LlmProviderId } from "@research-assistant/core/ai";
+import type { AgentModelGateway } from "../../../core/features/agent/AgentModelControl";
 import { Badge, Button } from "../../../core/ui";
-import { createDemoAgentModelGateway } from "../agent/DemoAgentModelGateway";
 
 type PreviewScenario = "full" | "running" | "empty";
 
@@ -545,10 +546,99 @@ export function CustomAgentChatPreview(): React.JSX.Element {
   ]);
   const [thinkingStartedAtMs] = useState(() => Date.now() - 4_200);
 
-  const modelGateway = useMemo(() => {
-    const demo = createDemoAgentModelGateway();
-    demo.setMode("openai");
-    return demo.gateway;
+  const modelGateway = useMemo<AgentModelGateway>(() => {
+    const openaiModels: readonly LlmModelDescriptor[] = [
+      { id: "gpt-5.6-terra", displayName: "GPT-5.6 Terra", description: "模拟 OpenAI 模型", isDefault: true, defaultReasoningEffort: "medium", supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"], supportsFastMode: true },
+      { id: "gpt-5.5", displayName: "GPT-5.5", description: "模拟 OpenAI 模型", isDefault: false, defaultReasoningEffort: "medium", supportedReasoningEfforts: ["low", "medium", "high", "xhigh"], supportsFastMode: true },
+    ];
+    const geminiModels: readonly LlmModelDescriptor[] = [
+      { id: "gemini-2.5-pro", displayName: "Gemini 2.5 Pro", description: "", isDefault: false, defaultReasoningEffort: "medium", supportedReasoningEfforts: ["low", "medium", "high"] },
+      { id: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash", description: "", isDefault: false, defaultReasoningEffort: "low", supportedReasoningEfforts: ["low", "medium", "high"] },
+      { id: "gemma-4-31b-it", displayName: "Gemma 4 31B IT", description: "", isDefault: false, defaultReasoningEffort: "high", supportedReasoningEfforts: ["low", "high"] },
+    ];
+    const qwenModels: readonly LlmModelDescriptor[] = [
+      "ZHIPU/GLM-5.3",
+      "ZHIPU/GLM-5.3-Flash",
+      "ZHIPU/GLM-5.3-FlashX",
+      "ZHIPU/GLM-5.4",
+      "antdigital/Ling-3.1-flash",
+      "cmaas-glm-5.3",
+      "cmaas-qwen3.8-flash",
+      "deepseek-r1-distill-llama-70b",
+      "deepseek-r1-distill-qwen-1.5b",
+      "deepseek-v4-flash-0731",
+      "deepseek-v4-pro",
+      "qwen3.5-max",
+      "qwen3.5-plus",
+    ].map((id, index) => ({
+      id,
+      displayName: id,
+      description: "",
+      isDefault: index === 0,
+      supportedReasoningEfforts: [],
+    }));
+    const configuration: LlmConfiguration = {
+      providers: [
+        {
+          providerId: "openai",
+          displayName: "ChatGPT / Codex",
+          authMode: "chatgpt-login",
+          protocol: "codex-cli",
+          modelKinds: ["text", "vision"],
+          defaultBaseUrls: [],
+          baseUrl: "",
+          usesDefaultBaseUrl: true,
+          enabled: true,
+          timeoutMs: 60_000,
+          credentialConfigured: true,
+        },
+        {
+          providerId: "gemini" as LlmProviderId,
+          displayName: "Gemini API",
+          authMode: "api-key",
+          protocol: "openai-compatible",
+          modelKinds: ["text", "embedding", "vision"],
+          defaultBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"],
+          baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+          usesDefaultBaseUrl: true,
+          enabled: true,
+          timeoutMs: 120_000,
+          credentialConfigured: true,
+        },
+        {
+          providerId: "qwen",
+          displayName: "Qwen",
+          authMode: "api-key",
+          protocol: "openai-compatible",
+          modelKinds: ["text", "vision"],
+          defaultBaseUrls: ["https://dashscope.aliyuncs.com/compatible-mode/v1"],
+          baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+          usesDefaultBaseUrl: true,
+          enabled: true,
+          timeoutMs: 60_000,
+          credentialConfigured: true,
+        },
+      ],
+      defaultModels: [{
+        routeKind: "default",
+        routeId: "text",
+        label: "文本模型",
+        modelKind: "text",
+        selection: { providerId: "openai", modelId: "gpt-5.6-terra", reasoningEffort: "medium" },
+      }],
+      useCases: [],
+    };
+    return {
+      getLlmConfiguration: async () => configuration,
+      fetchLlmProviderModels: async (providerId) => ({
+        providerId,
+        models: providerId === "openai"
+          ? openaiModels
+          : (providerId as string) === "gemini"
+            ? geminiModels
+            : qwenModels,
+      }),
+    };
   }, []);
 
   const activeMessages = scenario === "full" ? messages : scenario === "running" ? RUNNING_MESSAGES : [];

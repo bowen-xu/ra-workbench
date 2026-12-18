@@ -24,7 +24,12 @@ import {
   routeModelKind,
 } from "./llmRouteSelection";
 
-import { LLM_CONFIGURATION_CHANGED_EVENT, announceLlmConfigurationChanged } from "./llmConfigurationEvents";
+import {
+  LLM_CONFIGURATION_CHANGED_EVENT,
+  LLM_MODEL_CATALOG_CHANGED_EVENT,
+  announceLlmConfigurationChanged,
+  type LlmModelCatalogChangedDetail,
+} from "./llmConfigurationEvents";
 
 export type LlmRouteGateway = Pick<AiAssistanceGateway, "getLlmConfiguration" | "fetchLlmProviderModels" | "saveLlmModelRoutes">;
 
@@ -50,6 +55,7 @@ export function LlmRoutePicker({
   const [configuration, setConfiguration] = useState<LlmConfiguration>();
   const [selection, setSelection] = useState<LlmModelSelection>();
   const [models, setModels] = useState<readonly LlmModelDescriptor[]>([]);
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const [onlyThisRun, setOnlyThisRun] = useState(false);
   const [saving, setSaving] = useState(false);
   const [autoSelectionAttempted, setAutoSelectionAttempted] = useState(false);
@@ -58,6 +64,7 @@ export function LlmRoutePicker({
     const next = await gateway.getLlmConfiguration();
     setConfiguration(next);
     setSelection(resolvedSelection(next, taskKind));
+    setCatalogRevision((revision) => revision + 1);
   }, [gateway, taskKind]);
 
   useEffect(() => {
@@ -68,17 +75,34 @@ export function LlmRoutePicker({
   }, [refresh]);
 
   useEffect(() => {
+    if (selection === undefined) return;
+    const targetProviderId = selection.providerId;
+    const onCatalogChanged = (event: Event): void => {
+      const detail = (event as CustomEvent<LlmModelCatalogChangedDetail>).detail;
+      if (detail?.providerId !== undefined && detail.providerId !== targetProviderId) return;
+      const cached = readCachedLlmModels(targetProviderId);
+      if (cached !== undefined) {
+        setModels(cached);
+      } else {
+        setCatalogRevision((revision) => revision + 1);
+      }
+    };
+    window.addEventListener(LLM_MODEL_CATALOG_CHANGED_EVENT, onCatalogChanged);
+    return () => window.removeEventListener(LLM_MODEL_CATALOG_CHANGED_EVENT, onCatalogChanged);
+  }, [selection?.providerId]);
+
+  useEffect(() => {
     if (selection === undefined) {
       setModels([]);
       return;
     }
     let active = true;
-    setModels([]);
     const cached = readCachedLlmModels(selection.providerId);
     if (cached !== undefined) {
       setModels(cached);
       return () => { active = false; };
     }
+    setModels([]);
     void gateway.fetchLlmProviderModels(selection.providerId)
       .then((result) => {
         if (!active || result.providerId !== selection.providerId) return;
@@ -87,7 +111,7 @@ export function LlmRoutePicker({
       })
       .catch(() => { if (active) setModels([]); });
     return () => { active = false; };
-  }, [gateway, selection?.providerId]);
+  }, [catalogRevision, gateway, selection?.providerId]);
 
   useEffect(() => {
     if (selection === undefined || models.length === 0) return;

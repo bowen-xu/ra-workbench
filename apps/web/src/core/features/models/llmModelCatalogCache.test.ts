@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LLM_MODEL_CATALOG_CHANGED_EVENT, type LlmModelCatalogChangedDetail } from "./llmConfigurationEvents";
 import {
   cacheLlmModels,
   readAllCachedLlmModels,
@@ -64,5 +65,39 @@ describe("LLM model catalog cache", () => {
     expect(readCachedLlmModels("openai")).toBeUndefined();
     cacheLlmModels("openai", models);
     expect(readAllCachedLlmModels().openai).toBeUndefined();
+  });
+
+  it("persists Gemini models and announces catalog updates on write and removal", () => {
+    const geminiProviderId = "gemini" as unknown as Parameters<typeof cacheLlmModels>[0];
+    const geminiModels = [{
+      id: "gemini-4-hydrogen",
+      displayName: "Gemini 4 Hydrogen",
+      description: "Gemini reasoning model",
+      isDefault: false,
+      defaultReasoningEffort: "medium" as const,
+      supportedReasoningEfforts: ["low", "medium", "high", "xhigh"] as const,
+      contextWindowTokens: 1_048_576,
+      contextWindowSource: "provider_catalog" as const,
+    }];
+    const observed: Array<string | undefined> = [];
+    const listener = (event: Event): void => {
+      observed.push((event as CustomEvent<LlmModelCatalogChangedDetail>).detail?.providerId);
+    };
+    window.addEventListener(LLM_MODEL_CATALOG_CHANGED_EVENT, listener);
+    try {
+      cacheLlmModels(geminiProviderId, geminiModels);
+      expect(readCachedLlmModels(geminiProviderId)).toEqual(geminiModels);
+      expect(observed).toEqual(["gemini"]);
+
+      removeCachedLlmModels(geminiProviderId);
+      expect(readCachedLlmModels(geminiProviderId)).toBeUndefined();
+      expect(observed).toEqual(["gemini", "gemini"]);
+
+      // Removing a provider that is not cached should not emit a redundant event.
+      removeCachedLlmModels(geminiProviderId);
+      expect(observed).toEqual(["gemini", "gemini"]);
+    } finally {
+      window.removeEventListener(LLM_MODEL_CATALOG_CHANGED_EVENT, listener);
+    }
   });
 });

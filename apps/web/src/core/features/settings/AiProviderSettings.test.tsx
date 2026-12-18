@@ -2,12 +2,13 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { LlmConfiguration, LlmModelRouteDraft } from "@research-assistant/core/ai";
+import type { LlmConfiguration, LlmModelDescriptor, LlmModelRouteDraft, LlmProviderId } from "@research-assistant/core/ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AiAssistanceGateway } from "../../services/aiAssistanceGateway";
+import type { AiAssistanceGateway, ExtendedLlmProviderConfigDraft } from "../../services/aiAssistanceGateway";
 import { cacheLlmModels, readCachedLlmModels } from "../models/llmModelCatalogCache";
-import { LLM_CONFIGURATION_CHANGED_EVENT } from "../models/llmConfigurationEvents";
+import { LLM_CONFIGURATION_CHANGED_EVENT, LLM_MODEL_CATALOG_CHANGED_EVENT } from "../models/llmConfigurationEvents";
+import { providerReady } from "../models/llmRouteSelection";
 import { AiProviderSettings } from "./AiProviderSettings";
 
 const notifications = vi.hoisted(() => ({
@@ -104,13 +105,27 @@ describe("floating AI API settings", () => {
       supportedReasoningEfforts: [],
     }]);
     let configured = false;
+    let enabled = false;
     const setCredential = vi.fn(async () => {
       configured = true;
       return { providerId: "deepseek" as const, configured: true, maskedValue: "••••1234" };
     });
-    const saveLlmProviderConfig = vi.fn(async () => configuration(configured));
+    const saveLlmProviderConfig = vi.fn(async (draft: ExtendedLlmProviderConfigDraft) => {
+      enabled = draft.enabled;
+      const next = configuration(configured);
+      return {
+        ...next,
+        providers: next.providers.map((provider) => ({ ...provider, enabled })),
+      };
+    });
     const gateway = {
-      getLlmConfiguration: vi.fn(async () => configuration(configured)),
+      getLlmConfiguration: vi.fn(async () => {
+        const next = configuration(configured);
+        return {
+          ...next,
+          providers: next.providers.map((provider) => ({ ...provider, enabled })),
+        };
+      }),
       setCredential,
       saveLlmProviderConfig,
     } as unknown as AiAssistanceGateway;
@@ -139,14 +154,14 @@ describe("floating AI API settings", () => {
     expect(setCredential).toHaveBeenCalledWith({ providerId: "deepseek", apiKey: "sk-secret-1234" });
     expect(saveLlmProviderConfig).toHaveBeenCalledWith({
       providerId: "deepseek",
-      enabled: false,
+      enabled: true,
       baseUrl: "",
       timeoutMs: 60_000,
     });
     expect(document.body.textContent).not.toContain("sk-secret-1234");
     expect(document.body.querySelector<HTMLInputElement>(".api-key-control input")?.value).toBe("••••1234");
     expect(document.body.querySelector('button[aria-label="显示 API key"]')).toBeNull();
-    expect(notifications.success).toHaveBeenCalledWith("API key 与 Provider 设置已保存。");
+    expect(notifications.success).toHaveBeenCalledWith("API key 已保存并已启用 DeepSeek。");
     expect(document.body.querySelector(".api-provider-message")).toBeNull();
     expect(readCachedLlmModels("deepseek")).toBeUndefined();
   });
@@ -454,5 +469,187 @@ describe("floating AI API settings", () => {
     const values = [...(textEffortSelect?.querySelectorAll("option") ?? [])].map((opt) => opt.value);
     expect(values).toEqual(["", "low", "medium", "high", "xhigh"]);
     expect(document.body.querySelector('select[aria-label="视觉模型 推理强度"]')).toBeNull();
+  });
+
+  it("auto-enables a previously saved disabled Gemini provider on model refresh and broadcasts both config and catalog updates", async () => {
+    const geminiId = "gemini" as LlmProviderId;
+    const geminiModels: readonly LlmModelDescriptor[] = [
+      {
+        id: "gemini-4-hydrogen",
+        displayName: "Gemini 4 Hydrogen",
+        description: "",
+        isDefault: false,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: ["low", "medium", "high", "xhigh"],
+      },
+      {
+        id: "gemini-2.5-pro",
+        displayName: "Gemini 2.5 Pro",
+        description: "",
+        isDefault: false,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: ["low", "medium", "high"],
+      },
+    ];
+    let geminiEnabled = false;
+    const makeConfig = (): LlmConfiguration => ({
+      providers: [{
+        providerId: geminiId,
+        displayName: "Gemini API",
+        authMode: "api-key",
+        protocol: "openai-compatible",
+        modelKinds: ["text", "embedding", "vision"],
+        defaultBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"],
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+        usesDefaultBaseUrl: true,
+        enabled: geminiEnabled,
+        timeoutMs: 120_000,
+        credentialConfigured: true,
+        credentialMask: "••••4321",
+      }],
+      defaultModels: [
+        { routeKind: "default", routeId: "text", label: "文本模型", modelKind: "text" },
+      ],
+      useCases: [],
+    });
+    const saveLlmProviderConfig = vi.fn(async (draft: ExtendedLlmProviderConfigDraft) => {
+      geminiEnabled = draft.enabled;
+      return makeConfig();
+    });
+    const fetchLlmProviderModels = vi.fn(async () => ({
+      providerId: geminiId,
+      models: geminiModels,
+    }));
+    const gateway = {
+      getLlmConfiguration: vi.fn(async () => makeConfig()),
+      saveLlmProviderConfig,
+      fetchLlmProviderModels,
+    } as unknown as AiAssistanceGateway;
+
+    const configChanged = vi.fn();
+    const catalogChanged = vi.fn();
+    window.addEventListener(LLM_CONFIGURATION_CHANGED_EVENT, configChanged);
+    window.addEventListener(LLM_MODEL_CATALOG_CHANGED_EVENT, catalogChanged);
+    try {
+      await act(async () => root.render(<AiProviderSettings desktopAvailable gateway={gateway} onClose={() => undefined} />));
+      await act(async () => undefined);
+
+      expect(providerReady((await gateway.getLlmConfiguration()).providers[0]!)).toBe(false);
+
+      await act(async () => button("刷新模型列表").click());
+
+      expect(fetchLlmProviderModels).toHaveBeenCalledWith("gemini", true);
+      expect(saveLlmProviderConfig).toHaveBeenCalledWith({
+        providerId: "gemini",
+        enabled: true,
+        baseUrl: "",
+        timeoutMs: 120_000,
+      });
+      expect(configChanged).toHaveBeenCalledOnce();
+      expect(catalogChanged).toHaveBeenCalledOnce();
+      expect(readCachedLlmModels(geminiId)).toEqual(geminiModels);
+      expect(notifications.success).toHaveBeenCalledWith("已刷新 2 个模型，并已启用 Gemini API。");
+
+      // Simulate restart: persisted config + cached models both report Gemini as ready & populated.
+      const afterRestartConfig = await gateway.getLlmConfiguration();
+      expect(providerReady(afterRestartConfig.providers[0]!)).toBe(true);
+      expect(readCachedLlmModels(geminiId)?.map((model) => model.id)).toEqual([
+        "gemini-4-hydrogen",
+        "gemini-2.5-pro",
+      ]);
+    } finally {
+      window.removeEventListener(LLM_CONFIGURATION_CHANGED_EVENT, configChanged);
+      window.removeEventListener(LLM_MODEL_CATALOG_CHANGED_EVENT, catalogChanged);
+    }
+  });
+
+  it("broadcasts configuration change when refreshing an already-enabled API-key provider and preserves explicit disable on edit", async () => {
+    const geminiId = "gemini" as LlmProviderId;
+    const geminiModels: readonly LlmModelDescriptor[] = [
+      {
+        id: "gemini-2.5-flash",
+        displayName: "Gemini 2.5 Flash",
+        description: "",
+        isDefault: false,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: ["none", "low", "medium", "high"],
+      },
+    ];
+    let geminiEnabled = true;
+    const makeConfig = (): LlmConfiguration => ({
+      providers: [{
+        providerId: geminiId,
+        displayName: "Gemini API",
+        authMode: "api-key",
+        protocol: "openai-compatible",
+        modelKinds: ["text", "embedding", "vision"],
+        defaultBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"],
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+        usesDefaultBaseUrl: true,
+        enabled: geminiEnabled,
+        timeoutMs: 120_000,
+        credentialConfigured: true,
+        credentialMask: "••••4321",
+      }],
+      defaultModels: [
+        { routeKind: "default", routeId: "text", label: "文本模型", modelKind: "text" },
+      ],
+      useCases: [],
+    });
+    const saveLlmProviderConfig = vi.fn(async (draft: ExtendedLlmProviderConfigDraft) => {
+      geminiEnabled = draft.enabled;
+      return makeConfig();
+    });
+    const gateway = {
+      getLlmConfiguration: vi.fn(async () => makeConfig()),
+      saveLlmProviderConfig,
+      fetchLlmProviderModels: vi.fn(async () => ({ providerId: geminiId, models: geminiModels })),
+    } as unknown as AiAssistanceGateway;
+
+    const configChanged = vi.fn();
+    window.addEventListener(LLM_CONFIGURATION_CHANGED_EVENT, configChanged);
+    try {
+      await act(async () => root.render(<AiProviderSettings desktopAvailable gateway={gateway} onClose={() => undefined} />));
+      await act(async () => undefined);
+
+      await act(async () => button("刷新模型列表").click());
+      expect(saveLlmProviderConfig).not.toHaveBeenCalled();
+      expect(configChanged).toHaveBeenCalledOnce();
+      expect(notifications.success).toHaveBeenCalledWith("已刷新 1 个模型。");
+
+      // Explicitly disable via switch, then click "保存 Provider" — must remain disabled.
+      const toggle = document.body.querySelector<HTMLInputElement>('input[role="switch"]')!;
+      await act(async () => toggle.click());
+      expect(geminiEnabled).toBe(false);
+
+      await act(async () => button("保存 Provider").click());
+      expect(saveLlmProviderConfig).toHaveBeenLastCalledWith({
+        providerId: "gemini",
+        enabled: false,
+        baseUrl: "",
+        timeoutMs: 120_000,
+      });
+    } finally {
+      window.removeEventListener(LLM_CONFIGURATION_CHANGED_EVENT, configChanged);
+    }
+  });
+
+  it("rolls back the enable toggle if persisting the switch state fails", async () => {
+    const gateway = {
+      getLlmConfiguration: vi.fn(async () => configuration(true)),
+      saveLlmProviderConfig: vi.fn(async () => {
+        throw new Error("SQLite busy");
+      }),
+    } as unknown as AiAssistanceGateway;
+
+    await act(async () => root.render(<AiProviderSettings desktopAvailable gateway={gateway} onClose={() => undefined} />));
+    await act(async () => undefined);
+
+    const toggle = document.body.querySelector<HTMLInputElement>('input[role="switch"]')!;
+    expect(toggle.checked).toBe(false);
+
+    await act(async () => toggle.click());
+    expect(toggle.checked).toBe(false);
+    expect(notifications.error).toHaveBeenCalledWith("SQLite busy");
   });
 });

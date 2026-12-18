@@ -12,6 +12,7 @@ import {
 } from "./agentModelMemory";
 import { useAgentRequestGuard } from "./useAgentMountedGuard";
 import { cacheLlmModels, readCachedLlmModels } from "../models/llmModelCatalogCache";
+import { useLlmProviderModels } from "../models/useLlmProviderModels";
 import {
   preferredSelection,
   providerReady,
@@ -59,19 +60,23 @@ export function AgentModelControl({
   const memoryEnabled = persistSelection ?? (providedGateway === undefined || conversationId !== undefined);
   const [configuration, setConfiguration] = useState<LlmConfiguration | undefined>(undefined);
   const [internalSelection, setInternalSelection] = useState<LlmModelSelection | undefined>(undefined);
-  const [modelsByProvider, setModelsByProvider] = useState<Partial<Record<LlmProviderId, readonly LlmModelDescriptor[]>>>({});
-  const [loadingProviders, setLoadingProviders] = useState<Partial<Record<LlmProviderId, boolean>>>({});
   const [catalogRevision, setCatalogRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | undefined>(undefined);
   const userTouchedInConversationRef = useRef<string | null>(null);
   const lastConversationScopeRef = useRef<string | null>(null);
+  const providedSelectionRef = useRef(providedSelection);
+  providedSelectionRef.current = providedSelection;
+  const onSelectionRef = useRef(onSelection);
+  onSelectionRef.current = onSelection;
   const beginConfigurationRequest = useAgentRequestGuard();
-  const beginModelsRequest = useAgentRequestGuard();
 
-  function resolveRememberedOrDefault(next: LlmConfiguration): LlmModelSelection | undefined {
-    if (selectionReadyForKind(next, providedSelection, modelKind)) {
-      return sanitizeSelectionForProvider(providedSelection);
+  function resolveRememberedOrDefault(
+    next: LlmConfiguration,
+    currentProvidedSelection: LlmModelSelection | undefined = providedSelectionRef.current,
+  ): LlmModelSelection | undefined {
+    if (selectionReadyForKind(next, currentProvidedSelection, modelKind)) {
+      return sanitizeSelectionForProvider(currentProvidedSelection);
     }
     if (memoryEnabled) {
       if (!conversationPending && conversationId) {
@@ -108,8 +113,9 @@ export function AgentModelControl({
           return;
         setConfiguration(next);
         setCatalogRevision((revision) => revision + 1);
-        const providedSelectionReady = selectionReadyForKind(next, providedSelection, modelKind);
-        let nextSelection = resolveRememberedOrDefault(next);
+        const currentProvided = providedSelectionRef.current;
+        const providedSelectionReady = selectionReadyForKind(next, currentProvided, modelKind);
+        let nextSelection = resolveRememberedOrDefault(next, currentProvided);
         if (nextSelection === undefined) {
           const provider = next.providers.find((item) => item.modelKinds.includes(modelKind) && providerReady(item));
           if (provider !== undefined) {
@@ -126,8 +132,8 @@ export function AgentModelControl({
         if (!active())
           return;
         setInternalSelection(nextSelection);
-        if (providedSelection === undefined || !providedSelectionReady) {
-          onSelection(nextSelection);
+        if (currentProvided === undefined || !providedSelectionReady) {
+          onSelectionRef.current(nextSelection);
         }
       })
         .catch((reason: unknown) => {
@@ -147,8 +153,6 @@ export function AgentModelControl({
     gateway,
     memoryEnabled,
     modelKind,
-    onSelection,
-    providedSelection,
     route,
   ]);
 
@@ -218,52 +222,20 @@ export function AgentModelControl({
     () => (configuration?.providers ?? []).filter((item) => item.modelKinds.includes(modelKind) && providerReady(item)),
     [configuration, modelKind],
   );
-  const readyProviderIdsKey = readyProviders.map((item) => item.providerId).join(",");
-  useEffect(() => {
-    const active = beginModelsRequest();
-    const targetIds = new Set<LlmProviderId>(readyProviders.map((item) => item.providerId));
-    if (selection !== undefined) {
-      targetIds.add(selection.providerId);
+  const targetProviderIds = useMemo<readonly LlmProviderId[]>(() => {
+    const ids = readyProviders.map((item) => item.providerId);
+    if (selection !== undefined && !ids.includes(selection.providerId)) {
+      ids.push(selection.providerId);
     }
-    if (targetIds.size === 0) {
-      setModelsByProvider({});
-      setLoadingProviders({});
-      return;
-    }
-    const initialCached: Partial<Record<LlmProviderId, readonly LlmModelDescriptor[]>> = {};
-    const pendingFlags: Partial<Record<LlmProviderId, boolean>> = {};
-    for (const providerId of targetIds) {
-      const cached = readCachedLlmModels(providerId);
-      if (cached !== undefined) {
-        initialCached[providerId] = cached;
-      } else {
-        pendingFlags[providerId] = true;
-      }
-    }
-    if (Object.keys(initialCached).length > 0) {
-      setModelsByProvider((current) => ({ ...current, ...initialCached }));
-    }
-    setLoadingProviders(pendingFlags);
-    for (const providerId of targetIds) {
-      const hasCached = initialCached[providerId] !== undefined;
-      void gateway.fetchLlmProviderModels(providerId)
-        .then((result) => {
-        if (!active() || result.providerId !== providerId)
-          return;
-        cacheLlmModels(result.providerId, result.models);
-        setModelsByProvider((current) => ({ ...current, [providerId]: result.models }));
-        setLoadingProviders((current) => ({ ...current, [providerId]: false }));
-      })
-        .catch((reason: unknown) => {
-        if (!active())
-          return;
-        setLoadingProviders((current) => ({ ...current, [providerId]: false }));
-        if (providerId === selection?.providerId && !hasCached) {
-          setError(aiAssistanceErrorMessage(reason));
-        }
-      });
-    }
-  }, [beginModelsRequest, catalogRevision, gateway, readyProviderIdsKey, selection?.providerId]);
+    return ids;
+  }, [readyProviders, selection?.providerId]);
+  const { modelsByProvider, loadingProviders } = useLlmProviderModels({
+    gateway,
+    providerIds: targetProviderIds,
+    revision: catalogRevision,
+    primaryProviderId: selection?.providerId,
+    onPrimaryError: (_providerId, message) => setError(message),
+  });
   const models = useMemo(
     () => (selection === undefined ? [] : (modelsByProvider[selection.providerId] ?? [])),
     [modelsByProvider, selection],

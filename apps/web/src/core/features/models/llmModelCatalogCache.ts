@@ -1,6 +1,7 @@
 import { getAppStorage } from "../../runtime/appStorage";
 import type { LlmModelDescriptor, LlmProviderId } from "@research-assistant/core/ai";
 import { decodeLlmProviderModels } from "../../services/aiDecoders";
+import { announceLlmModelCatalogChanged } from "./llmConfigurationEvents";
 
 const CACHE_KEY = "research-assistant:llm-model-catalog:v4";
 const SCHEMA_VERSION = 3;
@@ -91,8 +92,10 @@ export function cacheLlmModels(providerId: LlmProviderId, models: readonly LlmMo
   const current = readCatalog();
   const compatibleModels = models.filter((model) => modelBelongsToProvider(providerId, model));
   if (compatibleModels.length === 0) {
+    if (!(providerId in current.providers)) return;
     const { [providerId]: _removed, ...providers } = current.providers;
     writeCatalog({ schemaVersion: SCHEMA_VERSION, providers });
+    announceLlmModelCatalogChanged(providerId);
     return;
   }
   writeCatalog({
@@ -102,10 +105,13 @@ export function cacheLlmModels(providerId: LlmProviderId, models: readonly LlmMo
       [providerId]: { models: compatibleModels, refreshedAt: new Date().toISOString() },
     },
   });
+  announceLlmModelCatalogChanged(providerId);
 }
 
 export function removeCachedLlmModels(providerId: LlmProviderId): void {
   const current = readCatalog();
+  if (!(providerId in current.providers)) return;
   const { [providerId]: _removed, ...providers } = current.providers;
   writeCatalog({ schemaVersion: SCHEMA_VERSION, providers });
+  announceLlmModelCatalogChanged(providerId);
 }

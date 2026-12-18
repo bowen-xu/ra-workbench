@@ -304,7 +304,9 @@ function ProviderEditor({
   async function save(event: React.FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const nextKey = apiKey.trim();
-    if (draft.enabled && !provider.credentialConfigured && nextKey === "") {
+    const autoEnabledOnFirstKey = !provider.credentialConfigured && nextKey !== "";
+    const nextEnabled = autoEnabledOnFirstKey ? true : draft.enabled;
+    if (nextEnabled && !provider.credentialConfigured && nextKey === "") {
       notify.error("启用该 Provider 前需要填写 API key。");
       return;
     }
@@ -317,7 +319,7 @@ function ProviderEditor({
       }
       const configuration = await gateway.saveLlmProviderConfig({
         providerId: draft.providerId,
-        enabled: draft.enabled,
+        enabled: nextEnabled,
         baseUrl: draft.baseUrl.trim() === provider.defaultBaseUrls[0] ? "" : draft.baseUrl,
         timeoutMs: draft.timeoutMs,
         ...(draft.authMode !== undefined ? { authMode: draft.authMode } : {}),
@@ -325,7 +327,13 @@ function ProviderEditor({
       });
       if (credentialUpdated || draft.baseUrl !== provider.baseUrl) onModels(provider.providerId, undefined);
       onChanged(configuration);
-      notify.success(credentialUpdated ? "API key 与 Provider 设置已保存。" : "Provider 设置已保存。");
+      notify.success(
+        autoEnabledOnFirstKey
+          ? `API key 已保存并已启用 ${provider.displayName}。`
+          : credentialUpdated
+            ? "API key 与 Provider 设置已保存。"
+            : "Provider 设置已保存。",
+      );
     } catch (reason: unknown) {
       const message = aiAssistanceErrorMessage(reason);
       if (credentialUpdated) {
@@ -342,11 +350,37 @@ function ProviderEditor({
   async function loadModels(): Promise<void> {
     setAction("loading-models");
     try {
-      const result = await gateway.fetchLlmProviderModels(provider.providerId);
+      const result = await gateway.fetchLlmProviderModels(provider.providerId, true);
       onModels(result.providerId, result.models);
       if (result.models.length === 0) {
+        announceLlmConfigurationChanged();
         notify.warning("Provider 返回了空模型列表。");
+      } else if (
+        !provider.enabled
+        && desktopAvailable
+        && provider.credentialConfigured
+        && typeof gateway.saveLlmProviderConfig === "function"
+      ) {
+        try {
+          const configuration = await gateway.saveLlmProviderConfig({
+            providerId: provider.providerId,
+            enabled: true,
+            baseUrl: provider.usesDefaultBaseUrl ? "" : provider.baseUrl,
+            timeoutMs: provider.timeoutMs,
+            ...(provider.providerId === "openai"
+              ? { authMode: provider.authMode, protocol: provider.protocol as ExtendedLlmProtocol }
+              : {}),
+          });
+          onChanged(configuration);
+          notify.success(`已刷新 ${result.models.length} 个模型，并已启用 ${provider.displayName}。`);
+        } catch (enableReason: unknown) {
+          announceLlmConfigurationChanged();
+          notify.warning(
+            `已刷新 ${result.models.length} 个模型，但自动启用 ${provider.displayName} 失败：${aiAssistanceErrorMessage(enableReason)}`,
+          );
+        }
       } else {
+        announceLlmConfigurationChanged();
         notify.success(`已刷新 ${result.models.length} 个模型。`);
       }
     } catch (reason: unknown) {
@@ -433,7 +467,10 @@ function ProviderEditor({
                     onChanged(configuration);
                     notify.success(nextEnabled ? `已启用 ${provider.displayName}。` : `已停用 ${provider.displayName}。`);
                   })
-                  .catch((reason: unknown) => notify.error(aiAssistanceErrorMessage(reason)))
+                  .catch((reason: unknown) => {
+                    setDraft((current) => ({ ...current, enabled: provider.enabled }));
+                    notify.error(aiAssistanceErrorMessage(reason));
+                  })
                   .finally(() => setAction("idle"));
               }
             }}

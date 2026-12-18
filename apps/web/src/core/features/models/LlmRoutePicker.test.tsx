@@ -541,4 +541,27 @@ describe("local LLM route picker", () => {
       selection: { providerId: "gemini", modelId: "gemini-4-carbon", reasoningEffort: "medium" },
     }]);
   });
+
+  it("updates the datalist immediately when the active provider catalog cache changes", async () => {
+    cacheLlmModels("qwen", [{
+      id: "model-a", displayName: "Model A", description: "", isDefault: true,
+      supportedReasoningEfforts: [],
+    }]);
+    const gateway = {
+      getLlmConfiguration: vi.fn(async () => configuration),
+      fetchLlmProviderModels: vi.fn(),
+    } as unknown as AiAssistanceGateway;
+
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="selection_explanation" />));
+    await act(async () => undefined);
+    expect([...container.querySelectorAll<HTMLOptionElement>("datalist option")].map((opt) => opt.value)).toEqual(["model-a"]);
+
+    await act(async () => {
+      cacheLlmModels("qwen", [
+        { id: "model-a", displayName: "Model A", description: "", isDefault: true, supportedReasoningEfforts: [] },
+        { id: "qwen3.5-max", displayName: "Qwen 3.5 Max", description: "", isDefault: false, supportedReasoningEfforts: [] },
+      ]);
+    });
+    expect([...container.querySelectorAll<HTMLOptionElement>("datalist option")].map((opt) => opt.value)).toEqual(["model-a", "qwen3.5-max"]);
+  });
 });
