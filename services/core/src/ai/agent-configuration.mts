@@ -1,4 +1,5 @@
 // Original core/ai/agent_configuration.rs, Workbench c54f796.
+import { createHash } from 'node:crypto';
 import type { Connection } from '../storage/connection.mts';
 import type { AppStore } from '../storage/app-store.mts';
 import type { SharedDatabase } from '../data-interface/database.mts';
@@ -19,7 +20,13 @@ import { ChatTransport } from '../agent/model/chat-transport.mts';
 import { ResponsesTransport, type ResponsesReceiptSink } from '../agent/model/responses-transport.mts';
 import type { ChatRequestPolicy, OutputTokenParameter } from '../agent/model.mts';
 import { JsonCredentialStore, type ProviderSecret } from './credential.mts';
-import { resolveModelSelection, getConfiguration, validateBaseUrl } from './llm-configuration.mts';
+import {
+  catalog as providerCatalog,
+  loadStoredProviders,
+  resolveModelSelection,
+  resolveProviderTransportSpec,
+  validateBaseUrl,
+} from './llm-configuration.mts';
 import { cachedExactContextWindow, type ResolvedContextWindow } from './model-metadata.mts';
 import type { CodexModelCatalog, TruncationPolicy } from './codex-model-catalog/index.mts';
 import * as catalog from './agent-configuration/catalog.mts';
@@ -124,7 +131,7 @@ export class AgentModelResolver {
     try {
       if (this.compactionHooks)
         return await this.compactionHooks.prepare(host, record);
-      if (process.platform === 'darwin' && this.nativeHooks) {
+      if (this.nativeHooks) {
         return await this.nativeHooks.prepare(host, record, workspace, budget);
       }
       return null;
@@ -198,12 +205,56 @@ export class AgentModelResolver {
   }
 }
 
+export type AgentTransportProtocol = 'openai-responses' | 'openai-chat';
+
+export function resolveAgentTransportProtocol(protocol: string): AgentTransportProtocol {
+  switch (protocol) {
+    case 'codex-cli':
+    case 'openai-responses':
+      return 'openai-responses';
+    case 'openai-compatible':
+    case 'openai-chat':
+      return 'openai-chat';
+    default:
+      throw new AgentModelPreparationError('UnsupportedProtocol');
+  }
+}
+
+function platformCredentialScopeId(providerId: string, baseUrl: string, apiKey: string): string {
+  const bytes = Buffer.from(
+    createHash('sha256')
+      .update(`platform-responses-scope:1:${providerId}:${rustTrim(baseUrl)}:${apiKey}`)
+      .digest()
+      .subarray(0, 16),
+  );
+  // Stamp RFC 4122 version 5 and variant 10xx so it is always a valid non-nil UUID.
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x50;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
 export class PreparedAgentModel {
   contextWindow: ResolvedContextWindow | null = null;
   catalogBudgetValue: readonly [number, bigint | null] | null = null;
   catalogTruncationPolicyValue: TruncationPolicy | null = null;
   catalogCapabilities: ModelCapabilities | null = null;
-  constructor(readonly model: ModelIdentity, readonly reasoningEffortValue: string | null, readonly serviceTierValue: string | null, readonly baseUrl: string, readonly timeoutMs: bigint, public authentication: PreparedAuthentication) { }
+  readonly transportProtocol: AgentTransportProtocol;
+  constructor(
+    readonly model: ModelIdentity,
+    readonly reasoningEffortValue: string | null,
+    readonly serviceTierValue: string | null,
+    readonly baseUrl: string,
+    readonly timeoutMs: bigint,
+    public authentication: PreparedAuthentication,
+    transportProtocol?: AgentTransportProtocol,
+  ) {
+    this.transportProtocol =
+      transportProtocol ??
+      (authentication.kind === 'ChatGpt' || authentication.kind === 'Preview'
+        ? 'openai-responses'
+        : 'openai-chat');
+  }
   identity() {
     return this.model;
   }
@@ -216,6 +267,9 @@ export class PreparedAgentModel {
   isChatgpt() {
     return this.authentication.kind === 'ChatGpt' || this.authentication.kind === 'Preview';
   }
+  usesResponsesProtocol() {
+    return this.transportProtocol === 'openai-responses' || this.isChatgpt();
+  }
   catalogBudget() {
     return this.catalogBudgetValue;
   }
@@ -225,6 +279,43 @@ export class PreparedAgentModel {
   contextWindowTokens(): bigint | null {
     return this.contextWindow && this.contextWindow.tokens >= 0n ? this.contextWindow.tokens : null;
   }
+  intoResponsesTransport(capabilities: ModelCapabilities, receipts: ResponsesReceiptSink): ResponsesTransport {
+    if (this.isChatgpt()) {
+      return this.intoChatgptTransport(capabilities, receipts);
+    }
+    if (this.authentication.kind !== 'ApiKey' || this.transportProtocol !== 'openai-responses') {
+      throw new AgentModelPreparationError('UnsupportedProtocol');
+    }
+    if (this.reasoningEffortValue !== null && !capabilities.reasoningEfforts.includes(this.reasoningEffortValue)) {
+      throw new AgentModelPreparationError('Transport', new ModelError('UnsupportedCapability'));
+    }
+    const rawSecret = this.authentication.secret.expose();
+    const authorization = 'Bearer ' + rawSecret;
+    try {
+      new Headers({ authorization });
+    } catch {
+      throw new AgentModelPreparationError('Credentials');
+    }
+    try {
+      return ResponsesTransport.platform(
+        {
+          credential_scope_id: platformCredentialScopeId(this.model.providerId, this.baseUrl, rawSecret),
+          provider_id: this.model.providerId,
+          timeout: this.timeoutMs,
+          service_tier: this.serviceTierValue,
+          capabilities,
+        },
+        this.baseUrl,
+        authorization,
+        receipts,
+      );
+    } catch (cause) {
+      if (cause instanceof ModelError) {
+        throw new AgentModelPreparationError('Transport', cause);
+      }
+      throw cause;
+    }
+  }
   intoChatgptTransport(capabilities: ModelCapabilities, receipts: ResponsesReceiptSink): ResponsesTransport {
     const declared = this.catalogCapabilities;
     if (!declared) {
@@ -233,6 +324,7 @@ export class PreparedAgentModel {
     capabilities = {
       ...capabilities,
       vision: capabilities.vision && declared.vision,
+      parallelTools: capabilities.parallelTools && declared.parallelTools,
       reasoningEfforts: capabilities.reasoningEfforts.filter(effort => declared.reasoningEfforts.includes(effort)),
     };
     if (this.reasoningEffortValue !== null && !capabilities.reasoningEfforts.includes(this.reasoningEffortValue)) {
@@ -259,7 +351,7 @@ export class PreparedAgentModel {
     if (this.reasoningEffortValue !== null && !capabilities.reasoningEfforts.includes(this.reasoningEffortValue)) {
       throw new AgentModelPreparationError('Transport', new ModelError('UnsupportedCapability'));
     }
-    if (this.authentication.kind !== 'ApiKey') {
+    if (this.authentication.kind !== 'ApiKey' || this.transportProtocol !== 'openai-chat') {
       throw new AgentModelPreparationError('UnsupportedProtocol');
     }
     const authorization = 'Bearer ' + this.authentication.secret.expose();
@@ -308,96 +400,81 @@ function validateSelectionOverrides(
   }
 }
 
-async function prepareOpenAiChatGptModel(
+async function prepareConfiguredModel(
   connection: Connection,
+  credentials: JsonCredentialStore,
   chatgpt: ChatGptCredentialSource | null,
   selected: { readonly providerId: string; readonly modelId: string },
   reasoningEffort: string | null,
   serviceTier: string | null,
 ): Promise<PreparedAgentModel> {
-  if (!chatgpt) {
-    throw new AgentModelPreparationError('ChatGptTransportUnavailable');
-  }
-
-  let row: SqlRow | undefined;
+  let entry;
+  let storedMap;
   try {
-    row = (await connection.get(
-      "select enabled,timeout_ms,base_url from llm_provider_configs where provider_id='openai'",
-    )) as SqlRow | undefined;
+    entry = providerCatalog().providers.find(value => value.id === selected.providerId);
+    storedMap = await loadStoredProviders(connection);
   } catch {
     throw new AgentModelPreparationError('Settings');
   }
-
-  if (!row || integer(row, 'enabled') === 0n) {
+  if (!entry || !entry.modelKinds.includes('text')) {
+    throw new AgentModelPreparationError('Settings');
+  }
+  const stored = storedMap.get(entry.id);
+  if (!stored || !stored.enabled) {
     throw new AgentModelPreparationError('Disabled');
   }
-  const timeout = integer(row, 'timeout_ms');
-  if (timeout < MIN_TIMEOUT_MS || timeout > MAX_TIMEOUT_MS || rustTrim(text(row, 'base_url')) !== '') {
+  if (stored.timeoutMs < MIN_TIMEOUT_MS || stored.timeoutMs > MAX_TIMEOUT_MS) {
     throw new AgentModelPreparationError('Settings');
   }
 
-  return new PreparedAgentModel(
-    { providerId: selected.providerId, modelId: selected.modelId, revision: null },
-    reasoningEffort,
-    serviceTier,
-    '',
-    timeout,
-    { kind: 'ChatGpt', source: chatgpt },
-  );
-}
-
-async function prepareOpenAiCompatibleModel(
-  connection: Connection,
-  credentials: JsonCredentialStore,
-  selected: { readonly providerId: string; readonly modelId: string },
-  reasoningEffort: string | null,
-  serviceTier: string | null,
-): Promise<PreparedAgentModel> {
-  let configuration;
+  let spec;
   try {
-    configuration = await getConfiguration(connection, credentials);
+    spec = resolveProviderTransportSpec(entry, stored.authMode, stored.protocol);
   } catch {
-    throw new AgentModelPreparationError('Settings');
-  }
-
-  const provider = configuration.providers.find(value => value.providerId === selected.providerId);
-  if (!provider) {
-    throw new AgentModelPreparationError('Settings');
-  }
-  if (!provider.enabled) {
-    throw new AgentModelPreparationError('Disabled');
-  }
-  if (
-    provider.protocol !== 'openai-compatible' ||
-    provider.authMode !== 'api-key' ||
-    !provider.modelKinds.includes('text')
-  ) {
     throw new AgentModelPreparationError('UnsupportedProtocol');
   }
+  const transportProtocol = resolveAgentTransportProtocol(spec.protocol);
 
-  try {
-    validateBaseUrl(provider.providerId, provider.baseUrl);
-  } catch {
-    throw new AgentModelPreparationError('Settings');
+  if (spec.authMode === 'chatgpt-login') {
+    if (!chatgpt) {
+      throw new AgentModelPreparationError('ChatGptTransportUnavailable');
+    }
+    if (rustTrim(stored.baseUrl) !== '') {
+      throw new AgentModelPreparationError('Settings');
+    }
+    return new PreparedAgentModel(
+      { providerId: selected.providerId, modelId: selected.modelId, revision: null },
+      reasoningEffort,
+      serviceTier,
+      '',
+      stored.timeoutMs,
+      { kind: 'ChatGpt', source: chatgpt },
+      transportProtocol,
+    );
   }
-  if (provider.timeoutMs < MIN_TIMEOUT_MS || provider.timeoutMs > MAX_TIMEOUT_MS) {
+
+  const effectiveBaseUrl = rustTrim(stored.baseUrl) === '' ? (spec.defaultBaseUrls[0] ?? '') : rustTrim(stored.baseUrl);
+  try {
+    validateBaseUrl(entry.id, effectiveBaseUrl);
+  } catch {
     throw new AgentModelPreparationError('Settings');
   }
 
   let secret;
   try {
-    secret = await credentials.resolve(provider.providerId);
+    secret = await credentials.resolve(entry.id);
   } catch {
     throw new AgentModelPreparationError('Credentials');
   }
 
   return new PreparedAgentModel(
-    { providerId: provider.providerId, modelId: selected.modelId, revision: null },
+    { providerId: entry.id, modelId: selected.modelId, revision: null },
     reasoningEffort,
     serviceTier,
-    provider.baseUrl,
-    provider.timeoutMs,
+    effectiveBaseUrl,
+    stored.timeoutMs,
     { kind: 'ApiKey', secret },
+    transportProtocol,
   );
 }
 
@@ -431,8 +508,5 @@ async function prepare(
   const reasoningEffort = overrideEffort ?? selected.reasoningEffort;
   validateSelectionOverrides(selected.providerId, reasoningEffort, serviceTier);
 
-  if (selected.providerId === 'openai') {
-    return prepareOpenAiChatGptModel(connection, chatgpt, selected, reasoningEffort, serviceTier);
-  }
-  return prepareOpenAiCompatibleModel(connection, credentials, selected, reasoningEffort, serviceTier);
+  return prepareConfiguredModel(connection, credentials, chatgpt, selected, reasoningEffort, serviceTier);
 }

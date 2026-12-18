@@ -1,5 +1,6 @@
 // Node ownership adapter for the original reqwest send/body Future lifetimes.
 import type { RaceOperation } from './cancellation.mts';
+import { outboundFetch } from './system-proxy.mts';
 
 export class HttpExchange implements AsyncDisposable {
   private readonly controller = new AbortController();
@@ -33,7 +34,7 @@ export class HttpExchange implements AsyncDisposable {
   send(request: Request, wire?: (request: Request) => Promise<Response>): RaceOperation<Response> {
     return this.stage(async (signal) => {
       const owned = new Request(request, { signal });
-      this.response = await (wire === undefined ? fetch(owned) : wire(owned));
+      this.response = await (wire === undefined ? outboundFetch(owned) : wire(owned));
       return this.response;
     });
   }

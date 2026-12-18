@@ -1,5 +1,6 @@
 import { decodeAgentForkRequest, type AgentForkRequest, type AgentConversationBinding } from "@research-assistant/core/agent";
 import { appStorageEventKey } from "../../runtime/appStorage";
+import { agentEventBus } from "./bus/agentEventBus";
 
 export type ForkScope = Omit<AgentForkRequest, "childId">;
 
@@ -16,12 +17,8 @@ export function forkScope(scope: ForkScope): string {
 const prefix = "research-assistant:conversation-fork:v1:";
 const bindingPrefix = (binding: AgentConversationBinding) => `${prefix}${binding.kind}:${encodeURIComponent(binding.resourceId)}:`;
 const key = (scope: ForkScope) => prefix + forkScope(scope);
-const changed = "research-assistant:conversation-fork-recovery-changed";
-
 export function announceConversationForkRecovery(storage: Storage): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(changed, { detail: storage }));
-  }
+  agentEventBus.emitForkRecoveryChanged(storage);
 }
 
 export function sameForkIntent(a: AgentForkRequest, b: AgentForkRequest): boolean {
@@ -123,19 +120,15 @@ export function discoverConversationForks(storage: Storage, binding: AgentConver
  * run IPC, flush pending records, or authorize an original mutation. */
 export function subscribeConversationForks(storage: Storage, binding: AgentConversationBinding, refresh: () => void): () => void {
   const start = appStorageEventKey(bindingPrefix(binding));
-  const local = (event: Event) => {
-    if (event instanceof CustomEvent && event.detail === storage)
-      refresh();
-  };
+  const unsubscribeBus = agentEventBus.onForkRecoveryChanged(storage, refresh);
   const remote = (event: StorageEvent) => {
     if (event.key === null || event.key.startsWith(start))
       refresh();
   };
-  window.addEventListener(changed, local);
   window.addEventListener("storage", remote);
   window.addEventListener("focus", refresh);
   return () => {
-    window.removeEventListener(changed, local);
+    unsubscribeBus();
     window.removeEventListener("storage", remote);
     window.removeEventListener("focus", refresh);
   };

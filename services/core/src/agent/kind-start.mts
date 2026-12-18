@@ -3,6 +3,7 @@
  * confirm the same frozen submission before every request. The request names the
  * conversation, the saved submission and the scope claimed for it; the package that
  * provides the kind confirms the scope, Core confirms its own record. */
+import { randomUUID } from 'node:crypto';
 import { defineSerde } from '@research-assistant/workbench-backend-sdk/serde';
 import { decodeJsonValue, type JsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
 import { ownedValueEqual, rustTrim } from '@research-assistant/agent-core/primitives';
@@ -25,6 +26,7 @@ import * as submission from './kind-submission.mts';
 import * as skillApplication from './skills/application.mts';
 import { mcpRuntimeForConversation } from './child-runtime.mts';
 import { startPrepared, type SessionKind, type SessionStartFailure } from './session-start.mts';
+import type { GoalContinuationStarter } from './goal-continuation.mts';
 import { bindingKind } from './session-kinds.mts';
 import { ScopeShape, type Scope } from './kind-submission/scope.mts';
 
@@ -83,7 +85,7 @@ export const start = (store: AppStore, models: AgentModelResolver, sessions: Age
 export const startWithEpoch = (store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, expectedEpoch: string | null): Promise<SubmissionAdmission> => startWithCallLimits(store, models, sessions, request, null, expectedEpoch);
 export const startBounded = (store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, modelCalls: bigint, toolCalls: bigint): Promise<SubmissionAdmission> => startWithCallLimits(store, models, sessions, request, [modelCalls, toolCalls], null);
 
-async function startWithCallLimits(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, callLimits: readonly [bigint, bigint] | null, expectedEpoch: string | null): Promise<SubmissionAdmission> {
+async function startWithCallLimits(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, callLimits: readonly [bigint, bigint] | null, expectedEpoch: string | null, isGoalContinuationTurn = false): Promise<SubmissionAdmission> {
   // The package that provides the conversation's kind prepares and confirms the submission.
   try {
     await submission.requirePreparation(store, request);
@@ -158,10 +160,58 @@ async function startWithCallLimits(store: AppStore, models: AgentModelResolver, 
   } catch {
     throw new Error('ModelUnavailable');
   }
-  return startTransport(store, models, sessions, request, receipt, record, profile, transport);
+  const startContinuationTurn: GoalContinuationStarter = async ({ previousRecord, prompt }) => {
+    const nextRequestId = randomUUID();
+    const nextRecord = await submission.prepare(store, models, {
+      conversationId: request.conversationId,
+      requestId: nextRequestId,
+      binding: structuredClone(request.binding),
+      scope: structuredClone(request.scope),
+      text: prompt,
+      userInput: [],
+      model: {
+        provider_id: previousRecord.input.model.providerId,
+        model_id: previousRecord.input.model.modelId,
+        reasoning_effort: previousRecord.input.reasoningEffort,
+        service_tier: previousRecord.input.serviceTier,
+      },
+      sessionConfig: null,
+      turnConfig: null,
+    });
+    await startWithCallLimits(
+      store,
+      models,
+      sessions,
+      {
+        ...request,
+        requestId: nextRecord.request_id,
+        contextSnapshotId: nextRecord.context_snapshot_id,
+      },
+      callLimits,
+      null,
+      true,
+    );
+  };
+  return startTransport(store, models, sessions, request, receipt, record, profile, transport, {
+    startContinuationTurn,
+    isGoalContinuationTurn,
+  });
 }
 /** The turn over the transport the application prepared. Tests supply their own transport here. */
-export async function startTransport(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: StartRequest, receipt: submission.Receipt, record: SubmissionRecord, profile: AgentExecutionProfile, transport: ModelTransport): Promise<SubmissionAdmission> {
+export async function startTransport(
+  store: AppStore,
+  models: AgentModelResolver,
+  sessions: AgentSessionService,
+  request: StartRequest,
+  receipt: submission.Receipt,
+  record: SubmissionRecord,
+  profile: AgentExecutionProfile,
+  transport: ModelTransport,
+  continuation?: {
+    readonly startContinuationTurn?: GoalContinuationStarter;
+    readonly isGoalContinuationTurn?: boolean;
+  },
+): Promise<SubmissionAdmission> {
   await using mcpRuntime = process.platform === 'win32' ? null : await mcpRuntimeForConversation(store, sessions, request.conversationId, transport.supportsNamespaceTools());
   const fallback: ToolExecutor = mcpRuntime ?? new RejectingToolExecutor();
   let skillTools;
@@ -182,6 +232,7 @@ export async function startTransport(store: AppStore, models: AgentModelResolver
     instructions,
     executionTools: true,
     hooks: true,
+    goalModeAllowedByDefault: true,
   };
   const failed = (_phase: SessionStartFailure) => new Error('RecoveryRequired');
   return startPrepared(store, models, sessions, kind, {
@@ -190,6 +241,10 @@ export async function startTransport(store: AppStore, models: AgentModelResolver
     transport: new BoundTransport(store, receipt, record, transport),
     mcp: mcpRuntime,
     tools: extensions,
+    ...(continuation?.startContinuationTurn !== undefined
+      ? { startContinuationTurn: continuation.startContinuationTurn }
+      : {}),
+    isGoalContinuationTurn: continuation?.isGoalContinuationTurn === true,
   }, execution => execution.startWithImagesAndSteering(sessions, SqliteSubmissionStore.forApp(store), new AppImageMaterializer(store), request.conversationId, request.requestId, new SqliteSteeringStore(store.sharedAgentConnection())), failed);
 }
 // Original host contributes no private built-in source definitions; AgentExecution owns those.

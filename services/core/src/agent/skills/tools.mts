@@ -116,6 +116,9 @@ export class SkillTools extends ToolExecutor {
     ];
   }
   private async selected(call: ToolCall) {
+    if (this.definitions().length === 0) {
+      throw new RunError('ToolRejected');
+    }
     let identity: SkillIdentity;
     let resource: ResourceRequest | null = null;
     if (call.name === READ) {
@@ -125,21 +128,47 @@ export class SkillTools extends ToolExecutor {
       try {
         validateResourceRequest(resource);
       } catch {
-        throw new RunError('ToolRejected');
+        throw new RunError(
+          'ToolArguments',
+          'path must be a relative UTF-8 file path inside the skill package without leading "/", "..", or control characters.',
+        );
       }
       identity = resource.identity;
     } else {
-      throw new RunError('ToolRejected');
+      throw new RunError('ToolNotFound');
     }
     let registered: RegisteredSkill | undefined;
+    let sameSourceSkill: RegisteredSkill | undefined;
     for (const skill of this.skills) {
-      if (sameIdentity(skill.descriptor.identity, identity) && (skill.explicit || skill.descriptor.allow_implicit_invocation || await this.selectedInTurn?.(identity))) {
+      const available =
+        skill.explicit
+        || skill.descriptor.allow_implicit_invocation
+        || await this.selectedInTurn?.(skill.descriptor.identity) === true;
+      if (sameIdentity(skill.descriptor.identity, identity) && (available || await this.selectedInTurn?.(identity) === true)) {
         registered = skill;
         break;
       }
+      if (
+        available
+        && skill.descriptor.identity.environment_id === identity.environment_id
+        && skill.descriptor.identity.source_id === identity.source_id
+      ) {
+        sameSourceSkill = skill;
+      }
     }
-    if (!registered)
-      throw new RunError('ToolRejected');
+    if (!registered) {
+      if (sameSourceSkill) {
+        const expected = sameSourceSkill.descriptor.identity;
+        throw new RunError(
+          'ToolArguments',
+          `Skill revision did not match the current turn catalog; pass exact identity {"environment_id":"${expected.environment_id}","source_id":"${expected.source_id}","revision":"${expected.revision}"}.`,
+        );
+      }
+      throw new RunError(
+        'ToolArguments',
+        'Requested skill identity is not in the current turn catalog; copy exact environment_id, source_id, and revision from the active turn skill catalog.',
+      );
+    }
     return [
       {
         ...registered,

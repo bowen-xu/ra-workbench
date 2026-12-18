@@ -339,13 +339,17 @@ export interface LlmProviderConfigDraft {
   readonly "enabled": boolean;
   readonly "baseUrl": string;
   readonly "timeoutMs": bigint;
+  readonly "authMode"?: (string | null);
+  readonly "protocol"?: (string | null);
 }
 
 export const LlmProviderConfigDraftSerde = defineSerde<LlmProviderConfigDraft>({kind:'struct',denyUnknown:true,fields:{
   "providerId": {shape: {kind: 'string'}},
   "enabled": {shape: {kind: 'bool'}},
   "baseUrl": {shape: {kind: 'string'}},
-  "timeoutMs": {shape: {kind: 'i64'}}
+  "timeoutMs": {shape: {kind: 'i64'}},
+  "authMode": {shape: {kind: 'option', item: {kind: 'string'}}, default: null, skipNone: true},
+  "protocol": {shape: {kind: 'option', item: {kind: 'string'}}, default: null, skipNone: true}
 }});
 
 export interface LlmProviderConfig {

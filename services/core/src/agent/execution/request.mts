@@ -210,7 +210,7 @@ export async function request(this: AgentExecution, service: AgentSessionService
       messages,
       tools: [...tools],
       maxOutputTokens: this.maxOutputTokens,
-      parallelToolCalls: false,
+      parallelToolCalls: !compactOnly && tools.length > 0 && this.transport.capabilities().parallelTools,
       reasoningEffort: record.input.reasoningEffort,
       ...(compactOnly ? {} : { webSearch: this.webSearchMode }),
     });
@@ -297,10 +297,15 @@ export async function request(this: AgentExecution, service: AgentSessionService
       }
     }
     const hookContext = await this.runCompactSessionStart(service, record, signal);
+    const goalContextXml = this.goalContextProvider !== null ? await this.goalContextProvider() : null;
+    const goalContextMessages: ModelMessage[] =
+      goalContextXml !== null && goalContextXml.trim() !== ''
+        ? [{ kind: 'user', content: [{ kind: 'text', text: goalContextXml }], sourceItemId: null }]
+        : [];
     const position = messages.length - 1;
     if (position < 0 || messages[position]?.kind !== 'user')
       invalid();
-    messages.splice(position, 0, ...hookContext);
+    messages.splice(position, 0, ...hookContext, ...goalContextMessages);
     this.checkContextWindow(messages, tools, checkpoint);
     if (signal.isCancelled())
       throw RunError.fromModel(new ModelError('Canceled'));

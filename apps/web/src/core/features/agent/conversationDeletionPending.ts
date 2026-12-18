@@ -1,5 +1,6 @@
 import { decodeAgentDeletionRequest, decodeAgentDeletionResponse, decodeAgentDeletionWriteOptions, agentDeletionErrors, type AgentDeletionError, type AgentDeletionRequest, type AgentDeletionResponse, type AgentConversationBinding } from "@research-assistant/core/agent";
 import { appStorageScopedKey } from "../../runtime/appStorage";
+import { agentEventBus } from "./bus/agentEventBus";
 
 export const deletionRetentions = ["branchHistory", "proposalApplications", "executionWorkspace"] as const;
 
@@ -14,16 +15,12 @@ export interface ConversationDeletionRecord {
 }
 const prefix = "research-assistant:conversation-deletion:v1:";
 const key = (id: string) => prefix + encodeURIComponent(id);
-const changed = "research-assistant:conversation-deletion-recovery-changed";
-
 function invalid(): never {
   throw new Error("DELETION_RECOVERY_INVALID");
 }
 
 export function announceConversationDeletionRecovery(storage: Storage): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(changed, { detail: storage }));
-  }
+  agentEventBus.emitDeletionRecoveryChanged(storage);
 }
 
 function decode(value: unknown): ConversationDeletionRecord {
@@ -139,19 +136,15 @@ export function discoverAllConversationDeletions(storage: Storage, reportIssue?:
 /** Local discovery invalidation only; never authorizes backend I/O. */
 export function subscribeConversationDeletions(storage: Storage, refresh: () => void): () => void {
   const start = appStorageScopedKey(storage, "research-assistant:conversation-deletion");
-  const local = (event: Event) => {
-    if (event instanceof CustomEvent && event.detail === storage)
-      refresh();
-  };
+  const unsubscribeBus = agentEventBus.onDeletionRecoveryChanged(storage, refresh);
   const remote = (event: StorageEvent) => {
     if (event.key === null || event.key.startsWith(start))
       refresh();
   };
-  window.addEventListener(changed, local);
   window.addEventListener("storage", remote);
   window.addEventListener("focus", refresh);
   return () => {
-    window.removeEventListener(changed, local);
+    unsubscribeBus();
     window.removeEventListener("storage", remote);
     window.removeEventListener("focus", refresh);
   };

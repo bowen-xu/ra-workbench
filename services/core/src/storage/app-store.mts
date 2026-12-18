@@ -15,6 +15,7 @@ import type {DatabaseGuard, SharedDatabase} from '../data-interface/database.mts
 import {DataError} from '../data-interface/error.mts';
 import {ScopedTextFiles} from '../scoped-text-files.mts';
 import {Approvals} from '../system-documents/approvals.mts';
+import {PluginToolApprovals} from '../agent/plugin-tool-approvals.mts';
 import {EMPTY_DEFINITIONS, registerDefinitionsForRoot, type Definition as SystemDocumentDefinition} from '../system-documents/registry.mts';
 import type {TextResourceProviders} from '../plugin-data/text-resources.mts';
 import type {DoclingPreparation} from '../docling/preparation.mts';
@@ -50,6 +51,7 @@ interface SharedStoreState {
   readonly proofs: PublicationProofCache;
   readonly textPatchBoot: string;
   readonly systemDocumentApprovals: Approvals;
+  readonly pluginToolApprovals: PluginToolApprovals;
   dataEnvironment: DataEnvironmentLease | undefined;
   docling?: DoclingPreparation;
   /** Fixed at startup with the selected packages. */
@@ -149,7 +151,7 @@ export class AppStore {
       registerDeleteListeners(prepared.connection, plugins, pluginSchemas);
       database = await Database.open(prepared.connection, logPath, prepared.log);
       return new AppStore(paths, ports, {connection: database, pluginSchemas, pluginDataSelection, contentIo: new AsyncRwLock(), retained: new Set(),
-        publicationIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment});
+        publicationIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), pluginToolApprovals: new PluginToolApprovals(), dataEnvironment});
     } catch (cause) {
       const errors: unknown[] = [cause];
       if (database !== undefined) {
@@ -177,7 +179,7 @@ export class AppStore {
       {...selected, workspaceContextSource: testWorkspaceContextSource(), workspaceResourceSource: testWorkspaceResourceSource(), executionWorkspaceSource: testExecutionWorkspaceSource(),
         textEditors: new EditorBarrier(), workspaceDeliveryTools: new DeliveryTools()},
       {connection, contentIo: new AsyncRwLock(), retained: new Set(), publicationIo: new AsyncMutex(undefined),
-        pluginSchemas: new Map(), pluginDataSelection: {complete: false, keys: new Map()}, proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), dataEnvironment: undefined});
+        pluginSchemas: new Map(), pluginDataSelection: {complete: false, keys: new Map()}, proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), pluginToolApprovals: new PluginToolApprovals(), dataEnvironment: undefined});
     // The test may supply objects outside the conventional path, as before.
     store.testContentDirectory = contentDirectory;
     const {withScope} = await import('../../tests/contracts/package-kind-fixture.mts');
@@ -243,6 +245,9 @@ export class AppStore {
     this.emitNotification('research-assistant:structured-resource-changed', {resourceId, ownerId: ownerId ?? null});
   }
   notifyAgentActivityChanged(): void {this.emitNotification('research-assistant:agent-activity-changed', null);}
+  notifyAgentPluginToolsApprovalChanged(conversationId: string): void {
+    this.emitNotification('research-assistant:agent-plugin-tool-approval-changed', {conversationId});
+  }
   notifyAgentSubtasksChanged(parent?: string): void {this.emitNotification('research-assistant:agent-subtasks-changed', parent ? {parentConversationId: parent} : {});}
   private emitNotification(name: string, payload: JsonValue): void {
     try {void Promise.resolve(this.ports.events?.emit(name, payload)).catch(() => undefined);}
@@ -265,6 +270,7 @@ export class AppStore {
   workspaceDeliveryTools() {return this.ports.workspaceDeliveryTools;}
   textPatchBoot(): string {return this.shared.textPatchBoot;}
   systemDocumentApprovals(): Approvals {return this.shared.systemDocumentApprovals;}
+  pluginToolApprovals(): PluginToolApprovals {return this.shared.pluginToolApprovals;}
   doclingPreparation(): DoclingPreparation | undefined {return this.shared.docling;}
   installDoclingPreparation(preparation: DoclingPreparation): boolean {
     if (this.shared.docling !== undefined) return false;

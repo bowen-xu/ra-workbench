@@ -22,6 +22,11 @@ const labels: Record<string, string> = {
   research_load_skill: "加载技能",
   research_read_skill_resource: "读取技能资源",
   research_fetch_webpage: "读取网页",
+  research_spawn_agent: "派发子智能体",
+  research_wait_agent: "等待子智能体",
+  research_send_input: "追问子智能体",
+  research_close_agent: "回收子智能体",
+  research_spawn_subtask: "派发子任务",
 };
 
 export function toolLabel(name?: string): string {
@@ -36,6 +41,55 @@ export interface ToolActivityRow {
   readonly status: "running" | "success" | "error" | "interrupted";
   readonly label: string;
   readonly detail: string;
+}
+
+function subagentDetail(callItem?: AgentActivityProps, resultItem?: AgentActivityProps): string | null {
+  const name = callItem?.name ?? resultItem?.name;
+  if (!name || !["research_spawn_agent", "research_wait_agent", "research_send_input", "research_close_agent"].includes(name)) {
+    return null;
+  }
+  const parseObj = (raw: string | undefined): Record<string, unknown> | null => {
+    if (!raw) return null;
+    try {
+      const val: unknown = JSON.parse(raw);
+      return val && typeof val === "object" && !Array.isArray(val) ? val as Record<string, unknown> : null;
+    } catch {
+      return null;
+    }
+  };
+  const callObj = parseObj(callItem?.content);
+  const resObj = parseObj(resultItem?.content);
+  if (name === "research_spawn_agent") {
+    const title = typeof callObj?.title === "string" ? callObj.title.trim() : typeof resObj?.title === "string" ? resObj.title.trim() : "";
+    const focusSummary = typeof resObj?.focusSummary === "string" ? resObj.focusSummary : (() => {
+      const focus = callObj?.focus && typeof callObj.focus === "object" ? callObj.focus as Record<string, unknown> : null;
+      if (!focus) return "";
+      const sp = typeof focus.startPage === "number" ? focus.startPage : null;
+      const ep = typeof focus.endPage === "number" ? focus.endPage : sp;
+      return sp !== null ? `p. ${sp}–${ep}` : "";
+    })();
+    return [title, focusSummary].filter(Boolean).join(" · ");
+  }
+  if (name === "research_wait_agent") {
+    if (resObj && Array.isArray(resObj.agents)) {
+      const total = resObj.agents.length;
+      const done = resObj.agents.filter(a => a && typeof a === "object" && (a as Record<string, unknown>).status === "completed").length;
+      const extra = resObj.timedOut === true ? "等待超时" : resObj.interruptedByUserInput === true ? "提前唤醒" : "";
+      return [`已完成 ${done}/${total} 项`, extra].filter(Boolean).join(" · ");
+    }
+    const ids = Array.isArray(callObj?.ids) ? callObj.ids.length : 0;
+    return ids > 0 ? `${ids} 个子智能体` : "";
+  }
+  if (name === "research_send_input") {
+    const title = typeof resObj?.title === "string" ? resObj.title : "";
+    const msg = typeof callObj?.message === "string" ? callObj.message.trim().slice(0, 36) : "";
+    return [title, msg].filter(Boolean).join(" · ");
+  }
+  if (name === "research_close_agent") {
+    const closed = Array.isArray(resObj?.closedIds) ? resObj.closedIds.length : Array.isArray(callObj?.ids) ? callObj.ids.length : typeof callObj?.agentId === "string" ? 1 : 0;
+    return closed > 0 ? `${closed} 个槽位` : "";
+  }
+  return null;
 }
 
 function detail(item: AgentActivityProps): string {
@@ -82,12 +136,17 @@ export function toolActivityRows(items: readonly AgentActivityProps[]): ToolActi
       ...row,
       status,
       label: toolLabel(item.name),
-      detail: detail(item),
+      detail: subagentDetail(row.call, row.result) ?? detail(item),
     };
   });
 }
 // Summary wording is independent of per-operation titles and icon priority.
 const summaryLabels: Record<string, string> = {
+  spawn_agent: "协同子智能体",
+  wait_agent: "协同子智能体",
+  send_input: "协同子智能体",
+  close_agent: "协同子智能体",
+  spawn_subtask: "协同子智能体",
   load_skill: "加载工具",
   read_skill_resource: "加载工具",
   apply_patch: "编辑文件",
@@ -107,7 +166,7 @@ const summaryLabels: Record<string, string> = {
   exec_command: "运行命令",
   fetch_webpage: "读取网页",
 };
-const summaryOrder = ["加载工具", "编辑文件", "读取文件", "读取网页", "运行命令"];
+const summaryOrder = ["协同子智能体", "加载工具", "编辑文件", "读取文件", "读取网页", "运行命令"];
 /** Deterministic activity summary; no model call and no claim of unconfirmed success. */
 export function toolActivitySummary(rows: readonly ToolActivityRow[]): string {
   const labels = [...new Set(rows.map(row => {

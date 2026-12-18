@@ -35,7 +35,7 @@ export async function callOnce(prepared: PreparedAgentModel, input: ProviderInpu
     throw mapModelError(cause as ModelError);
   }
   let transport: ModelTransport;
-  if (prepared.isChatgpt()) {
+  if (prepared.usesResponsesProtocol()) {
     let receipts;
     try {
       receipts = new ResponsesContinuation(requestId, model, 32n * 1024n);
@@ -43,7 +43,7 @@ export async function callOnce(prepared: PreparedAgentModel, input: ProviderInpu
       throw mapModelError(cause as ModelError);
     }
     try {
-      transport = prepared.intoChatgptTransport(capabilities, receipts);
+      transport = prepared.intoResponsesTransport(capabilities, receipts);
     } catch {
       throw new AiError('Provider', 'invalid_request');
     }

@@ -12,7 +12,7 @@ export async function listProviderOverviews(connection: Connection, credentials:
   const rows = await connection.all(`select provider_id, provider_kind, enabled, base_url, region, model_id,
                 thinking_mode, timeout_ms, updated_at
          from ai_provider_settings
-         where provider_id != 'openai'
+         where provider_id not in ('openai', 'gemini')
          order by
              case provider_id when 'fixture-generation' then 0 when 'deepseek' then 1 else 2 end`, []) as SqlRow[];
   const output: AiProviderOverview[] = [];

@@ -1,7 +1,8 @@
 import { useNotificationState } from "../../../services/useNotificationState";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Settings2, X } from "lucide-react";
+import { Switch } from "../../../public/ui";
 import { agentContextKey, isAgentContextGroup, selectAgentContext, type AgentContextSelection, type AgentContextState } from "@research-assistant/core/agent";
 import { AgentContextRecommendations } from "./AgentContextRecommendations";
 import type { useContextRecommendations } from "./useContextRecommendations";
@@ -16,7 +17,7 @@ import { ControlHint } from "../../../components/ControlHint";
 import "./AgentContextControl.css";
 /** Persistent context lives in the header; turn references belong to composer @ bindings. */
 
-export function AgentContextControl({ recommendations, onChange, gateway, disabled, conversationId, onDirectoryChanged, captureDirectoryNavigation, beforeDirectoryChange, pending = false }: {
+export function AgentContextControl({ recommendations, onChange, gateway, disabled, conversationId, onDirectoryChanged, captureDirectoryNavigation, beforeDirectoryChange, pending = false, goalModeAllowed = true, goalPolicySaving = false, onGoalModeAllowedChange }: {
   readonly state: AgentContextState;
   readonly recommendations: ReturnType<typeof useContextRecommendations>;
   readonly onChange: (state: AgentContextState) => void | Promise<void>;
@@ -27,7 +28,11 @@ export function AgentContextControl({ recommendations, onChange, gateway, disabl
   readonly conversationId: string;
   readonly onDirectoryChanged?: (directory: AgentContextDirectory | null) => void;
   readonly captureDirectoryNavigation?: () => () => boolean;
+  readonly goalModeAllowed?: boolean;
+  readonly goalPolicySaving?: boolean;
+  readonly onGoalModeAllowedChange?: (allowed: boolean) => void | Promise<void>;
 }): React.JSX.Element {
+  const goalPolicySwitchId = useId();
   const [open, setOpen] = useState(false), [query, setQuery] = useState("");
   const [results, setResults] = useState<readonly AgentContextSelection[]>([]);
   const [loading, setLoading] = useState(false);
@@ -215,6 +220,22 @@ export function AgentContextControl({ recommendations, onChange, gateway, disabl
     }}>
     <header><strong>上下文管理</strong><button type="button" aria-label="关闭上下文管理" onClick={close}><X aria-hidden="true" size={17}/></button></header>
     <section className="agent-context-control">
+    {onGoalModeAllowedChange && <div className="agent-context-policy-row">
+      <div className="agent-context-policy-copy">
+        <label htmlFor={goalPolicySwitchId}>允许目标模式</label>
+        <small>开启后可使用 /goal 与多轮自动推进；关闭后隐藏本对话的目标模式入口。</small>
+      </div>
+      <Switch
+        id={goalPolicySwitchId}
+        size="sm"
+        aria-label="允许目标模式"
+        checked={goalModeAllowed}
+        disabled={locked || goalPolicySaving}
+        onCheckedChange={(checked) => {
+          void onGoalModeAllowedChange(checked);
+        }}
+      />
+    </div>}
     <div className="agent-context-picker">
       <input aria-label="搜索上下文" placeholder="搜索文献、笔记、写作项目" value={query} onChange={event => setQuery(event.target.value)}/>
       {loading ? <div className="context-catalog-pager"><div /><div className="context-catalog-viewport"><p role="status">读取材料……</p></div><div /></div>

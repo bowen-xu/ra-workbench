@@ -18,10 +18,12 @@ export interface AgentComposerDraftAccess {
   readonly error?: () => string;
 }
 /** All selected resources retain their position and precise identity in text. */
-export function useAgentComposerInput({ text, setText, input, access, scope, gateways, commandGateway, commandAfterMessageId, commandExecution, onCommand, onCommandFailure, plainText = false }: {
+export function useAgentComposerInput({ text, setText, input, access, scope, gateways, commandGateway, commandAfterMessageId, commandExecution, onCommand, onGoalCommand, goalModeAllowed = true, onCommandFailure, plainText = false }: {
   readonly onCommandFailure?: () => Promise<void>;
   readonly commandExecution?: AgentCommandExecution;
   readonly onCommand?: (text: string, intent: AgentCommandIntent) => void;
+  readonly onGoalCommand?: (objective: string, intent: AgentCommandIntent) => void;
+  readonly goalModeAllowed?: boolean;
   readonly plainText?: boolean;
   readonly text: string;
   readonly setText: (text: string) => void;
@@ -141,9 +143,11 @@ export function useAgentComposerInput({ text, setText, input, access, scope, gat
     input,
     change,
     afterMessageId: commandAfterMessageId,
+    goalModeAllowed,
     ...(onCommandFailure ? { onCommandFailure } : {}),
     ...(commandExecution ? { commandExecution } : {}),
     ...(onCommand ? { onCommand } : {}),
+    ...(onGoalCommand ? { onGoalCommand } : {}),
     ...(commandGateway ? { gateway: commandGateway } : {}),
     ...(scope?.conversationId ? { conversationId: scope.conversationId } : {}),
   });

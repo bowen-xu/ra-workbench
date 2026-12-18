@@ -2,8 +2,8 @@ import { getAppStorage } from "../../runtime/appStorage";
 import type { LlmModelDescriptor, LlmProviderId } from "@research-assistant/core/ai";
 import { decodeLlmProviderModels } from "../../services/aiDecoders";
 
-const CACHE_KEY = "research-assistant:llm-model-catalog:v2";
-const SCHEMA_VERSION = 2;
+const CACHE_KEY = "research-assistant:llm-model-catalog:v4";
+const SCHEMA_VERSION = 3;
 
 type ModelsByProvider = Partial<Record<LlmProviderId, readonly LlmModelDescriptor[]>>;
 
@@ -21,11 +21,14 @@ function isString(value: unknown): value is string {
 
 function modelBelongsToProvider(providerId: LlmProviderId, model: LlmModelDescriptor): boolean {
   const id = model.id.toLowerCase();
-  switch (providerId) {
+  switch (providerId as string) {
     case "openai":
-      return !id.includes("qwen") && !id.includes("qvq") && !id.includes("deepseek");
+      return !id.includes("qwen") && !id.includes("qvq") && !id.includes("deepseek") && !id.includes("gemini");
     case "qwen":
     case "deepseek":
+    case "gemini":
+      return true;
+    default:
       return true;
   }
 }
@@ -42,7 +45,7 @@ function readCatalog(): PersistedCatalog {
     const providers: PersistedCatalog["providers"] = {};
     // ChatGPT caches belong to the authenticated native account scope. A
     // provider-only browser cache must never bypass that identity/TTL check.
-    for (const providerId of ["deepseek", "qwen"] as const) {
+    for (const providerId of ["deepseek", "qwen", "gemini"] as unknown as readonly LlmProviderId[]) {
       const entry = (record.providers as Record<string, unknown>)[providerId];
       if (typeof entry !== "object" || entry === null) continue;
       const candidate = entry as Record<string, unknown>;

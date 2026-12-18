@@ -100,7 +100,7 @@ it("binds plain nested method namespaces and enforces provider liveness on them"
     },
   };
   const release = provideCapabilityService({
-    id: "source.structuredResources", version: 1, pluginId: "literature_library", packageKey: "pkg-1",
+    id: "source.structuredResources", version: 1, pluginId: "structured_provider", packageKey: "pkg-1",
     service, available: () => available,
   });
   const capability = getOptionalCapability<{
@@ -113,15 +113,15 @@ it("binds plain nested method namespaces and enforces provider liveness on them"
   const capturedRead = capability!.hbs!.read;
   await expect(capturedRead("res-1")).resolves.toBe("hbs:res-1");
   available = false;
-  await expect(capturedRead("res-1")).rejects.toMatchObject({code: "plugin_capability_ended", pluginId: "literature_library"});
+  await expect(capturedRead("res-1")).rejects.toMatchObject({code: "plugin_capability_ended", pluginId: "structured_provider"});
   available = true;
   release();
-  await expect(capturedRead("res-1")).rejects.toMatchObject({code: "plugin_capability_ended", pluginId: "literature_library"});
+  await expect(capturedRead("res-1")).rejects.toMatchObject({code: "plugin_capability_ended", pluginId: "structured_provider"});
 });
 
 it("rejects services that only contain empty nested objects", () => {
   expect(() => provideCapabilityService({
-    id: "source.structuredResources", version: 1, pluginId: "literature_library", packageKey: undefined,
+    id: "source.structuredResources", version: 1, pluginId: "structured_provider", packageKey: undefined,
     service: {hbs: {}}, available: () => true,
   })).toThrow(expect.objectContaining({code: "plugin_capability_invalid"}));
 });

@@ -16,7 +16,7 @@ function command(hook: boolean) {
   const events = [AgentEvent.new(id(1), 1n, 0n, id(2), {type: 'itemAccepted', turnId: id(3), itemId: id(4), kind, text: '', phase: null, source: null})];
   return JournalCommand.new(id(1), id(2), 0n, events, null, 0n);
 }
-const expected = (cause: unknown) => cause instanceof JournalError && cause.code === (process.platform === 'darwin' ? 'Corrupt' : 'InvalidInput');
+const expected = (cause: unknown) => cause instanceof JournalError && cause.code === 'Corrupt';
 
 test('a journal command without hooks leaves the real caller transaction untouched', async t => {
   const db = await database(t); await db.exec('BEGIN');

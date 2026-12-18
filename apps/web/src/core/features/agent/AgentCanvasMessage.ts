@@ -11,4 +11,6 @@ export interface AgentCanvasMessageOptions {
   readonly mode?: "draft";
   /** Draft capture may preserve the current window visibility. */
   readonly reveal?: false;
+  /** Enable Goal Mode in chat when drafting or submitting this message. */
+  readonly goalMode?: boolean;
 }

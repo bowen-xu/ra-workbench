@@ -14,12 +14,8 @@
   },
   "originRevision": "5eed8331dfb6aebdf770e98be7f1d8ee9830feff",
   "exceptions": [
-    ["apps/web/src/core/features/notes/gateways/browserNoteCatalogWorker.ts", "<computed>", "resource-url", "`../../../../.generated/note-query/${name}`", 1, "computed-import"],
-    ["apps/web/src/core/features/notes/gateways/browserNoteCatalogWorker.ts", "<computed>", "dynamic-import", "asset(\"duckdb-browser-blocking.mjs\")", 1, "computed-import"],
     ["tests/compatibility/journal-crash.mts", "<computed>", "resource-url", "'./journal-crash-child' + extension", 1, "computed-import"],
     ["tests/compatibility/query-browser-worker.ts", "<computed>", "resource-url", "'./' + name", 1, "computed-import"],
-    ["tests/compatibility/query-browser-worker.ts", "<computed>", "dynamic-import", "file('duckdb-browser-blocking.mjs')", 1, "computed-import"],
-    ["tests/compatibility/query-browser-worker.ts", "<computed>", "dynamic-import", "file('query-indexeddb-contract.mjs')", 1, "computed-import"],
     ["tests/contracts/data-runtime-original-boundaries.mts", "<computed>", "resource-url", "'./data-runtime-boundaries-child' + childExtension", 1, "computed-import"],
     ["tests/compatibility/sqlite-baseline-reference.mts", "<computed>", "dynamic-import", "pathToFileURL(path.join(output, 'src/agent/index.js')).href", 1, "computed-import"],
     ["tests/compatibility/sqlite-baseline-reference.mts", "<computed>", "dynamic-import", "pathToFileURL(path.join(directory, 'research_note_query_wasm.js')).href", 1, "computed-import"],

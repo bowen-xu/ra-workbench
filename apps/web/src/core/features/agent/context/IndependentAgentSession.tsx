@@ -5,7 +5,12 @@ import { AgentSubmissionFeedback } from "../AgentSubmissionFeedback";
 import { AgentRecoveryMessage } from "../AgentRecoveryMessage";
 import { AGENT_START_FAILURE, isAgentStartRejection, recoverAgentPreparationFailure } from "../agentPreparationFailure";
 import { notify } from "../../../services/notifications";
-import { agentWebAccessGateway } from "../../../public/agent";
+import {
+  agentGoalGateway,
+  agentWebAccessGateway,
+  type AgentConversationGoalRecord,
+  type AgentConversationGoalStatus,
+} from "../../../public/agent";
 import { useNotificationState } from "../../../services/useNotificationState";
 import type { LlmModelSelection } from "@research-assistant/core/ai";
 import type { AgentCanvasMessage } from "../AgentCanvasMessage";
@@ -29,12 +34,14 @@ import { readConversationContext as readAgentContextState, subscribeConversation
 import type { AgentContextDirectory } from "./contextDirectoryGateway";
 import { AgentContextControl } from "./AgentContextControl";
 import { useCaptureAgentNavigation } from "../AgentCanvasNavigationGuard";
-import { agentCatalogGateway, agentMetadataGateway } from "../../../services/agentGateway";
-import { CONVERSATION_TITLE_CHANGED_EVENT, type ConversationTitleRenameAccess } from "../ConversationHeaderTitle";
+import { agentCatalogGateway, agentMetadataGateway, agentSubtaskGateway } from "../../../services/agentGateway";
+import { useAgentChildTasks } from "../useAgentChildTasks";
+import type { ConversationTitleRenameAccess } from "../ConversationHeaderTitle";
+import { agentEventBus } from "../bus/agentEventBus";
 import { nameInitialConversation } from "../automaticConversationName";
 import { useConversationInputQueue } from "./useConversationInputQueue";
 import { useAgentQueueAutoPrepare, type AgentQueueAutoPrepareInput } from "../useAgentQueueAutoPrepare";
-import { AgentTaskStack } from "../presentation/AgentTaskStack";
+import { AgentTaskStack, type AgentGoal, type AgentGoalState } from "../presentation/AgentTaskStack";
 import { IndependentPreparation } from "./independentPreparation";
 import { independentQueueResume } from "./independentQueueResume";
 import { decodeAgentSqlImmediateFailure } from "@research-assistant/core/agent";
@@ -54,6 +61,69 @@ import { independentQueuePreparingPresentation } from "../queuePreparingPresenta
 
 const DRAFT_ACKNOWLEDGED = "research-assistant:independent-steering-draft-acknowledged";
 
+function mapGoalRecordState(status: AgentConversationGoalStatus): AgentGoalState {
+  switch (status) {
+    case "active":
+      return "running";
+    case "paused":
+      return "paused";
+    case "blocked":
+      return "blocked";
+    case "budget_limited":
+      return "budget_limited";
+    case "usage_limited":
+      return "usage_limited";
+    case "complete":
+      return "complete";
+  }
+}
+
+function resolveExternalResourceLabel(
+  resource: NonNullable<AgentCanvasMessage["resources"]>[number],
+  candidates: readonly import("@research-assistant/core/agent").AgentContextSelection[],
+  opened: readonly import("@research-assistant/core/agent").AgentContextSelection[],
+  fallback: string,
+): string {
+  if ("parts" in resource && Array.isArray(resource.parts)) {
+    const partLabel = resource.parts[0]?.label;
+    if (typeof partLabel === "string" && partLabel.trim().length > 0 && partLabel !== "权限覆盖") {
+      return partLabel.trim();
+    }
+  }
+  const key = agentContextKey(resource);
+  for (const entry of [...candidates, ...opened]) {
+    if (agentContextKey(entry.resource) === key && entry.label.trim().length > 0) {
+      return entry.label;
+    }
+  }
+  for (const entry of [...candidates, ...opened]) {
+    if (entry.resource.resourceId === resource.resourceId && entry.label.trim().length > 0) {
+      return entry.label;
+    }
+  }
+  return fallback;
+}
+
+function mergePersistentExternalResources(
+  current: AgentContextState,
+  incomingResources: NonNullable<AgentCanvasMessage["resources"]>,
+  candidates: readonly import("@research-assistant/core/agent").AgentContextSelection[],
+  opened: readonly import("@research-assistant/core/agent").AgentContextSelection[],
+): AgentContextState {
+  let next = current;
+  for (const resource of incomingResources) {
+    const key = agentContextKey(resource);
+    const existsInPersistent = next.persistent.some(entry => agentContextKey(entry.resource) === key);
+    const existsInTemporary = next.temporary.some(entry => agentContextKey(entry.resource) === key);
+    if (!existsInPersistent && !existsInTemporary && next.persistent.length + next.temporary.length >= 32) {
+      break;
+    }
+    const label = resolveExternalResourceLabel(resource, candidates, opened, "关联参考材料");
+    next = selectAgentContext(next, { resource, label }, "persistent");
+  }
+  return next;
+}
+
 function message(error: unknown): string {
   const code = typeof error === "string" ? error : error instanceof Error ? error.message : "unavailable";
   return ({
@@ -69,10 +139,12 @@ function message(error: unknown): string {
   } as Record<string, string>)[code] ?? code;
 }
 
-export function IndependentAgentSession({ messageRequest, id, title, gateway, open, onOpenChange, headerControls, onStarted, onBusyChange, archived = false, onDirectoryChanged, pending = false, ensureCreated = async () => undefined, onRenamed, onRefreshTitle }: {
+export function IndependentAgentSession({ messageRequest, id, title, gateway, open, onOpenChange, headerControls, onStarted, onBusyChange, archived = false, onDirectoryChanged, pending = false, ensureCreated = async () => undefined, onRenamed, onRefreshTitle, onOpenChildTask, historyHeader }: {
   readonly messageRequest?: AgentCanvasMessage | null;
   readonly onRenamed?: ConversationTitleRenameAccess["onRenamed"];
   readonly onRefreshTitle?: () => void;
+  readonly onOpenChildTask?: (childConversationId: string) => void;
+  readonly historyHeader?: ReactNode;
   readonly pending?: boolean;
   readonly ensureCreated?: () => Promise<void>;
   readonly archived?: boolean;
@@ -89,6 +161,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
   const captureDirectoryNavigation = useCaptureAgentNavigation();
   const storage = getAppStorage();
   const draftKey = `research-assistant:independent-draft:${id}`;
+  const goalDraftKey = `research-assistant:independent-goal-draft:${id}`;
   const pendingKey = `research-assistant:independent-pending:${id}`;
   const [initial] = useState(() => {
     try {
@@ -206,6 +279,162 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     });
   }
   const [chatModel, setChatModel] = useState<LlmModelSelection | undefined>(undefined);
+  const [goalModeAllowed, setGoalModeAllowed] = useState(true);
+  const goalModeAllowedRef = useRef(true);
+  goalModeAllowedRef.current = goalModeAllowed;
+  const pendingGoalPolicyRef = useRef<boolean | null>(null);
+  const [goalPolicySaving, setGoalPolicySaving] = useState(false);
+  const [goalRecord, setGoalRecord] = useState<AgentConversationGoalRecord | null>(null);
+  const draftGoalModeRef = useRef(storage.getItem(goalDraftKey) === "1");
+  const [goalMode, setGoalMode] = useState(() => draftGoalModeRef.current);
+  const goalActiveInStoreRef = useRef(false);
+  const goalRequestEpochRef = useRef(0);
+  const previousRunningForGoalRef = useRef(false);
+  const previousTurnCountForGoalRef = useRef(0);
+  const setDraftGoalMode = (enabled: boolean): void => {
+    draftGoalModeRef.current = enabled;
+    if (enabled) {
+      storage.setItem(goalDraftKey, "1");
+    } else {
+      storage.removeItem(goalDraftKey);
+    }
+  };
+  const applyGoalRecord = (
+    goal: AgentConversationGoalRecord | null,
+    options?: { readonly syncDraftToggle?: boolean },
+  ): void => {
+    setGoalRecord(goal);
+    const active = goal?.status === "active";
+    goalActiveInStoreRef.current = active;
+    if (active && goalModeAllowedRef.current) {
+      setGoalMode(true);
+    } else if (options?.syncDraftToggle !== false && !draftGoalModeRef.current) {
+      setGoalMode(false);
+    }
+  };
+  const handleGoalModeAllowedChange = async (next: boolean): Promise<void> => {
+    const previous = goalModeAllowedRef.current;
+    goalModeAllowedRef.current = next;
+    setGoalModeAllowed(next);
+    if (!next) {
+      setDraftGoalMode(false);
+      setGoalMode(false);
+    }
+    if (pending) {
+      pendingGoalPolicyRef.current = next;
+      return;
+    }
+    setGoalPolicySaving(true);
+    try {
+      const policy = await agentGoalGateway.setPolicy(id, next);
+      if (!alive.current || currentId.current !== id) return;
+      goalModeAllowedRef.current = policy.allowed;
+      setGoalModeAllowed(policy.allowed);
+      if (!policy.allowed && goalActiveInStoreRef.current) {
+        const epoch = ++goalRequestEpochRef.current;
+        const paused = await agentGoalGateway.set({ conversationId: id, action: "pause" }).catch(() => null);
+        if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
+          applyGoalRecord(paused, { syncDraftToggle: false });
+        }
+      }
+    } catch {
+      if (!alive.current || currentId.current !== id) return;
+      goalModeAllowedRef.current = previous;
+      setGoalModeAllowed(previous);
+      notify.error("更新目标模式权限失败，请重试。");
+    } finally {
+      if (alive.current && currentId.current === id) {
+        setGoalPolicySaving(false);
+      }
+    }
+  };
+  const handleGoalModeChange = (next: boolean): void => {
+    if (next && !goalModeAllowedRef.current) {
+      notify.info("当前上下文已关闭目标模式");
+      return;
+    }
+    setDraftGoalMode(next);
+    setGoalMode(next);
+    if (!next && !pending && goalActiveInStoreRef.current) {
+      goalActiveInStoreRef.current = false;
+      const epoch = ++goalRequestEpochRef.current;
+      void agentGoalGateway
+        .set({ conversationId: id, action: "pause" })
+        .then(updated => {
+          if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
+            applyGoalRecord(updated, { syncDraftToggle: false });
+          }
+        })
+        .catch(() => undefined);
+    }
+  };
+  const handleGoalEditObjective = async (nextObjective: string): Promise<void> => {
+    if (pending) return;
+    try {
+      const epoch = ++goalRequestEpochRef.current;
+      const updated = await agentGoalGateway.set({
+        conversationId: id,
+        action: "update_objective",
+        objective: nextObjective,
+      });
+      if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
+        applyGoalRecord(updated, { syncDraftToggle: false });
+      }
+    } catch {
+      notify.error("更新目标内容失败，请重试。");
+    }
+  };
+  const handleGoalEditBudget = async (tokenBudget: number | null): Promise<void> => {
+    if (pending) return;
+    try {
+      const epoch = ++goalRequestEpochRef.current;
+      const updated = await agentGoalGateway.set({
+        conversationId: id,
+        action: "set_budget",
+        tokenBudget,
+      });
+      if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
+        applyGoalRecord(updated, { syncDraftToggle: false });
+      }
+    } catch {
+      notify.error("更新目标预算失败，请重试。");
+    }
+  };
+  useEffect(() => {
+    let cancelled = false;
+    if (pending) {
+      goalActiveInStoreRef.current = false;
+      setGoalRecord(null);
+      return;
+    }
+    const readEpoch = goalRequestEpochRef.current;
+    void agentGoalGateway
+      .getPolicy(id)
+      .then(policy => {
+        if (cancelled || currentId.current !== id) return;
+        if (pendingGoalPolicyRef.current !== null) return;
+        goalModeAllowedRef.current = policy.allowed;
+        setGoalModeAllowed(policy.allowed);
+        if (!policy.allowed) {
+          setDraftGoalMode(false);
+          setGoalMode(false);
+        }
+      })
+      .catch(() => undefined);
+    void agentGoalGateway
+      .get(id)
+      .then(goal => {
+        if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
+        applyGoalRecord(goal);
+      })
+      .catch(() => {
+        if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
+        goalActiveInStoreRef.current = false;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, pending]);
   const access = useMemo(() => ({ identity: "independent", gateway: gateway.sessions }), [gateway]);
   const history = useAgentConversation(pending ? null : id, undefined, access);
   const wasOpenRef = useRef(open);
@@ -217,6 +446,20 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     }
   }, [open, pending, history.status, history.reconnect]);
   const projection = history.projection;
+  const conversationLastModel = useMemo<LlmModelSelection | undefined>(() => {
+    if (!projection) return undefined;
+    for (let idx = projection.turnOrder.length - 1; idx >= 0; idx--) {
+      const turnId = projection.turnOrder[idx];
+      const turn = turnId ? projection.turns.get(turnId) : undefined;
+      if (turn?.model?.providerId && turn.model.modelId) {
+        return {
+          providerId: turn.model.providerId as LlmModelSelection["providerId"],
+          modelId: turn.model.modelId,
+        };
+      }
+    }
+    return undefined;
+  }, [projection]);
   const contextUsage = useAgentContextUsage(projection, undefined, chatModel);
   const activeTurn = projection?.activeTurn ?? null;
   const [awaitingTurn, setAwaitingTurn] = useState<string | null>(null);
@@ -478,7 +721,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
           .then(row => {
           if (!row)
             return;
-          window.dispatchEvent(new Event(CONVERSATION_TITLE_CHANGED_EVENT));
+          agentEventBus.emitConversationTitleChanged(row.id);
           if (alive.current && currentId.current === row.id) {
             if (currentTitle.current === "新对话" || currentTitle.current === row.title) {
               onRenamed?.(row);
@@ -492,7 +735,11 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         });
       }
       const saved = record.draft;
-      const acceptedContext = record.preserveDraft && !frozen.queue ? context : recommendations.prepareCommit(frozen.requestId);
+      const preservedContext = (() => {
+        if (!(record.preserveDraft && !frozen.queue)) return null;
+        try { return readAgentContextState(id); } catch { return context; }
+      })();
+      const acceptedContext = preservedContext ?? recommendations.prepareCommit(frozen.requestId);
       const next = record.preserveDraft && !frozen.queue ? acceptedContext : {
         ...acceptedContext,
         temporary: acceptedContext.temporary.filter(selection => !record.intent.resources.some(resource => JSON.stringify(resource) === JSON.stringify(selection.resource))),
@@ -709,8 +956,45 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         };
       }
       await ensureCreated();
+      if (pendingGoalPolicyRef.current !== null) {
+        const pendingPolicy = pendingGoalPolicyRef.current;
+        await agentGoalGateway.setPolicy(id, pendingPolicy);
+        pendingGoalPolicyRef.current = null;
+      }
       if (options.webAccessMode !== undefined && options.webAccessMode !== "inherit") {
         await agentWebAccessGateway.setConversation(id, options.webAccessMode);
+      }
+      if (options.goalMode && goalModeAllowedRef.current) {
+        if (!goalActiveInStoreRef.current || options.replaceGoal === true) {
+          const epoch = ++goalRequestEpochRef.current;
+          const updatedGoal = await agentGoalGateway.set({
+            conversationId: id,
+            action: "activate",
+            objective: text,
+          });
+          setDraftGoalMode(false);
+          if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
+            applyGoalRecord(updatedGoal, { syncDraftToggle: false });
+          } else {
+            goalActiveInStoreRef.current = updatedGoal?.status === "active";
+          }
+        } else {
+          setDraftGoalMode(false);
+        }
+      } else if (goalActiveInStoreRef.current) {
+        const epoch = ++goalRequestEpochRef.current;
+        const updatedGoal = await agentGoalGateway.set({
+          conversationId: id,
+          action: "pause",
+        });
+        setDraftGoalMode(false);
+        if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
+          applyGoalRecord(updatedGoal, { syncDraftToggle: false });
+        } else {
+          goalActiveInStoreRef.current = false;
+        }
+      } else {
+        setDraftGoalMode(false);
       }
       if (preflight?.canceled) {
         if (alive.current)
@@ -722,9 +1006,18 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
           messageRequest?.reject(new Error("聊天窗口已关闭，消息未发送。"));
         return;
       }
-      const selections = external ? freezeAgentContext(recommendations.effective) : freezeAgentContext(recommendations.capture(requestId));
+      const persistExternalResources = external && !(messageRequest?.options?.evidence?.length) && (messageRequest?.resources?.length ?? 0) > 0;
+      const contextToSave = persistExternalResources
+        ? mergePersistentExternalResources(context, messageRequest!.resources!, candidates, opened)
+        : context;
+      if (persistExternalResources) {
+        storage.setItem(`research-assistant:context-auto:${id}`, "manual");
+        writeAgentContextState(id, contextToSave);
+        setContext(contextToSave);
+      }
+      const selections = external ? freezeAgentContext(persistExternalResources ? contextToSave : recommendations.effective) : freezeAgentContext(recommendations.capture(requestId));
       const model = options.modelSelection ?? chatModel;
-      await nativeContext.save(context);
+      await nativeContext.save(contextToSave);
       if (preflight?.canceled) {
         if (alive.current)
           forgetPending();
@@ -927,7 +1220,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
           .then(row => {
           if (!row)
             return;
-          window.dispatchEvent(new Event(CONVERSATION_TITLE_CHANGED_EVENT));
+          agentEventBus.emitConversationTitleChanged(row.id);
           if (alive.current && currentId.current === row.id) {
             if (currentTitle.current === "新对话" || currentTitle.current === row.title) {
               onRenamed?.(row);
@@ -941,7 +1234,11 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         });
       }
       // Acceptance, including exact retry, consumes only this conversation's draft.
-      const next = preserveDraft.current && !frozen.queue ? context : { ...recommendations.commit(frozen.requestId), temporary: [] };
+      const preservedContext = (() => {
+        if (!(preserveDraft.current && !frozen.queue)) return null;
+        try { return readAgentContextState(id); } catch { return context; }
+      })();
+      const next = preservedContext ?? { ...recommendations.commit(frozen.requestId), temporary: [] };
       if (frozen.queue)
         writeAgentContextState(id, next);
       if (!preserveDraft.current || frozen.queue) {
@@ -1041,15 +1338,23 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         const input = agentDraftInput(next);
         const validated = agentDraftFromInput(next.text, input);
         const persistentKeys = new Set(context.persistent.map(entry => agentContextKey(entry.resource)));
-        const contextNext = {
-          ...context,
-          temporary: [...new Map([
-              ...context.temporary,
-              ...(messageRequest.resources ?? [])
-                .filter(resource => !persistentKeys.has(agentContextKey(resource)))
-                .map(resource => ({ resource, label: messageRequest.options?.evidence?.[0]?.title ?? "选区来源" })),
-            ].map(entry => [agentContextKey(entry.resource), entry])).values()],
-        };
+        const contextNext = incoming.length === 0
+          ? mergePersistentExternalResources(context, messageRequest.resources ?? [], candidates, opened)
+          : {
+              ...context,
+              temporary: [...new Map([
+                  ...context.temporary,
+                  ...(messageRequest.resources ?? [])
+                    .filter(resource => !persistentKeys.has(agentContextKey(resource)))
+                    .map(resource => ({
+                      resource,
+                      label: resolveExternalResourceLabel(resource, candidates, opened, messageRequest.options?.evidence?.[0]?.title ?? "选区来源"),
+                    })),
+                ].map(entry => [agentContextKey(entry.resource), entry])).values()],
+            };
+        if (incoming.length === 0 && (messageRequest.resources?.length ?? 0) > 0) {
+          storage.setItem(`research-assistant:context-auto:${id}`, "manual");
+        }
         storage.setItem(draftVersionKey, crypto.randomUUID());
         storage.setItem(inputKey, JSON.stringify(input));
         storage.setItem(draftKey, next.text);
@@ -1057,6 +1362,10 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         inputDraft.current = validated;
         setDraft(next.text);
         setContext(contextNext);
+        if (messageRequest.options.goalMode === true && goalModeAllowedRef.current) {
+          setDraftGoalMode(true);
+          setGoalMode(true);
+        }
         messageRequest.resolve();
       } catch (reason) {
         messageRequest.reject(reason);
@@ -1076,8 +1385,13 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       return;
     }
     externalRequest.current = messageRequest;
+    if (messageRequest.options?.goalMode === true && goalModeAllowedRef.current) {
+      setDraftGoalMode(true);
+      setGoalMode(true);
+    }
     void prepare(messageRequest.text, {
       contextScope: "workspace",
+      ...(messageRequest.options?.goalMode === true && goalModeAllowedRef.current ? { goalMode: true } : {}),
       ...(messageRequest.options?.evidence?.length ? {
         userInput: agentDraftInput({
           text: messageRequest.text,
@@ -1133,6 +1447,12 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     ...(typeof taskDetail?.sqliteExtendedCode === "number" ? [`sqlite=${taskDetail.sqliteExtendedCode}`] : []),
   ];
   const messages = useMemo(() => projectConversationMessages(projection), [projection]);
+  const { tasks: childTasks, reload: reloadChildTasks } = useAgentChildTasks(pending ? null : id, history.status);
+  function handleReconcileChildTask(childConversationId: string): void {
+    void agentSubtaskGateway.reconcile(id, childConversationId)
+      .then(() => reloadChildTasks())
+      .catch(() => notify.error("无法核对子智能体运行终态，请稍后重试。"));
+  }
   useEffect(() => {
     if (pendingSubmission && hasConfirmedSubmissionMessage(pendingSubmission, messages)) {
       setPendingSubmission(value => value?.id === pendingSubmission.id ? null : value);
@@ -1177,7 +1497,90 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     setError(undefined);
     setQueueRefresh(value => value + 1);
   };
-  const queueControls = queue.state ? <AgentTaskStack queue={{
+  const handleGoalAction = async (action: "pause" | "resume" | "clear"): Promise<void> => {
+    if (action === "resume") {
+      if (!goalModeAllowedRef.current) {
+        notify.info("当前上下文已关闭目标模式");
+        return;
+      }
+      if (pending || !goalRecord) {
+        setDraftGoalMode(true);
+        setGoalMode(true);
+        return;
+      }
+      if (
+        goalRecord.status === "budget_limited"
+        && goalRecord.tokenBudget !== null
+        && goalRecord.tokensUsed >= goalRecord.tokenBudget
+      ) {
+        notify.info("当前目标已达到 Token 预算上限，请先点击「编辑目标」提高或清空 Token 预算后再继续。");
+        return;
+      }
+      try {
+        const epoch = ++goalRequestEpochRef.current;
+        const updated = await agentGoalGateway.set({ conversationId: id, action: "resume" });
+        if (!alive.current || currentId.current !== id || goalRequestEpochRef.current !== epoch) {
+          return;
+        }
+        setDraftGoalMode(false);
+        applyGoalRecord(updated);
+        const canAutoContinue = updated?.status === "active"
+          && !running
+          && !archived
+          && !busy
+          && !operation.current
+          && !handoffBlocked
+          && !recoveryBlocked
+          && !guardedBlocked
+          && !taskObservation.state
+          && !preview
+          && history.status === "ready"
+          && nativeContext.ready;
+        if (canAutoContinue) {
+          void prepare("继续推进当前目标，检查已有进展并完成剩余步骤。", {
+            contextScope: "workspace",
+            goalMode: true,
+            ...(chatModel ? { modelSelection: chatModel } : {}),
+          });
+        }
+      } catch {
+        notify.error("恢复目标失败，请重试。");
+      }
+      return;
+    }
+    setDraftGoalMode(false);
+    setGoalMode(false);
+    if (pending) {
+      return;
+    }
+    try {
+      const epoch = ++goalRequestEpochRef.current;
+      const updated = await agentGoalGateway.set({ conversationId: id, action });
+      if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
+        applyGoalRecord(action === "clear" ? null : updated, { syncDraftToggle: false });
+      }
+    } catch {
+      notify.error(action === "clear" ? "清除目标失败，请重试。" : "暂停目标失败，请重试。");
+    }
+  };
+  const taskStackGoal: AgentGoal | undefined = goalModeAllowed && goalRecord ? {
+    text: goalRecord.objective || "当前对话目标",
+    state: mapGoalRecordState(goalRecord.status),
+    summary: goalRecord.summary,
+    tokenBudget: goalRecord.tokenBudget,
+    tokensUsed: goalRecord.tokensUsed,
+    timeUsedSeconds: goalRecord.timeUsedSeconds,
+    continuationCount: goalRecord.continuationCount,
+    maxContinuations: goalRecord.maxContinuations,
+    ...(goalRecord.summary ? { statusDescription: goalRecord.summary } : {}),
+    onDelete: () => void handleGoalAction("clear"),
+    ...(goalRecord.status !== "complete" ? {
+      onToggle: () => void handleGoalAction(goalRecord.status === "active" ? "pause" : "resume"),
+    } : {}),
+    onEdit: (nextObjective) => void handleGoalEditObjective(nextObjective),
+    onEditBudget: (nextBudget) => void handleGoalEditBudget(nextBudget),
+  } : undefined;
+  const queueControls = queue.state || taskStackGoal ? <AgentTaskStack {...(queue.state ? { queue: {
       state: queue.state,
       hiddenInputIds: hiddenHandoffInputs,
       preparingStatus: queuePreparationStatus,
@@ -1225,8 +1628,55 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         },
         steerStartsTurn: true,
       } : {}),
-    }}/> : undefined;
-  return <AgentPanel approvalConversationId={id} conversationPending={pending} turnFeedback={turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null} isSubmitting={busy} composerAccessory={queueControls} {...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {})} {...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
+    } } : {})} {...(taskStackGoal ? { goal: taskStackGoal } : {})}/> : undefined;
+  const turnCount = projection?.turnOrder.length ?? 0;
+  useEffect(() => {
+    const wasRunning = previousRunningForGoalRef.current;
+    const prevTurns = previousTurnCountForGoalRef.current;
+    previousRunningForGoalRef.current = running;
+    previousTurnCountForGoalRef.current = turnCount;
+    if (pending) {
+      return;
+    }
+    const turnFinished = wasRunning && !running;
+    const turnCountChanged = turnCount !== prevTurns && (goalRecord !== null || goalMode || running);
+    if (!turnFinished && !turnCountChanged) {
+      return;
+    }
+    let cancelled = false;
+    const readEpoch = goalRequestEpochRef.current;
+    void agentGoalGateway
+      .get(id)
+      .then(goal => {
+        if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
+        applyGoalRecord(goal, { syncDraftToggle: turnFinished });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [running, turnCount, pending, id]);
+  useEffect(() => {
+    if (pending || !running || !(goalRecord?.status === "active" || goalMode)) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      const readEpoch = goalRequestEpochRef.current;
+      void agentGoalGateway
+        .get(id)
+        .then(goal => {
+          if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
+          applyGoalRecord(goal, { syncDraftToggle: false });
+        })
+        .catch(() => undefined);
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [pending, running, id, goalRecord?.status, goalMode]);
+  return <AgentPanel approvalConversationId={id} childTasks={childTasks} goalMode={goalModeAllowed && goalMode} goalModeAllowed={goalModeAllowed} onGoalModeChange={handleGoalModeChange} onGoalAction={handleGoalAction} {...(onOpenChildTask ? { onOpenChildTask } : {})} onReconcileChildTask={handleReconcileChildTask} {...(historyHeader ? { historyHeader } : {})} conversationPending={pending} turnFeedback={turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null} isSubmitting={busy} composerAccessory={queueControls} {...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {})} {...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
     queuePreparation: {
       status: queuePreparationStatus,
       onRecover: recoverQueue,
@@ -1245,7 +1695,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       });
     },
     steeringPending: steering.pending,
-  } : {})} {...(contextUsage ? { contextUsage } : {})} onModelSelectionChange={setChatModel} resourceGateways={resources} draftResources={{
+  } : {})} {...(contextUsage ? { contextUsage } : {})} {...(conversationLastModel ? { conversationLastModel } : {})} onModelSelectionChange={setChatModel} resourceGateways={resources} draftResources={{
     draft: () => inputDraft.current,
     set: next => {
       const previous = inputDraft.current;
@@ -1267,5 +1717,5 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       ignored = true;
     });
     return ignored ? false : undefined;
-  }} onCancel={() => void stop()} contextControls={<AgentContextControl recommendations={recommendations} pending={pending} captureDirectoryNavigation={captureDirectoryNavigation} beforeDirectoryChange={ensureCreated} conversationId={id} {...(onDirectoryChanged ? { onDirectoryChanged } : {})} state={context} onChange={changeContext} gateway={gateway} disabled={archived || (!pending && !nativeContext.ready) || busy || recoveryBlocked || guardedBlocked || preview !== null || running || retrieval.pending || nativeContext.loading || nativeContext.saving}/>} submissionControls={controls}/>;
+  }} onCancel={() => void stop()} contextControls={<AgentContextControl recommendations={recommendations} pending={pending} captureDirectoryNavigation={captureDirectoryNavigation} beforeDirectoryChange={ensureCreated} conversationId={id} {...(onDirectoryChanged ? { onDirectoryChanged } : {})} state={context} onChange={changeContext} gateway={gateway} goalModeAllowed={goalModeAllowed} goalPolicySaving={goalPolicySaving} onGoalModeAllowedChange={handleGoalModeAllowedChange} disabled={archived || (!pending && !nativeContext.ready) || busy || recoveryBlocked || guardedBlocked || preview !== null || running || retrieval.pending || nativeContext.loading || nativeContext.saving}/>} submissionControls={controls}/>;
 }

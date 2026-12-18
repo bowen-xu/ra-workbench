@@ -12,6 +12,7 @@ interface AgentComposerAddMenuProps {
   readonly contextScope: AgentContextScope;
   readonly disabled: boolean;
   readonly goalMode: boolean;
+  readonly goalModeAllowed?: boolean;
   readonly sourceRetrievalAvailable: boolean;
   readonly includeSourceRetrieval: boolean;
   readonly onContextScopeChange: (value: AgentContextScope) => void;
@@ -25,7 +26,7 @@ interface AgentComposerAddMenuProps {
   readonly onReferenceSelect?: (reference: AgentReferenceInput) => void;
 }
 
-export function AgentComposerAddMenu({ disabled, goalMode, sourceRetrievalAvailable, includeSourceRetrieval, onGoalModeChange, onIncludeSourceRetrievalChange, webAccessEnabled = true, webAccessOverridden = false, onWebAccessToggle, resourceGateways, resourceScope, onReferenceSelect, }: AgentComposerAddMenuProps): React.JSX.Element {
+export function AgentComposerAddMenu({ disabled, goalMode, goalModeAllowed = true, sourceRetrievalAvailable, includeSourceRetrieval, onGoalModeChange, onIncludeSourceRetrievalChange, webAccessEnabled = true, webAccessOverridden = false, onWebAccessToggle, resourceGateways, resourceScope, onReferenceSelect, }: AgentComposerAddMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const resources = useAgentResources(open, resourceGateways, resourceScope);
   const choices = resources.resources.filter(resource => resource.group !== "files");
@@ -33,13 +34,14 @@ export function AgentComposerAddMenu({ disabled, goalMode, sourceRetrievalAvaila
     onReferenceSelect?.(input);
     setOpen(false);
   }
-  return <ActionMenu keepMounted className={`agent-composer-add${goalMode || (sourceRetrievalAvailable && includeSourceRetrieval) ? " has-active-option" : ""}`} contentClassName="agent-composer-add-menu" disabled={disabled} label="添加上下文和工具" hint portal placement="top-start" open={open} setOpen={setOpen} trigger={<Plus aria-hidden="true" size={18}/>} triggerClassName="agent-composer-add-trigger">
+  const hasActiveGoal = goalModeAllowed && goalMode;
+  return <ActionMenu keepMounted className={`agent-composer-add${hasActiveGoal || (sourceRetrievalAvailable && includeSourceRetrieval) ? " has-active-option" : ""}`} contentClassName="agent-composer-add-menu" disabled={disabled} label="添加上下文和工具" hint portal placement="top-start" open={open} setOpen={setOpen} trigger={<Plus aria-hidden="true" size={18}/>} triggerClassName="agent-composer-add-trigger">
   <AgentFileMenu open={open} {...(resourceGateways ? { gateways: resourceGateways } : {})} {...(resourceScope ? { scope: resourceScope } : {})} onSelect={selectReference} onClose={() => setOpen(false)}>
-  <ActionMenuItem aria-label="目标模式" className="agent-composer-add-row" disabled={disabled} onClick={() => onGoalModeChange(!goalMode)}>
+  {goalModeAllowed && <ActionMenuItem aria-label="目标模式" className="agent-composer-add-row" disabled={disabled} onClick={() => onGoalModeChange(!goalMode)}>
     <Target aria-hidden="true" size={16}/>
     <span>目标模式</span>
     {goalMode && <span className="agent-composer-add-state">已启用</span>}
-  </ActionMenuItem>
+  </ActionMenuItem>}
   {sourceRetrievalAvailable && <ActionMenuItem aria-label="参考来源检索" className="agent-composer-add-row" disabled={disabled} onClick={() => onIncludeSourceRetrievalChange(!includeSourceRetrieval)}>
     <Network aria-hidden="true" size={16}/>
     <span>参考来源检索</span>

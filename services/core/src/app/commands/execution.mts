@@ -94,6 +94,8 @@ import * as source167 from "../../agent/note-start.mts";
 import * as source168 from "../../agent/compaction-commands/preparation.mts";
 import * as source169 from "../../agent/context-usage-commands.mts";
 import * as source170 from "../../agent/web-access-policy.mts";
+import * as source171 from "../../agent/plugin-tool-approvals.mts";
+import * as source172 from "../../agent/goal-state.mts";
 export const commandExecutors = {
   "list_runtime_plugin_packages": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_runtime_plugin_packages", payload); return source0.listRuntimePluginPackages(context.application.state("RuntimePluginCatalog"));},
   "list_managed_plugins": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_managed_plugins", payload); return source1.listManagedPlugins(context.application.state("RuntimePluginCatalog"));},
@@ -396,4 +398,10 @@ export const commandExecutors = {
   "list_note_tags": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_note_tags", payload); return source144.listNoteTags(context.application.state("AppStore"));},
   "ensure_note_tag": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("ensure_note_tag", payload); return source144.ensureNoteTag(context.application.state("AppStore"), args.name);},
   "confirm_app_quit": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("confirm_app_quit", payload); return context.confirmQuit();},
+  "agent_plugin_tools_pending": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_plugin_tools_pending", payload); return source171.agentPluginToolsPending(context.application.state("AppStore"), args.conversationId);},
+  "agent_plugin_tools_decide": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_plugin_tools_decide", payload); return source171.agentPluginToolsDecide(context.application.state("AppStore"), args.conversationId, args.requestId, args.decision);},
+  "agent_get_conversation_goal": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_get_conversation_goal", payload); return source172.agentGetConversationGoal(context.application.state("AppStore"), args.conversationId);},
+  "agent_set_conversation_goal": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_set_conversation_goal", payload); return source172.agentSetConversationGoal(context.application.state("AppStore"), args.request);},
+  "agent_get_conversation_goal_policy": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_get_conversation_goal_policy", payload); return source172.agentGetConversationGoalPolicy(context.application.state("AppStore"), args.conversationId);},
+  "agent_set_conversation_goal_policy": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_set_conversation_goal_policy", payload); return source172.agentSetConversationGoalPolicy(context.application.state("AppStore"), args.conversationId, args.allowed);},
 } as const;

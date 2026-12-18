@@ -11,12 +11,16 @@ import type { AppStore } from '../storage/index.mts';
 import type { Connection } from '../storage/connection.mts';
 import { NoteContextRequestSerde, type NoteContextRequest, NoteContextError } from '../notes/agent-context.mts';
 import { ModelSelectionSerde, toAgentModelSelection, type AgentModelResolver, type ModelSelection } from './model.mts';
-import { ConfigOverrideSerde, freezeRemoteCompaction, intoPatch, type ConfigOverride } from './config.mts';
+import { ConfigOverrideSerde, intoPatch, type ConfigOverride } from './config.mts';
 import { insertIn, read } from './repository/submissions.mts';
-import { WorkerRetention } from './repository/catalog/worker-retention.mts';
 import { RetrievalSelectionSerde, RetrievalScope, RetrievalContextError, consumeIn, type RetrievalSelection } from './retrieval-context.mts';
-import { freezeApplication, validateMentions } from './skills/injection.mts';
+import { validateMentions } from './skills/injection.mts';
 import { freezeGrants } from './skills/steering.mts';
+import {
+  freezeHostApplicationFacts,
+  runRetainedOwned,
+  runSubmissionTransaction,
+} from './submission-pipeline/index.mts';
 import { Resource, Selection, SourceReceipt, materializeContexts } from './note-submission/source.mts';
 import { observeNoteSessionTargetFromStore, type NoteSessionTargetObservation } from '../notes/linked-source-questions.mts';
 import * as profile from './note-submission/profile.mts';
@@ -128,70 +132,15 @@ export async function prepareSelected(store: AppStore, models: AgentModelResolve
 }
 type Persist<T> = (tx: Connection, receipt: SourceReceipt, input: SubmissionInput) => Promise<T>;
 
-async function owned<T>(operation: () => Promise<T>): Promise<T> {
-  const retention = new WorkerRetention();
-  let result: {
-    ok: true;
-    value: T;
-  } | {
-    ok: false;
-    error: unknown;
-  };
-  try {
-    result = await retention.spawn(async () => {
-      try {
-        return { ok: true as const, value: await operation() };
-      } catch (error) {
-        return { ok: false as const, error };
-      }
-    });
-  } catch {
-    throw new Error('Unavailable');
-  } finally {
-    await retention[Symbol.asyncDispose]();
-  }
-  if (!result.ok)
-    throw result.error;
-  return result.value;
-}
+const owned = <T,>(operation: () => Promise<T>): Promise<T> =>
+  runRetainedOwned(operation, () => new Error('Unavailable'));
 
-async function transaction<T>(store: AppStore, behavior: 'IMMEDIATE' | 'DEFERRED', commit: boolean, operation: (tx: Connection) => Promise<T>): Promise<T> {
-  let guard;
-  try {
-    guard = await store.connection();
-  } catch {
-    throw new Error('Unavailable');
-  }
-  const db = guard.raw;
-  let active = false;
-  try {
-    try {
-      await db.exec('BEGIN ' + behavior);
-      active = true;
-    } catch {
-      throw new Error('Unavailable');
-    }
-    const result = await operation(db);
-    if (commit) {
-      try {
-        await db.exec('COMMIT');
-        active = false;
-      } catch {
-        throw new Error('Unavailable');
-      }
-    }
-    return result;
-  } finally {
-    if (active) {
-      try {
-        await db.exec('ROLLBACK');
-      } catch { /* Original transaction drop cleanup. */
-        /* Original transaction drop cleanup. */
-      }
-    }
-    await guard.close();
-  }
-}
+const transaction = <T,>(
+  store: AppStore,
+  behavior: 'IMMEDIATE' | 'DEFERRED',
+  commit: boolean,
+  operation: (tx: Connection) => Promise<T>,
+): Promise<T> => runSubmissionTransaction(store, behavior, commit, operation, () => new Error('Unavailable'));
 export const readTransaction = <T,>(store: AppStore, operation: (tx: Connection) => Promise<T>): Promise<T> => owned(() => transaction(store, 'DEFERRED', true, operation));
 
 async function observeNoteTarget(store: AppStore, resource: Resource): Promise<NoteSessionTargetObservation | undefined> {
@@ -263,22 +212,17 @@ export async function prepareSelectedWith<T>(store: AppStore, models: AgentModel
       throw new Error('InvalidInput');
     }
     const [instructions, instructionConfigs] = await profile.freeze(store.agentConfigurationDirectory(), receipt.resource, [request.sessionConfig, request.turnConfig]);
-    let skills, skillInstructions;
-    try {
-      [skills, skillInstructions] = await freezeApplication(store.agentConfigurationDirectory(), request.text, request.userInput);
-    } catch {
-      throw new Error('Unavailable');
-    }
+    const { skills, skillInstructions, remoteCompactionV2 } = await freezeHostApplicationFacts({
+      configurationDirectory: store.agentConfigurationDirectory(),
+      text: request.text,
+      userInput: request.userInput,
+      modelIdentity: identity,
+      onFailure: () => new Error('Unavailable'),
+    });
     try {
       await validateMentions(store, tx, request.userInput, contexts);
     } catch {
       throw new Error('Conflict');
-    }
-    let remoteCompactionV2;
-    try {
-      remoteCompactionV2 = await freezeRemoteCompaction(store.agentConfigurationDirectory(), identity);
-    } catch {
-      throw new Error('Unavailable');
     }
     const result = await persist(tx, receipt, {
       remoteCompactionV2,

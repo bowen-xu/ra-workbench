@@ -8,9 +8,10 @@ import { useConversationRename } from "./useConversationRename";
 import { renameUnresolved } from "./conversationRenameController";
 import { conversationRenameMessage } from "./ConversationRenameRecovery";
 import { ConversationRenameDialog } from "./ConversationRenameDialog";
+import { CONVERSATION_TITLE_CHANGED_EVENT, agentEventBus } from "./bus/agentEventBus";
 import "./ConversationHeaderTitle.css";
 
-export const CONVERSATION_TITLE_CHANGED_EVENT = "research-assistant:conversation-title-changed";
+export { CONVERSATION_TITLE_CHANGED_EVENT };
 
 export interface ConversationTitleRenameAccess {
   readonly conversationId: string;
@@ -108,7 +109,7 @@ function EditableConversationTitle({ title, rename }: {
       const result = await operation.submit(editing.expectedTitle, name);
       if (result) {
         notify.success(`改名操作已保存，当前名称为“${result.title}”`);
-        window.dispatchEvent(new Event(CONVERSATION_TITLE_CHANGED_EVENT));
+        agentEventBus.emitConversationTitleChanged(result.id);
         if (mounted.current && scope.current === result.id) {
           if (latestTitle.current === editing.expectedTitle || latestTitle.current === result.title) {
             rename.onRenamed?.(result);

@@ -8,7 +8,8 @@ import type { Connection } from '../storage/connection.mts';
 import type { AppStore } from '../storage/index.mts';
 import type { AgentSessionService } from './service.mts';
 import type { HookWorkspaceHandle } from './compaction-hook-factory.mts';
-import { registrationWithHooks as macRegistrationWithHooks } from './host-execution/execution.mts';
+import { registrationWithHooks as sandboxedRegistrationWithHooks } from './host-execution/execution.mts';
+import { probeHostOfflineSandboxCapability } from './process.mts';
 import { findDirectoryKind, findNoteOwnersKind, observeNotePageSourced, observeReadingBlockPage } from '../notes/linked-source-questions.mts';
 
 export interface HostSummary {
@@ -403,8 +404,8 @@ export interface HostTools {
 }
 
 export async function registrationWithHooks(store: AppStore, record: SubmissionRecord, sessions: AgentSessionService, existing: OwnedToolRegistration): Promise<HostTools> {
-  if (process.platform === 'darwin') {
-    return macRegistrationWithHooks(store, record, sessions, existing);
+  if ((await probeHostOfflineSandboxCapability()).available) {
+    return sandboxedRegistrationWithHooks(store, record, sessions, existing);
   }
   if (await grantForStore(store, record) !== null) {
     throw new RunError('ToolUnavailable');

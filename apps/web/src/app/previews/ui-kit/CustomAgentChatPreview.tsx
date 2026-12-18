@@ -45,6 +45,147 @@ const FULL_MESSAGES: readonly AgentMessage[] = [
     createdSeq: 2,
   },
   {
+    id: "preview-tc-spawn-1",
+    turnId: "preview-turn-1",
+    role: "assistant",
+    kind: "tool-call",
+    toolCallId: "call-spawn-1",
+    toolName: "research_spawn_agent",
+    content: JSON.stringify({
+      title: "HBS 收敛定理核对 (p.1–12)",
+      agentType: "explorer",
+      message: "核对文档第 3.2 节关于三路合并基线 B 与人工确认态 H 解耦的收敛条件与页码锚点。",
+    }),
+    createdAt: "2026-12-13T10:12:01.050Z",
+    createdSeq: 2.1,
+  },
+  {
+    id: "preview-tr-spawn-1",
+    turnId: "preview-turn-1",
+    role: "assistant",
+    kind: "tool-result",
+    toolCallId: "call-spawn-1",
+    toolName: "research_spawn_agent",
+    content: JSON.stringify({
+      agentId: "11111111-1111-4111-8111-111111111111",
+      title: "HBS 收敛定理核对 (p.1–12)",
+      agentType: "explorer",
+      focusSummary: "[2025] Hierarchical Block Sync.pdf",
+    }),
+    createdAt: "2026-12-13T10:12:01.080Z",
+    createdSeq: 2.2,
+  },
+  {
+    id: "preview-tc-spawn-2",
+    turnId: "preview-turn-1",
+    role: "assistant",
+    kind: "tool-call",
+    toolCallId: "call-spawn-2",
+    toolName: "research_spawn_agent",
+    content: JSON.stringify({
+      title: "三路合并边界用例排查",
+      agentType: "worker",
+      message: "对照参考实现测试用例，核查离线冲突重放与未确认修订保留逻辑。",
+    }),
+    createdAt: "2026-12-13T10:12:01.100Z",
+    createdSeq: 2.3,
+  },
+  {
+    id: "preview-tr-spawn-2",
+    turnId: "preview-turn-1",
+    role: "assistant",
+    kind: "tool-result",
+    toolCallId: "call-spawn-2",
+    toolName: "research_spawn_agent",
+    content: JSON.stringify({
+      agentId: "22222222-2222-4222-8222-222222222222",
+      title: "三路合并边界用例排查",
+      agentType: "worker",
+      focusSummary: "hbs-review.md",
+    }),
+    createdAt: "2026-12-13T10:12:01.120Z",
+    createdSeq: 2.4,
+  },
+  {
+    id: "preview-tc-spawn-3",
+    turnId: "preview-turn-1",
+    role: "assistant",
+    kind: "tool-call",
+    toolCallId: "call-spawn-3",
+    toolName: "research_spawn_agent",
+    content: JSON.stringify({
+      title: "第 3 节修订锚点核验",
+      agentType: "explorer",
+      message: "检查 sec3-sync.tex 中待更新的节号与公式编号是否一致。",
+    }),
+    createdAt: "2026-12-13T10:12:01.140Z",
+    createdSeq: 2.5,
+  },
+  {
+    id: "preview-tr-spawn-3",
+    turnId: "preview-turn-1",
+    role: "assistant",
+    kind: "tool-result",
+    toolCallId: "call-spawn-3",
+    toolName: "research_spawn_agent",
+    content: JSON.stringify({
+      agentId: "33333333-3333-4333-8333-333333333333",
+      title: "第 3 节修订锚点核验",
+      agentType: "explorer",
+      focusSummary: "sec3-sync.tex",
+    }),
+    createdAt: "2026-12-13T10:12:01.160Z",
+    createdSeq: 2.6,
+  },
+  {
+    id: "preview-tc-wait-1",
+    turnId: "preview-turn-1",
+    role: "assistant",
+    kind: "tool-call",
+    toolCallId: "call-wait-1",
+    toolName: "research_wait_agent",
+    content: JSON.stringify({
+      ids: [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+      ],
+    }),
+    createdAt: "2026-12-13T10:12:01.170Z",
+    createdSeq: 2.7,
+  },
+  {
+    id: "preview-tr-wait-1",
+    turnId: "preview-turn-1",
+    role: "assistant",
+    kind: "tool-result",
+    toolCallId: "call-wait-1",
+    toolName: "research_wait_agent",
+    content: JSON.stringify({
+      timedOut: true,
+      agents: [
+        {
+          agentId: "11111111-1111-4111-8111-111111111111",
+          title: "HBS 收敛定理核对 (p.1–12)",
+          status: "completed",
+          focusSummary: "[2025] Hierarchical Block Sync.pdf",
+          modelCalls: 3,
+          toolCalls: 5,
+          output: "已确认 Section 3.2 Theorem 1（p.6）：当落盘基线 `B` 与人工确认态 `H` 解耦时，三路合并具备确定性收敛。",
+        },
+        {
+          agentId: "22222222-2222-4222-8222-222222222222",
+          title: "三路合并边界用例排查",
+          status: "running",
+          focusSummary: "hbs-review.md",
+          modelCalls: 2,
+          toolCalls: 4,
+        },
+      ],
+    }),
+    createdAt: "2026-12-13T10:12:01.190Z",
+    createdSeq: 2.8,
+  },
+  {
     id: "preview-tc-1",
     turnId: "preview-turn-1",
     role: "assistant",
@@ -128,7 +269,18 @@ const FULL_MESSAGES: readonly AgentMessage[] = [
     toolName: "research_apply_patch",
     conversationId: "preview-conv-1",
     content: JSON.stringify({
-      targets: [{ path: "source://notes/hbs-review.md" }],
+      patch: [
+        "*** Begin Patch",
+        "*** Update File: source://notes/hbs-review.json",
+        "@@ -22,6 +22,6 @@",
+        '     {"id":"b-3","kind":"paragraph","heading":"基线状态 B 与人工确认态 H 解耦的边界条件说明"},',
+        '     {"id":"b-4","kind":"paragraph","heading":"离线编辑重放时的三路合并确定性收敛证明（UIST 2025 Section 3.2）"},',
+        '-    {"id":"b-5","kind":"paragraph","heading":"未审阅远端修订在自动保存时可能覆盖本地草稿（旧表述，待修订）"},',
+        '+    {"id":"b-5","kind":"paragraph","heading":"未审阅远端修订仅进入候选态 S\'，绝不静默覆盖人工确认态 H（已核对 Theorem 1）"},',
+        '     {"id":"b-6","kind":"equation","equationId":"eq-3"}',
+        "*** End Patch",
+      ].join("\n"),
+      targets: [{ path: "source://notes/hbs-review.json" }],
     }),
     createdAt: "2026-12-13T10:12:03.200Z",
     createdSeq: 10,
@@ -142,18 +294,13 @@ const FULL_MESSAGES: readonly AgentMessage[] = [
     toolName: "research_apply_patch",
     conversationId: "preview-conv-1",
     content: JSON.stringify({
+      status: "applied",
       targets: [
         {
-          path: "source://notes/hbs-review.md",
-          name: "HBS 审阅笔记",
+          path: "source://notes/hbs-review.json",
+          name: "hbs-review.json",
           status: "applied",
-          message: "已写入 Theorem 1 出处与三路合并状态对比表",
-        },
-        {
-          path: "source://drafts/hbs-study/sec3-sync.tex",
-          name: "sec3-sync.tex",
-          status: "applied",
-          message: "已同步更新第 3.2 节引用锚点",
+          message: "已写入 Theorem 1 出处与三路合并状态说明",
         },
       ],
     }),
@@ -277,6 +424,51 @@ const RUNNING_MESSAGES: readonly AgentMessage[] = [
     createdSeq: 2,
   },
   {
+    id: "run-tc-spawn-1",
+    turnId: "run-turn-1",
+    role: "assistant",
+    kind: "tool-call",
+    toolCallId: "run-call-spawn-1",
+    toolName: "research_spawn_agent",
+    content: JSON.stringify({
+      title: "三路合并边界用例排查",
+      agentType: "worker",
+      message: "核对 Table 2 延迟中位数与第 4.3 节文字描述。",
+    }),
+    createdAt: "2026-12-13T10:20:01.400Z",
+    createdSeq: 2.5,
+  },
+  {
+    id: "run-tr-spawn-1",
+    turnId: "run-turn-1",
+    role: "assistant",
+    kind: "tool-result",
+    toolCallId: "run-call-spawn-1",
+    toolName: "research_spawn_agent",
+    content: JSON.stringify({
+      agentId: "22222222-2222-4222-8222-222222222222",
+      title: "三路合并边界用例排查",
+      agentType: "worker",
+      focusSummary: "hbs-review.md",
+    }),
+    createdAt: "2026-12-13T10:20:01.600Z",
+    createdSeq: 2.6,
+  },
+  {
+    id: "run-tc-wait-1",
+    turnId: "run-turn-1",
+    role: "assistant",
+    kind: "tool-call",
+    toolCallId: "run-call-wait-1",
+    toolName: "research_wait_agent",
+    streaming: true,
+    content: JSON.stringify({
+      ids: ["22222222-2222-4222-8222-222222222222"],
+    }),
+    createdAt: "2026-12-13T10:20:01.800Z",
+    createdSeq: 2.7,
+  },
+  {
     id: "run-tc-1",
     turnId: "run-turn-1",
     role: "assistant",
@@ -360,7 +552,7 @@ export function CustomAgentChatPreview(): React.JSX.Element {
   }, []);
 
   const activeMessages = scenario === "full" ? messages : scenario === "running" ? RUNNING_MESSAGES : [];
-  const activeChildTasks = scenario === "empty" ? [] : INITIAL_CHILD_TASKS;
+  const activeChildTasks = scenario === "empty" ? [] : scenario === "running" ? [INITIAL_CHILD_TASKS[1]!] : INITIAL_CHILD_TASKS;
   const isRunning = scenario === "running";
 
   const queueState = useMemo(
@@ -431,9 +623,7 @@ export function CustomAgentChatPreview(): React.JSX.Element {
           conversationTitle="离线块同步文献核对（生产聊天窗）"
           messages={activeMessages}
           childTasks={activeChildTasks}
-          onOpenChildTask={(id) => notify.info(`打开子任务会话：${id.slice(0, 8)}`)}
-          onResumeChildTask={(id) => notify.success(`已触发恢复子任务：${id.slice(0, 8)}`)}
-          onReconcileChildTask={(id) => notify.info(`已重新核对子任务终态：${id.slice(0, 8)}`)}
+          onOpenChildTask={(id) => notify.info(`打开子智能体轨迹：${id.slice(0, 8)}`)}
           isRunning={isRunning}
           {...(isRunning
             ? {

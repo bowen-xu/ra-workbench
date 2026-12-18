@@ -255,7 +255,7 @@ export class TextTools extends ToolExecutor {
     if (call.namespace !== null) {
       return this.qualifiedPrevious(call.namespace, call.name) && this.previous.supportsParallel(call);
     }
-    return ![READ, PATCH, 'research_read_source', 'research_search_sources', deliveryTool.NAME].includes(call.name) && this.previousNames.has(call.name) && this.previous.supportsParallel(call);
+    return !([READ, PATCH].includes(call.name) || ['research_read_source', 'research_search_sources'].includes(call.name) && this.record.input.context.some(source => source.kind === 'note')) && call.name !== deliveryTool.NAME && this.previousNames.has(call.name) && this.previous.supportsParallel(call);
   }
   override cancellationSafeToDrop(call: ToolCall) {
     if (call.namespace !== null) {

@@ -9,25 +9,30 @@ import { createHash } from 'node:crypto';
  * receipt of the preparation. */
 import { defineSerde, type Shape } from '@research-assistant/workbench-backend-sdk/serde';
 import { UserInputSerde } from '@research-assistant/workbench-backend-sdk/agent-shapes';
-import { decodeJsonValue, encodeCanonicalJsonValue, type JsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
+import { decodeJsonValue, type JsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
 import { CatalogError, ConversationBindingSerde, type ConversationBinding } from '@research-assistant/agent-core/conversation';
 import type { ModelIdentity } from '@research-assistant/agent-core/protocol';
 import type { UserInput } from '@research-assistant/agent-api';
 import { SubmissionInputSerde, type SubmissionInput, type SubmissionRecord } from '@research-assistant/agent-core/submission';
-import { isJsonObject, isNilUuid } from '@research-assistant/agent-core/primitives';
+import { isNilUuid } from '@research-assistant/agent-core/primitives';
 import type { AppStore } from '../storage/index.mts';
 import type { Connection } from '../storage/connection.mts';
 import { SqlImmediateFailure, type ReceiptIdentity, type SqlFailureKind } from '../data-interface/sql-immediate/types.mts';
-import { PluginDataError, PluginDeclaredError } from '../plugin-data/errors.mts';
 import { AgentHost, type AgentModelResolver, ModelSelectionSerde, toAgentModelSelection, type ModelSelection } from './model.mts';
-import { ConfigOverrideSerde, type ConfigOverride, freezeRemoteCompaction, intoPatch } from './config.mts';
+import { ConfigOverrideSerde, type ConfigOverride, intoPatch } from './config.mts';
 import { read } from './repository/submissions.mts';
-import { freezeApplication } from './skills/injection.mts';
 import { freeze } from './config/profile-snapshot.mts';
 import { ProfileKind } from './config/profiles.mts';
-import { WorkerRetention } from './repository/catalog/worker-retention.mts';
 import * as skillApplication from './skills/application.mts';
 import * as profileSnapshot from './config/profile-snapshot.mts';
+import {
+  blockCorruptDataOwner,
+  classifyPluginPreparationFailure,
+  computePreparationReceiptIdentity,
+  freezeHostApplicationFacts,
+  runRetainedOwned,
+  runSubmissionTransaction,
+} from './submission-pipeline/index.mts';
 import { bindingKinds, SessionKindFailure, type SessionKindProviders, type SessionPreparation, type SettledPreparation } from './session-kinds.mts';
 import { ScopeShape, type Scope } from './kind-submission/scope.mts';
 import * as prepareStatus from './kind-submission/prepare-status.mts';
@@ -205,33 +210,8 @@ function requestReceipt(request: PrepareRequest): Receipt {
   };
 }
 
-async function owned<T>(operation: () => Promise<T>, failed: () => Error): Promise<T> {
-  // Reuse the existing Core retained operation owner. Preserve the Rust join/domain error layers.
-  const owner = new WorkerRetention();
-  let outcome: {
-    ok: true;
-    value: T;
-  } | {
-    ok: false;
-    error: unknown;
-  };
-  try {
-    outcome = await owner.spawn(async () => {
-      try {
-        return { ok: true as const, value: await operation() };
-      } catch (error) {
-        return { ok: false as const, error };
-      }
-    });
-  } catch {
-    throw failed();
-  } finally {
-    await owner[Symbol.asyncDispose]();
-  }
-  if (!outcome.ok)
-    throw outcome.error;
-  return outcome.value;
-}
+const owned = <T,>(operation: () => Promise<T>, failed: () => Error): Promise<T> =>
+  runRetainedOwned(operation, failed);
 /** The family of the receipt of a preparation, as the proof of the preparation names it. */
 export const PREPARE_FAMILY = 'agent.submission.prepare';
 /** The identity of the receipt of a preparation. The request is the operation; the
@@ -246,22 +226,20 @@ export function preparationIdentity(request: PrepareRequest, expectedEpoch: stri
   if (request.conversationId === nil || request.requestId === nil || Buffer.byteLength(request.text) > 1048576) {
     return invalid();
   }
-  let bytes;
   try {
-    bytes = encodeCanonicalJsonValue({
-      schemaVersion: 1n,
-      request: decodeJsonValue(PrepareRequestSerde.encode(request)),
-      ...(expectedEpoch === null ? {} : { expectedEpoch }),
+    return computePreparationReceiptIdentity({
+      operationId: request.requestId,
+      family: PREPARE_FAMILY,
+      version: 1,
+      payload: {
+        schemaVersion: 1n,
+        request: decodeJsonValue(PrepareRequestSerde.encode(request)),
+        ...(expectedEpoch === null ? {} : { expectedEpoch }),
+      },
     });
   } catch {
     return invalid();
   }
-  return {
-    operationId: request.requestId,
-    kind: PREPARE_FAMILY,
-    version: 1,
-    fingerprint: createHash('sha256').update(PREPARE_FAMILY + ':1:').update(bytes).digest(),
-  };
 }
 /** The receipt of a preparation the package settled, as the proof of the preparation states it. */
 export interface PreparedReceipt {
@@ -344,53 +322,40 @@ export function preparationStorageFailure(request: PrepareRequest, code: SqlFail
  * refuses a scope as `unbound` and a request as `invalid_input`; its other failures are
  * failures of records and keep the SQL class and diagnostics the package reports. */
 export function preparationFailure(request: PrepareRequest, cause: unknown): Error {
-  if (cause instanceof PluginDeclaredError) {
-    if (cause.code === 'unbound')
-      return new Error('Unbound');
-    if (cause.code === 'invalid_input')
-      return new Error('InvalidInput');
-    const details = isJsonObject(cause.details) ? cause.details : {};
-    const text = (field: string): string | undefined => typeof details[field] === 'string' ? details[field] as string : undefined;
-    const integer = (field: string): number | undefined => typeof details[field] === 'number' && Number.isInteger(details[field]) ? details[field] as number : undefined;
-    if (STORAGE_CLASSES[cause.code] !== undefined) {
-      // The class is the one the package declared; the fields it reports are kept as they are.
-      const kind = cause.code === 'corrupt' ? 'Corrupt' : cause.code === 'conflict' ? 'Conflict' : cause.code === 'invalid' ? 'Invalid' : 'Unavailable';
-      const reported: {
-        epoch?: string;
-        sqlFence?: string;
-        sqliteCode?: string;
-        sqliteExtendedCode?: number;
-      } = {};
-      for (const field of ['epoch', 'sqlFence', 'sqliteCode'] as const) {
-        const value = text(field);
-        if (value !== undefined)
-          reported[field] = value;
-      }
-      const extended = integer('sqliteExtendedCode');
-      if (extended !== undefined)
-        reported.sqliteExtendedCode = extended;
-      return preparationStorageFailure(request, kind, text('phase') ?? 'submission-prepare', text('safeCause') ?? 'submission_preparation_unavailable', reported);
-    }
+  const classified = classifyPluginPreparationFailure(cause);
+  if (classified.kind === 'unbound') {
+    return new Error('Unbound');
+  }
+  if (classified.kind === 'invalid_input') {
+    return new Error('InvalidInput');
+  }
+  if (classified.kind === 'declared_storage') {
+    return preparationStorageFailure(
+      request,
+      classified.sqlKind,
+      classified.phase ?? 'submission-prepare',
+      classified.safeCause ?? 'submission_preparation_unavailable',
+      {
+        ...(classified.epoch !== undefined ? { epoch: classified.epoch } : {}),
+        ...(classified.sqlFence !== undefined ? { sqlFence: classified.sqlFence } : {}),
+        ...(classified.sqliteCode !== undefined ? { sqliteCode: classified.sqliteCode } : {}),
+        ...(classified.sqliteExtendedCode !== undefined ? { sqliteExtendedCode: classified.sqliteExtendedCode } : {}),
+      },
+    );
+  }
+  if (classified.kind === 'declared_other') {
     return new Error('Unavailable');
   }
-  // The plugin machinery failed around the operation. Its outcome says whether the package's transaction may have committed.
-  const unknown = !(cause instanceof PluginDataError) || cause.outcome === 'unknown';
-  return preparationStorageFailure(request, unknown ? 'Unknown' : 'Unavailable', 'submission-prepare', unknown ? 'plugin_operation_outcome_unknown' : 'plugin_operation_unavailable');
+  return preparationStorageFailure(
+    request,
+    classified.outcomeUnknown ? 'Unknown' : 'Unavailable',
+    'submission-prepare',
+    classified.outcomeUnknown ? 'plugin_operation_outcome_unknown' : 'plugin_operation_unavailable',
+  );
 }
 /** Blocks the data owner until the application restarts, as Core does when its own SQL
  * operations find their records corrupt. */
-export async function blockOwner(store: AppStore): Promise<void> {
-  try {
-    const guard = await store.connection();
-    try {
-      guard.requireRecovery();
-    } finally {
-      await guard.close();
-    }
-  } catch { /* The owner is already unavailable. */
-    /* The owner is already unavailable. */
-  }
-}
+export const blockOwner = blockCorruptDataOwner;
 /** Asks the provider of the conversation's kind, through the retained operation owner.
  * A corrupt record blocks the data owner unless the caller only reports. */
 async function askPreparation<T>(store: AppStore, request: PrepareRequest, call: () => Promise<T>, reportOnly = false): Promise<T> {
@@ -411,31 +376,24 @@ async function askPreparation<T>(store: AppStore, request: PrepareRequest, call:
 async function hostFacts(store: AppStore, request: PrepareRequest, model: readonly [ModelIdentity, string | null, string | null]): Promise<JsonValue> {
   const [identity, reasoningEffort, serviceTier] = model;
   const directory = store.agentConfigurationDirectory();
-  const unavailable = (): never => {
-    throw preparationStorageFailure(request, 'Unavailable', 'submission-prepare', 'submission_preparation_unavailable');
-  };
-  let skills;
-  let skillInstructions;
+  const unavailable = () =>
+    preparationStorageFailure(request, 'Unavailable', 'submission-prepare', 'submission_preparation_unavailable');
+  const { skills, skillInstructions, remoteCompactionV2 } = await freezeHostApplicationFacts({
+    configurationDirectory: directory,
+    text: request.text,
+    userInput: request.userInput,
+    modelIdentity: identity,
+    onFailure: () => unavailable(),
+  });
   let instructions;
   let instructionConfigs;
-  let remoteCompactionV2;
-  try {
-    [skills, skillInstructions] = await freezeApplication(directory, request.text, request.userInput);
-  } catch {
-    return unavailable();
-  }
   try {
     [instructions, instructionConfigs] = await freeze(directory, ProfileKind.Reading, request.binding.kind + ':' + request.binding.resourceId, [
       request.sessionConfig === null ? null : intoPatch(request.sessionConfig),
       request.turnConfig === null ? null : intoPatch(request.turnConfig),
     ]);
   } catch {
-    return unavailable();
-  }
-  try {
-    remoteCompactionV2 = await freezeRemoteCompaction(directory, identity);
-  } catch {
-    return unavailable();
+    throw unavailable();
   }
   return decodeJsonValue(SubmissionInputSerde.encode({
     remoteCompactionV2,
@@ -455,48 +413,34 @@ async function hostFacts(store: AppStore, request: PrepareRequest, model: readon
  * settled it: the conversation is still bound, the record exists and is one the host
  * validates. */
 export async function readPrepared(store: AppStore, request: PrepareRequest): Promise<SubmissionRecord> {
-  return owned(async () => {
-    let guard;
-    try {
-      guard = await store.connection();
-    } catch {
-      throw new Error('Unavailable');
-    }
-    const db = guard.raw;
-    try {
-      try {
-        await db.exec('BEGIN DEFERRED');
-      } catch {
-        throw new Error('Unavailable');
-      }
-      try {
-        await checkBound(db, request.conversationId, request.binding.resourceId);
-        let record;
-        try {
-          record = await read(db, request.conversationId, request.requestId);
-        } catch (cause) {
-          throw submissionError(cause);
-        }
-        if (record === null) {
-          throw preparationStorageFailure(request, 'Corrupt', 'submission-prepare', 'submission_record_missing');
-        }
-        try {
-          validateHostRecord(record, request.binding);
-        } catch {
-          throw preparationStorageFailure(request, 'Corrupt', 'submission-prepare', 'submission_result_invalid');
-        }
-        return record;
-      } finally {
-        try {
-          await db.exec('ROLLBACK');
-        } catch { /* Original read-only Transaction drop ignores rollback failure. */
-          /* Original read-only Transaction drop ignores rollback failure. */
-        }
-      }
-    } finally {
-      await guard.close();
-    }
-  }, () => new Error('Unavailable'));
+  return owned(
+    () =>
+      runSubmissionTransaction(
+        store,
+        'DEFERRED',
+        false,
+        async db => {
+          await checkBound(db, request.conversationId, request.binding.resourceId);
+          let record;
+          try {
+            record = await read(db, request.conversationId, request.requestId);
+          } catch (cause) {
+            throw submissionError(cause);
+          }
+          if (record === null) {
+            throw preparationStorageFailure(request, 'Corrupt', 'submission-prepare', 'submission_record_missing');
+          }
+          try {
+            validateHostRecord(record, request.binding);
+          } catch {
+            throw preparationStorageFailure(request, 'Corrupt', 'submission-prepare', 'submission_result_invalid');
+          }
+          return record;
+        },
+        () => new Error('Unavailable'),
+      ),
+    () => new Error('Unavailable'),
+  );
 }
 /** Prepares a submission in a transaction of the package that provides the conversation's
  * kind, or finds it prepared: the package settles the receipt of the request in Core's
@@ -659,22 +603,12 @@ export async function restore(store: AppStore, receipt: Receipt): Promise<Submis
     throw new Error('InvalidInput');
   }
   return owned(async () => {
-    // The package that provides the kind owns the scope: the binding, the resource and the scope the submission was saved under.
     await confirmScope(store, receipt, { requestId: receipt.requestId, scope: receipt.scope });
-    let guard;
-    try {
-      guard = await store.connection();
-    } catch {
-      throw new Error('Unavailable');
-    }
-    const db = guard.raw;
-    try {
-      try {
-        await db.exec('BEGIN DEFERRED');
-      } catch {
-        throw new Error('Unavailable');
-      }
-      try {
+    return runSubmissionTransaction(
+      store,
+      'DEFERRED',
+      false,
+      async db => {
         await checkBound(db, receipt.conversationId, receipt.binding.resourceId);
         let record;
         try {
@@ -686,16 +620,9 @@ export async function restore(store: AppStore, receipt: Receipt): Promise<Submis
           throw new Error('Unavailable');
         validateHostRecord(record, receipt.binding);
         return record;
-      } finally {
-        try {
-          await db.exec('ROLLBACK');
-        } catch { /* Original read-only Transaction drop ignores rollback failure. */
-          /* Original read-only Transaction drop ignores rollback failure. */
-        }
-      }
-    } finally {
-      await guard.close();
-    }
+      },
+      () => new Error('Unavailable'),
+    );
   }, () => new Error('Unavailable'));
 }
 

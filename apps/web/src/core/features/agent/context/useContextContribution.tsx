@@ -8,6 +8,7 @@ import { agentContextGateway, type AgentContextGateway } from "../../../services
 import { contextComposerResources, turnContextResources } from "./contextComposerResources";
 import type { AgentResourceGateways } from "../agentResourceGateways";
 import { notify } from "../../../services/notifications";
+import { agentEventBus } from "../bus/agentEventBus";
 import { useContextRecommendations } from "./useContextRecommendations";
 import { useAgentContextSuggestions } from "./AgentContextProvider";
 import { useCaptureAgentNavigation } from "../AgentCanvasNavigationGuard";
@@ -57,7 +58,7 @@ export function useContextContribution(id: string | null, disabled: boolean, exi
     saving: native.saving,
     recovery,
     flush: () => native.save(context),
-    controls: id ? <AgentContextControl recommendations={recommendations} pending={pending} conversationId={id} state={context} onChange={change} gateway={gateway} disabled={disabled || (!pending && !native.ready) || native.loading || native.saving} captureDirectoryNavigation={captureDirectoryNavigation} onDirectoryChanged={directory => window.dispatchEvent(new CustomEvent("research-assistant:agent-directory-changed", { detail: { id, directory } }))}/> : null,
+    controls: id ? <AgentContextControl recommendations={recommendations} pending={pending} conversationId={id} state={context} onChange={change} gateway={gateway} disabled={disabled || (!pending && !native.ready) || native.loading || native.saving} captureDirectoryNavigation={captureDirectoryNavigation} onDirectoryChanged={directory => agentEventBus.emitDirectoryChanged({ id, directory })}/> : null,
     selected: (input: Parameters<typeof turnContextResources>[0], requestId: string) => [
       ...freezeAgentContext(recommendations.capture(requestId)).map(item => item.resource),
       ...turnContextResources(input),

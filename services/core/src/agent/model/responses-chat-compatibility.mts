@@ -39,6 +39,17 @@ export function plainMessage(item: Record<string, JsonValue>, common: string): b
   }) && offset === bytes.length;
 }
 
+export function chatExtraContent(item: CompletedModelItem): Record<string, JsonValue> | null {
+  const source = item.native;
+  if (source === null || source.api !== 'chat_completions') {
+    return null;
+  }
+  if (!object(source.data) || !object(source.data.extra_content)) {
+    return null;
+  }
+  return structuredClone(source.data.extra_content);
+}
+
 export function validate(item: CompletedModelItem): void {
   validateCompletedModelItem(item);
   if (item.normalized?.type === 'reasoningSummary') {
@@ -46,6 +57,21 @@ export function validate(item: CompletedModelItem): void {
   }
   const source = item.native;
   if (source === null) {
+    rejectNamespace(item);
+    return;
+  }
+  if (source.api === 'chat_completions') {
+    if (
+      item.normalized === null ||
+      Object.keys(source.extra).length !== 0 ||
+      !object(source.data) ||
+      !onlyFields(source.data, ['extra_content']) ||
+      !object(source.data.extra_content) ||
+      !((source.item_type === 'tool_call' && item.normalized.type === 'toolCall') ||
+        (source.item_type === 'message' && item.normalized.type === 'message'))
+    ) {
+      throw new ModelError('UnsupportedCapability');
+    }
     rejectNamespace(item);
     return;
   }

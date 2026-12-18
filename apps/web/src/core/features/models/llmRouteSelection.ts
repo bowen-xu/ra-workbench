@@ -5,6 +5,7 @@ import type {
   LlmModelSelection,
   LlmProviderConfig,
   LlmProviderId,
+  LlmReasoningEffort,
 } from "@research-assistant/core/ai";
 
 export function routeModelKind(configuration: LlmConfiguration, taskKind: string): LlmModelKind {
@@ -15,15 +16,40 @@ export function routeLabel(configuration: LlmConfiguration | undefined, taskKind
   return configuration?.useCases.find((route) => route.routeId === taskKind)?.label ?? "本功能";
 }
 
+export function resolveValidReasoningEffort(
+  model: LlmModelDescriptor | undefined,
+  requested?: LlmReasoningEffort,
+): LlmReasoningEffort | undefined {
+  if (model === undefined) {
+    return requested;
+  }
+  const efforts = model.supportedReasoningEfforts;
+  if (efforts.length === 0) {
+    return undefined;
+  }
+  if (requested !== undefined && efforts.includes(requested)) {
+    return requested;
+  }
+  if (model.defaultReasoningEffort !== undefined && efforts.includes(model.defaultReasoningEffort)) {
+    return model.defaultReasoningEffort;
+  }
+  return efforts[0];
+}
+
 export function preferredSelection(
   providerId: LlmProviderId,
   model: LlmModelDescriptor,
 ): LlmModelSelection {
+  const reasoningEffort =
+    model.defaultReasoningEffort !== undefined
+      && model.supportedReasoningEfforts.includes(model.defaultReasoningEffort)
+      ? model.defaultReasoningEffort
+      : undefined;
   return {
     providerId,
     modelId: model.id,
-    ...(model.defaultReasoningEffort === undefined
-      ? {} : { reasoningEffort: model.defaultReasoningEffort }),
+    ...(reasoningEffort === undefined
+      ? {} : { reasoningEffort }),
   };
 }
 
@@ -42,7 +68,7 @@ export function providerOptionLabel(provider: LlmProviderConfig): string {
 export function modelLikelyBelongsToProvider(providerId: LlmProviderId, modelId: string): boolean {
   const id = modelId.toLowerCase();
   if (providerId !== "openai") return true;
-  return !id.includes("qwen") && !id.includes("qvq") && !id.includes("deepseek");
+  return !id.includes("qwen") && !id.includes("qvq") && !id.includes("deepseek") && !id.includes("gemini");
 }
 
 export function selectionReadyForKind(

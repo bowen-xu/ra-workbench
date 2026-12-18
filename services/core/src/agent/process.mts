@@ -145,3 +145,16 @@ export type { ProcessPoll, ProcessRetention } from './process/session.mts';
 export { ProcessRegistry, ProcessRegistryError } from './process/registry.mts';
 export { prepareOfflineSandbox } from './process/seatbelt.mts';
 export type { OfflineSandboxPaths } from './process/seatbelt.mts';
+export {
+  BubblewrapSandboxAdapter,
+  FailClosedSandboxAdapter,
+  SeatbeltSandboxAdapter,
+  offlineSandboxAdapterForPlatform,
+  probeHostOfflineSandboxCapability,
+  resetHostOfflineSandboxCapabilityCacheForTest,
+  type OfflineBoundedProcessCommand,
+  type OfflineBoundedProcessInput,
+  type OfflineSandboxAdapter,
+  type SandboxCapability,
+  type SandboxDegradationCode,
+} from './process/sandbox-adapter.mts';

@@ -37,7 +37,15 @@ export function saveLlmModelRoutes(store: AppStore, credentials: JsonCredentialS
 
 export function fetchLlmProviderModels(app: AppHandle, store: AppStore, credentials: JsonCredentialStore, providerId: string, models: AgentModelResolver, refresh: boolean | null) {
   return command(async () => {
-    if (providerId === 'openai')
+    const authMode = await store.clone().blocking(local => local.query(async db => {
+      const entry = llm.catalog().providers.find(provider => provider.id === providerId);
+      if (entry === undefined) {
+        throw new AiError('InvalidInput', '未知 LLM Provider');
+      }
+      const stored = (await llm.loadStoredProviders(db)).get(providerId);
+      return llm.resolveProviderTransportSpec(entry, stored?.authMode ?? null, stored?.protocol ?? null).authMode;
+    }));
+    if (authMode === 'chatgpt-login')
       return models.chatgptModels(refresh ?? false);
     const [provider, credential] = await store.clone().blocking(local => local.query(db => llm.providerForModelFetch(db, credentials.clone(), providerId)));
     const result = await llm.fetchModels(provider, credential);

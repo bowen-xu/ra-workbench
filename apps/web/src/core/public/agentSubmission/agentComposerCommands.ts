@@ -1,2 +1,6 @@
 /** Named Core capability entry; preserves the original module loading boundary. */
-export { readComposerCommand } from "../../features/agent/agentComposerCommands";
+export {
+  parseGoalCommandArguments,
+  readComposerCommand,
+  type AgentGoalCommandAction,
+} from "../../features/agent/agentComposerCommands";

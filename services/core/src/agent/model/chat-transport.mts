@@ -1,5 +1,5 @@
 // Original model/chat_transport.rs, c54f796. Owned Chat SSE HTTP; no detached reader, retry, redirect, or reconnect.
-import { Agent } from 'undici';
+import { OutboundHttpClient } from '../../ai/provider/system-proxy.mts';
 import { ModelTransport, ModelError, checkModelSignal, type ModelCapabilities, type ModelRequest, type ModelStream, type ModelStreamEvent } from '@research-assistant/agent-core/model';
 import type { ModelIdentity } from '@research-assistant/agent-core/protocol';
 import { checkpoint } from '@research-assistant/agent-core/context';
@@ -28,7 +28,7 @@ export const MAX_TOOL_CALLS = 128n;
 
 export class ChatTransport extends ModelTransport implements AsyncDisposable {
   developer_model: ModelIdentity | null = null;
-  readonly client: Agent;
+  readonly client: OutboundHttpClient;
   readonly #authorization: string;
   private constructor(readonly config: ChatTransportConfig, authorization: string, readonly endpoint: string) {
     super();
@@ -39,7 +39,7 @@ export class ChatTransport extends ModelTransport implements AsyncDisposable {
       throw new ModelError('Authentication');
     try {
       new Headers({ authorization });
-      this.client = new Agent({ connect: { timeout: Number(config.timeout < 15000n ? config.timeout : 15000n) } });
+      this.client = new OutboundHttpClient({ connectTimeoutMs: Number(config.timeout < 15000n ? config.timeout : 15000n) });
     } catch {
       throw new ModelError('Unavailable');
     }
@@ -155,13 +155,7 @@ export class ChatTransport extends ModelTransport implements AsyncDisposable {
         },
         body,
       });
-      const operation = exchange.send(httpRequest, req => {
-        const init: RequestInit & { dispatcher: Agent } = {
-          redirect: 'manual',
-          dispatcher: this.client,
-        };
-        return fetch(req, init);
-      });
+      const operation = exchange.send(httpRequest, req => this.client.fetch(req, { redirect: 'manual' }));
       try {
         return await operation.run(boundSignal);
       } finally {

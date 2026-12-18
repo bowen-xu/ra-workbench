@@ -7,6 +7,7 @@ import type { ModelIdentity } from '@research-assistant/agent-core/protocol';
 import type { AppHandle } from '../runtime/app-handle.mts';
 import type { LlmModelDescriptor, LlmProviderModels } from './model.mts';
 import { AiError } from './error.mts';
+import { outboundFetch } from './provider/system-proxy.mts';
 import { parseJson, field } from './sql-values.mts';
 
 const MODELS_URL = 'https://models.opencode.ai/api.json';
@@ -68,7 +69,7 @@ async function fetchCatalog(): Promise<readonly [Uint8Array, JsonValue]> {
   for (let attempt = 0; attempt <= 2; attempt++) {
     let response: Response;
     try {
-      response = await fetch(MODELS_URL, { redirect: 'manual', signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
+      response = await outboundFetch(MODELS_URL, { redirect: 'manual', signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
     } catch (cause) {
       lastError = new AiError(cause instanceof Error && cause.name === 'TimeoutError' ? 'Timeout' : 'TemporaryUnavailable');
       continue;
@@ -234,6 +235,7 @@ function catalogProviderIds(providerId: string): readonly string[] {
     case 'openai': return ['openai'];
     case 'deepseek': return ['deepseek'];
     case 'qwen': return ['alibaba', 'alibaba-cn', 'llmgateway'];
+    case 'gemini': return ['google', 'google-vertex'];
     default: return [];
   }
 }

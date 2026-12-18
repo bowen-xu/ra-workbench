@@ -152,7 +152,7 @@ describe("Agent external web access UI & presentation", () => {
         type: "tool-call",
         callId: "call-1",
         name: "research_fetch_webpage",
-        content: JSON.stringify({ url: "https://example.org/paper" }),
+        content: JSON.stringify({ url: "https://example.org/article" }),
       },
       {
         type: "tool-result",
@@ -163,7 +163,7 @@ describe("Agent external web access UI & presentation", () => {
     ]);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.label).toBe("读取网页");
-    expect(rows[0]?.detail).toBe("https://example.org/paper");
+    expect(rows[0]?.detail).toBe("https://example.org/article");
     expect(toolActivitySummary(rows)).toBe("读取网页");
   });
 

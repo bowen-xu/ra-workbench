@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {ToolCall} from '@research-assistant/agent-core/model';
+import {RunError} from '@research-assistant/agent-core/runner';
 import {SkillTools} from '../../../../src/agent/skills/tools.mts';
 import {readDescriptor} from '../../../../src/agent/skills/files.mts';
 import {scan, install, cancel, checkedChild, SkillImportError} from '../../../../src/agent/skills/import.mts';
@@ -52,5 +53,9 @@ test('registered_tool_loads_and_reports_changed_or_revoked_sources', unix, async
   await fs.writeFile(source, '---\ndescription: Review\n---\nChanged'); output = await tools.authorizeAndExecute(structuredClone(call)); assert.equal(output.is_error, true); assert.ok(output.content.includes('stale'));
   assert.ok((await tools.authorizeAndExecute(structuredClone(resourceCall))).content.includes('stale')); Atomics.store(allowed, 0, 0);
   assert.ok((await tools.authorizeAndExecute(resourceCall)).content.includes('unauthorized')); assert.ok((await tools.authorizeAndExecute(structuredClone(call))).content.includes('unauthorized'));
+  await assert.rejects(
+    tools.validate({...call, arguments: {identity: {...descriptor.identity, revision: descriptor.identity.revision.slice(0, -1)}}}),
+    (cause: unknown) => cause instanceof RunError && cause.code === 'ToolArguments' && Boolean(cause.detail?.includes(descriptor.identity.revision)),
+  );
   await assert.rejects(tools.validate({...call, arguments: {...object(call.arguments), explicit: true}})); await assert.rejects(tools.validate({...call, arguments: {identity: {environment_id: 'other', source_id: 'review/SKILL.md', revision: 'unknown'}}}));
 });

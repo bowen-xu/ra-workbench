@@ -26,6 +26,7 @@ import { mcpRuntimeForConversation, TrackingFailure } from '../child-runtime.mts
 import { bindingKind } from '../session-kinds.mts';
 import type { PluginTools } from '../plugin-tools.mts';
 import { WorkspaceBuildTools } from '../workspace-build-tools.mts';
+import { probeHostOfflineSandboxCapability } from '../process.mts';
 import { requiredResourceOf } from './scope.mts';
 import * as skillTools from './skill-tools.mts';
 import { GitTools, STATUS, LOG, DIFF } from './tools/git.mts';
@@ -215,7 +216,7 @@ export class WorkspaceSessionTools extends ToolExecutor implements AsyncDisposab
       definitions.push(...this.kindTools.definitions());
     if (this.git !== null)
       definitions.push(...this.git.definitions());
-    if (process.platform === 'darwin' && this.workspaceBuild !== null) {
+    if (this.workspaceBuild !== null) {
       definitions.push(...this.workspaceBuild.definitions());
     }
     definitions.push(...this.workspace.definitions());
@@ -227,7 +228,7 @@ export class WorkspaceSessionTools extends ToolExecutor implements AsyncDisposab
     if (process.platform !== 'win32' && this.mcpRuntime !== null) {
       definitions.push(...this.mcpRuntime.definitions());
     }
-    if (process.platform === 'darwin' && this.shell !== null) {
+    if (this.shell !== null) {
       definitions.push(...this.shell.definitions());
     }
     return definitions;
@@ -250,7 +251,7 @@ export class WorkspaceSessionTools extends ToolExecutor implements AsyncDisposab
     }
     if ([STATUS, LOG, DIFF].includes(call.name) && this.git !== null)
       return this.git;
-    if (process.platform === 'darwin' && this.workspaceBuild !== null && this.workspaceBuild.resolveName(call.name) === ToolNameResolution.Registered) {
+    if (this.workspaceBuild !== null && this.workspaceBuild.resolveName(call.name) === ToolNameResolution.Registered) {
       return this.workspaceBuild;
     }
     if ([REVIEW_CHANGES, READ_CHANGE].includes(call.name))
@@ -258,7 +259,7 @@ export class WorkspaceSessionTools extends ToolExecutor implements AsyncDisposab
     if (process.platform !== 'win32' && call.name === APPLY_PATCH && this.patch !== null) {
       return this.patch;
     }
-    if (process.platform === 'darwin' && [EXEC, PROCESS].includes(call.name) && this.shell !== null) {
+    if ([EXEC, PROCESS].includes(call.name) && this.shell !== null) {
       return this.shell;
     }
     return this.skills;
@@ -301,18 +302,33 @@ export class WorkspaceSessionTools extends ToolExecutor implements AsyncDisposab
   }
 }
 
-async function resolveKindTools(store: AppStore, record: SubmissionRecord): Promise<PluginTools | null> {
+async function resolveKindTools(store: AppStore, record: SubmissionRecord, sessions: AgentSessionService): Promise<PluginTools | null> {
   const kind = await bindingKind(store, record.conversation_id);
   if (kind === null)
     return null;
   const providers = store.sessionKinds();
   if (providers === null)
     return null;
-  return providers.sessionTools(kind, {
-    conversationId: record.conversation_id,
-    resourceKind: kind,
-    resourceId: requiredResourceOf(record),
-  });
+  return providers.sessionTools(
+    kind,
+    {
+      conversationId: record.conversation_id,
+      resourceKind: kind,
+      resourceId: requiredResourceOf(record),
+    },
+    {
+      store,
+      conversationId: record.conversation_id,
+      submissionRequestId: record.request_id,
+      onPhaseChange: async phase => {
+        await sessions.commitPayload(record.conversation_id, record.request_id, {
+          type: 'phaseChanged',
+          turnId: record.turn_id,
+          phase,
+        });
+      },
+    },
+  );
 }
 
 export async function forSubmission(store: AppStore, record: SubmissionRecord, sessions: AgentSessionService) {
@@ -321,7 +337,7 @@ export async function forSubmission(store: AppStore, record: SubmissionRecord, s
     return (await forSubmissionWithMcp(store, record, sessions, mcp)).retainMcpOwner();
   }
   const skills = await skillTools.forSubmission(store, record);
-  const kindTools = await resolveKindTools(store, record);
+  const kindTools = await resolveKindTools(store, record, sessions);
   const git = workspacePaths(record) !== null ? null : await GitTools.forSubmission(store, record);
   const workspace = await WorkspaceTools.new(store, record);
   return new WorkspaceSessionTools(skills, kindTools, git, null, workspace, null, null, null, null);
@@ -330,12 +346,12 @@ export const forSubmissionWithMcp = (store: AppStore, record: SubmissionRecord, 
 
 export async function forSubmissionWithMcpAndChild(store: AppStore, record: SubmissionRecord, sessions: AgentSessionService, mcp: McpToolProvider | null, childContext: ChildSpawnContext | null) {
   const skills = await skillTools.forSubmission(store, record);
-  const kindTools = await resolveKindTools(store, record);
+  const kindTools = await resolveKindTools(store, record, sessions);
   const git = workspacePaths(record) !== null ? null : await GitTools.forSubmission(store, record);
   let workspace = await WorkspaceTools.new(store, record);
   let shell: ShellTools | null = null;
   let workspaceBuild: WorkspaceBuildTools | null = null;
-  if (process.platform === 'darwin') {
+  if ((await probeHostOfflineSandboxCapability()).available) {
     [workspace, shell, workspaceBuild] = await compose(store, record, sessions, workspace);
   }
   const patch = process.platform !== 'win32' ? await PatchTools.forSubmission(store, record) : null;

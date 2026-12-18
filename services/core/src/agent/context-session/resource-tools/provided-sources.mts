@@ -112,14 +112,14 @@ export async function runtimeSourceRead(this: ResourceTools, call: ToolCall, sig
   const descriptors = await this.descriptorsFor(call, labels, inventories, ownership, signal);
   const guard = await this.store.connection();
   try {
-    const value = await this.evaluateWith(guard.raw, call, async (db, entry) => {
+    const value = await this.evaluateWith(guard.raw, call, async (db, entry, doclingOptions) => {
       const text = texts.get(entry.identity.sourceId);
       if (text !== undefined)
         return text;
       if (entry.resource !== null && this.store.contextSourceProviders()?.provider(entry.resource.kind)?.operation !== undefined) {
         throw new Error('SourceUnavailable');
       }
-      return this.read(db, entry, inventories, descriptors, labels, ownership);
+      return this.read(db, entry, inventories, descriptors, labels, ownership, doclingOptions);
     }, labels, inventories, ownership);
     checkModelSignal(signal);
     return contextOutput({ ok: true, value });

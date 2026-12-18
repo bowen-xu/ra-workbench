@@ -121,6 +121,33 @@ describe("AI IPC decoders", () => {
     expect(decodeAiRun({ ...base, matrixSynthesisContext: "invalid" })).toBeUndefined();
   });
 
+  it("decodes Gemini reasoning effort levels including minimal and xhigh", () => {
+    const decoded = decodeLlmProviderModels({
+      providerId: "gemini",
+      models: [
+        {
+          id: "gemini-4-hydrogen",
+          displayName: "Gemini 4 Hydrogen",
+          description: "",
+          isDefault: false,
+          defaultReasoningEffort: "medium",
+          supportedReasoningEfforts: ["low", "medium", "high", "xhigh"],
+        },
+        {
+          id: "gemma-4-31b-it",
+          displayName: "Gemma 4 31B IT",
+          description: "",
+          isDefault: false,
+          defaultReasoningEffort: "high",
+          supportedReasoningEfforts: ["minimal", "high"],
+        },
+      ],
+    });
+    expect(decoded?.models[0]?.defaultReasoningEffort).toBe("medium");
+    expect(decoded?.models[0]?.supportedReasoningEfforts).toEqual(["low", "medium", "high", "xhigh"]);
+    expect(decoded?.models[1]?.supportedReasoningEfforts).toEqual(["minimal", "high"]);
+  });
+
   it("requires the exact outgoing evidence preview for preview tasks", () => {
     const preview = {
       taskKind: "custom_task", providerId: "fixture-generation", modelId: "fixture-v1",

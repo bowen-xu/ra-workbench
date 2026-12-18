@@ -1,0 +1,532 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { isNilUuid } from '@research-assistant/agent-core/primitives';
+import { AgentHost, AgentModelPreparationError, AgentModelResolver } from '../../src/ai/agent-configuration.mts';
+import { JsonCredentialStore } from '../../src/ai/credential.mts';
+import { AiError } from '../../src/ai/error.mts';
+import { getConfiguration, resolveGeminiReasoningProfile, saveProvider, saveRoutes } from '../../src/ai/llm-configuration.mts';
+import { OutputTokenParameter, encode as encodeChatRequest, resolveGeminiWireReasoningEffort } from '../../src/agent/model/chat-request.mts';
+import { ChatDecoder } from '../../src/agent/model/chat-decoder.mts';
+import { executionProfile, AgentExecutionMode } from '../../src/agent/execution-profile.mts';
+import { ResponseAssembler } from '@research-assistant/agent-core/model';
+import { NativeItemData } from '@research-assistant/agent-core/protocol';
+import { ResponsesContinuation } from '../../src/agent/model/responses-continuation.mts';
+import {
+  parseMacOsScutilProxy,
+  parseWindowsRegProxy,
+  readEnvProxy,
+  selectProxyUriForUrl,
+  shouldBypassProxy,
+} from '../../src/ai/provider/system-proxy.mts';
+import { Database } from '../../src/data-interface/database.mts';
+import { migrate } from '../../src/storage/testing-migrations.mts';
+import { openFixtureConnection } from '../original/agent/sqlite-fixture-owner.mts';
+import { migrateThrough } from '../original/storage-migration-fixture.mts';
+
+test('migration 3 -> 4 upgrade, cold reopen, and OpenAI Platform API-Key Responses / Chat transport decoupling', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'llm-transport-decoupling-'));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const dbPath = join(dir, 'upgrade.sqlite');
+  const credentials = JsonCredentialStore.fromPath(join(dir, 'credentials.json'));
+
+  // 1. Deploy at migration version 3, then upgrade to 4 + cold reopen
+  let db = await openFixtureConnection(dbPath);
+  await migrateThrough(db, 3);
+  await db.run(
+    "insert into llm_provider_configs (provider_id, enabled, base_url, timeout_ms, updated_at) values ('openai', 1, '', 60000, 'now') on conflict(provider_id) do update set enabled = 1, base_url = ''",
+  );
+  await db.close();
+
+  db = await openFixtureConnection(dbPath);
+  await migrate(db);
+  await db.close();
+
+  db = await openFixtureConnection(dbPath);
+  t.after(async () => {
+    if (db.open) await db.close();
+  });
+  await migrate(db);
+
+  // 2. Verify built-in providers include Gemini API alongside existing providers
+  const initial = await getConfiguration(db, credentials);
+  assert.deepEqual(
+    initial.providers.map(p => p.providerId),
+    ['deepseek', 'qwen', 'openai', 'gemini'],
+  );
+  const initialOpenAi = initial.providers.find(p => p.providerId === 'openai')!;
+  assert.equal(initialOpenAi.authMode, 'chatgpt-login');
+  assert.equal(initialOpenAi.protocol, 'codex-cli');
+
+  // 3. Reject invalid (authMode, protocol) pairings
+  await assert.rejects(
+    saveProvider(db, credentials, {
+      providerId: 'openai',
+      enabled: false,
+      baseUrl: '',
+      timeoutMs: 60000n,
+      authMode: 'api-key',
+      protocol: 'codex-cli',
+    }),
+    err => err instanceof AiError && err.kind === 'InvalidInput',
+  );
+  await assert.rejects(
+    saveProvider(db, credentials, {
+      providerId: 'deepseek',
+      enabled: false,
+      baseUrl: '',
+      timeoutMs: 60000n,
+      authMode: 'chatgpt-login',
+      protocol: 'codex-cli',
+    }),
+    err => err instanceof AiError && err.kind === 'InvalidInput',
+  );
+
+  // 4. Configure OpenAI with Platform API Key + Responses API ('openai-responses')
+  await credentials.set('openai', 'sk-test-openai-responses-key');
+  const responsesCfg = await saveProvider(db, credentials, {
+    providerId: 'openai',
+    enabled: true,
+    baseUrl: '',
+    timeoutMs: 45000n,
+    authMode: 'api-key',
+    protocol: 'openai-responses',
+  });
+  const openAiResponses = responsesCfg.providers.find(p => p.providerId === 'openai')!;
+  assert.equal(openAiResponses.authMode, 'api-key');
+  assert.equal(openAiResponses.protocol, 'openai-responses');
+  assert.equal(openAiResponses.baseUrl, 'https://api.openai.com/v1');
+  assert.equal(openAiResponses.credentialConfigured, true);
+
+  await db.run(
+    "insert into llm_model_routes (route_kind, route_id, model_kind, provider_id, model_id, reasoning_effort, updated_at) values ('default', 'text', 'text', 'openai', 'gpt-5-mini', 'medium', 'now') on conflict(route_kind, route_id) do update set provider_id = 'openai', model_id = 'gpt-5-mini', reasoning_effort = 'medium'",
+  );
+
+  const resolver = new AgentModelResolver(Database.forCompatibilityFixture(db), credentials);
+  const preparedResponses = await resolver.prepare(AgentHost.General, null);
+  assert.equal(preparedResponses.isChatgpt(), false);
+  assert.equal(preparedResponses.usesResponsesProtocol(), true);
+  assert.equal(preparedResponses.transportProtocol, 'openai-responses');
+
+  const receipts = ResponsesContinuation.new(randomUUID(), preparedResponses.identity(), 16384n);
+  const transport = preparedResponses.intoResponsesTransport(
+    {
+      vision: true,
+      tools: true,
+      parallelTools: true,
+      reasoningEfforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
+    },
+    receipts,
+  );
+  t.after(async () => {
+    await transport[Symbol.asyncDispose]();
+  });
+  assert.equal(transport.kind, 'Platform');
+  assert.equal(transport.endpoint, 'https://api.openai.com/v1/responses');
+  assert.equal(isNilUuid(transport.config.credential_scope_id), false);
+  assert.throws(
+    () =>
+      preparedResponses.intoChatTransport(
+        { vision: false, tools: true, parallelTools: true, reasoningEfforts: ['medium'] },
+        OutputTokenParameter.MaxTokens,
+      ),
+    err => err instanceof AgentModelPreparationError && err.kind === 'UnsupportedProtocol',
+  );
+
+  // 5. Switch OpenAI to API Key + Chat Completions ('openai-chat')
+  await saveProvider(db, credentials, {
+    providerId: 'openai',
+    enabled: true,
+    baseUrl: '',
+    timeoutMs: 45000n,
+    authMode: 'api-key',
+    protocol: 'openai-chat',
+  });
+  const preparedChat = await resolver.prepare(AgentHost.General, null);
+  assert.equal(preparedChat.isChatgpt(), false);
+  assert.equal(preparedChat.usesResponsesProtocol(), false);
+  assert.equal(preparedChat.transportProtocol, 'openai-chat');
+  const chatTransport = preparedChat.intoChatTransport(
+    { vision: false, tools: true, parallelTools: true, reasoningEfforts: ['medium'] },
+    OutputTokenParameter.MaxTokens,
+  );
+  t.after(async () => {
+    await chatTransport[Symbol.asyncDispose]();
+  });
+});
+
+test('migration 4 -> 5 upgrade, cold reopen, Gemini API configuration, and thought_signature multi-turn replay', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'gemini-provider-upgrade-'));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const dbPath = join(dir, 'gemini-upgrade.sqlite');
+  const credentials = JsonCredentialStore.fromPath(join(dir, 'credentials.json'));
+
+  // 1. Deploy at migration version 4, seed existing provider & ai_runs row, upgrade to 5 + cold reopen
+  let db = await openFixtureConnection(dbPath);
+  await migrateThrough(db, 4);
+  await db.run(
+    "insert into ai_runs (id, task_kind, status, provider_id, model_id, pipeline_version, prompt_version, output_schema_version, user_goal, scope_hash, input_item_count, max_input_tokens, max_output_tokens, timeout_ms, cancel_requested, created_at, updated_at) values ('pre-upgrade-run', 'provider_diagnostic', 'draft', 'openai', 'gpt-5', 'v1', 'v1', 1, '', ?1, 0, 128, 64, 5000, 0, 'now', 'now')",
+    ['b'.repeat(64)],
+  );
+  await db.close();
+
+  db = await openFixtureConnection(dbPath);
+  await migrate(db);
+  await db.close();
+
+  db = await openFixtureConnection(dbPath);
+  t.after(async () => {
+    if (db.open) await db.close();
+  });
+  await migrate(db);
+
+  const fkViolations = await db.all('pragma foreign_key_check');
+  assert.deepEqual(fkViolations, []);
+
+  // Verify ai_runs FK accepts 'gemini' after Migration 5
+  await db.run(
+    "insert into ai_runs (id, task_kind, status, provider_id, model_id, pipeline_version, prompt_version, output_schema_version, user_goal, scope_hash, input_item_count, max_input_tokens, max_output_tokens, timeout_ms, cancel_requested, created_at, updated_at) values ('gemini-run', 'provider_diagnostic', 'draft', 'gemini', 'gemini-2.5-pro', 'v1', 'v1', 1, '', ?1, 0, 128, 64, 5000, 0, 'now', 'now')",
+    ['c'.repeat(64)],
+  );
+
+  // 2. Configure Gemini API credential, Base URL validation, model prefix normalization, and route
+  await credentials.set('gemini', 'AIzaSyTestGeminiApiKey123456');
+  const savedCfg = await saveProvider(db, credentials, {
+    providerId: 'gemini',
+    enabled: true,
+    baseUrl: '',
+    timeoutMs: 120000n,
+  });
+  const geminiCfg = savedCfg.providers.find(p => p.providerId === 'gemini')!;
+  assert.equal(geminiCfg.enabled, true);
+  assert.equal(geminiCfg.authMode, 'api-key');
+  assert.equal(geminiCfg.protocol, 'openai-compatible');
+  assert.equal(geminiCfg.baseUrl, 'https://generativelanguage.googleapis.com/v1beta/openai');
+  assert.equal(geminiCfg.credentialConfigured, true);
+
+  await db.run(
+    "insert into llm_model_routes (route_kind, route_id, model_kind, provider_id, model_id, reasoning_effort, updated_at) values ('default', 'text', 'text', 'gemini', 'models/gemini-2.5-pro', 'high', 'now') on conflict(route_kind, route_id) do update set provider_id = 'gemini', model_id = 'models/gemini-2.5-pro', reasoning_effort = 'high'",
+  );
+
+  const resolver = new AgentModelResolver(Database.forCompatibilityFixture(db), credentials);
+  const preparedGemini = await resolver.prepare(AgentHost.General, null);
+  assert.equal(preparedGemini.identity().providerId, 'gemini');
+  assert.equal(preparedGemini.identity().modelId, 'gemini-2.5-pro');
+  assert.equal(preparedGemini.reasoningEffort(), 'high');
+  assert.equal(preparedGemini.usesResponsesProtocol(), false);
+
+  const profile = executionProfile(preparedGemini.identity(), AgentExecutionMode.ChatGptDefault);
+  assert.equal(profile.max_output_tokens, 16384);
+
+  const geminiTransport = preparedGemini.intoChatTransport(
+    profile.capabilities,
+    OutputTokenParameter.MaxTokens,
+  );
+  t.after(async () => {
+    await geminiTransport[Symbol.asyncDispose]();
+  });
+  assert.equal(
+    geminiTransport.endpoint,
+    'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+  );
+
+  // 3. Verify Gemini SSE decoding (missing tool_call index, finish_reason="stop" with tool_calls, and extra_content.google.thought_signature)
+  const decoder = ChatDecoder.new('gemini', 16n, 65536n);
+  const assembler = ResponseAssembler.new({
+    textBytes: 262144n,
+    argumentBytes: 262144n,
+    toolCalls: 16n,
+  });
+
+  const chunk1 = JSON.stringify({
+    id: 'gemini-stream-1',
+    object: 'chat.completion.chunk',
+    model: 'models/gemini-3-pro-preview',
+    choices: [
+      {
+        index: 0,
+        delta: {
+          role: 'assistant',
+          tool_calls: [
+            {
+              id: 'function-call-9001',
+              type: 'function',
+              function: {
+                name: 'research_list_sources',
+                arguments: '{"limit":10}',
+              },
+              extra_content: {
+                google: {
+                  thought_signature: 'CvcQAdHN2OekY10ClPFkYA==',
+                },
+              },
+            },
+          ],
+        },
+        finish_reason: 'stop',
+      },
+    ],
+    usage: { prompt_tokens: 120, completion_tokens: 45 },
+  });
+
+  for (const event of decoder.decode(chunk1)) {
+    assembler.push(event);
+  }
+  for (const event of decoder.decode('[DONE]')) {
+    assembler.push(event);
+  }
+
+  const completedItems = assembler.completedItems();
+  const response = assembler.finish();
+  assert.equal(response.toolCalls.length, 1);
+  assert.equal(response.toolCalls[0]!.name, 'research_list_sources');
+  assert.equal(completedItems.length, 1);
+  assert.ok(completedItems[0]!.native !== null);
+
+  // Simulate SQLite providerDataJson persistence round-trip
+  const persistedJson = NativeItemData.fromWire(completedItems[0]!.native!).toJson();
+  const restoredNative = NativeItemData.fromJson(persistedJson).toWire();
+
+  // 4. Verify follow-up ChatRequest omits parallel_tool_calls and replays extra_content.google.thought_signature
+  const encodedBody = encodeChatRequest(
+    {
+      requestId: randomUUID(),
+      model: { providerId: 'gemini', modelId: 'models/gemini-3-pro-preview', revision: null },
+      messages: [
+        { kind: 'user', content: [{ kind: 'text', text: 'List bound sources' }], sourceItemId: null },
+        {
+          kind: 'canonicalOutput',
+          item: {
+            canonicalItemId: randomUUID(),
+            normalized: completedItems[0]!.normalized,
+            native: restoredNative,
+          },
+        },
+        {
+          kind: 'toolResult',
+          callId: 'function-call-9001',
+          content: '{"sources":[]}',
+          isError: false,
+        },
+      ],
+      tools: [
+        {
+          name: 'research_list_sources',
+          namespace: null,
+          description: 'List sources',
+          parameters: { type: 'object', properties: {} },
+        },
+      ],
+      maxOutputTokens: 16384,
+      parallelToolCalls: true,
+      reasoningEffort: 'high',
+      capturedHistory: null,
+    },
+    profile.capabilities,
+    OutputTokenParameter.MaxTokens,
+  );
+
+  assert.equal(encodedBody.model, 'gemini-3-pro-preview');
+  assert.equal(Object.hasOwn(encodedBody, 'parallel_tool_calls'), false);
+  const encodedMessages = encodedBody.messages as Record<string, unknown>[];
+  const assistantMsg = encodedMessages[1]!;
+  const assistantToolCalls = assistantMsg.tool_calls as Record<string, unknown>[];
+  assert.deepEqual(assistantToolCalls[0]!.extra_content, {
+    google: {
+      thought_signature: 'CvcQAdHN2OekY10ClPFkYA==',
+    },
+  });
+});
+
+test('OS system proxy & environment proxy resolution bypasses loopback/exceptions and routes external LLM traffic without TUN', () => {
+  const macSample = `<dictionary> {
+  ExceptionsList : <array> {
+    0 : *zhihu.com
+    1 : localhost
+    2 : *.local
+    3 : 127.*
+    4 : 192.168.*
+  }
+  HTTPEnable : 1
+  HTTPPort : 7890
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 1
+  HTTPSPort : 7890
+  HTTPSProxy : 127.0.0.1
+}`;
+  const macCfg = parseMacOsScutilProxy(macSample);
+  assert.equal(macCfg.httpProxy, 'http://127.0.0.1:7890');
+  assert.equal(macCfg.httpsProxy, 'http://127.0.0.1:7890');
+  assert.equal(
+    selectProxyUriForUrl(new URL('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'), macCfg),
+    'http://127.0.0.1:7890',
+  );
+  assert.equal(
+    selectProxyUriForUrl(new URL('https://chatgpt.com/backend-api/codex/responses'), macCfg),
+    'http://127.0.0.1:7890',
+  );
+  assert.equal(selectProxyUriForUrl(new URL('http://127.0.0.1:5178/local-service'), macCfg), null);
+  assert.equal(selectProxyUriForUrl(new URL('https://www.zhihu.com/question/1'), macCfg), null);
+  assert.equal(selectProxyUriForUrl(new URL('http://192.168.1.10:8080/api'), macCfg), null);
+  assert.equal(shouldBypassProxy(new URL('https://agent-preview.invalid/responses'), macCfg.bypassRules), true);
+
+  const winSample = `
+HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings
+    ProxyEnable    REG_DWORD    0x1
+    ProxyServer    REG_SZ    127.0.0.1:7897
+    ProxyOverride    REG_SZ    localhost;127.*;*.internal;<local>
+`;
+  const winCfg = parseWindowsRegProxy(winSample);
+  assert.equal(winCfg.httpsProxy, 'http://127.0.0.1:7897');
+  assert.equal(selectProxyUriForUrl(new URL('https://api.openai.com/v1/responses'), winCfg), 'http://127.0.0.1:7897');
+  assert.equal(selectProxyUriForUrl(new URL('http://intranet/health'), winCfg), null);
+
+  const envCfg = readEnvProxy({
+    HTTPS_PROXY: '127.0.0.1:10809',
+    NO_PROXY: '.corp.example.com,localhost',
+  });
+  assert.ok(envCfg !== null);
+  assert.equal(envCfg.httpsProxy, 'http://127.0.0.1:10809');
+  assert.equal(selectProxyUriForUrl(new URL('https://api.corp.example.com/v1'), envCfg), null);
+  assert.equal(selectProxyUriForUrl(new URL('https://generativelanguage.googleapis.com/v1beta/models'), envCfg), 'http://127.0.0.1:10809');
+});
+
+test('Gemini reasoning effort profiles, route validation, and wire-level safeguards cover Gemini 4/3/2.5 and Gemma 4', async t => {
+  // 1. Generic family/version/headroom-based reasoning profile derivation (no single-model whitelists)
+  assert.deepEqual(resolveGeminiReasoningProfile('gemini-4-hydrogen', true, 65536n), {
+    supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'],
+    defaultReasoningEffort: 'medium',
+  });
+  assert.deepEqual(resolveGeminiReasoningProfile('gemini-4-neon', true, 65536n), {
+    supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'],
+    defaultReasoningEffort: 'medium',
+  });
+  assert.deepEqual(resolveGeminiReasoningProfile('gemini-4-carbon', true, 32768n), {
+    supportedReasoningEfforts: ['low', 'medium', 'high'],
+    defaultReasoningEffort: 'medium',
+  });
+  assert.deepEqual(resolveGeminiReasoningProfile('gemini-3.8-flash', true, 65536n), {
+    supportedReasoningEfforts: ['low', 'medium', 'high'],
+    defaultReasoningEffort: 'medium',
+  });
+  assert.deepEqual(resolveGeminiReasoningProfile('gemini-3.1-pro-preview', true, 65536n), {
+    supportedReasoningEfforts: ['low', 'medium', 'high'],
+    defaultReasoningEffort: 'medium',
+  });
+  assert.deepEqual(resolveGeminiReasoningProfile('gemini-3.5-flash-lite', true, 65536n), {
+    supportedReasoningEfforts: ['minimal', 'low', 'medium', 'high'],
+    defaultReasoningEffort: 'minimal',
+  });
+  assert.deepEqual(resolveGeminiReasoningProfile('gemini-2.5-flash', true, 65536n), {
+    supportedReasoningEfforts: ['none', 'low', 'medium', 'high'],
+    defaultReasoningEffort: 'medium',
+  });
+  assert.deepEqual(resolveGeminiReasoningProfile('gemini-2.5-pro', true, 65536n), {
+    supportedReasoningEfforts: ['low', 'medium', 'high'],
+    defaultReasoningEffort: 'medium',
+  });
+  assert.deepEqual(resolveGeminiReasoningProfile('gemma-4-31b-it', true, 32768n), {
+    supportedReasoningEfforts: ['minimal', 'high'],
+    defaultReasoningEffort: 'high',
+  });
+  assert.deepEqual(resolveGeminiReasoningProfile('gemini-3.5-transcribe', false, 32768n), {
+    supportedReasoningEfforts: [],
+    defaultReasoningEffort: null,
+  });
+
+  // 2. Wire-level safeguard omits incompatible legacy efforts (e.g. "none" on Gemini 4 / 3 Pro / Gemma 4) and maps "max" -> "high"
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-4-hydrogen', 'xhigh'), 'xhigh');
+  assert.equal(resolveGeminiWireReasoningEffort('  MODELS/gemini-4-hydrogen ', 'xhigh'), 'xhigh');
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-4-hydrogen', 'none'), null);
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-4-hydrogen', 'minimal'), null);
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-4-hydrogen', 'max'), 'high');
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-3.1-pro-preview', 'none'), null);
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-3.8-flash', 'minimal'), null);
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-3.5-flash-lite', 'minimal'), 'minimal');
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-2.5-flash', 'none'), 'none');
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-2.5-flash', 'minimal'), null);
+  assert.equal(resolveGeminiWireReasoningEffort('gemini-2.5-pro', 'none'), null);
+  assert.equal(resolveGeminiWireReasoningEffort('gemma-4-31b-it', 'minimal'), 'minimal');
+  assert.equal(resolveGeminiWireReasoningEffort('gemma-4-31b-it', 'high'), 'high');
+  assert.equal(resolveGeminiWireReasoningEffort('gemma-4-31b-it', 'low'), null);
+  assert.equal(resolveGeminiWireReasoningEffort('gemma-4-31b-it', 'none'), null);
+
+  // Verify encodeChatRequest applies the wire safeguard and accepts "minimal" in executionProfile capabilities
+  const profile = executionProfile({ providerId: 'gemini', modelId: 'gemini-4-hydrogen', revision: null }, AgentExecutionMode.ChatGptDefault);
+  assert.ok(profile.capabilities.reasoningEfforts.includes('minimal'));
+  assert.ok(profile.capabilities.reasoningEfforts.includes('xhigh'));
+
+  const sanitizedBody = encodeChatRequest(
+    {
+      requestId: randomUUID(),
+      model: { providerId: 'gemini', modelId: 'gemini-4-hydrogen', revision: null },
+      messages: [{ kind: 'user', content: [{ kind: 'text', text: 'Ping' }], sourceItemId: null }],
+      tools: [],
+      maxOutputTokens: 4096,
+      parallelToolCalls: false,
+      reasoningEffort: 'none',
+      capturedHistory: null,
+    },
+    profile.capabilities,
+    OutputTokenParameter.MaxTokens,
+  );
+  assert.equal(Object.hasOwn(sanitizedBody, 'reasoning_effort'), false);
+
+  const xhighBody = encodeChatRequest(
+    {
+      requestId: randomUUID(),
+      model: { providerId: 'gemini', modelId: 'gemini-4-hydrogen', revision: null },
+      messages: [{ kind: 'user', content: [{ kind: 'text', text: 'Ping' }], sourceItemId: null }],
+      tools: [],
+      maxOutputTokens: 4096,
+      parallelToolCalls: false,
+      reasoningEffort: 'xhigh',
+      capturedHistory: null,
+    },
+    profile.capabilities,
+    OutputTokenParameter.MaxTokens,
+  );
+  assert.equal(xhighBody.reasoning_effort, 'xhigh');
+
+  // 3. saveRoutes accepts "minimal" and "xhigh" for Gemini and rejects "max"
+  const dir = await mkdtemp(join(tmpdir(), 'gemini-effort-routes-'));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const db = await openFixtureConnection(join(dir, 'routes.sqlite'));
+  t.after(async () => {
+    if (db.open) await db.close();
+  });
+  await migrate(db);
+  const credentials = JsonCredentialStore.fromPath(join(dir, 'credentials.json'));
+
+  const savedXhigh = await saveRoutes(db, credentials, [{
+    routeKind: 'default',
+    routeId: 'text',
+    selection: { providerId: 'gemini', modelId: 'gemini-4-hydrogen', reasoningEffort: 'xhigh' },
+  }]);
+  assert.equal(savedXhigh.defaultModels.find(r => r.routeId === 'text')?.selection?.reasoningEffort, 'xhigh');
+
+  const savedMinimal = await saveRoutes(db, credentials, [{
+    routeKind: 'default',
+    routeId: 'text',
+    selection: { providerId: 'gemini', modelId: 'gemma-4-31b-it', reasoningEffort: 'minimal' },
+  }]);
+  assert.equal(savedMinimal.defaultModels.find(r => r.routeId === 'text')?.selection?.reasoningEffort, 'minimal');
+
+  await assert.rejects(
+    saveRoutes(db, credentials, [{
+      routeKind: 'default',
+      routeId: 'text',
+      selection: { providerId: 'gemini', modelId: 'gemini-4-hydrogen', reasoningEffort: 'max' },
+    }]),
+    err => err instanceof AiError && err.kind === 'InvalidInput',
+  );
+});

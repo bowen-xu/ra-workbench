@@ -256,6 +256,7 @@ async function startTransportInner(self: WorkspaceSubmissionService, sessions: A
     instructions: await instructions(self.store, record.conversation_id),
     executionTools: false,
     hooks: self.modelResolver !== null,
+    goalModeAllowedByDefault: false,
   };
   const failed = (phase: SessionStartFailure, cause: unknown): Error => {
     if (phase === 'tools')
@@ -271,6 +272,6 @@ async function startTransportInner(self: WorkspaceSubmissionService, sessions: A
     mcp,
     tools: new OwnedToolRegistration(tools.definitions(), tools),
     workspace: tools.hookWorkspace(),
-    ...(process.platform === 'darwin' ? { fileWorkspace: tools.fileWorkspace() } : {}),
+    ...(tools.fileWorkspace() !== null ? { fileWorkspace: tools.fileWorkspace() } : {}),
   }, execution => withImages ? execution.startWithImagesAndSteering(sessions, submissions, new AppImageMaterializer(self.store), conversation, record.request_id, steering()) : execution.startWithSteering(sessions, submissions, conversation, record.request_id, steering()), failed);
 }

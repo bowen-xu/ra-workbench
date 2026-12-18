@@ -2,7 +2,7 @@
 import { WorkspaceSubmissionError, WorkspaceSubmissionService, type WorkspaceSubmissionRequest, type FrozenWorkspaceModel, type PreparedWorkspaceSubmission } from '../workspace-submission.mts';
 import type { AgentModelResolver, PreparedAgentModel } from '../model.mts';
 import type { SubmissionRecord } from '@research-assistant/agent-core/submission';
-import { SubmissionError } from '@research-assistant/agent-core/submission';
+import { SubmissionError, SubmissionInputSerde } from '@research-assistant/agent-core/submission';
 import { ModelIdentitySerde } from '@research-assistant/agent-core/protocol';
 import { WorkspacePrepareIntent } from '../../data-interface/sql-immediate/workspace-prepare/types.mts';
 import type { WorkspacePrepareStatus } from '../../data-interface/sql-immediate/workspace-prepare/types.mts';
@@ -12,13 +12,14 @@ import type { PrepareRequest } from '../workspace-submission-commands.mts';
 import { PrepareRequestSerde } from '../workspace-submission-commands.mts';
 import { materializationError } from '../../data-interface/sql-immediate/workspace-prepare/mutation.mts';
 import type { SqlFailureKind } from '../../data-interface/sql-immediate/types.mts';
-import { PluginDataError, PluginDeclaredError } from '../../plugin-data/errors.mts';
-import { isJsonObject } from '@research-assistant/agent-core/primitives';
 import { InstructionReadError } from '../instructions.mts';
 import { ConfigReadError, readUserLayer } from '../config.mts';
-import { blockOwner } from '../kind-submission.mts';
 import { identity as identityOf } from '../../data-interface/sql-immediate/workspace-prepare/types.mts';
-import { freezeApplication } from '../skills/injection.mts';
+import {
+  blockCorruptDataOwner,
+  classifyPluginPreparationFailure,
+  freezeHostApplicationFacts,
+} from '../submission-pipeline/index.mts';
 import { read as readSubmissionRecord } from '../repository/submissions.mts';
 import { validateScope } from '../workspace-submission.mts';
 import type { ReceiptIdentity } from '../../data-interface/sql-immediate/types.mts';
@@ -108,29 +109,47 @@ function ownFailure(intent: WorkspacePrepareIntent, cause: unknown): WorkspaceSu
  * around the operation is `Unknown` when its outcome is not known and `Unavailable`
  * otherwise; anything else is `Unknown`, as a worker that failed while writing was. */
 export function packageFailure(operation: string, cause: unknown): SqlImmediateFailure {
-  const own = (kind: SqlFailureKind, reason: string) => new SqlImmediateFailure(kind, SqlImmediateDiagnostic.forOperation(operation, undefined, 'workspace-prepare-materialize', reason));
-  if (cause instanceof PluginDeclaredError) {
-    if (cause.code === 'unbound')
-      return own('Invalid', 'workspace_binding_unavailable');
-    if (cause.code === 'invalid_input')
-      return own('Invalid', 'workspace_input_invalid');
-    const details = isJsonObject(cause.details) ? cause.details : {};
-    const text = (field: string): string | undefined => typeof details[field] === 'string' ? details[field] as string : undefined;
-    const epoch = text('epoch'), fence = text('sqlFence');
-    const kind = cause.code === 'corrupt' ? 'Corrupt' : cause.code === 'conflict' ? 'Conflict' : cause.code === 'invalid' ? 'Invalid' : 'Unavailable';
-    const detail = new SqlImmediateDiagnostic(operation, epoch !== undefined && UUID.test(epoch) ? epoch : null, fence !== undefined && /^[0-9]+$/u.test(fence) ? fence : null, text('phase') ?? 'workspace-prepare-materialize', text('safeCause') ?? 'workspace_preparation_unavailable');
-    const sqliteCode = text('sqliteCode');
-    if (sqliteCode !== undefined && /^(?:[A-Z][A-Za-z]*|SQLITE_[A-Z_]+)$/u.test(sqliteCode)) {
-      detail.sqliteCode = sqliteCode;
-    }
-    const extended = details.sqliteExtendedCode;
-    if (typeof extended === 'number' && Number.isInteger(extended) && extended >= -2147483648 && extended <= 2147483647) {
-      detail.sqliteExtendedCode = extended;
-    }
-    return new SqlImmediateFailure(kind, detail);
+  const own = (kind: SqlFailureKind, reason: string) =>
+    new SqlImmediateFailure(kind, SqlImmediateDiagnostic.forOperation(operation, undefined, 'workspace-prepare-materialize', reason));
+  const classified = classifyPluginPreparationFailure(cause);
+  if (classified.kind === 'unbound') {
+    return own('Invalid', 'workspace_binding_unavailable');
   }
-  const unknown = !(cause instanceof PluginDataError) || cause.outcome === 'unknown';
-  return new SqlImmediateFailure(unknown ? 'Unknown' : 'Unavailable', SqlImmediateDiagnostic.forOperation(operation, undefined, 'workspace-prepare-package', unknown ? 'plugin_operation_outcome_unknown' : 'plugin_operation_unavailable'));
+  if (classified.kind === 'invalid_input') {
+    return own('Invalid', 'workspace_input_invalid');
+  }
+  if (classified.kind === 'declared_storage') {
+    const detail = new SqlImmediateDiagnostic(
+      operation,
+      classified.epoch !== undefined && UUID.test(classified.epoch) ? classified.epoch : null,
+      classified.sqlFence !== undefined && /^[0-9]+$/u.test(classified.sqlFence) ? classified.sqlFence : null,
+      classified.phase ?? 'workspace-prepare-materialize',
+      classified.safeCause ?? 'workspace_preparation_unavailable',
+    );
+    if (classified.sqliteCode !== undefined && /^(?:[A-Z][A-Za-z]*|SQLITE_[A-Z_]+)$/u.test(classified.sqliteCode)) {
+      detail.sqliteCode = classified.sqliteCode;
+    }
+    if (
+      classified.sqliteExtendedCode !== undefined &&
+      classified.sqliteExtendedCode >= -2147483648 &&
+      classified.sqliteExtendedCode <= 2147483647
+    ) {
+      detail.sqliteExtendedCode = classified.sqliteExtendedCode;
+    }
+    return new SqlImmediateFailure(classified.sqlKind, detail);
+  }
+  if (classified.kind === 'declared_other') {
+    return own('Unavailable', 'workspace_preparation_unavailable');
+  }
+  return new SqlImmediateFailure(
+    classified.outcomeUnknown ? 'Unknown' : 'Unavailable',
+    SqlImmediateDiagnostic.forOperation(
+      operation,
+      undefined,
+      'workspace-prepare-package',
+      classified.outcomeUnknown ? 'plugin_operation_outcome_unknown' : 'plugin_operation_unavailable',
+    ),
+  );
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 /** Asks the package for one step of the preparation through the retained workers. Its
@@ -142,7 +161,7 @@ async function askPackage(self: WorkspaceSubmissionService, operation: string, a
   } catch (cause) {
     const failure = packageFailure(operation, cause);
     if (failure.kind === 'Corrupt')
-      await blockOwner(self.store);
+      await blockCorruptDataOwner(self.store);
     throw WorkspaceSubmissionError.fromSqlImmediate(failure);
   }
 }
@@ -227,18 +246,17 @@ export async function statedPreparation(self: WorkspaceSubmissionService, stated
  * the parts the package materializes empty. A directory whose application skills cannot be
  * frozen leaves the preparation unavailable, as it did inside the materialization. */
 export async function hostFacts(self: Service, request: WorkspaceSubmissionRequest, model: PreparedAgentModel, own: (cause: unknown) => unknown): Promise<unknown> {
-  let applicationSkills: unknown;
-  try {
-    applicationSkills = await freezeApplication(self.store.agentConfigurationDirectory(), request.text, structuredClone(request.userInput));
-  } catch (cause) {
-    throw own(cause);
-  }
-  return decodeJsonValue(encodeJsonValue({
-    remoteCompactionV2: null,
+  const { skills, skillInstructions, remoteCompactionV2 } = await freezeHostApplicationFacts({
+    configurationDirectory: self.store.agentConfigurationDirectory(),
+    text: request.text,
+    userInput: structuredClone(request.userInput),
+    modelIdentity: model.identity(),
+    onFailure: cause => own(cause),
+  });
+  return decodeJsonValue(SubmissionInputSerde.encode({
+    remoteCompactionV2,
     userInput: request.userInput,
-    skillInstructions: (applicationSkills as {
-      skillInstructions?: unknown;
-    }).skillInstructions ?? [],
+    skillInstructions,
     text: request.text,
     model: structuredClone(model.identity()),
     reasoningEffort: model.reasoningEffort(),
@@ -246,10 +264,8 @@ export async function hostFacts(self: Service, request: WorkspaceSubmissionReque
     context: [],
     instructions: [],
     instructionConfigs: [],
-    skills: (applicationSkills as {
-      skills?: unknown;
-    }).skills ?? [],
-  } as never));
+    skills,
+  }));
 }
 
 export async function preparePackage(self: Service, stated: Stated, host: unknown, provider: SessionKindProvider): Promise<unknown> {

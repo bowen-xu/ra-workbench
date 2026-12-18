@@ -1,8 +1,8 @@
 .agent-context-control { font-size:var(--ui-font-caption); padding:4px 8px; max-height:clamp(46px,calc(var(--agent-height,50vh) - 180px),260px); overflow-y:auto; }
 .agent-context-control header {display:flex;align-items:center;justify-content:space-between;gap:8px;}
-.agent-context-control button {border:0;border-radius:9999px;padding:4px 6px;background:transparent;color:inherit;font:inherit;cursor:pointer;}
-.agent-context-control button:hover {background:var(--accent);}
-.agent-context-control button:disabled {opacity:.45;cursor:default;}
+.agent-context-control button:not([data-slot="switch"]) {border:0;border-radius:9999px;padding:4px 6px;background:transparent;color:inherit;font:inherit;cursor:pointer;}
+.agent-context-control button:not([data-slot="switch"]):hover {background:var(--accent);}
+.agent-context-control button:not([data-slot="switch"]):disabled {opacity:.45;cursor:default;}
 .agent-context-control ul {list-style:none;padding:0;margin:4px 0;}
 .agent-context-control li {display:flex;align-items:center;gap:5px;min-width:0;}
 .agent-context-control li>span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -71,6 +71,10 @@
 .agent-context-dialog .agent-context-control {max-height:none;overflow:visible;font-size:var(--ui-font-label);}
 .agent-context-dialog h3 {font-size:var(--ui-font-label);margin:16px 0 8px;}
 .agent-context-dialog .agent-context-picker {margin-top:12px;}
+.agent-context-policy-row {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:calc(var(--radius) + 2px);background:var(--card);}
+.agent-context-policy-copy {display:flex;flex-direction:column;gap:2px;min-width:0;}
+.agent-context-policy-copy label {font-size:var(--ui-font-label);font-weight:500;color:var(--foreground);cursor:pointer;}
+.agent-context-policy-copy small {font-size:var(--ui-font-meta);color:var(--muted-foreground);line-height:1.4;}
 .agent-context-picker>input {width:100%;box-sizing:border-box;border:1px solid var(--input);border-radius:9999px;padding:7px 9px;background:var(--surface-editor);color:inherit;font:inherit;}
 .agent-context-control .context-catalog {margin-top:10px;}
 .agent-context-control .context-catalog-item {display:block;padding:0;border-bottom:1px solid var(--border);}

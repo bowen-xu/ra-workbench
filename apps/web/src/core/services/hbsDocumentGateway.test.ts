@@ -240,8 +240,8 @@ it("routes desktop structured HBS operations through a plugin-provided source.st
   const release = provideCapabilityService({
     id: "source.structuredResources",
     version: 1,
-    pluginId: "literature_library",
-    packageKey: "pkg-lit",
+    pluginId: "structured_provider",
+    packageKey: "pkg-structured",
     service: {list: async () => [], hbs},
     available: () => true,
   });

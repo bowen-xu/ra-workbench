@@ -6,6 +6,71 @@ import * as compatibility from './responses-chat-compatibility.mts';
 export const OutputTokenParameter = { MaxTokens: 'MaxTokens', MaxCompletionTokens: 'MaxCompletionTokens' } as const;
 export type OutputTokenParameter = typeof OutputTokenParameter[keyof typeof OutputTokenParameter];
 
+function geminiLeadingVersion(modelId: string): number {
+  if (!modelId.startsWith('gemini-')) {
+    return -1;
+  }
+  const match = /^(\d+(?:\.\d+)?)(?=-|$)/u.exec(modelId.slice('gemini-'.length));
+  if (match === null) {
+    return -1;
+  }
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) ? parsed : -1;
+}
+
+/**
+ * Normalizes a requested reasoning_effort for Gemini's OpenAI-compatible chat endpoint so
+ * legacy persisted values (e.g. "none" on Gemini 3/4/Gemma 4, or "max") never trigger HTTP 400.
+ * Returning null omits reasoning_effort and lets the provider apply the model's native default.
+ */
+export function resolveGeminiWireReasoningEffort(modelId: string, effort: string): string | null {
+  const trimmed = modelId.trim().toLowerCase();
+  const normalized = trimmed.startsWith('models/') ? trimmed.slice('models/'.length) : trimmed;
+  const value = effort.trim().toLowerCase();
+  if (value === '') {
+    return null;
+  }
+  // Google's OpenAI-compat schema rejects "max" on all models; map to "high".
+  const mapped = value === 'max' ? 'high' : value;
+  if (!['none', 'minimal', 'low', 'medium', 'high', 'xhigh'].includes(mapped)) {
+    return null;
+  }
+  if (normalized.startsWith('gemma-')) {
+    return mapped === 'minimal' || mapped === 'high' ? mapped : null;
+  }
+  const version = geminiLeadingVersion(normalized);
+  if (version > 0 && version < 3) {
+    if (mapped === 'minimal') {
+      return null;
+    }
+    if (mapped === 'none' && !normalized.includes('flash')) {
+      return null;
+    }
+    if (mapped === 'xhigh') {
+      return 'high';
+    }
+    return mapped;
+  }
+  if (version >= 4) {
+    if (mapped === 'none' || mapped === 'minimal') {
+      return null;
+    }
+    return mapped;
+  }
+  // Gemini 3.x and unversioned aliases (*-latest): "none" fails on Pro/Flash-Lite and doesn't disable thinking on 3.8+,
+  // "minimal" fails on Pro/3.7+/latest, and "xhigh" fails on all pre-4 models.
+  if (mapped === 'none') {
+    return null;
+  }
+  if (mapped === 'minimal' && !(normalized.includes('flash-lite') || (version >= 3 && version < 3.7 && normalized.includes('flash')))) {
+    return null;
+  }
+  if (mapped === 'xhigh') {
+    return 'high';
+  }
+  return mapped;
+}
+
 export function encode(request: ModelRequest, capabilities: ModelCapabilities, tokenParameter: OutputTokenParameter): Record<string, JsonValue> {
   return encodeWithDeveloperRole(request, capabilities, tokenParameter, false);
 }
@@ -25,16 +90,26 @@ export function encodeWithDeveloperRole(request: ModelRequest, capabilities: Mod
     } else if (item.role === 'tool')
       pendingResults--;
   }
+  const isGemini = request.model.providerId === 'gemini';
+  const normalizedModelId = isGemini && request.model.modelId.startsWith('models/')
+    ? request.model.modelId.slice('models/'.length)
+    : request.model.modelId;
   const body: Record<string, JsonValue> = {
-    model: request.model.modelId,
+    model: normalizedModelId,
     messages,
     stream: true,
     n: 1n,
     stream_options: { include_usage: true },
   };
   body[tokenParameter === 'MaxTokens' ? 'max_tokens' : 'max_completion_tokens'] = BigInt(request.maxOutputTokens);
-  if (request.reasoningEffort !== null)
-    body.reasoning_effort = request.reasoningEffort;
+  if (request.reasoningEffort !== null) {
+    const wireEffort = isGemini
+      ? resolveGeminiWireReasoningEffort(normalizedModelId, request.reasoningEffort)
+      : request.reasoningEffort;
+    if (wireEffort !== null) {
+      body.reasoning_effort = wireEffort;
+    }
+  }
   if (request.tools.length !== 0) {
     body.tools = request.tools.map(tool => ({
       type: 'function',
@@ -44,7 +119,9 @@ export function encodeWithDeveloperRole(request: ModelRequest, capabilities: Mod
         parameters: tool.parameters,
       },
     }));
-    body.parallel_tool_calls = request.parallelToolCalls;
+    if (!isGemini) {
+      body.parallel_tool_calls = request.parallelToolCalls;
+    }
   }
   return body;
 }
@@ -106,14 +183,20 @@ export function canonicalMessages(messages: readonly ModelMessage[], developerRo
     if (common === null || common.type === 'reasoningSummary') {
       throw new ModelError('UnsupportedCapability');
     }
+    const extraContent = compatibility.chatExtraContent(item.item);
     if (common.type === 'message') {
-      result.push({ role: 'assistant', content: common.text === '' ? null : common.text });
+      result.push({
+        role: 'assistant',
+        content: common.text === '' ? null : common.text,
+        ...(extraContent !== null ? { extra_content: extraContent } : {}),
+      });
       previousCall = false;
     } else {
-      const call = {
+      const call: Record<string, JsonValue> = {
         id: common.callId,
         type: 'function',
         function: { name: common.name, arguments: common.rawArgumentsJson },
+        ...(extraContent !== null ? { extra_content: extraContent } : {}),
       };
       if (previousCall) {
         const last = result.at(-1), calls = last?.tool_calls;

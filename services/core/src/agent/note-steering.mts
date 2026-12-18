@@ -1,5 +1,5 @@
 // Original agent/note_steering.rs, c54f796: steering retains the explicitly frozen Note source.
-import { defineSerde, normalizeUuid } from '@research-assistant/workbench-backend-sdk/serde';
+import { defineSerde } from '@research-assistant/workbench-backend-sdk/serde';
 import type { UserInput } from '@research-assistant/agent-api';
 import { UserInputSerde } from '@research-assistant/workbench-backend-sdk/agent-shapes';
 import { isNilUuid } from '@research-assistant/agent-core/primitives';
@@ -7,12 +7,15 @@ import { SteeringError, type SteeringScope } from '@research-assistant/agent-cor
 import type { AppStore } from '../storage/index.mts';
 import type { Connection } from '../storage/connection.mts';
 import { Scope, ScopeSerde } from './note-scope.mts';
-import { SqliteSteeringStore } from './repository/steering.mts';
-import { read } from './repository/submissions.mts';
-import { prepare, confirmSkillResources } from './skills/steering.mts';
 import { SteerError, RecoveredInputSerde, type RecoveredInput, type SteerResponse } from './steering-contract.mts';
 import { validateRecord, Error as SubmissionError } from './note-submission.mts';
 import { observeNoteSessionTargetFromStore, type NoteSessionTargetObservation } from '../notes/linked-source-questions.mts';
+import {
+  enqueueScopedSteering,
+  recoverScopedSteering,
+  verifyTurnSubmissionScope,
+  type SteeringScopeAdapter,
+} from './submission-pipeline/index.mts';
 
 export interface SteerRequest {
   conversationId: string;
@@ -82,18 +85,43 @@ async function observeSteeringTarget(store: AppStore, host: Scope, turn: Steerin
 }
 export const agentSteerNoteTurn = (store: AppStore, request: SteerRequest): Promise<SteerResponse> => steer(store, request);
 
+function noteSteeringAdapter(
+  host: Scope,
+  turn: SteeringScope,
+  observed?: NoteSessionTargetObservation,
+): SteeringScopeAdapter {
+  const resource = Scope.resource(host);
+  return {
+    async checkBinding(db: Connection): Promise<void> {
+      if ([turn.conversation_id, turn.turn_id, resource.id()].some(isNilUuid)) {
+        throw new SteeringError('Invalid');
+      }
+      await resource.checkBinding(db, turn.conversation_id, observed);
+    },
+    isUnboundError(cause: unknown): boolean {
+      return cause instanceof SubmissionError && cause.kind === 'Unbound';
+    },
+    validateSubmissionRecord(record): void {
+      validateRecord(record, resource);
+    },
+  };
+}
+
 export async function steer(store: AppStore, request: SteerRequest): Promise<SteerResponse> {
   const turn: SteeringScope = { conversation_id: request.conversationId, turn_id: request.turnId };
   try {
     const observed = await observeSteeringTarget(store, request.scope, turn);
-    const confirmed = await confirmSkillResources(store, { user_input: request.userInput });
-    await new SqliteSteeringStore(store.sharedAgentConnection()).enqueueWithResources({
-      scope: turn,
-      input_id: request.inputId,
-      text: request.text,
-      user_input: request.userInput,
-      skill_instructions: [],
-    }, db => checkScope(db, request.scope, turn, observed), (db, input) => prepare(db, store, input, confirmed));
+    await enqueueScopedSteering(
+      store,
+      {
+        scope: turn,
+        input_id: request.inputId,
+        text: request.text,
+        user_input: request.userInput,
+        skill_instructions: [],
+      },
+      noteSteeringAdapter(request.scope, turn, observed),
+    );
   } catch (cause) {
     throw SteerError.from(cause);
   }
@@ -111,7 +139,7 @@ export async function recover(store: AppStore, request: RecoveryRequest): Promis
   let inputs;
   try {
     const observed = await observeSteeringTarget(store, request.scope, turn);
-    inputs = await new SqliteSteeringStore(store.sharedAgentConnection()).recoverableChecked(turn, db => checkScope(db, request.scope, turn, observed));
+    inputs = await recoverScopedSteering(store, turn, noteSteeringAdapter(request.scope, turn, observed));
   } catch (cause) {
     throw SteerError.from(cause);
   }
@@ -129,44 +157,5 @@ export async function recover(store: AppStore, request: RecoveryRequest): Promis
 }
 
 export async function checkScope(db: Connection, host: Scope, turn: SteeringScope, observed?: NoteSessionTargetObservation): Promise<void> {
-  const resource = Scope.resource(host);
-  if ([turn.conversation_id, turn.turn_id, resource.id()].some(isNilUuid)) {
-    throw new SteeringError('Invalid');
-  }
-  try {
-    await resource.checkBinding(db, turn.conversation_id, observed);
-  } catch (cause) {
-    throw new SteeringError(cause instanceof SubmissionError && cause.kind === 'Unbound' ? 'Closed' : 'Unavailable');
-  }
-  let request;
-  try {
-    const row = await db.get('select request_id from agent_submissions where conversation_id=?1 and turn_id=?2', [turn.conversation_id, turn.turn_id]);
-    if (row === undefined)
-      throw new SteeringError('Closed');
-    if (typeof row.request_id !== 'string')
-      throw new SteeringError('Unavailable');
-    request = row.request_id;
-  } catch (cause) {
-    if (cause instanceof SteeringError)
-      throw cause;
-    throw new SteeringError('Unavailable');
-  }
-  try {
-    request = normalizeUuid(request);
-  } catch {
-    throw new SteeringError('Invalid');
-  }
-  let record;
-  try {
-    record = await read(db, turn.conversation_id, request);
-  } catch {
-    throw new SteeringError('Unavailable');
-  }
-  if (record === null)
-    throw new SteeringError('Closed');
-  try {
-    validateRecord(record, resource);
-  } catch {
-    throw new SteeringError('Closed');
-  }
+  return verifyTurnSubmissionScope(db, turn, noteSteeringAdapter(host, turn, observed));
 }

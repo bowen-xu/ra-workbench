@@ -74,7 +74,7 @@ export class WorkspaceTools extends ToolExecutor {
     return this;
   }
   override async finalizationCall() {
-    if (process.platform === 'darwin' && this.shellHost !== null && this.shellHost.requiresFinalization() && await this.shellHost.hasChangesForFinalization()) {
+    if (this.shellHost !== null && this.shellHost.requiresFinalization() && await this.shellHost.hasChangesForFinalization()) {
       return {
         namespace: null,
         rawArgumentsJson: null,
@@ -86,16 +86,16 @@ export class WorkspaceTools extends ToolExecutor {
     return null;
   }
   override async releaseForFinalization() {
-    return process.platform === 'darwin' && this.shellHost !== null ? this.shellHost.releaseForFinalization() : false;
+    return this.shellHost !== null ? this.shellHost.releaseForFinalization() : false;
   }
   hookWorkspace() {
-    return process.platform === 'darwin' ? this.shellHost : null;
+    return this.shellHost;
   }
   fileWorkspace() {
     return this.shellHost;
   }
   async currentReview() {
-    if (process.platform === 'darwin' && this.shellHost !== null) {
+    if (this.shellHost !== null) {
       const review = await this.shellHost.review();
       if (review !== null)
         return review;
@@ -209,7 +209,7 @@ export class WorkspaceTools extends ToolExecutor {
     if (!review.changes.some(change => change.path === request.path && versionEqual(change.before, request.before) && versionEqual(change.after, request.after))) {
       throw new RunError('ToolRejected');
     }
-    if (process.platform === 'darwin' && this.shellHost !== null) {
+    if (this.shellHost !== null) {
       const expected = review.changes.find(change => change.path === request.path);
       if (expected) {
         const content = await this.shellHost.read(expected);

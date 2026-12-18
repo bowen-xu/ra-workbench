@@ -27,13 +27,16 @@ export class ProofFailure extends globalThis.Error {
 }
 
 function errorOutput(record: SubmissionRecord, call: ToolCall, message: string): ToolOutput {
+  const isSizeLimit = message.includes('8 MiB') || message.includes('payload_too_large');
   return {
     content: encode({
       error: message,
       requestId: record.request_id,
       turnId: record.turn_id,
       callId: call.callId,
-      guidance: 'Re-list resources or re-read current authorized content; never use the original PDF as a fallback.',
+      guidance: isSizeLimit
+        ? 'This PDF exceeds the 8 MiB single-response limit for full structured JSON. Call research_read_source with view="outline" to inspect total pages and chapter headers, then pass startPage and endPage (1-based inclusive, e.g. 10–25 pages) with view="structured" or view="raw", or use research_search_sources to find specific terms.'
+        : 'Re-list resources or re-read current authorized content; never use the original PDF as a fallback.',
     }),
     is_error: true,
   };
@@ -67,6 +70,9 @@ export async function runtimeStructuredRead(this: ResourceTools, call: ToolCall,
       ownerId: authorized.ownerId,
       attachmentId: authorized.attachmentId,
       pageIndex: authorized.pageIndex,
+      ...(authorized.startPage !== null && authorized.endPage !== null
+        ? { startPage: authorized.startPage, endPage: authorized.endPage }
+        : {}),
     }, signal);
   } catch (cause) {
     return errorOutput(this.record, call, cause instanceof globalThis.Error ? cause.message : String(cause));
@@ -90,6 +96,9 @@ export interface AuthorizedStructuredRead {
   ownerId: string;
   attachmentId: string;
   pageIndex: number | null;
+  /** 0-based inclusive page range requested via startPage/endPage tool arguments. */
+  startPage: number | null;
+  endPage: number | null;
   scopes: [string, number | null][];
   identity: ContextText;
   name: string;
@@ -114,6 +123,20 @@ export async function capture(store: AppStore, record: SubmissionRecord, db: Con
   if (selected === null || !isAttachmentResource(selected) || selected.attachmentId === null) {
     throw new Error('InvalidInput');
   }
+  let startPage: number | null = null;
+  let endPage: number | null = null;
+  if (args.startPage !== null || args.endPage !== null) {
+    const start1 = args.startPage ?? 1n;
+    const end1 = args.endPage ?? args.startPage!;
+    if (start1 < 1n || end1 < start1 || end1 > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error('InvalidInput');
+    }
+    startPage = Number(start1 - 1n);
+    endPage = Number(end1 - 1n);
+    if (selected.pageIndex !== null && (startPage !== selected.pageIndex || endPage !== selected.pageIndex)) {
+      throw new Error('InvalidInput');
+    }
+  }
   const scopes = (await tools.entries(db, labels, inventories, ownership)).flatMap(entry => entry.resource !== null && isAttachmentResource(entry.resource) && entry.resource.kind === selected.kind && entry.resource.resourceId === selected.resourceId && entry.resource.attachmentId !== null ? [[entry.resource.attachmentId, entry.resource.pageIndex] as [string, number | null]] : []);
   scopes.sort(([a, x], [b, y]) => Buffer.compare(Buffer.from(a), Buffer.from(b)) || (x === null ? y === null ? 0 : -1 : y === null ? 1 : x - y));
   const unique = scopes.filter((item, index) => index === 0 || item[0] !== scopes[index - 1]![0] || item[1] !== scopes[index - 1]![1]);
@@ -121,6 +144,8 @@ export async function capture(store: AppStore, record: SubmissionRecord, db: Con
     ownerId: selected.resourceId,
     attachmentId: selected.attachmentId,
     pageIndex: selected.pageIndex,
+    startPage,
+    endPage,
     scopes: unique,
     identity: { ...entry.identity },
     name: name(entry),

@@ -39,13 +39,13 @@ export async function deliveryCall(self: TextTools): Promise<ToolCall | null> {
     const attempted = self.deliveryLease;
     const changed = current !== null && attempted !== null && current !== attempted;
     if (!changed)
-      return null;
+      return self.previous.finalizationCall();
   }
   const backend = self.fileBackend();
   try {
     await backend.receipt();
   } catch {
-    return null;
+    return self.previous.finalizationCall();
   }
   const previous = await self.previous.finalizationCall();
   if (previous !== null)

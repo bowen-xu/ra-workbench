@@ -57,7 +57,7 @@ export function incrementalContextParts(turn: string, input: SubmissionInput, sc
       } catch {
         anchor = null;
       }
-      return anchor !== null && isJsonObject(anchor) && anchor.content === 'doclingJson' ? {
+      return anchor !== null && isJsonObject(anchor) && (anchor.content === 'doclingJson' || anchor.content === 'doclingCompactText' || anchor.content === 'doclingOutline') ? {
         sourceId: source.sourceId,
         kind: source.kind,
         resourceId: source.resourceId,

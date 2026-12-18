@@ -4,6 +4,7 @@ export type { AgentSubmitOptions } from "./agentPanelTypes";
 import { useAgentTranscriptScroll } from "./useAgentTranscriptScroll";
 import { Dialog } from "../../../public/overlay";
 import { SystemDocumentApprovalPanel } from "../../../public/settings";
+import { PluginToolApprovalPanel } from "./PluginToolApprovalPanel";
 import { ConversationHeaderTitle } from "../../../public/agentConversations/ConversationHeaderTitle";
 import { ControlHint } from "../../../public/overlay";
 import { AgentReferenceCountBadge, useAgentDraftReferenceCount } from "../../../public/agentSubmission/AgentDraftReferenceCount";
@@ -11,11 +12,13 @@ import { AgentActivityIcon, agentLauncherDescription, usePublishAgentActivity } 
 import { AgentComposerInputState } from "../../../public/agentSubmission/AgentComposerInputState";
 import { AgentComposerTextInput, type AgentComposerInputHandle, type AgentComposerKeyEvent } from "../../../public/agentSubmission/AgentComposerTextInput";
 import { AgentMessageSelectionAction } from "../../../public/agentPresentation/AgentMessageSelectionAction";
-import { ArrowUp, GripVertical, MessageCircle, Minus, Network, Pin, Square, Target, X } from "lucide-react";
+import { AlertCircle, ArrowUp, Ban, CircleCheck, GripVertical, LoaderCircle, MessageCircle, Minus, Network, Pin, Square, SquareMenu, Target, X } from "lucide-react";
+import { Shimmer, UiPopover } from "../../../public/ui";
+import { SubagentOpenContext, type SubagentContextValue, type SubagentStatus } from "./SubagentOpenContext";
 import { useAgentChatPin } from "../../../public/agentPresentation/AgentChatPin";
 import { ReturnToBottomButton } from "./ReturnToBottomButton";
 import { useReturnToBottomVisibility } from "./useReturnToBottomVisibility";
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
 import { AgentCanvasNavigationFailure } from "../../../public/agentPresentation/AgentCanvasNavigationError";
 import type { LlmModelSelection } from "@research-assistant/core/ai";
 import { SpeechInputButton } from "../../../public/speech";
@@ -26,10 +29,12 @@ import { AgentTranscript } from "./AgentTranscript";
 export type { AgentMessageView } from "./AgentMessageView";
 import { useAgentComposerInput } from "../../../public/agentSubmission/useAgentComposerInput";
 import type { AgentCommandIntent } from "../../../public/agentSubmission/useAgentCommandPicker";
+import { parseGoalCommandArguments } from "../../../public/agentSubmission/agentComposerCommands";
 import { compactRunningMessage } from "../../../public/agentSubmission/dispatchQueuedAgentCommand";
 import { notify } from "../../../public/feedback";
-import { agentWebAccessGateway, type AgentWebAccessPolicy, type ConversationWebAccessMode } from "../../../public/agent";
 import type { AgentInputDraft, AgentUserInput } from "@research-assistant/core/agent";
+import { useAgentWebAccessPolicy } from "./useAgentWebAccessPolicy";
+import { useAgentPanelFocusController } from "./useAgentPanelFocusController";
 import { getOptionalCapability } from "../../../public/domainCapabilities";
 import { getCapabilityServiceRevision, subscribeCapabilityServices } from "../../../runtime/plugins/capabilityServices";
 import { AgentComposerAddMenu } from "./AgentComposerAddMenu";
@@ -44,7 +49,37 @@ import { formatShortcut } from "../../../public/settings";
 
 const noDraftSubscription = (): (() => void) => () => undefined;
 const emptyComposerDraft: AgentInputDraft = { text: "", bindings: [] };
-const CHAT_OVERLAYS = ".agent-trigger, [data-agent-conversation-trigger], .agent-canvas-conversations:not([hidden]), .agent-reference-picker, .agent-command-picker, .agent-composer-add-menu, .agent-model-picker-popover, .agent-context-dialog, .agent-message-selection-action, .agent-evidence-popover, .annotation-comment-popover";
+const CHAT_OVERLAYS = ".agent-trigger, [data-agent-conversation-trigger], .agent-canvas-conversations:not([hidden]), .agent-reference-picker, .agent-command-picker, .agent-composer-add-menu, .agent-model-picker-popover, .agent-context-dialog, .agent-message-selection-action, .agent-evidence-popover, .annotation-comment-popover, .agent-subagents-popover";
+
+function SubagentPopoverStatusIcon({ status }: { readonly status: SubagentStatus }): React.JSX.Element {
+  switch (status) {
+    case "running":
+      return (
+        <span className="agent-subagents-popover-status running" aria-hidden="true">
+          <LoaderCircle size={14} className="spinning" />
+        </span>
+      );
+    case "completed":
+      return (
+        <span className="agent-subagents-popover-status completed" aria-hidden="true">
+          <CircleCheck size={14} />
+        </span>
+      );
+    case "canceled":
+      return (
+        <span className="agent-subagents-popover-status canceled" aria-hidden="true">
+          <Ban size={14} />
+        </span>
+      );
+    case "failed":
+    case "recovery_required":
+      return (
+        <span className="agent-subagents-popover-status error" aria-hidden="true">
+          <AlertCircle size={14} />
+        </span>
+      );
+  }
+}
 
 function AgentComposerActiveOptions({ goalMode, includeSourceRetrieval, onClearGoal, onClearSourceRetrieval }: {
   readonly goalMode: boolean;
@@ -60,7 +95,7 @@ function AgentComposerActiveOptions({ goalMode, includeSourceRetrieval, onClearG
   </div>;
 }
 
-export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversationId, conversationPending = false, independentContext = false, headerControls, showLauncher = true, dismissOnOutsideClick = true, inputDisabled = false, suppressPreparing = false, isSubmitting: sending = false, queuePreparation, hasPendingSubmission = false, submittingText = "正在核对请求……", turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, readMessageData, messageActions, historyActions, historyHeader, searchTarget, historyReady = true, historyError = false, activePath, contextUsage, modelGateway, sourceRetrievalAvailable: controlledSourceRetrievalAvailable, resourceGateways, commandGateway, commandExecution, onQueueCommand, draftResources, resourceScope, disabledReason, isRunning = false, thinkingStartedAtMs, conversationTitle, conversationRename, messages = [], childTasks = [], onOpenChildTask, onReconcileChildTask, onResumeChildTask, onCancel, onCancelSending, cancelSendingPending = false, onSteer, steeringPending = false, onOpenChange, onSubmit, onModelSelectionChange, open: controlledOpen, defaultSize, draft: controlledDraft, onDraftChange, submissionControls, composerAccessory, contextControls, onQueue, queueDraftEditing = false, queueDisabled = false, }: AgentPanelProps): React.JSX.Element {
+export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversationId, pluginToolApprovalGateway, conversationPending = false, conversationLastModel, goalMode: controlledGoalMode, onGoalModeChange, goalModeAllowed, onGoalAction, independentContext = false, headerControls, showLauncher = true, dismissOnOutsideClick = true, inputDisabled = false, suppressPreparing = false, isSubmitting: sending = false, queuePreparation, hasPendingSubmission = false, submittingText = "正在核对请求……", turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, readMessageData, messageActions, historyActions, historyHeader, searchTarget, historyReady = true, historyError = false, activePath, contextUsage, modelGateway, sourceRetrievalAvailable: controlledSourceRetrievalAvailable, resourceGateways, commandGateway, commandExecution, onQueueCommand, draftResources, resourceScope, disabledReason, isRunning = false, thinkingStartedAtMs, conversationTitle, conversationRename, messages = [], childTasks = [], onOpenChildTask, onCancel, onCancelSending, cancelSendingPending = false, onSteer, steeringPending = false, onOpenChange, onSubmit, onModelSelectionChange, open: controlledOpen, defaultSize, draft: controlledDraft, onDraftChange, submissionControls, composerAccessory, contextControls, onQueue, queueDraftEditing = false, queueDisabled = false, }: AgentPanelProps): React.JSX.Element {
   const isSubmitting = sending || !!queuePreparation || cancelSendingPending;
   const panelId = useId();
   const shortcuts = useShortcutBindings();
@@ -84,7 +119,19 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     onDraftChange?.(value);
   }
   const [contextScope, setContextScope] = useState<AgentContextScope>(activePath === undefined ? "workspace" : "current-file");
-  const [goalMode, setGoalMode] = useState(false);
+  const [internalGoalMode, setInternalGoalMode] = useState(false);
+  const effectiveGoalModeAllowed = goalModeAllowed ?? (independentContext || resourceScope === undefined);
+  const goalMode = controlledGoalMode ?? internalGoalMode;
+  const effectiveGoalMode = effectiveGoalModeAllowed && goalMode;
+  function setGoalMode(next: boolean): void {
+    if (next && !effectiveGoalModeAllowed) {
+      notify.info("当前上下文已关闭目标模式");
+      return;
+    }
+    if (controlledGoalMode === undefined)
+      setInternalGoalMode(next);
+    onGoalModeChange?.(next);
+  }
   const [modelSelection, setModelSelection] = useState<LlmModelSelection | undefined>(undefined);
   useEffect(() => {
     onModelSelectionChange?.(modelSelection);
@@ -95,70 +142,14 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
   const effectiveSourceRetrieval = sourceRetrievalAvailable && includeSourceRetrieval;
   const activeConversationId = approvalConversationId ?? resourceScope?.conversationId ?? null;
   const persistedConversationId = activeConversationId && !conversationPending ? activeConversationId : null;
-  const [webAccessPolicy, setWebAccessPolicy] = useState<AgentWebAccessPolicy>({
-    globalEnabled: true,
-    conversationOverride: "inherit",
-    effectiveEnabled: true,
+  const webAccess = useAgentWebAccessPolicy({
+    activeConversationId,
+    persistedConversationId,
+    open,
   });
-  const [pendingWebAccessOverride, setPendingWebAccessOverride] = useState<ConversationWebAccessMode | null>(null);
-  const previousConversationScope = useRef<string | null>(activeConversationId);
-  useEffect(() => {
-    if (previousConversationScope.current !== activeConversationId) {
-      previousConversationScope.current = activeConversationId;
-      setPendingWebAccessOverride(null);
-    }
-  }, [activeConversationId]);
-  useEffect(() => {
-    let live = true;
-    void agentWebAccessGateway.getPolicy(persistedConversationId).then(policy => {
-      if (live) {
-        setWebAccessPolicy(policy);
-        if (persistedConversationId !== null) {
-          setPendingWebAccessOverride(null);
-        }
-      }
-    }).catch(() => undefined);
-    return () => { live = false; };
-  }, [persistedConversationId, open]);
-  const effectiveWebAccessOverride: ConversationWebAccessMode = persistedConversationId
-    ? webAccessPolicy.conversationOverride
-    : (pendingWebAccessOverride ?? webAccessPolicy.conversationOverride);
-  const effectiveWebAccessEnabled = effectiveWebAccessOverride === "allow"
-    ? true
-    : effectiveWebAccessOverride === "deny"
-      ? false
-      : webAccessPolicy.globalEnabled;
-  const toggleConversationWebAccess = (): void => {
-    const nextEnabled = !effectiveWebAccessEnabled;
-    const nextMode: ConversationWebAccessMode = nextEnabled === webAccessPolicy.globalEnabled
-      ? "inherit"
-      : (nextEnabled ? "allow" : "deny");
-    if (!persistedConversationId) {
-      setPendingWebAccessOverride(nextMode);
-      return;
-    }
-    const previous = webAccessPolicy;
-    setWebAccessPolicy({
-      globalEnabled: previous.globalEnabled,
-      conversationOverride: nextMode,
-      effectiveEnabled: nextEnabled,
-    });
-    void agentWebAccessGateway.setConversation(persistedConversationId, nextMode).then(policy => {
-      setWebAccessPolicy(policy);
-    }).catch(() => {
-      setWebAccessPolicy(previous);
-      notify.error("更新本对话外部网页访问设置失败，请重试。");
-    });
-  };
   const [speechInputState, setSpeechInputState] = useState<SpeechInputState>("idle");
   const contextScopeWasChosenRef = useRef(false);
   const composerRef = useRef<AgentComposerInputHandle>(null);
-  const sendFocus = useRef<{
-    scope: string;
-    active: Element | null;
-    waiting: boolean;
-    canceled: boolean;
-  } | null>(null);
   const sendScope = JSON.stringify([
     approvalConversationId ?? resourceScope?.conversationId ?? null,
     resourceScope?.kind ?? null,
@@ -170,6 +161,8 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     input: composerRef,
     commandAfterMessageId: messages.at(-1)?.id,
     onCommand: submitCommand,
+    onGoalCommand: handleGoalCommand,
+    goalModeAllowed: effectiveGoalModeAllowed,
     ...(commandExecution ? { commandExecution } : {}),
     ...(draftResources ? { access: draftResources } : {}),
     ...(resourceScope ? { scope: resourceScope } : {}),
@@ -196,55 +189,16 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
   });
   const returnButton = useReturnToBottomVisibility(messagesRef, transcriptContentRef, open);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const restoreTriggerFocus = useRef(false);
   const composerDisabled = !isRunning && (!historyReady || historyError);
-  // Wait for the complete send lifecycle, not a transient read state. Restore
-  // focus only if the user has not moved elsewhere or opened another modal.
-  useLayoutEffect(() => {
-    const intent = sendFocus.current;
-    if (!intent)
-      return;
-    if (!open || intent.scope !== sendScope) {
-      sendFocus.current = null;
-      return;
-    }
-    if (isSubmitting) {
-      intent.waiting = true;
-      return;
-    }
-    if (!intent.waiting)
-      return;
-    sendFocus.current = null;
-    const active = document.activeElement;
-    const inputElement = composerRef.current?.element ?? (composerRef.current instanceof HTMLElement ? composerRef.current : null);
-    const otherModalOpen = Array.from(document.querySelectorAll('dialog[open], [aria-modal="true"]'))
-      .some(modal => !inputElement || !modal.contains(inputElement));
-    if (!intent.canceled && !composerDisabled && !inputDisabled && !otherModalOpen
-      && (active === document.body || active === intent.active || active === composerRef.current?.element || active === composerRef.current)) {
-      composerRef.current?.focus();
-    }
-  }, [open, sendScope, isSubmitting, composerDisabled, inputDisabled]);
-  useEffect(() => {
-    const userMoved = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest('[data-action="cancel-send"]')) {
-        return;
-      }
-      if (sendFocus.current)
-        sendFocus.current.canceled = true;
-    };
-    document.addEventListener("pointerdown", userMoved, true);
-    document.addEventListener("mousedown", userMoved, true);
-    document.addEventListener("touchstart", userMoved, true);
-    document.addEventListener("focusin", userMoved, true);
-    window.addEventListener("blur", userMoved);
-    return () => {
-      document.removeEventListener("pointerdown", userMoved, true);
-      document.removeEventListener("mousedown", userMoved, true);
-      document.removeEventListener("touchstart", userMoved, true);
-      document.removeEventListener("focusin", userMoved, true);
-      window.removeEventListener("blur", userMoved);
-    };
-  }, []);
+  const focusController = useAgentPanelFocusController({
+    open,
+    sendScope,
+    isSubmitting,
+    composerDisabled,
+    inputDisabled,
+    composerRef,
+    triggerRef,
+  });
   const preparingText = cancelSendingPending ? "正在停止发送……" : queuePreparation ? queuePreparation.status === "sending" ? "发送中…" : "消息发送状态待确认"
     : isSubmitting ? submittingText : composerDisabled && !suppressPreparing && draft.length === 0 ? "准备中……" : null;
   const hasDraft = draft.trim().length > 0;
@@ -265,14 +219,6 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     && !isSubmitting && disabledReason === undefined && speechInputState === "idle";
   const canDirectSteer = !inputResources.commandPending && !!onSteer && !steeringPending && draft.trim().length > 0
     && !composerDisabled && !isSubmitting && disabledReason === undefined && speechInputState === "idle";
-  useEffect(() => {
-    if (open) {
-      composerRef.current?.focus();
-    } else if (restoreTriggerFocus.current) {
-      restoreTriggerFocus.current = false;
-      triggerRef.current?.focus();
-    }
-  }, [open]);
   const searchNavigation = useMessageSearchTarget(searchTarget, open, messagesRef, messages, historyReady, historyError);
   function setOpen(next: boolean): void {
     if (controlledOpen === undefined)
@@ -288,7 +234,7 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
       setContextScope("current-file");
   }, [activePath]);
   function hide(): void {
-    restoreTriggerFocus.current = true;
+    focusController.requestTriggerFocusOnClose();
     setOpen(false);
   }
   function submit(event?: FormEvent): void {
@@ -314,27 +260,88 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     }
     if (!canSubmit)
       return;
-    sendFocus.current = {
-      scope: sendScope,
-      active: document.activeElement,
-      waiting: false,
-      canceled: false,
-    };
+    focusController.captureSendFocus();
     const submitted = inputResources.submission();
     const accepted = onSubmit?.(submitted.text, {
       ...(submitted.userInput.length ? { userInput: submitted.userInput } : {}),
       contextScope,
-      ...(goalMode ? { goalMode: true } : {}),
+      ...(effectiveGoalMode ? { goalMode: true } : {}),
       ...(effectiveSourceRetrieval ? { includeSourceRetrieval: true } : {}),
       ...(modelSelection === undefined ? {} : { modelSelection }),
-      ...(!persistedConversationId && pendingWebAccessOverride !== null ? { webAccessMode: pendingWebAccessOverride } : {}),
+      ...(!persistedConversationId && webAccess.pendingOverride !== null ? { webAccessMode: webAccess.pendingOverride } : {}),
     });
     if (accepted === false)
-      sendFocus.current = null;
+      focusController.cancelSendFocus();
     // Managed drafts are consumed by their owner after the original receipt.
     // Merely dispatching a send must not erase pending or rejected input.
     if (controlledDraft === undefined && !draftResources && accepted !== false) {
       setDraft("");
+    }
+  }
+  function handleGoalCommand(rawArguments: string): void {
+    if (!effectiveGoalModeAllowed) {
+      notify.info("当前上下文已关闭目标模式");
+      return;
+    }
+    if (composerDisabled || isSubmitting || disabledReason !== undefined) {
+      return;
+    }
+    const action = parseGoalCommandArguments(rawArguments);
+    if (action.type === "pause") {
+      if (controlledGoalMode === undefined) setInternalGoalMode(false);
+      else if (!onGoalAction) onGoalModeChange?.(false);
+      inputResources.change("");
+      composerRef.current?.focus();
+      void onGoalAction?.("pause");
+      return;
+    }
+    if (action.type === "clear") {
+      if (controlledGoalMode === undefined) setInternalGoalMode(false);
+      else if (!onGoalAction) onGoalModeChange?.(false);
+      inputResources.change("");
+      composerRef.current?.focus();
+      void onGoalAction?.("clear");
+      return;
+    }
+    if (action.type === "resume") {
+      if (controlledGoalMode === undefined) setInternalGoalMode(true);
+      else if (!onGoalAction) onGoalModeChange?.(true);
+      inputResources.change("");
+      composerRef.current?.focus();
+      void onGoalAction?.("resume");
+      return;
+    }
+    if (action.type === "toggle") {
+      setGoalMode(true);
+      inputResources.change("");
+      composerRef.current?.focus();
+      return;
+    }
+    setGoalMode(true);
+    const trimmed = action.objective;
+    if (taskActive || queueDraftEditing || !onSubmit || speechInputState !== "idle") {
+      inputResources.change(trimmed);
+      composerRef.current?.focus();
+      return;
+    }
+    focusController.captureSendFocus();
+    const accepted = onSubmit(trimmed, {
+      contextScope,
+      goalMode: true,
+      replaceGoal: true,
+      ...(effectiveSourceRetrieval ? { includeSourceRetrieval: true } : {}),
+      ...(modelSelection === undefined ? {} : { modelSelection }),
+      ...(!persistedConversationId && webAccess.pendingOverride !== null ? { webAccessMode: webAccess.pendingOverride } : {}),
+    });
+    if (accepted === false) {
+      focusController.cancelSendFocus();
+      inputResources.change(trimmed);
+      return;
+    }
+    if (controlledDraft === undefined && !draftResources) {
+      inputResources.change("");
+    } else {
+      inputResources.change(trimmed);
     }
   }
   function submitCommand(text: string, intent: AgentCommandIntent): void {
@@ -402,9 +409,85 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     event.stopPropagation();
     docking.cancelDrag();
   }
+  const [runningSubagentsOpen, setRunningSubagentsOpen] = useState(false);
+  const [allSubagentsOpen, setAllSubagentsOpen] = useState(false);
+  const subagentMetaById = useMemo(() => {
+    const map = new Map<string, { title: string; focusSummary: string | null }>();
+    const resultsByCallId = new Map<string, string>();
+    for (const msg of messages) {
+      if (msg.kind === "tool-result" && msg.toolCallId && !msg.toolError) {
+        resultsByCallId.set(msg.toolCallId, msg.content);
+      }
+    }
+    for (const msg of messages) {
+      if (msg.kind === "tool-call" && msg.toolName === "research_spawn_agent") {
+        let callTitle = "";
+        try {
+          const parsed = JSON.parse(msg.content) as { title?: unknown };
+          if (typeof parsed.title === "string") callTitle = parsed.title.trim();
+        } catch {
+          // Ignore malformed tool-call payload.
+        }
+        const resRaw = msg.toolCallId ? resultsByCallId.get(msg.toolCallId) : undefined;
+        if (resRaw) {
+          try {
+            const res = JSON.parse(resRaw) as { agentId?: unknown; title?: unknown; focusSummary?: unknown };
+            if (typeof res.agentId === "string" && res.agentId.trim()) {
+              map.set(res.agentId.trim().toLowerCase(), {
+                title: typeof res.title === "string" && res.title.trim() ? res.title.trim() : callTitle,
+                focusSummary: typeof res.focusSummary === "string" && res.focusSummary.trim() ? res.focusSummary.trim() : null,
+              });
+            }
+          } catch {
+            // Ignore malformed tool-result payload.
+          }
+        }
+      } else if (msg.kind === "tool-result" && msg.toolName === "research_spawn_agent" && !msg.toolError) {
+        try {
+          const res = JSON.parse(msg.content) as { agentId?: unknown; title?: unknown; focusSummary?: unknown };
+          if (typeof res.agentId === "string" && res.agentId.trim()) {
+            const key = res.agentId.trim().toLowerCase();
+            if (!map.has(key)) {
+              map.set(key, {
+                title: typeof res.title === "string" && res.title.trim() ? res.title.trim() : "",
+                focusSummary: typeof res.focusSummary === "string" && res.focusSummary.trim() ? res.focusSummary.trim() : null,
+              });
+            }
+          }
+        } catch {
+          // Ignore malformed tool-result payload.
+        }
+      }
+    }
+    return map;
+  }, [messages]);
+  const runningChildTasks = useMemo(
+    () => childTasks.filter((task) => task.status === "running"),
+    [childTasks],
+  );
+  const orderedChildTasks = useMemo(() => {
+    if (childTasks.length <= 1) return childTasks;
+    const running = childTasks.filter((task) => task.status === "running");
+    const rest = childTasks.filter((task) => task.status !== "running");
+    return [...running, ...rest];
+  }, [childTasks]);
+  const subagentContextValue = useMemo<SubagentContextValue>(() => {
+    const statusById = new Map<string, SubagentStatus>();
+    for (const task of childTasks) {
+      statusById.set(task.childConversationId.toLowerCase(), task.status);
+    }
+    return { onOpen: onOpenChildTask, statusById };
+  }, [childTasks, onOpenChildTask]);
+  useEffect(() => {
+    if (!open || runningChildTasks.length === 0) setRunningSubagentsOpen(false);
+  }, [open, runningChildTasks.length]);
+  useEffect(() => {
+    if (!open || childTasks.length === 0) setAllSubagentsOpen(false);
+  }, [open, childTasks.length]);
+
   const launcher = !open && showLauncher ? <ControlHint content={launcherActive ? "正在处理消息，打开 AI 写作助手" : "打开 AI 写作助手"}><button aria-controls={panelId} aria-expanded="false" aria-label="打开 AI 写作助手" aria-busy={launcherActive} aria-description={agentLauncherDescription(launcherActive, referenceCount)} className="agent-trigger" onClick={() => setOpen(true)} ref={triggerRef} type="button"><AgentActivityIcon active={launcherActive}/><AgentReferenceCountBadge count={referenceCount}/></button></ControlHint> : null;
   // Hide the visited panel through Dialog instead of remounting the transcript.
-  return <>{launcher}{(hasOpened || open) && <Dialog open={open}
+  return <SubagentOpenContext.Provider value={subagentContextValue}>{launcher}{(hasOpened || open) && <Dialog open={open}
     // Layout transitions must not delay hiding this retained dialog.
     hidden={!open} unmountOnHide={false} modal={false} portal={false} backdrop={false} autoFocusOnShow={false} autoFocusOnHide={false} hideOnEscape={false} hideOnInteractOutside={(event) => !pinned && dismissOnOutsideClick && event.type === "click" && !docking.dragging && !widthResizing
         && !("nativeEvent" in event ? event.nativeEvent : event).composedPath().some(target => target instanceof Element && target.matches(CHAT_OVERLAYS))
@@ -430,6 +513,48 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     <div className="agent-header-trailing">
     <div className="agent-header-actions">
       <ControlHint content={pinned ? "取消置顶，恢复自动收起" : "置顶聊天窗，停止自动收起"}><button className="agent-pin" aria-label={pinned ? "取消置顶聊天窗" : "置顶聊天窗"} aria-pressed={pinned} onClick={() => setPinned(value => !value)} type="button"><Pin aria-hidden="true" fill={pinned ? "currentColor" : "none"}/></button></ControlHint>
+      {childTasks.length > 0 && <ControlHint wrap content={allSubagentsOpen ? "" : "会话概览"}><UiPopover
+        open={allSubagentsOpen}
+        onOpenChange={setAllSubagentsOpen}
+        placement="bottom-end"
+        ariaLabel="会话概览"
+        className="agent-subagents-popover"
+        triggerRender={<button type="button" aria-label="会话概览" className="agent-subagents-header-trigger" />}
+        trigger={<SquareMenu aria-hidden="true" size={16} />}
+      >
+        <div className="agent-subagents-popover-header">
+          <span className="agent-subagents-popover-title">子智能体</span>
+          <span className="agent-subagents-popover-count">{childTasks.length}</span>
+        </div>
+        <div className="agent-subagents-popover-list">
+          {orderedChildTasks.map((task) => {
+            const title = subagentMetaById.get(task.childConversationId.toLowerCase())?.title || "子智能体";
+            const itemContent = (
+              <>
+                <SubagentPopoverStatusIcon status={task.status} />
+                <span className="agent-subagents-popover-label">{title}</span>
+              </>
+            );
+            return onOpenChildTask ? (
+              <button
+                key={task.childConversationId}
+                type="button"
+                className="agent-subagents-popover-item"
+                onClick={() => {
+                  setAllSubagentsOpen(false);
+                  onOpenChildTask(task.childConversationId);
+                }}
+              >
+                {itemContent}
+              </button>
+            ) : (
+              <div key={task.childConversationId} className="agent-subagents-popover-item static">
+                {itemContent}
+              </div>
+            );
+          })}
+        </div>
+      </UiPopover></ControlHint>}
     </div>
     {contextControls}
     <button aria-label="拖动切换聊天布局" aria-description="向左拖动居中，向右拖动靠右；也可使用左右方向键" className="agent-dock-handle" type="button" {...docking.handleProps}>
@@ -458,22 +583,6 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     <div ref={transcriptContentRef} className="agent-transcript">
     {historyHeader}
     <AgentCanvasNavigationFailure />
-    {childTasks.length > 0 && <section aria-label="子任务" className="agent-child-tasks">
-    <strong>子任务</strong>
-    {childTasks.map((task) => {
-          const label = task.status === "running" ? "运行中" : task.status === "completed" ? "已完成" : task.status === "canceled" ? "已取消" : task.status === "recovery_required" ? "需要恢复" : "失败";
-          const content = <><span>{label}</span><small>{task.modelCalls} 次模型调用 · {task.toolCalls} 次工具调用</small></>;
-          const entry = onOpenChildTask
-            ? <ControlHint content="打开子任务会话"><button className="agent-child-task" onClick={() => onOpenChildTask(task.childConversationId)} type="button">{content}</button></ControlHint>
-            : <div className="agent-child-task">{content}</div>;
-          return task.status === "recovery_required"
-            ? <div className="agent-child-task-row" key={task.childConversationId}>{entry}
-        {onResumeChildTask ? <ControlHint content="使用冻结提交恢复子任务"><button type="button" onClick={() => onResumeChildTask(task.childConversationId)}>恢复并继续</button></ControlHint> : null}
-        {onReconcileChildTask ? <ControlHint content="重新核对已提交的终态"><button type="button" onClick={() => onReconcileChildTask(task.childConversationId)}>重新核对</button></ControlHint> : null}
-      </div>
-            : <Fragment key={task.childConversationId}>{entry}</Fragment>;
-        })}
-    </section>}
     {searchNavigation.feedback && <p role="status">{searchNavigation.feedback}</p>}
     {messages.length === 0 && !hasPendingSubmission && !isRunning && historyReady && !historyError
         ? <div className="agent-welcome">
@@ -482,10 +591,53 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     </div>
         : null}
     <AgentTranscript messages={messages} isRunning={isRunning} activeTaskKind={activeTaskKind} thinkingStartedAtMs={thinkingStartedAtMs} resourceGateways={resourceGateways} commandActivities={inputResources.commandActivities} readMessageData={readMessageData} turnAttachment={turnAttachment} turnFeedback={turnFeedback} turnAttachmentPaths={turnAttachmentPaths} messageExtras={messageExtras} messageActions={messageActions} matchedId={searchNavigation.matchedId} searchMessageId={searchTarget?.messageId} searchTarget={searchTarget}/>
+    {runningChildTasks.length > 0 && <div className="agent-running-subagents">
+      <UiPopover
+        open={runningSubagentsOpen}
+        onOpenChange={setRunningSubagentsOpen}
+        placement="top-start"
+        ariaLabel="运行中的子智能体"
+        className="agent-subagents-popover"
+        triggerRender={<button type="button" className="agent-running-subagents-trigger" />}
+        trigger={<Shimmer active>{runningChildTasks.length} 个子智能体运行中</Shimmer>}
+      >
+        <div className="agent-subagents-popover-header">
+          <span className="agent-subagents-popover-title">子智能体</span>
+        </div>
+        <div className="agent-subagents-popover-list">
+          {runningChildTasks.map((task) => {
+            const title = subagentMetaById.get(task.childConversationId.toLowerCase())?.title || "子智能体";
+            const itemContent = (
+              <>
+                <SubagentPopoverStatusIcon status={task.status} />
+                <span className="agent-subagents-popover-label">{title}</span>
+              </>
+            );
+            return onOpenChildTask ? (
+              <button
+                key={task.childConversationId}
+                type="button"
+                className="agent-subagents-popover-item"
+                onClick={() => {
+                  setRunningSubagentsOpen(false);
+                  onOpenChildTask(task.childConversationId);
+                }}
+              >
+                {itemContent}
+              </button>
+            ) : (
+              <div key={task.childConversationId} className="agent-subagents-popover-item static">
+                {itemContent}
+              </div>
+            );
+          })}
+        </div>
+      </UiPopover>
+    </div>}
     {historyActions}
     {typeof submissionControls === "function" ? submissionControls({
       contextScope,
-      ...(goalMode ? { goalMode: true } : {}),
+      ...(effectiveGoalMode ? { goalMode: true } : {}),
       includeSourceRetrieval: effectiveSourceRetrieval,
       ...(modelSelection ? { modelSelection } : {}),
     }) : submissionControls}
@@ -512,11 +664,17 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     <div className="agent-composer-accessory">
     {typeof composerAccessory === "function" ? composerAccessory({
       contextScope,
-      ...(goalMode ? { goalMode: true } : {}),
+      ...(effectiveGoalMode ? { goalMode: true } : {}),
       includeSourceRetrieval: effectiveSourceRetrieval,
       ...(modelSelection ? { modelSelection } : {}),
     }) : composerAccessory}
     </div>
+  {(approvalConversationId ?? resourceScope?.conversationId) && !conversationPending && (
+    <PluginToolApprovalPanel
+      conversationId={(approvalConversationId ?? resourceScope?.conversationId)!}
+      {...(pluginToolApprovalGateway === undefined ? {} : { gateway: pluginToolApprovalGateway })}
+    />
+  )}
   {(approvalConversationId ?? resourceScope?.conversationId) && <SystemDocumentApprovalPanel conversationId={(approvalConversationId ?? resourceScope?.conversationId)!} {...(resourceGateways?.systemDocuments ? { gateway: resourceGateways.systemDocuments } : {})}/>}
   <form className="agent-composer agent-reference-anchor" onSubmit={submit} onKeyDownCapture={event => {
         if (event.target instanceof HTMLElement && event.target.closest(".annotation-comment-editor")) {
@@ -536,14 +694,14 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
         },
       } : {})}><AgentComposerTextInput aria-label={independentContext ? "给研究助手发送消息" : "给 AI 写作助手发送消息"} onChange={inputResources.change} onKeyDown={onComposerKeyDown} disabled={composerDisabled || inputDisabled || isSubmitting} placeholder={preparingText ?? (composerDisabled && !suppressPreparing ? "准备中……" : "有什么可以帮您")} key={draftResources?.draft().queuePlacement?.input.inputId ?? "new"} inputRef={composerRef} rows={2} draft={inputResources.draft} onDraftChange={inputResources.changeDraft} onCaretChange={inputResources.update} {...(resourceGateways ? { gateways: resourceGateways } : {})} {...(resourceScope ? { scope: resourceScope } : {})}/></AgentComposerInputState>
     <div className="agent-composer-footer">
-    <AgentComposerAddMenu onReferenceSelect={inputResources.select} {...(resourceScope ? { resourceScope } : {})} {...(resourceGateways ? { resourceGateways } : {})} {...(activePath === undefined ? {} : { activePath })} contextScope={contextScope} disabled={composerDisabled || isSubmitting || disabledReason !== undefined} goalMode={goalMode} sourceRetrievalAvailable={sourceRetrievalAvailable} includeSourceRetrieval={effectiveSourceRetrieval} onContextScopeChange={(nextScope) => {
+    <AgentComposerAddMenu onReferenceSelect={inputResources.select} {...(resourceScope ? { resourceScope } : {})} {...(resourceGateways ? { resourceGateways } : {})} {...(activePath === undefined ? {} : { activePath })} contextScope={contextScope} disabled={composerDisabled || isSubmitting || disabledReason !== undefined} goalMode={effectiveGoalMode} goalModeAllowed={effectiveGoalModeAllowed} sourceRetrievalAvailable={sourceRetrievalAvailable} includeSourceRetrieval={effectiveSourceRetrieval} onContextScopeChange={(nextScope) => {
         contextScopeWasChosenRef.current = true;
         setContextScope(nextScope);
-      }} onGoalModeChange={setGoalMode} onIncludeSourceRetrievalChange={setIncludeSourceRetrieval} webAccessEnabled={effectiveWebAccessEnabled} webAccessOverridden={effectiveWebAccessOverride !== "inherit"} onWebAccessToggle={toggleConversationWebAccess}/>
-    <AgentComposerActiveOptions goalMode={goalMode} includeSourceRetrieval={effectiveSourceRetrieval} onClearSourceRetrieval={() => setIncludeSourceRetrieval(false)} onClearGoal={() => setGoalMode(false)}/>
+      }} onGoalModeChange={setGoalMode} onIncludeSourceRetrievalChange={setIncludeSourceRetrieval} webAccessEnabled={webAccess.effectiveEnabled} webAccessOverridden={webAccess.effectiveOverride !== "inherit"} onWebAccessToggle={webAccess.toggle}/>
+    <AgentComposerActiveOptions goalMode={effectiveGoalMode} includeSourceRetrieval={effectiveSourceRetrieval} onClearSourceRetrieval={() => setIncludeSourceRetrieval(false)} onClearGoal={() => setGoalMode(false)}/>
     <AgentContextControl {...(visibleContextUsage === undefined ? {} : { usage: visibleContextUsage })}/>
     <div className="agent-composer-tools">
-      <AgentModelControl disabled={isRunning || inputDisabled} {...(independentContext ? { route: "research_chat", label: "选择研究助手模型" } : {})} {...(modelGateway === undefined ? {} : { gateway: modelGateway })} onSelection={setModelSelection}/>
+      <AgentModelControl disabled={isRunning || inputDisabled} conversationId={activeConversationId} conversationPending={conversationPending} {...(conversationLastModel === undefined ? {} : { conversationLastModel })} {...(independentContext ? { route: "research_chat", label: "选择研究助手模型" } : {})} {...(modelGateway === undefined ? {} : { gateway: modelGateway })} onSelection={setModelSelection}/>
       <SpeechInputButton disabled={composerDisabled || isSubmitting || disabledReason !== undefined || steeringPending} onChange={inputResources.change} onStateChange={setSpeechInputState} value={inputResources.value}/>
     </div>
     <div className="agent-composer-primary">
@@ -556,5 +714,5 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     </div>
   </form>
   </div>
-  </Dialog>}</>;
+  </Dialog>}</SubagentOpenContext.Provider>;
 }

@@ -1,10 +1,12 @@
 import type { ToolActivityRow } from "./toolActivityModel";
 
-export const toolActivityCategoryOrder = ["tool", "edit", "search", "read", "command"] as const;
+export const toolActivityCategoryOrder = ["subagent", "tool", "edit", "search", "read", "command"] as const;
 export type ToolActivityCategory = typeof toolActivityCategoryOrder[number];
 
 export function toolActivityCategory(row: ToolActivityRow): ToolActivityCategory {
   const name = (row.call?.name ?? row.result?.name ?? "").replace(/^research_/u, "");
+  if (["spawn_agent", "wait_agent", "send_input", "close_agent", "spawn_subtask"].includes(name))
+    return "subagent";
   if (["shell", "exec_command"].includes(name))
     return "command";
   if (/^(apply_patch|deliver_files)$/u.test(name))

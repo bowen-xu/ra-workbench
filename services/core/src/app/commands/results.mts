@@ -150,6 +150,8 @@ import {NoteExportReportSerde as codec224} from "../../notes/transfer.mts";
 import {NoteTagSerde as codec225} from "../../notes/command-results.mts";
 type CommandResult<C extends keyof typeof commandExecutors> = Awaited<ReturnType<(typeof commandExecutors)[C]>>;
 import {WebAccessPolicySerde as codec226} from "../../agent/web-access-policy.mts";
+import {PluginToolApprovalRequestSerde as codec227} from "../../agent/plugin-tool-approvals.mts";
+import {ConversationGoalRecordSerde as codec228, ConversationGoalPolicySerde as codec229} from "../../agent/goal-state.mts";
 export const commandResultCodecs = {
   "list_runtime_plugin_packages": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_plugin_packages">>({kind: 'ref', resolve: () => codec0.shape})},
   "list_managed_plugins": {kind: 'json', codec: defineSerde<CommandResult<"list_managed_plugins">>({kind: 'ref', resolve: () => codec1.shape})},
@@ -449,4 +451,10 @@ export const commandResultCodecs = {
   "list_note_tags": {kind: 'json', codec: defineSerde<CommandResult<"list_note_tags">>({kind: 'array', item: {kind: 'ref', resolve: () => codec225.shape}})},
   "ensure_note_tag": {kind: 'json', codec: defineSerde<CommandResult<"ensure_note_tag">>({kind: 'ref', resolve: () => codec225.shape})},
   "confirm_app_quit": {kind: 'json', codec: defineSerde<CommandResult<"confirm_app_quit">>(unitResultShape)},
+  "agent_plugin_tools_pending": {kind: 'json', codec: defineSerde<CommandResult<"agent_plugin_tools_pending">>({kind: 'array', item: {kind: 'ref', resolve: () => codec227.shape}})},
+  "agent_plugin_tools_decide": {kind: 'json', codec: defineSerde<CommandResult<"agent_plugin_tools_decide">>(unitResultShape)},
+  "agent_get_conversation_goal": {kind: 'json', codec: defineSerde<CommandResult<"agent_get_conversation_goal">>({kind: 'option', item: {kind: 'ref', resolve: () => codec228.shape}})},
+  "agent_set_conversation_goal": {kind: 'json', codec: defineSerde<CommandResult<"agent_set_conversation_goal">>({kind: 'option', item: {kind: 'ref', resolve: () => codec228.shape}})},
+  "agent_get_conversation_goal_policy": {kind: 'json', codec: defineSerde<CommandResult<"agent_get_conversation_goal_policy">>({kind: 'ref', resolve: () => codec229.shape})},
+  "agent_set_conversation_goal_policy": {kind: 'json', codec: defineSerde<CommandResult<"agent_set_conversation_goal_policy">>({kind: 'ref', resolve: () => codec229.shape})},
 } as const;

@@ -18,6 +18,26 @@ const agentWebAccessSettingsSql = await readFile(
   new URL('./migration-definitions/2_agent_web_access_settings.sql', import.meta.url),
   'utf8',
 );
+const subagentOrchestrationSql = await readFile(
+  new URL('./migration-definitions/3_subagent_orchestration.sql', import.meta.url),
+  'utf8',
+);
+const llmTransportAndPluginToolGrantsSql = await readFile(
+  new URL('./migration-definitions/4_llm_transport_and_plugin_tool_grants.sql', import.meta.url),
+  'utf8',
+);
+const geminiProviderSql = await readFile(
+  new URL('./migration-definitions/5_gemini_provider.sql', import.meta.url),
+  'utf8',
+);
+const agentConversationGoalsSql = await readFile(
+  new URL('./migration-definitions/6_agent_conversation_goals.sql', import.meta.url),
+  'utf8',
+);
+const agentGoalBudgetAndPolicySql = await readFile(
+  new URL('./migration-definitions/7_agent_goal_budget_and_policy.sql', import.meta.url),
+  'utf8',
+);
 
 export const MIGRATIONS: readonly Migration[] = [
   {
@@ -37,6 +57,36 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: agentWebAccessSettingsSql,
     sha256: createHash('sha256').update(agentWebAccessSettingsSql).digest('hex'),
     foreignKeysDisabled: false,
+  },
+  {
+    version: 3,
+    sql: subagentOrchestrationSql,
+    sha256: createHash('sha256').update(subagentOrchestrationSql).digest('hex'),
+    foreignKeysDisabled: false,
+  },
+  {
+    version: 4,
+    sql: llmTransportAndPluginToolGrantsSql,
+    sha256: createHash('sha256').update(llmTransportAndPluginToolGrantsSql).digest('hex'),
+    foreignKeysDisabled: false,
+  },
+  {
+    version: 5,
+    sql: geminiProviderSql,
+    sha256: createHash('sha256').update(geminiProviderSql).digest('hex'),
+    foreignKeysDisabled: true,
+  },
+  {
+    version: 6,
+    sql: agentConversationGoalsSql,
+    sha256: createHash('sha256').update(agentConversationGoalsSql).digest('hex'),
+    foreignKeysDisabled: false,
+  },
+  {
+    version: 7,
+    sql: agentGoalBudgetAndPolicySql,
+    sha256: createHash('sha256').update(agentGoalBudgetAndPolicySql).digest('hex'),
+    foreignKeysDisabled: true,
   },
 ];
 

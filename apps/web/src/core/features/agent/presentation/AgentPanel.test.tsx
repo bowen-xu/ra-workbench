@@ -610,6 +610,155 @@ describe("AgentPanel", () => {
     expect(options).toHaveBeenLastCalledWith({ contextScope: "current-file", goalMode: true, includeSourceRetrieval: true });
   });
 
+  it("enables goal mode via /goal command, shows clear icon button, and submits /goal <objective> with goalMode: true", async () => {
+    const onSubmit = vi.fn();
+    await act(async () => root.render(<AgentPanel open onSubmit={onSubmit} />));
+    const input = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+
+    await act(async () => {
+      setValue.call(input, "/goal");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+
+    const clearGoal = container.querySelector<HTMLButtonElement>('button[aria-label="清除目标"]');
+    expect(clearGoal).not.toBeNull();
+    expect(input.value).toBe("");
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await act(async () => clearGoal!.click());
+    expect(container.querySelector('button[aria-label="清除目标"]')).toBeNull();
+
+    await act(async () => {
+      setValue.call(input, "/goal 整理完整知识体系");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+
+    expect(container.querySelector('button[aria-label="清除目标"]')).not.toBeNull();
+    expect(onSubmit).toHaveBeenCalledWith("整理完整知识体系", expect.objectContaining({ goalMode: true }));
+  });
+
+  it("dispatches /goal pause, resume, and clear via onGoalAction without sending ordinary chat text", async () => {
+    const onSubmit = vi.fn();
+    const onGoalAction = vi.fn();
+    await act(async () => root.render(<AgentPanel open onSubmit={onSubmit} onGoalAction={onGoalAction} />));
+    const input = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+
+    for (const [cmd, expectedAction, expectIcon] of [
+      ["/goal resume", "resume", true],
+      ["/goal pause", "pause", false],
+      ["/goal clear", "clear", false],
+    ] as const) {
+      await act(async () => {
+        input.focus();
+        setValue.call(input, cmd);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      });
+      expect(onGoalAction).toHaveBeenLastCalledWith(expectedAction);
+      expect(input.value).toBe("");
+      expect(Boolean(container.querySelector('button[aria-label="清除目标"]'))).toBe(expectIcon);
+    }
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("hides Goal Mode controls and rejects /goal when goalModeAllowed is false or embedded in resource-bound chat", async () => {
+    const onSubmit = vi.fn();
+    const onGoalAction = vi.fn();
+    await act(async () => root.render(
+      <AgentPanel open goalMode goalModeAllowed={false} onSubmit={onSubmit} onGoalAction={onGoalAction} />,
+    ));
+    expect(container.querySelector('button[aria-label="清除目标"]')).toBeNull();
+
+    const add = container.querySelector<HTMLButtonElement>('[aria-label="添加上下文和工具"]')!;
+    await act(async () => { add.focus(); add.click(); });
+    await settleMenu();
+    expect(document.body.querySelector('button[aria-label="目标模式"]')).toBeNull();
+
+    const input = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+    await act(async () => {
+      input.focus();
+      setValue.call(input, "/");
+      input.setSelectionRange(1, 1);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settleMenu();
+    const commands = [...document.body.querySelectorAll(".agent-command-picker-item")].map(el => el.textContent);
+    expect(commands.some(text => text?.includes("/goal"))).toBe(false);
+
+    await act(async () => {
+      setValue.call(input, "/goal 整理全部内容");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onGoalAction).not.toHaveBeenCalled();
+
+    // Embedded resource-bound chat defaults goalModeAllowed to false when not explicitly overridden.
+    await act(async () => root.render(
+      <AgentPanel
+        open
+        goalMode
+        resourceScope={{ kind: "document", resourceId: "doc-1", conversationId: "conv-1" }}
+        onSubmit={onSubmit}
+      />,
+    ));
+    expect(container.querySelector('button[aria-label="清除目标"]')).toBeNull();
+  });
+
+  it("keeps editor focus while typing letters after / and supports ArrowDown/Enter selection", async () => {
+    const onSubmit = vi.fn();
+    await act(async () => root.render(<AgentPanel open onSubmit={onSubmit} />));
+    const input = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+
+    await act(async () => {
+      input.focus();
+      setValue.call(input, "/");
+      input.setSelectionRange(1, 1);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settleMenu();
+
+    expect(document.activeElement).toBe(input);
+    expect(document.body.querySelectorAll(".agent-command-picker-item").length).toBe(2);
+
+    // Typing additional letters after "/" must keep focus on the composer input
+    await act(async () => {
+      setValue.call(input, "/g");
+      input.setSelectionRange(2, 2);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settleMenu();
+
+    expect(document.activeElement).toBe(input);
+    const itemsAfterG = document.body.querySelectorAll(".agent-command-picker-item");
+    expect(itemsAfterG.length).toBe(1);
+    expect(itemsAfterG[0]?.textContent).toContain("/goal");
+    expect(itemsAfterG[0]?.classList.contains("is-selected")).toBe(true);
+
+    // Pressing Enter activates /goal and keeps focus in input
+    await act(async () => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    expect(document.activeElement).toBe(input);
+    expect(container.querySelector('button[aria-label="清除目标"]')).not.toBeNull();
+    expect(input.value).toBe("");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it.each([
     { queueDisabled: true },
     { steeringPending: true },
@@ -667,25 +816,117 @@ describe("AgentPanel", () => {
     expect(completed?.querySelector('[data-agent-activity="thinking"]')).toBeNull();
   });
 
-  it("opens a child task conversation from the task summary", async () => {
+  it("opens child task conversations from bottom running trigger, header overview popover, and inline tool rows without a top summary box", async () => {
     const onOpenChildTask = vi.fn();
-    await act(async () => root.render(<AgentPanel open onOpenChildTask={onOpenChildTask} childTasks={[{
-      childConversationId: "11111111-1111-4111-8111-111111111111",
-      parentConversationId: "22222222-2222-4222-8222-222222222222",
-      parentContextSnapshotId: "33333333-3333-4333-8333-333333333333",
-      childContextSnapshotId: "44444444-4444-4444-8444-444444444444",
-      depth: 1,
-      modelCalls: 1,
-      toolCalls: 1,
-      status: "running",
-      schemaVersion: 1,
-      createdAt: "2026-01-01T00:00:00.000Z",
-      finishedAt: null,
-    }]} />));
-    const button = container.querySelector<HTMLButtonElement>('.agent-child-task');
-    expect(button).not.toBeNull();
-    await act(async () => button?.click());
-    expect(onOpenChildTask).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111");
+    const onOpenChange = vi.fn();
+    const runningId = "11111111-1111-4111-8111-111111111111";
+    const completedId = "22222222-2222-4222-8222-222222222222";
+    const recoveryId = "33333333-3333-4333-8333-333333333333";
+    await act(async () => root.render(<AgentPanel
+      open
+      onOpenChange={onOpenChange}
+      onOpenChildTask={onOpenChildTask}
+      onResumeChildTask={vi.fn()}
+      onReconcileChildTask={vi.fn()}
+      messages={[
+        { id: "u1", turnId: "t1", role: "user", content: "并行检查这两节" },
+        { id: "tc1", turnId: "t1", role: "assistant", kind: "tool-call", toolCallId: "spawn-1", toolName: "research_spawn_agent", content: JSON.stringify({ title: "核对定理推导" }) },
+        { id: "tr1", turnId: "t1", role: "assistant", kind: "tool-result", toolCallId: "spawn-1", toolName: "research_spawn_agent", content: JSON.stringify({ agentId: runningId, title: "核对定理推导" }) },
+        { id: "tc2", turnId: "t1", role: "assistant", kind: "tool-call", toolCallId: "spawn-2", toolName: "research_spawn_agent", content: JSON.stringify({ title: "核验实验表格" }) },
+        { id: "tr2", turnId: "t1", role: "assistant", kind: "tool-result", toolCallId: "spawn-2", toolName: "research_spawn_agent", content: JSON.stringify({ agentId: completedId, title: "核验实验表格" }) },
+        { id: "tc3", turnId: "t1", role: "assistant", kind: "tool-call", toolCallId: "wait-1", toolName: "research_wait_agent", content: JSON.stringify({ ids: [runningId, completedId] }) },
+        { id: "tr3", turnId: "t1", role: "assistant", kind: "tool-result", toolCallId: "wait-1", toolName: "research_wait_agent", content: JSON.stringify({ agents: [{ agentId: completedId, title: "核验实验表格", status: "completed" }] }) },
+      ]}
+      childTasks={[
+        {
+          childConversationId: completedId,
+          parentConversationId: "99999999-9999-4999-8999-999999999999",
+          parentContextSnapshotId: "33333333-3333-4333-8333-333333333331",
+          childContextSnapshotId: "44444444-4444-4444-8444-444444444441",
+          depth: 1,
+          modelCalls: 3,
+          toolCalls: 5,
+          status: "completed",
+          schemaVersion: 1,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          finishedAt: "2026-01-01T00:01:00.000Z",
+        },
+        {
+          childConversationId: runningId,
+          parentConversationId: "99999999-9999-4999-8999-999999999999",
+          parentContextSnapshotId: "33333333-3333-4333-8333-333333333332",
+          childContextSnapshotId: "44444444-4444-4444-8444-444444444442",
+          depth: 1,
+          modelCalls: 2,
+          toolCalls: 4,
+          status: "running",
+          schemaVersion: 1,
+          createdAt: "2026-01-01T00:00:10.000Z",
+          finishedAt: null,
+        },
+        {
+          childConversationId: recoveryId,
+          parentConversationId: "99999999-9999-4999-8999-999999999999",
+          parentContextSnapshotId: "33333333-3333-4333-8333-333333333333",
+          childContextSnapshotId: "44444444-4444-4444-8444-444444444443",
+          depth: 1,
+          modelCalls: 1,
+          toolCalls: 2,
+          status: "recovery_required",
+          schemaVersion: 1,
+          createdAt: "2026-01-01T00:00:20.000Z",
+          finishedAt: null,
+        },
+      ]}
+    />));
+
+    // Top summary box, wait_agent row, and main-chat execution details/recovery buttons must not exist.
+    expect(container.querySelector('section[aria-label="子任务"]')).toBeNull();
+    expect(container.textContent).not.toContain("等待子智能体");
+    expect(container.textContent).not.toContain("3 模型");
+    expect(container.textContent).not.toContain("恢复并继续");
+    expect(container.textContent).not.toContain("重新核对");
+
+    // Bottom running subagents trigger sits below the conversation messages.
+    const userMessage = container.querySelector<HTMLElement>('[data-agent-message-id="u1"]')!;
+    const runningTrigger = container.querySelector<HTMLButtonElement>(".agent-running-subagents-trigger")!;
+    expect(runningTrigger).not.toBeNull();
+    expect(runningTrigger.textContent).toContain("1 个子智能体运行中");
+    expect(userMessage.compareDocumentPosition(runningTrigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Clicking the bottom trigger opens a popover listing only the running subagent.
+    await act(async () => runningTrigger.click());
+    await settleMenu();
+    const runningPopover = document.body.querySelector<HTMLElement>('.agent-subagents-popover[aria-label="运行中的子智能体"]')!;
+    expect(runningPopover).not.toBeNull();
+    const runningItems = [...runningPopover.querySelectorAll<HTMLButtonElement>(".agent-subagents-popover-item")];
+    expect(runningItems).toHaveLength(1);
+    expect(runningItems[0]?.textContent).toContain("核对定理推导");
+    expect(runningPopover.textContent).not.toContain("2 模型");
+    await act(async () => runningItems[0]!.click());
+    await settleMenu();
+    expect(onOpenChildTask).toHaveBeenLastCalledWith(runningId);
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(document.body.querySelector('.agent-subagents-popover[aria-label="运行中的子智能体"]')).toBeNull();
+
+    // Clicking the top-right header button opens an overview popover of all subagents with count pill.
+    const headerTrigger = container.querySelector<HTMLButtonElement>('button[aria-label="会话概览"]')!;
+    expect(headerTrigger).not.toBeNull();
+    await act(async () => headerTrigger.click());
+    await settleMenu();
+    const allPopover = document.body.querySelector<HTMLElement>('.agent-subagents-popover[aria-label="会话概览"]')!;
+    expect(allPopover).not.toBeNull();
+    expect(allPopover.querySelector(".agent-subagents-popover-count")?.textContent).toBe("3");
+    const allItems = [...allPopover.querySelectorAll<HTMLButtonElement>(".agent-subagents-popover-item")];
+    expect(allItems).toHaveLength(3);
+    expect(allItems[0]?.textContent).toContain("核对定理推导");
+    expect(allItems[1]?.textContent).toContain("核验实验表格");
+    expect(allItems[2]?.textContent).toContain("子智能体");
+    expect(allPopover.textContent).not.toContain("恢复并继续");
+    await act(async () => allItems[1]!.click());
+    await settleMenu();
+    expect(onOpenChildTask).toHaveBeenLastCalledWith(completedId);
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 
   it.each([false, true])("leaves Escape to an open modal without hiding or cancelling (running=%s)", async (isRunning) => {

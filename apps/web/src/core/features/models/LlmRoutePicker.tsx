@@ -19,6 +19,7 @@ import {
   providerOptionLabel,
   providerReady,
   resolvedSelection,
+  resolveValidReasoningEffort,
   routeLabel,
   routeModelKind,
 } from "./llmRouteSelection";
@@ -179,6 +180,7 @@ export function LlmRoutePicker({
   const selectedModel = models.find((model) => model.id === selection?.modelId);
   const displayedModelId = selection !== undefined
     && modelLikelyBelongsToProvider(selection.providerId, selection.modelId) ? selection.modelId : "";
+  const supportsReasoning = selection?.providerId === "openai" || ((selection?.providerId as string | undefined) === "gemini" && (selectedModel?.supportedReasoningEfforts.length ?? 0) > 0);
   const efforts = selectedModel?.supportedReasoningEfforts
     ?? (selection?.providerId === "openai" ? ["low", "medium", "high", "xhigh"] as const : []);
 
@@ -193,12 +195,26 @@ export function LlmRoutePicker({
     </label>
     <label>模型
       <input list={`local-models-${taskKind}`} onBlur={(event) => {
-        if (selection !== undefined && event.target.value.trim() !== "") void apply({ ...selection, modelId: event.target.value.trim() });
+        const nextModelId = event.target.value.trim();
+        if (selection === undefined || nextModelId === "") return;
+        const targetModel = models.find((model) => model.id === nextModelId);
+        const nextEffort = resolveValidReasoningEffort(targetModel, selection.reasoningEffort);
+        const { reasoningEffort: _prev, ...rest } = selection;
+        void apply({
+          ...rest,
+          modelId: nextModelId,
+          ...(nextEffort === undefined ? {} : { reasoningEffort: nextEffort }),
+        });
       }} onChange={(event) => setSelection((current) => current === undefined ? current : { ...current, modelId: event.target.value })} value={displayedModelId} />
       <datalist id={`local-models-${taskKind}`}>{models.map((model) => <option key={model.id} value={model.id} />)}</datalist>
     </label>
-    {selection?.providerId === "openai" && <label>推理强度
-      <select onChange={(event) => void apply({ ...selection, reasoningEffort: event.target.value as NonNullable<LlmModelSelection["reasoningEffort"]> })} value={selection.reasoningEffort ?? selectedModel?.defaultReasoningEffort ?? "medium"}>
+    {selection !== undefined && supportsReasoning && <label>推理强度
+      <select onChange={(event) => {
+        const nextEffort = event.target.value;
+        const { reasoningEffort: _prev, ...rest } = selection;
+        void apply(nextEffort === "" ? rest : { ...rest, reasoningEffort: nextEffort as NonNullable<LlmModelSelection["reasoningEffort"]> });
+      }} value={resolveValidReasoningEffort(selectedModel, selection.reasoningEffort) ?? (selection.providerId === "openai" ? "medium" : "")}>
+        {selection.providerId !== "openai" && <option value="">模型默认</option>}
         {efforts.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
       </select>
     </label>}

@@ -3,7 +3,8 @@ import type { Components } from "react-markdown";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { Check, Copy } from "lucide-react";
-import { memo, startTransition, useEffect, useRef, useState, type ReactNode } from "react";
+import { isValidElement, memo, startTransition, useEffect, useRef, useState, type ReactNode } from "react";
+import { CodeBlock, CodeBlockActions, CodeBlockContent } from "../../public/ui";
 import { StreamReveal } from "../../components/StreamReveal/StreamReveal";
 import { copyText } from "./copyText";
 import "katex/dist/katex.min.css";
@@ -54,12 +55,21 @@ const markdownComponents: Components & {
   "agent-math": NonNullable<Components["span"]>;
 } = {
   "agent-math": ({ children, node }) => <AgentMathViewport display={node?.properties["data-math-display"] === true}>{children}</AgentMathViewport>,
-  pre: ({ children, ...props }) => {
+  pre: ({ children, node: _node, ...props }) => {
     const value = textContent(children);
-    return <div className="agent-code-block">
-    <pre {...props}>{children}</pre>
-    <CopyButton label="复制代码" value={value}/>
-  </div>;
+    const codeChildren = isValidElement<{ children?: ReactNode }>(children) && children.type === "code"
+      ? children.props.children
+      : children;
+    return (
+      <CodeBlock size="sm" className="agent-code-block my-2">
+        <CodeBlockActions>
+          <CopyButton label="复制代码" value={value} />
+        </CodeBlockActions>
+        <CodeBlockContent wrap {...props}>
+          {codeChildren}
+        </CodeBlockContent>
+      </CodeBlock>
+    );
   },
   a: ({ children, href, node: _node, ...props }) => {
     if (!href?.startsWith("source://")) {

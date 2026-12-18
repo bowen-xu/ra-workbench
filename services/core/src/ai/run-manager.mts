@@ -248,13 +248,15 @@ async function generateSharedText(app: AppHandle, store: AppStore, providerId: s
 async function generateOnce(providerId: string, _baseUrl: string, _credentials: JsonCredentialStore, models: AgentModelResolver | null, reasoningEffort: string | null, request: GenerationRequest, signal: CancellationSignal): Promise<GenerationResponse> {
   switch (providerId) {
     case 'fixture-generation': return FixtureGenerationProvider.default().generate(request, signal);
-    case 'deepseek': {
+    case 'deepseek':
+    case 'qwen':
+    case 'gemini': {
       if (models === null)
         throw new ProviderError('InvalidRequest');
       let prepared;
       try {
         prepared = await models.prepare(AgentHost.Review, {
-          providerId: 'deepseek',
+          providerId,
           modelId: request.modelId,
           reasoningEffort,
           serviceTier: null,

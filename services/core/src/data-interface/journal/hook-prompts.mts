@@ -9,7 +9,6 @@ import {validatePromptSource} from '../../agent/repository/stop-hook-audit.mts';
 function isHook(event: AgentEvent): boolean {const payload = event.payload(); return payload.type === 'itemAccepted' && payload.kind.type === 'hookPrompt';}
 export async function validateHookPrompts(database: Connection, command: JournalCommand, pending: readonly Accepted<JournalCommand, bigint>[]): Promise<void> {
   if (!command.events.some(isHook)) return;
-  if (process.platform !== 'darwin') throw new JournalError('InvalidInput');
   if ((!database.inTransaction)) {
     // The original unchecked read transaction is rolled back on scope release.
     await database.exec('begin deferred');

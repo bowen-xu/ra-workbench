@@ -98,9 +98,9 @@ function projectTurnMessages(projection: AgentConversationProjection): readonly 
       const item = turn.items.get(itemId);
       if (!item)
         return [];
-      // Provider continuation material is a history fact, never an empty chat
-      // message or a source of text for the generic transcript.
-      if (item.kind.type === "providerNative")
+      // Provider continuation material and internal hook continuation prompts are
+      // history facts, never empty chat messages or text for the generic transcript.
+      if (item.kind.type === "providerNative" || item.kind.type === "hookPrompt")
         return [];
       const summary = item.kind.type === "reasoningSummary" ? item.completed
         ? agentReasoningSummaryParts(item.text, item.kind.parts)

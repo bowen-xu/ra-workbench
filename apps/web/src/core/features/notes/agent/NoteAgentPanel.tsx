@@ -208,7 +208,7 @@ function NoteAgentSession(props:Host & {
   const controller=useRef<NoteSubmissionController | ReadingNoteSubmissionController | null>(null);
   const input=useRef<AgentComposerInputHandle>(null);
   const resourceScope={conversationId, kind:host.bindingKind, resourceId:host.id};
-  const inputResources=useAgentComposerInput({text:draft,setText:setDraft,input,access:draftResources,scope:resourceScope,onCommand:submitCommand,onCommandFailure:()=>pauseRejectedSteerQueue(queued.acquireOwner()),...(props.resourceGateways?{gateways:props.resourceGateways}:{})});
+  const inputResources=useAgentComposerInput({text:draft,setText:setDraft,input,access:draftResources,scope:resourceScope,goalModeAllowed:false,onCommand:submitCommand,onCommandFailure:()=>pauseRejectedSteerQueue(queued.acquireOwner()),...(props.resourceGateways?{gateways:props.resourceGateways}:{})});
   const messages=useRef<HTMLDivElement>(null);
   const revealed=useRef<object | null>(null);
   const [selection,setSelection]=useState("");
@@ -505,7 +505,7 @@ function NoteAgentSession(props:Host & {
       <p role="status">{steering.status || (!queueReady?reason:queueTooLong?"补充说明或排队消息最多 64 KB。":activeTurn?"Enter 补充说明 · 沿用本轮模型与冻结资料":reason) || (queueFull?"队列已满，请先处理已有消息。":missing?"所选块已不存在，请重新选择。":"Enter 准备 · Shift+Enter 换行")}</p>
       <div className="note-agent-tools">
         {props.kind==="page" ? <select aria-label="笔记来源范围" disabled={!!locked||!!activeTurn} value={selection} onChange={event=>setSelection(event.target.value)}><option value="">当前整页</option>{missing&&<option value={selection}>所选块已不存在</option>}{choices.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select> : <ControlHint content="仅发送已保存批注及保留的来源摘录，不自动附加全文"><span>当前阅读笔记</span></ControlHint>}
-        <AgentModelControl route="note_agent" label="选择 AI 笔记模型" disabled={!!locked||!!activeTurn} onSelection={setModel}/>
+        <AgentModelControl route="note_agent" label="选择 AI 笔记模型" conversationId={resourceScope?.conversationId ?? null} disabled={!!locked||!!activeTurn} onSelection={setModel}/>
         <AgentResourcePickerMenu {...(props.resourceGateways?{gateways:props.resourceGateways}:{})} scope={resourceScope} onSelect={inputResources.select} disabled={queuePreparing || (!!locked && !activeTurn)} />
         <SpeechInputButton value={inputResources.value} onChange={inputResources.change} onStateChange={setSpeech} disabled={queuePreparing || !!locked||!!activeTurn}/>
         <ControlHint content="排队，作为下一轮消息"><button type="button" aria-label="将消息加入队列"  disabled={!canEnqueue} onClick={()=>void enqueue()}>排队</button></ControlHint>

@@ -150,3 +150,45 @@ it.each([true,false])("reports catalog failures through the original notificatio
   if(native){expect(message).toContain("code=plugin_data_sql_failed");expect(message).toContain(`packageKey=${"a".repeat(64)}`);}
   else expect(message).toBe("无法读取材料，请重试。");
 });
+
+it("renders and toggles the Goal Mode policy switch inside the context dialog", async () => {
+  vi.useFakeTimers();
+  selectAppStorage(storage);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const gateway = { catalog: async () => [], search: async () => [] };
+  const onGoalModeAllowedChange = vi.fn();
+  function Harness() {
+    const [allowed, setAllowed] = useState(true);
+    const recommendations = useContextRecommendations("fixture", EMPTY_AGENT_CONTEXT);
+    return (
+      <AgentContextControl
+        state={EMPTY_AGENT_CONTEXT}
+        recommendations={recommendations}
+        onChange={() => undefined}
+        gateway={gateway as never}
+        disabled={false}
+        conversationId="fixture"
+        goalModeAllowed={allowed}
+        onGoalModeAllowedChange={(next) => {
+          onGoalModeAllowedChange(next);
+          setAllowed(next);
+        }}
+      />
+    );
+  }
+  cleanup = async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  };
+  await act(async () => root.render(<Harness />));
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="上下文管理"]')!.click());
+  await act(async () => vi.advanceTimersByTimeAsync(200));
+  const toggle = document.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="允许目标模式"]');
+  expect(toggle).not.toBeNull();
+  expect(toggle?.getAttribute("aria-checked")).toBe("true");
+  await act(async () => toggle!.click());
+  expect(onGoalModeAllowedChange).toHaveBeenCalledWith(false);
+  expect(toggle?.getAttribute("aria-checked")).toBe("false");
+});

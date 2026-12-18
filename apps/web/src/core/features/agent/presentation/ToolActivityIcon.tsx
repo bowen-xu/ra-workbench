@@ -1,8 +1,8 @@
-import {BookOpen,Folder,Minus,Pencil,Search,SquareTerminal,Wrench,X} from "lucide-react";
+import {BookOpen,Bot,Folder,Minus,Pencil,Search,SquareTerminal,Wrench,X} from "lucide-react";
 import type {ToolActivityRow} from "./toolActivityModel";
 import {toolPatchOutcome,toolShellInvocation} from "./toolActivityPresentation";
 import {orderedToolActivities,toolActivityCategory} from "./toolActivityCategory";
-const icons={tool:Wrench,edit:Pencil,search:Search,read:BookOpen,command:SquareTerminal};
+const icons={subagent:Bot,tool:Wrench,edit:Pencil,search:Search,read:BookOpen,command:SquareTerminal};
 function kind(row:ToolActivityRow):keyof typeof icons {
  return toolPatchOutcome(row)?"edit":toolShellInvocation(row)?"command":toolActivityCategory(row);
 }

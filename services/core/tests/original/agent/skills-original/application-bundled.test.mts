@@ -96,3 +96,32 @@ test('plugin_skill_package_has_independent_removal_receipt_and_versioned_referen
   assert.equal((await loadResource(canonical, descriptor, true, {identity: structuredClone(descriptor.identity), path: 'references/guide.md', expected_revision: null}, 1_048_576n, allow)).text, 'Sample guide text.\n');
   await fs.rm(path.join(root, '.agents/skills/sample-extra'), {recursive: true}); await installDefaults(root, pluginDocs); assert.equal((await application.discover(root)).skills.some(skill => skill.name === 'sample-extra'), false); assert.equal((await fs.stat(path.join(root, '.agents/skills/edit-notes'))).isDirectory(), true);
 });
+test('plugin_skill_package_upgrades_unmodified_files_across_versions_while_preserving_user_edits', async t => {
+  const root = await canonicalDirectory(t);
+  const v1Docs = [
+    {id: 'skill-sample-up', assetPath: 'skills/sample-up/SKILL.md', name: 'Sample Up Skill', workflow: 'sample',
+      skillPath: '.agents/skills/sample-up/SKILL.md', embedded: '---\nname: sample-up\ndescription: Version 1 skill\n---\nVersion 1 body.\n'},
+    {id: 'skill-sample-up-guide', assetPath: 'skills/sample-up/references/guide.md', name: 'Sample Guide', workflow: 'sample',
+      skillPath: '.agents/skills/sample-up/references/guide.md', embedded: 'Guide v1.\n'},
+  ];
+  await installDefaults(root, v1Docs);
+  // Simulate legacy initialized-v1 receipt upgrading to v2 plugin release
+  await fs.writeFile(path.join(root, '.agents/skills/.bundled-sample-up.initialized'), 'initialized-v1\n', 'utf8');
+  const v2Docs = [
+    {...v1Docs[0]!, embedded: '---\nname: sample-up\ndescription: Version 2 skill\n---\nVersion 2 multi-subagent body.\n'},
+    {...v1Docs[1]!, embedded: 'Guide v2.\n'},
+  ];
+  await installDefaults(root, v2Docs);
+  assert.match(await fs.readFile(path.join(root, '.agents/skills/sample-up/SKILL.md'), 'utf8'), /Version 2 multi-subagent body/);
+  assert.equal(await fs.readFile(path.join(root, '.agents/skills/sample-up/references/guide.md'), 'utf8'), 'Guide v2.\n');
+
+  // If user customizes SKILL.md on disk, a subsequent v3 upgrade must preserve user's custom file
+  const userEdit = '---\nname: sample-up\ndescription: User custom skill\n---\nUser custom body.\n';
+  await fs.writeFile(path.join(root, '.agents/skills/sample-up/SKILL.md'), userEdit, 'utf8');
+  const v3Docs = [
+    {...v1Docs[0]!, embedded: '---\nname: sample-up\ndescription: Version 3 skill\n---\nVersion 3 body.\n'},
+    {...v1Docs[1]!, embedded: 'Guide v3.\n'},
+  ];
+  await installDefaults(root, v3Docs);
+  assert.equal(await fs.readFile(path.join(root, '.agents/skills/sample-up/SKILL.md'), 'utf8'), userEdit);
+});

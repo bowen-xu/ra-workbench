@@ -232,6 +232,10 @@ import type * as source168 from "../../agent/compaction-commands/preparation.mts
 import type * as source169 from "../../agent/context-usage-commands.mts";
 import type * as source170 from "../../agent/web-access-policy.mts";
 import {ConversationWebAccessModeSerde as codec219} from "../../agent/web-access-policy.mts";
+import type * as source171 from "../../agent/plugin-tool-approvals.mts";
+import {PluginToolApprovalDecisionSerde as codec220Arg} from "../../agent/plugin-tool-approvals.mts";
+import type * as source172 from "../../agent/goal-state.mts";
+import {SetConversationGoalRequestSerde as codec221Arg} from "../../agent/goal-state.mts";
 export const commandArgumentCodecs = {
   "list_runtime_plugin_packages": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "list_managed_plugins": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
@@ -531,4 +535,10 @@ export const commandArgumentCodecs = {
   "list_note_tags": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "ensure_note_tag": defineSerde<{readonly "name": Parameters<typeof source144.ensureNoteTag>[1]}>({kind: 'struct', denyUnknown: false, fields: {"name": {shape: {kind: 'string'}}}}),
   "confirm_app_quit": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
+  "agent_plugin_tools_pending": defineSerde<{readonly "conversationId": Parameters<typeof source171.agentPluginToolsPending>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'uuid'}}}}),
+  "agent_plugin_tools_decide": defineSerde<{readonly "conversationId": Parameters<typeof source171.agentPluginToolsDecide>[1]; readonly "requestId": Parameters<typeof source171.agentPluginToolsDecide>[2]; readonly "decision": Parameters<typeof source171.agentPluginToolsDecide>[3]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'uuid'}}, "requestId": {shape: {kind: 'uuid'}}, "decision": {shape: {kind: 'ref', resolve: () => codec220Arg.shape}}}}),
+  "agent_get_conversation_goal": defineSerde<{readonly "conversationId": Parameters<typeof source172.agentGetConversationGoal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'option', item: {kind: 'uuid'}}, default: null}}}),
+  "agent_set_conversation_goal": defineSerde<{readonly "request": Parameters<typeof source172.agentSetConversationGoal>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec221Arg.shape}}}}),
+  "agent_get_conversation_goal_policy": defineSerde<{readonly "conversationId": Parameters<typeof source172.agentGetConversationGoalPolicy>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'option', item: {kind: 'uuid'}}, default: null}}}),
+  "agent_set_conversation_goal_policy": defineSerde<{readonly "conversationId": Parameters<typeof source172.agentSetConversationGoalPolicy>[1]; readonly "allowed": Parameters<typeof source172.agentSetConversationGoalPolicy>[2]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'uuid'}}, "allowed": {shape: {kind: 'bool'}}}}),
 } as const;

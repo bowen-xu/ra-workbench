@@ -1,4 +1,4 @@
-import { Minimize2 } from "lucide-react";
+import { Minimize2, Target } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ActionMenuItem, InputActionMenu, useActionMenuStore } from "../../components/ActionMenu";
 import { notify } from "../../services/notifications";
@@ -11,10 +11,12 @@ import "./AgentCommandPicker.css";
 
 export type AgentCommandIntent = "send" | "queue" | "steer";
 
-export function useAgentCommandPicker({ text, input, change, gateway, conversationId, afterMessageId, commandExecution, onCommand, onCommandFailure }: {
+export function useAgentCommandPicker({ text, input, change, gateway, conversationId, afterMessageId, commandExecution, onCommand, onGoalCommand, goalModeAllowed = true, onCommandFailure }: {
   readonly onCommandFailure?: () => Promise<void>;
   readonly commandExecution?: AgentCommandExecution;
   readonly onCommand?: (text: string, intent: AgentCommandIntent) => void;
+  readonly onGoalCommand?: (objective: string, intent: AgentCommandIntent) => void;
+  readonly goalModeAllowed?: boolean;
   readonly text: string;
   readonly input: RefObject<AgentComposerInputHandle | null>;
   readonly change: (text: string) => void;
@@ -36,12 +38,20 @@ export function useAgentCommandPicker({ text, input, change, gateway, conversati
     text: string;
     value: string;
   } | null>(null);
+  const [index, setIndex] = useState(0);
+  const menuRef = useRef<HTMLDivElement>(null);
   const dismissedText = useRef<string | null>(null);
   function close(value = text): void {
     dismissedText.current = value;
     setQuery(null);
+    setIndex(0);
   }
-  const visible = query?.text === text;
+  const liveQuery = query === null
+    ? null
+    : query.text === text
+      ? query.value
+      : composerCommandQuery(text, input.current?.selectionStart ?? text.length);
+  const visible = liveQuery !== null && dismissedText.current !== text;
   const store = useActionMenuStore({
     open: visible,
     setOpen: open => {
@@ -50,23 +60,41 @@ export function useAgentCommandPicker({ text, input, change, gateway, conversati
     },
     placement: "top-start",
     virtualFocus: true,
-    focusLoop: true,
   });
-  const candidates = visible ? agentComposerCommands.filter(command => command.name.startsWith(query.value.toLowerCase())) : [];
-  const firstItemId = store.useState(state => state.renderedItems.find(item => !item.disabled)?.id);
+  const availableCommands = goalModeAllowed
+    ? agentComposerCommands
+    : agentComposerCommands.filter(command => command.name !== "goal");
+  const candidates = visible ? availableCommands.filter(command => command.name.startsWith(liveQuery.toLowerCase())) : [];
+  const selectedIndex = candidates.length > 0 ? Math.min(index, candidates.length - 1) : 0;
   useEffect(() => {
     const element = input.current instanceof HTMLElement ? input.current : input.current?.element;
     store.setAnchorElement(element ?? null);
     store.setDisclosureElement(element ?? null);
-    // Use Ariakit's registered identity after mount; a button render ID is not
-    // necessarily the composite item ID. Keep actual focus in the editor.
-    store.setActiveId(candidates.length ? firstItemId ?? null : null);
-  }, [store, input, visible, candidates.length, firstItemId]);
+  }, [store, input, visible]);
+  useEffect(() => {
+    if (!visible)
+      return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !(input.current instanceof HTMLElement ? input.current : input.current?.element)?.contains(event.target)) {
+        close();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [visible, input]);
   function update(value: string, caret: number): void {
     if (dismissedText.current === value)
       return;
     const next = composerCommandQuery(value, caret);
-    setQuery(next === null ? null : { text: value, value: next });
+    setQuery(prev => {
+      if (next === null)
+        return null;
+      if (prev && prev.text === value && prev.value === next)
+        return prev;
+      return { text: value, value: next };
+    });
+    if (next !== query?.value)
+      setIndex(0);
   }
   function consumeCommand(value = text, intent: AgentCommandIntent = "send"): boolean {
     const command = readComposerCommand(value);
@@ -81,6 +109,16 @@ export function useAgentCommandPicker({ text, input, change, gateway, conversati
       }
     } else if (command.name === "compact") {
       notify.error("/compact 不接受参数，请只输入 /compact。");
+    } else if (command.name === "goal") {
+      if (!goalModeAllowed) {
+        notify.info("当前上下文已关闭目标模式");
+      } else if (onGoalCommand) {
+        onGoalCommand(command.arguments, intent);
+      } else if (onCommand) {
+        onCommand(command.arguments ? `/goal ${command.arguments}` : "/goal", intent);
+      } else {
+        notify.error("当前窗口暂不支持 /goal。");
+      }
     } else {
       notify.error(command.name ? `未知命令：/${command.name}。` : "请选择一个命令。");
     }
@@ -94,12 +132,15 @@ export function useAgentCommandPicker({ text, input, change, gateway, conversati
     if (visible && event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      store.hide();
+      close();
       return true;
     }
     if (visible && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       event.preventDefault();
-      store.move(event.key === "ArrowDown" ? store.next() : store.previous());
+      event.stopPropagation();
+      if (candidates.length > 0) {
+        setIndex((selectedIndex + (event.key === "ArrowDown" ? 1 : -1) + candidates.length) % candidates.length);
+      }
       return true;
     }
     if (event.shiftKey || event.altKey || (event.key !== "Enter" && event.key !== "Tab")) {
@@ -108,7 +149,8 @@ export function useAgentCommandPicker({ text, input, change, gateway, conversati
     if (visible && candidates.length && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
       event.stopPropagation();
-      consumeCommand(`/${candidates[0]!.name}`, event.key === "Tab" ? "queue" : "send");
+      const selected = candidates[selectedIndex] ?? candidates[0]!;
+      consumeCommand(`/${selected.name}`, event.key === "Tab" ? "queue" : "send");
       return true;
     }
     if (!readComposerCommand(text))
@@ -133,12 +175,12 @@ export function useAgentCommandPicker({ text, input, change, gateway, conversati
       if (value !== dismissedText.current)
         dismissedText.current = null;
     },
-    menu: <>{visible ? <InputActionMenu store={store} label="Agent 命令" className="agent-command-picker">
+    menu: <>{visible ? <InputActionMenu store={store} label="Agent 命令" className="agent-command-picker"><div ref={menuRef}>
     <div className="agent-command-picker-title">命令</div>
-    {candidates.map(command => <ActionMenuItem key={command.name} className="agent-command-picker-item" onMouseDown={event => event.preventDefault()} onClick={() => consumeCommand(`/${command.name}`)}>
-    <Minimize2 aria-hidden="true"/><span><strong>/{command.name}</strong><small>{command.description}</small></span>
+    {candidates.map((command, itemIndex) => <ActionMenuItem key={command.name} className={`agent-command-picker-item${itemIndex === selectedIndex ? " is-selected" : ""}`} onPointerMove={() => setIndex(itemIndex)} onMouseDown={event => event.preventDefault()} onClick={() => consumeCommand(`/${command.name}`)}>
+    {command.name === "goal" ? <Target aria-hidden="true"/> : <Minimize2 aria-hidden="true"/>}<span><strong>/{command.name}</strong><small>{command.description}</small></span>
     </ActionMenuItem>)}
     {!candidates.length && <p className="agent-command-picker-empty">没有匹配的命令</p>}
-  </InputActionMenu> : null}</>,
+  </div></InputActionMenu> : null}</>,
   };
 }

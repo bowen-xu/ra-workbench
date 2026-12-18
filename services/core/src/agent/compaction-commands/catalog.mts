@@ -9,6 +9,7 @@ import { CompactionCommandError, isWorkspaceHost, type Host } from '../compactio
 import { compactionToolCatalog } from '../workspace-submission.mts';
 import { RejectingToolExecutor } from '../composed-tools.mts';
 import { registrationWithHooks, type HostTools } from '../host-execution.mts';
+import { probeHostOfflineSandboxCapability } from '../process.mts';
 import * as noteTools from '../note-tools.mts';
 import * as skillApplication from '../skills/application.mts';
 import { mcpRuntimeForConversation } from '../child-runtime.mts';
@@ -44,7 +45,7 @@ export async function prepare(store: AppStore, sessions: AgentSessionService, re
     }
   }
   let tools: OwnedToolRegistration;
-  if (process.platform === 'darwin') {
+  if ((await probeHostOfflineSandboxCapability()).available) {
     try {
       tools = spillTool.registration(store, structuredClone(record), profile, registered.workspace, registered.tools);
     } catch {

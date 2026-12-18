@@ -1,7 +1,8 @@
 // Original context_session/start.rs: exact saved snapshot, epoch, queue and sole retained task owner.
+import { randomUUID } from 'node:crypto';
 import { defineSerde } from '@research-assistant/workbench-backend-sdk/serde';
 import type { ModelTransport } from '@research-assistant/agent-core/model';
-import type { SubmissionRecord } from '@research-assistant/agent-core/submission';
+import type { SubmissionInput, SubmissionRecord } from '@research-assistant/agent-core/submission';
 import { isNilUuid } from '@research-assistant/agent-core/primitives';
 import { OwnedToolRegistration } from '@research-assistant/agent-core/tool-registry';
 import { SqlImmediateFailure, SqlImmediateDiagnostic } from '../../data-interface/sql-immediate/types.mts';
@@ -9,6 +10,7 @@ import type { AppStore } from '../../storage/index.mts';
 import type { AgentModelResolver } from '../../ai/agent-configuration.mts';
 import { RejectingToolExecutor } from '../composed-tools.mts';
 import { executionModeForModel, executionProfileForHost, type AgentExecutionProfile } from '../execution-profile.mts';
+import type { GoalContinuationCoordinator, GoalContinuationStarter } from '../goal-continuation.mts';
 import { startPrepared, type SessionKind, type SessionStartFailure } from '../session-start.mts';
 import { SqliteSubmissionStore } from '../repository/submissions.mts';
 import { SqliteSteeringStore } from '../repository/steering.mts';
@@ -167,7 +169,23 @@ export function guardedStartError(error: Error): GuardedError {
 }
 export const agentStartContextSubmission = (store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: Request) => start(store, models, sessions, request);
 
+export interface StartTransportOptions {
+  readonly startContinuationTurn?: GoalContinuationStarter;
+  readonly isGoalContinuationTurn?: boolean;
+  readonly goalContinuationCoordinator?: GoalContinuationCoordinator;
+}
+
 export async function start(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: Request): Promise<StartResponse> {
+  return startInternal(store, models, sessions, request, false);
+}
+
+async function startInternal(
+  store: AppStore,
+  models: AgentModelResolver,
+  sessions: AgentSessionService,
+  request: Request,
+  isGoalContinuationTurn: boolean,
+): Promise<StartResponse> {
   if (!sessions.ownsData(store.sharedAgentConnection())) {
     throw new Error('Unavailable');
   }
@@ -190,10 +208,47 @@ export async function start(store: AppStore, models: AgentModelResolver, session
   } catch {
     throw new Error('ModelUnavailable');
   }
-  return startTransport(store, models, sessions, request, record, profile, transport);
+  return startTransport(store, models, sessions, request, record, profile, transport, {
+    isGoalContinuationTurn,
+    startContinuationTurn: async ({ previousRecord, prompt }) => {
+      const nextRequestId = randomUUID();
+      const nextInput: SubmissionInput = {
+        ...structuredClone(previousRecord.input),
+        text: prompt,
+        userInput: [],
+      };
+      const nextRecord = await SqliteSubmissionStore.forApp(store).put(
+        previousRecord.conversation_id,
+        nextRequestId,
+        nextInput,
+      );
+      await startInternal(
+        store,
+        models,
+        sessions,
+        {
+          conversationId: nextRecord.conversation_id,
+          requestId: nextRecord.request_id,
+          contextSnapshotId: nextRecord.context_snapshot_id,
+          queue: null,
+          resumeQueue: false,
+        },
+        true,
+      );
+    },
+  });
 }
 /** The turn over the transport the application prepared. Tests supply their own transport here. */
-export async function startTransport(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: Request, record: SubmissionRecord, profile: AgentExecutionProfile, transport: ModelTransport): Promise<StartResponse> {
+export async function startTransport(
+  store: AppStore,
+  models: AgentModelResolver,
+  sessions: AgentSessionService,
+  request: Request,
+  record: SubmissionRecord,
+  profile: AgentExecutionProfile,
+  transport: ModelTransport,
+  options?: StartTransportOptions,
+): Promise<StartResponse> {
   await using mcp = await mcpRuntimeForConversation(store, sessions, record.conversation_id, transport.supportsNamespaceTools());
   let tools = mcp === null ? OwnedToolRegistration.new([], new RejectingToolExecutor()) : OwnedToolRegistration.new(mcp.definitions(), mcp);
   try {
@@ -207,7 +262,44 @@ export async function startTransport(store: AppStore, models: AgentModelResolver
     instructions: GENERAL,
     executionTools: false,
     hooks: false,
+    goalModeAllowedByDefault: true,
   };
+  const startContinuationTurn: GoalContinuationStarter =
+    options?.startContinuationTurn ??
+    (async ({ previousRecord, prompt }) => {
+      const nextRequestId = randomUUID();
+      const nextInput: SubmissionInput = {
+        ...structuredClone(previousRecord.input),
+        text: prompt,
+        userInput: [],
+      };
+      const nextRecord = await SqliteSubmissionStore.forApp(store).put(
+        previousRecord.conversation_id,
+        nextRequestId,
+        nextInput,
+      );
+      await startTransport(
+        store,
+        models,
+        sessions,
+        {
+          conversationId: nextRecord.conversation_id,
+          requestId: nextRecord.request_id,
+          contextSnapshotId: nextRecord.context_snapshot_id,
+          queue: null,
+          resumeQueue: false,
+        },
+        nextRecord,
+        profile.clone(),
+        transport,
+        {
+          isGoalContinuationTurn: true,
+          ...(options?.goalContinuationCoordinator !== undefined
+            ? { goalContinuationCoordinator: options.goalContinuationCoordinator }
+            : {}),
+        },
+      );
+    });
   const failed = (phase: SessionStartFailure) => new Error(phase === 'hooks' ? 'ModelUnavailable' : 'Unavailable');
   await admitQueue(store, record, request.queue, request.resumeQueue);
   let admitted;
@@ -218,6 +310,11 @@ export async function startTransport(store: AppStore, models: AgentModelResolver
       transport,
       mcp,
       tools,
+      startContinuationTurn,
+      isGoalContinuationTurn: options?.isGoalContinuationTurn === true,
+      ...(options?.goalContinuationCoordinator !== undefined
+        ? { goalContinuationCoordinator: options.goalContinuationCoordinator }
+        : {}),
     }, execution => execution.startWithSteering(sessions, SqliteSubmissionStore.forApp(store), request.conversationId, request.requestId, new SqliteSteeringStore(store.sharedAgentConnection())), failed);
   } catch (cause) {
     if (!(cause instanceof Error))

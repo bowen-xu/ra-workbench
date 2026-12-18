@@ -228,10 +228,37 @@ it("keeps every final-answer item outside the process and never promotes termina
     { ...reply, id: "turn/final-2", phase: "finalAnswer", content: "第二段结论。" }, progress]), false);
   for (const id of ["turn/final", "turn/final-2"]) {
     expect(container.querySelector(`[data-agent-message-id="${id}"]`)?.closest("details")).toBeNull();
+    expect(container.querySelector(`[data-agent-message-id="${id}"]`)?.closest(".agent-turn-content")).toBeNull();
   }
-  expect(process()?.querySelector('[data-agent-message-id="turn/progress"]')).not.toBeNull();
+  const laterProcess = container.querySelector('[data-agent-message-id="turn/progress"]')?.closest<HTMLElement>(".agent-turn-content");
+  expect(laterProcess).not.toBeNull();
+  expect(laterProcess?.hidden).toBe(true);
+  expect(container.querySelector('[data-agent-message-id="turn/final-2"]')!
+    .compareDocumentPosition(container.querySelector('[data-agent-message-id="turn/progress"]')!)
+    & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(container.querySelectorAll("[data-test-attachment]")).toHaveLength(1);
   expect(container.querySelector('[data-test-branch="turn/final-2"]')).not.toBeNull();
+});
+
+it("preserves chronological alternation across [tool1, finalAnswer1, tool2, finalAnswer2] without merging tool groups", async () => {
+  const firstCall: AgentMessageView = { ...tool, id: "turn/call-1", toolCallId: "call-1", toolName: "research_list_sources", streaming: false };
+  const firstResult: AgentMessageView = { ...firstCall, id: "turn/result-1", kind: "tool-result", content: "{}" };
+  const firstFinal: AgentMessageView = { ...reply, id: "turn/final-1", phase: "finalAnswer", content: "第一阶段结论。" };
+  const secondCall: AgentMessageView = { ...tool, id: "turn/call-2", toolCallId: "call-2", toolName: "research_read_source", streaming: false };
+  const secondResult: AgentMessageView = { ...secondCall, id: "turn/result-2", kind: "tool-result", content: "{}" };
+  const secondFinal: AgentMessageView = { ...reply, id: "turn/final-2", phase: "finalAnswer", content: "第二阶段结论。" };
+
+  await render(completed([prompt, firstCall, firstResult, firstFinal, secondCall, secondResult, secondFinal]), false);
+
+  const groups = container.querySelectorAll<HTMLElement>("[data-agent-activity-record]");
+  expect(groups).toHaveLength(2);
+  const final1El = container.querySelector<HTMLElement>('[data-agent-message-id="turn/final-1"]')!;
+  const final2El = container.querySelector<HTMLElement>('[data-agent-message-id="turn/final-2"]')!;
+  expect(final1El.closest(".agent-turn-content")).toBeNull();
+  expect(final2El.closest(".agent-turn-content")).toBeNull();
+  expect(groups[0]!.compareDocumentPosition(final1El) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(final1El.compareDocumentPosition(groups[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(groups[1]!.compareDocumentPosition(final2El) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("retains a commentary-only completed turn inside its process", async () => {

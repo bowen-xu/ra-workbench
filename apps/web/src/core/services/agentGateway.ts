@@ -1,107 +1,53 @@
-import { runtimeAgentGateway, createRuntimeAgentGateway, resolveRuntimeAgentGateway, getAppRuntime } from "../runtime/appRuntime";
-import { listen } from "../runtime/platformEvents";
-import { hasPlatformCapabilities } from "../runtime/appRuntime";
-import type { AgentCatalogGateway, AgentSubtaskGateway } from "@research-assistant/data/agent";
-import {createAgentNoteSteeringGateway} from "@research-assistant/data/agent";
-import {createAgentNoteQueueGateway} from "@research-assistant/data/agent";
-import {createAgentReadingNoteSubmissionGateway} from "@research-assistant/data/agent";
-import {createAgentReadingNoteRecoveryGateway} from "@research-assistant/data/agent";
-import {createAgentNoteRejectionGateway} from "@research-assistant/data/agent";
-import {createAgentNoteApplicationGateway} from "@research-assistant/data/agent";
-import {createAgentNoteUndoGateway} from "@research-assistant/data/agent";
-import {createAgentReadingNoteContextGateway} from "@research-assistant/data/agent";
-import { invoke, isDesktopRuntime } from "../runtime/platformCore";
-import { createAgentForkGateway, createAgentForkOriginGateway } from "@research-assistant/data/agent";
-import { createAgentDeletionBatchGateway, createAgentDeletionGateway } from "@research-assistant/data/agent";
-import { createAgentNoteContextGateway, createAgentNoteSubmissionGateway, createAgentNoteRecoveryGateway, createAgentNoteReviewGateway } from "@research-assistant/data/agent";
-import { createAgentArchiveGateway, createAgentConversationExportGateway, createAgentMetadataGateway, createAgentCreationGateway, createAgentSearchGateway } from "@research-assistant/data/agent";
-import { createAgentInputQueueGateway, createAgentSubtaskGateway } from "@research-assistant/data/agent";
-import { createAgentChildSpawnGateway } from "@research-assistant/data/agent";
-import { createAgentChildCreationStatusGateway } from "@research-assistant/data/agent";
-import { createAgentTaskObservationGateway } from "@research-assistant/data/agent";
-import { createAgentCatalogGateway, createAgentSessionGateway, createAgentTurnGateway, createAgentSteeringGateway } from "@research-assistant/data/agent";
-import { createAgentSkillCatalogGateway } from "@research-assistant/data/agent";
-import { decodeAgentHostResources, type AgentResourceScope } from "@research-assistant/core/agent";
-import { invokeDesktopHistoryWait } from "./desktopHistoryWait";
-import { NATIVE_PREVIEW_OWNER_CAPABILITY, resolveOrRecoverPreviewOwnerIntent } from "../runtime/nativePreviewOwnerIntent";
-import type {AgentMcpServerSummary} from "../contracts/agentExtensions";
-export type {AgentMcpServerSummary} from "../contracts/agentExtensions";
-export { createRuntimeAgentGateway, resolveRuntimeAgentGateway };
+export {
+  createRuntimeAgentGateway,
+  invokeAgentCommand,
+  invokePlatformCommand,
+  listenPlatformEvent,
+  resolveRuntimeAgentGateway,
+} from "./agent/transport";
 
-export async function invokeAgentCommand(command: string, args: Record<string, unknown>, options?: { signal?: AbortSignal }): Promise<unknown> {
-  return invokeAgent(command, args, options);
-}
-export function invokePlatformCommand<T = unknown>(command: string, args?: Record<string, unknown>): Promise<T> {
-  return invoke<T>(command, args);
-}
-export function listenPlatformEvent<T>(event: string, receive: (event: { readonly payload: T }) => void): Promise<() => void> {
-  return listen<T>(event, receive);
-}
+export {
+  agentArchiveGateway,
+  agentCatalogGateway,
+  agentConversationExportGateway,
+  agentCreationGateway,
+  agentDeletionBatchGateway,
+  agentDeletionGateway,
+  agentForkGateway,
+  agentForkOriginGateway,
+  agentMetadataGateway,
+  agentSearchGateway,
+} from "./agent/catalogGateways";
 
-async function invokeAgent(command: string, args: Record<string, unknown>, options?: { signal?: AbortSignal }): Promise<unknown> {
-  const runtime = getAppRuntime();
-  if (runtime.mode === "preview") {
-    if (!runtime.invoke) throw new Error(`预览未覆盖平台调用：${command}`);
-    const previewOwnerIntent = runtime.nativeAgentPreview?.bootstrap.supported.includes(NATIVE_PREVIEW_OWNER_CAPABILITY)
-      ? await resolveOrRecoverPreviewOwnerIntent(runtime.nativeAgentPreview, runtime.storage, command, args) : undefined;
-    return previewOwnerIntent ? runtime.invoke(command, args, {...options, previewOwnerIntent})
-      : options ? runtime.invoke(command, args, options) : runtime.invoke(command, args);
-  }
-  if (!isDesktopRuntime()) throw new Error("共享 Agent 会话需要桌面应用");
-  if (command === "agent_wait_for_history" && options?.signal) return invokeDesktopHistoryWait(invoke, args, options.signal);
-  return invoke(command, args);
-}
+export {
+  agentChildCreationStatusGateway,
+  agentChildSpawnGateway,
+  agentInputQueueGateway,
+  agentSessionGateway,
+  agentSteeringGateway,
+  agentSubtaskGateway,
+  agentTaskObservationGateway,
+  agentTurnGateway,
+} from "./agent/sessionGateways";
 
-/** Native-only MCP approval boundary; secrets and process configuration stay native. */
-export const agentMcpGateway = runtimeAgentGateway("agentMcpGateway", {
-  list: () => invokeAgent("agent_list_mcp_servers", {}) as Promise<AgentMcpServerSummary[]>,
-  install: (approvedServerIds: readonly string[]) =>
-    invokeAgent("agent_install_mcp_runtime", { request: { approvedServerIds } }),
-  revoke: (serverId: string) => invokeAgent("agent_revoke_mcp_server", { serverId }),
-});
-export const agentSkillCatalogGateway = runtimeAgentGateway("agentSkillCatalogGateway", createAgentSkillCatalogGateway(invokeAgent));
-export async function agentHostResourceGateway(scope: AgentResourceScope) {
-  return decodeAgentHostResources(await invokeAgent("agent_list_host_resources", {request: scope}));
-}
-export const agentCatalogGateway: AgentCatalogGateway = runtimeAgentGateway("agentCatalogGateway", {
-  ...createAgentCatalogGateway(invokeAgent),
-  subscribeActivity: async (changed: () => void) => hasPlatformCapabilities()
-    ? listen("research-assistant:agent-activity-changed", () => changed()) : () => {},
-});
-export const agentForkGateway = runtimeAgentGateway("agentForkGateway", createAgentForkGateway(invokeAgent));
-export const agentForkOriginGateway = runtimeAgentGateway("agentForkOriginGateway", createAgentForkOriginGateway(invokeAgent));
-export const agentDeletionGateway = runtimeAgentGateway("agentDeletionGateway", createAgentDeletionGateway(invokeAgent));
-export const agentDeletionBatchGateway = runtimeAgentGateway("agentDeletionBatchGateway", createAgentDeletionBatchGateway(invokeAgent));
-export const agentNoteContextGateway = runtimeAgentGateway("agentNoteContextGateway", createAgentNoteContextGateway(invokeAgent));
-export const agentNoteSubmissionGateway = runtimeAgentGateway("agentNoteSubmissionGateway", createAgentNoteSubmissionGateway(invokeAgent));
-export const agentNoteRecoveryGateway = runtimeAgentGateway("agentNoteRecoveryGateway", createAgentNoteRecoveryGateway(invokeAgent));
-export const agentNoteReviewGateway = runtimeAgentGateway("agentNoteReviewGateway", createAgentNoteReviewGateway(invokeAgent));
-export const agentSearchGateway = runtimeAgentGateway("agentSearchGateway", createAgentSearchGateway(invokeAgent));
-export const agentCreationGateway = runtimeAgentGateway("agentCreationGateway", createAgentCreationGateway(invokeAgent));
-export const agentMetadataGateway = runtimeAgentGateway("agentMetadataGateway", createAgentMetadataGateway(invokeAgent));
-export const agentArchiveGateway = runtimeAgentGateway("agentArchiveGateway", createAgentArchiveGateway(invokeAgent));
-export const agentConversationExportGateway = runtimeAgentGateway("agentConversationExportGateway", createAgentConversationExportGateway(invokeAgent));
-export const agentSessionGateway = runtimeAgentGateway("agentSessionGateway", createAgentSessionGateway(invokeAgent));
-export const agentTurnGateway = runtimeAgentGateway("agentTurnGateway", createAgentTurnGateway(invokeAgent));
-export const agentTaskObservationGateway = runtimeAgentGateway("agentTaskObservationGateway", createAgentTaskObservationGateway(invokeAgent));
-export const agentSteeringGateway = runtimeAgentGateway("agentSteeringGateway", createAgentSteeringGateway(invokeAgent));
-export const agentInputQueueGateway = runtimeAgentGateway("agentInputQueueGateway", createAgentInputQueueGateway(invokeAgent));
-export const agentSubtaskGateway: AgentSubtaskGateway = runtimeAgentGateway("agentSubtaskGateway", {
-  ...createAgentSubtaskGateway(invokeAgent),
-  subscribe: async (parentConversationId: string, changed: () => void) => hasPlatformCapabilities()
-    ? listen<{parentConversationId?: string}>("research-assistant:agent-subtasks-changed", event => {
-      if (!event.payload.parentConversationId || event.payload.parentConversationId === parentConversationId) changed();
-    }) : () => {},
-});
-export const agentChildSpawnGateway = runtimeAgentGateway("agentChildSpawnGateway", createAgentChildSpawnGateway(invokeAgent));
-export const agentChildCreationStatusGateway = runtimeAgentGateway("agentChildCreationStatusGateway", createAgentChildCreationStatusGateway(invokeAgent));
+export {
+  agentNoteApplicationGateway,
+  agentNoteContextGateway,
+  agentNoteQueueGateway,
+  agentNoteRecoveryGateway,
+  agentNoteRejectionGateway,
+  agentNoteReviewGateway,
+  agentNoteSteeringGateway,
+  agentNoteSubmissionGateway,
+  agentNoteUndoGateway,
+  agentReadingNoteContextGateway,
+  agentReadingNoteRecoveryGateway,
+  agentReadingNoteSubmissionGateway,
+} from "./agent/noteGateways";
 
-export const agentNoteRejectionGateway = runtimeAgentGateway("agentNoteRejectionGateway", createAgentNoteRejectionGateway(invokeAgent));
-export const agentNoteApplicationGateway = runtimeAgentGateway("agentNoteApplicationGateway", createAgentNoteApplicationGateway(invokeAgent));
-export const agentNoteUndoGateway = runtimeAgentGateway("agentNoteUndoGateway", createAgentNoteUndoGateway(invokeAgent));
-export const agentReadingNoteContextGateway = runtimeAgentGateway("agentReadingNoteContextGateway", createAgentReadingNoteContextGateway(invokeAgent));
-export const agentReadingNoteSubmissionGateway = runtimeAgentGateway("agentReadingNoteSubmissionGateway", createAgentReadingNoteSubmissionGateway(invokeAgent));
-export const agentReadingNoteRecoveryGateway = runtimeAgentGateway("agentReadingNoteRecoveryGateway", createAgentReadingNoteRecoveryGateway(invokeAgent));
-export const agentNoteQueueGateway = runtimeAgentGateway("agentNoteQueueGateway", createAgentNoteQueueGateway(invokeAgent));
-
-export const agentNoteSteeringGateway=createAgentNoteSteeringGateway(invokeAgent);
+export {
+  agentHostResourceGateway,
+  agentMcpGateway,
+  agentSkillCatalogGateway,
+  type AgentMcpServerSummary,
+} from "./agent/extensionGateways";

@@ -1,7 +1,8 @@
+import { ArrowLeft } from "lucide-react";
 import { notify } from "../../../services/notifications";
+import { ControlHint } from "../../../public/overlay";
 import type { AgentCanvasMessage } from "../AgentCanvasMessage";
 import { useAgentContextCandidates } from "./AgentContextProvider";
-import { selectAgentContext, EMPTY_AGENT_CONTEXT, agentContextKey } from "@research-assistant/core/agent";
 import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AgentConversationSummary } from "@research-assistant/core/agent";
 import { agentContextGateway, type AgentContextGateway } from "../../../services/agentContextGateway";
@@ -11,9 +12,11 @@ import { AgentPanel } from "../presentation/AgentPanel";
 import { BoundConversationList } from "../BoundConversationList";
 import { IndependentAgentSession } from "./IndependentAgentSession";
 import { contextDirectoryGateway, type AgentContextDirectory } from "./contextDirectoryGateway";
-import { contextStorageKey, writeConversationContext } from "./contextStorage";
-import { CONVERSATION_TITLE_CHANGED_EVENT } from "../ConversationHeaderTitle";
-import { recommendationDraftKey, recommendationSubmissionKey } from "./contextRecommendationDraft";
+import { agentEventBus } from "../bus/agentEventBus";
+import {
+  NavigationEpochController,
+  independentSessionStorage,
+} from "../session/agentNavigationCoordinator";
 import { useWorkspaceConversationSession } from "./AgentConversationAdapters";
 /** One catalog and identity for every conversation; execution context selects adapters. */
 
@@ -37,10 +40,14 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   const WorkspaceConversationSession = useWorkspaceConversationSession();
   const candidates = useAgentContextCandidates();
   const storage = getAppStorage();
-  const key = "research-assistant:independent-selected";
   const [handledDraftRequest, setHandledDraftRequest] = useState(0);
   const [id, setId] = useState<string | null>(null);
   const [selected, setSelected] = useState<AgentConversationSummary | null>(null);
+  const [subagentOrigin, setSubagentOrigin] = useState<{
+    readonly childId: string;
+    readonly parentId: string;
+    readonly parentTitle: string;
+  } | null>(null);
   // Resolve the execution adapter without opening a resource page.
   const [selectedDirectory, setSelectedDirectory] = useState<{
     id: string;
@@ -51,7 +58,6 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
       messageRequest.reject(Object.assign(new Error("当前工作台尚未接入写作对话。"), { code: "agent_execution_adapter_unavailable" }));
     }
   }, [messageRequest, selectedDirectory, id, WorkspaceConversationSession]);
-  const pendingKey = "research-assistant:conversation-pending";
   const [pending, setPending] = useState(false);
   const [restoring, setRestoring] = useState(true);
   const [restoreId, setRestoreId] = useState<string | null>(null);
@@ -65,7 +71,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState<string | undefined>(undefined);
   const alive = useRef(true);
-  const generation = useRef(0);
+  const generation = useRef(new NavigationEpochController());
   const creating = useRef(false);
   const selectionInFlight = useRef(false);
   const previousNavigationRevision = useRef(navigationRevision);
@@ -75,7 +81,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     previousNavigationRevision.current = navigationRevision;
     // A newer canvas navigation owns the UI even if old metadata reads return
     // later. This invalidates presentation only; it does not stop Agent work.
-    generation.current += 1;
+    generation.current.advance();
     selectionInFlight.current = false;
     setBusy(false);
   }, [navigationRevision]);
@@ -89,13 +95,13 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   useEffect(() => {
     if (!error || busy)
       return;
-    const failedGeneration = generation.current;
+    const failedGeneration = generation.current.current;
     const retry = retrySelection.current;
     notify.error(error, {
       action: {
         label: "重新核对",
         onClick: () => {
-          if (!alive.current || generation.current !== failedGeneration)
+          if (!alive.current || !generation.current.isCurrent(failedGeneration))
             return;
           if (retry) {
             void select(retry.id, retry.archived, retry.reveal);
@@ -109,18 +115,16 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     });
   }, [error, busy, restoreId]);
   useEffect(() => {
-    const refreshTitles = (): void => {
+    return agentEventBus.onConversationTitleChanged(() => {
       setRefresh(value => value + 1);
-    };
-    window.addEventListener(CONVERSATION_TITLE_CHANGED_EVENT, refreshTitles);
-    return () => window.removeEventListener(CONVERSATION_TITLE_CHANGED_EVENT, refreshTitles);
+    });
   }, []);
   async function select(next: string, archived = false, reveal = true): Promise<void> {
     if (creating.current || sessionBusy)
       return;
     // Both reads may finish after another click or host change. Only the latest
     // generation may publish the selection, error, or busy state.
-    const request = ++generation.current;
+    const request = generation.current.advance();
     selectionInFlight.current = true;
     retrySelection.current = null;
     setBusy(true);
@@ -129,12 +133,12 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     try {
       const metadata = await agentMetadataGateway.read({ id: next });
       metadataConfirmed = true;
-      if (!alive.current || generation.current !== request)
+      if (!alive.current || !generation.current.isCurrent(request))
         return;
       const directory = await contextDirectoryGateway.read(next);
-      if (!alive.current || generation.current !== request)
+      if (!alive.current || !generation.current.isCurrent(request))
         return;
-      storage.setItem(key, next);
+      independentSessionStorage.selectPersisted(storage, next);
       setId(next);
       setSelected(metadata);
       setSelectedDirectory({ id: next, directory });
@@ -144,13 +148,10 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
         navigation.current.onOpenChange(true);
       }
     } catch (reason) {
-      if (!alive.current || generation.current !== request)
+      if (!alive.current || !generation.current.isCurrent(request))
         return;
       if (!reveal && !metadataConfirmed && reason === "notFound") {
-        // An obsolete selection is not an existing conversation. Keep its drafts
-        // and receipts, clear only this pointer, then prepare a new local draft.
-        if (storage.getItem(key) === next)
-          storage.removeItem(key);
+        independentSessionStorage.clearObsoleteSelectionIfMatching(storage, next);
         setId(null);
         setSelected(null);
         setPending(false);
@@ -164,7 +165,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
         setError("无法核对对话及上下文，请重试。");
       }
     } finally {
-      if (alive.current && generation.current === request) {
+      if (alive.current && generation.current.isCurrent(request)) {
         selectionInFlight.current = false;
         setBusy(false);
       }
@@ -174,14 +175,14 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   // execution gateway. Gateway replacement must not cancel a user selection.
   useEffect(() => {
     alive.current = true;
-    const saved = storage.getItem(key);
-    if (saved === storage.getItem(pendingKey) && saved) {
-      setId(saved);
+    const startup = independentSessionStorage.readStartupSelection(storage);
+    if (startup.kind === "pending") {
+      setId(startup.conversationId);
       setPending(true);
       setRestoring(false);
-    } else if (saved) {
-      setRestoreId(saved);
-      void select(saved, false, false).finally(() => {
+    } else if (startup.kind === "persisted") {
+      setRestoreId(startup.conversationId);
+      void select(startup.conversationId, false, false).finally(() => {
         if (alive.current)
           setRestoring(false);
       });
@@ -190,12 +191,12 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     }
     return () => {
       alive.current = false;
-      generation.current += 1;
+      generation.current.advance();
     };
   }, [storage]);
   useEffect(() => {
     if (navigationPending) {
-      generation.current += 1;
+      generation.current.advance();
       selectionInFlight.current = false;
       setBusy(false);
     }
@@ -227,7 +228,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   }, [draftRequest]);
   useEffect(() => {
     if (externalId && externalId !== id) {
-      const request = ++generation.current;
+      const request = generation.current.advance();
       selectionInFlight.current = false;
       setBusy(false);
       setRestoreId(null);
@@ -235,9 +236,9 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
       setId(externalId);
       setPending(false);
       setSelected(null);
-      storage.setItem(key, externalId);
+      independentSessionStorage.selectPersisted(storage, externalId);
       void agentMetadataGateway.read({ id: externalId }).then(row => {
-        if (alive.current && generation.current === request)
+        if (alive.current && generation.current.isCurrent(request))
           setSelected(row);
       }).catch(() => undefined);
     }
@@ -248,9 +249,9 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     const current = id;
     try {
       const row = await agentMetadataGateway.read({ id: current });
-      if (alive.current && current === storage.getItem(key))
+      if (alive.current && current === independentSessionStorage.readSelectedId(storage))
         setSelected(row);
-    } catch { /* Deleted metadata is cleared by the mutation callback. */
+    } catch {
       /* Deleted metadata is cleared by the mutation callback. */
     }
   }
@@ -264,18 +265,8 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     setBusy(true);
     setError(undefined);
     try {
-      const existing = storage.getItem(pendingKey);
-      const next = existing ?? crypto.randomUUID();
-      const candidate = candidates[0];
-      if (!existing) {
-        writeConversationContext(next, candidate ? selectAgentContext(EMPTY_AGENT_CONTEXT, candidate, "persistent") : EMPTY_AGENT_CONTEXT);
-        if (candidate) {
-          storage.setItem(`research-assistant:context-auto:${next}`, agentContextKey(candidate.resource));
-        }
-        storage.setItem(pendingKey, next);
-      }
-      storage.setItem(key, next);
-      generation.current += 1;
+      const next = independentSessionStorage.preparePendingDraft(storage, candidates[0]);
+      generation.current.advance();
       setId(next);
       setSelected(null);
       setSelectedDirectory(null);
@@ -297,9 +288,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     }
   }
   async function ensureCreated(): Promise<void> {
-    // A context change may await this twice through the same render's callback,
-    // with a directory move in between. The cleared marker is authoritative.
-    if (!id || !pending || storage.getItem(pendingKey) !== id)
+    if (!id || !pending || !independentSessionStorage.isPendingId(storage, id))
       return;
     if (persistence.current?.id === id)
       return persistence.current.promise;
@@ -307,9 +296,8 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     const promise = (async () => {
       await gateway.sessions.create(current);
       const row = await agentMetadataGateway.read({ id: current });
-      if (storage.getItem(pendingKey) === current)
-        storage.removeItem(pendingKey);
-      if (alive.current && storage.getItem(key) === current) {
+      const stillSelected = independentSessionStorage.confirmPersisted(storage, current);
+      if (alive.current && stillSelected) {
         setPending(false);
         setSelected(row);
         setSelectedDirectory({ id: current, directory: null });
@@ -330,17 +318,9 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     onArchiveContext?.(next, archived);
   }
   function deleted(next: string): void {
-    storage.removeItem(recommendationDraftKey(next));
-    storage.removeItem(recommendationSubmissionKey(next));
-    storage.removeItem(contextStorageKey(next));
-    storage.removeItem(`research-assistant:independent-draft:${next}`);
-    storage.removeItem(`research-assistant:independent-pending:${next}`);
-    storage.removeItem(`research-assistant:independent-input:${next}`);
-    storage.removeItem(`research-assistant:context-auto:${next}`);
-    if (storage.getItem(key) === next)
-      storage.removeItem(key);
+    independentSessionStorage.purgeDeletedConversation(storage, next);
     if (next === id) {
-      generation.current += 1;
+      generation.current.advance();
       setId(null);
       setSelected(null);
       onSelectContext?.(next, null, false);
@@ -363,12 +343,23 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
         setSelected(row);
         setRefresh(value => value + 1);
       }}/></Suspense> : <AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} conversationTitle={selected?.title ?? "对话"} historyReady inputDisabled disabledReason="当前工作台尚未接入写作对话"/>
-      : <IndependentAgentSession messageRequest={handledDraftRequest === draftRequest ? messageRequest ?? null : null} key={id} pending={pending} ensureCreated={ensureCreated} id={id} onRenamed={row => {
-        if (alive.current && storage.getItem(key) === row.id)
+      : <IndependentAgentSession messageRequest={handledDraftRequest === draftRequest ? messageRequest ?? null : null} key={id} pending={pending} ensureCreated={ensureCreated} id={id} onOpenChildTask={childId => {
+        setSubagentOrigin(prev => ({
+          childId,
+          parentId: prev?.childId === id ? prev.parentId : id,
+          parentTitle: prev?.childId === id ? prev.parentTitle : (selected?.title ?? "主对话"),
+        }));
+        void select(childId, false, true);
+      }} onRenamed={row => {
+        if (alive.current && independentSessionStorage.readSelectedId(storage) === row.id)
           setSelected(row);
         if (alive.current)
           setRefresh(value => value + 1);
-      }} onRefreshTitle={() => void refreshSelected()} title={selected?.title ?? "新对话"} archived={selected?.archived ?? false} gateway={gateway} open={open} onOpenChange={onOpenChange} headerControls={headerControls} onBusyChange={setSessionBusy} onDirectoryChanged={directory => {
+      }} onRefreshTitle={() => void refreshSelected()} title={selected?.title ?? "新对话"} archived={selected?.archived ?? false} gateway={gateway} open={open} onOpenChange={onOpenChange} headerControls={subagentOrigin?.childId === id ? <>{headerControls}<div className="agent-header-actions"><ControlHint content={`返回主对话：${subagentOrigin.parentTitle}`}><button type="button" aria-label={`返回主对话：${subagentOrigin.parentTitle}`} onClick={() => {
+        const targetParent = subagentOrigin.parentId;
+        setSubagentOrigin(null);
+        void select(targetParent, false, true);
+      }}><ArrowLeft size={16} aria-hidden="true" /></button></ControlHint></div></> : headerControls} onBusyChange={setSessionBusy} onDirectoryChanged={directory => {
         setSelectedDirectory({ id, directory });
         onSelectContext?.(id, directory, false);
       }} onStarted={() => {

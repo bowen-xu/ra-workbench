@@ -91,7 +91,10 @@ function turns(messages: readonly AgentMessageView[]): Turn[] {
 }
 
 function timelineEntries(input: readonly AgentMessageView[], retries: readonly RetryEntry[], reconnecting: boolean, reconnectAttempt: number | undefined, finalIds: ReadonlySet<string>): TimelineEntry[] {
-  const messages = input.filter(message => message.kind !== "reconnect-anchor");
+  const messages = input.filter(message =>
+    message.kind !== "reconnect-anchor"
+    && !(isToolMessage(message) && message.toolName === "research_wait_agent"),
+  );
   const retryPositions = new Map<number, RetryEntry[]>();
   for (const retry of retries) {
     let boundary = 0, known = false;
@@ -323,7 +326,7 @@ export const AgentTranscript = memo(function AgentTranscript({ searchTarget, mes
       const startedAtMs = turn.messages.find((message) => message.turnStartedAtMs !== undefined)?.turnStartedAtMs
         ?? (running ? thinkingStartedAtMs : undefined);
       const finishedAtMs = turn.messages.find((message) => message.turnFinishedAtMs !== undefined)?.turnFinishedAtMs;
-      const orderedMessages = reconnectHistory.length ? turn.messages.filter(message => message !== prompt) : [...processMessages, ...finals];
+      const orderedMessages = turn.messages.filter(message => message !== prompt);
       const entries = timelineEntries(orderedMessages, reconnectHistory, reconnecting, reconnectAttempt, finalIds);
       const footerIndex = entries.findIndex(entry => entry.kind === "message" && entry.message.role === "assistant" && metadataIds.has(entry.message.id));
       const feedbackNode = turnFeedback?.(turn.id);

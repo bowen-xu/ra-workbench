@@ -10,6 +10,7 @@ import {
   type PluginParticipantRegistry,
 } from './index.mts';
 import {assertNoSymlinks, resolveWorkspaceScope, validateRelative} from './core-workspace.mts';
+import {offlineSandboxAdapterForPlatform} from '../../agent/process.mts';
 
 const PROGRAM_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/u;
 const PATH_VAR_KEY_RE = /^[A-Z][A-Z0-9_]{0,31}$/u;
@@ -46,7 +47,7 @@ async function resolveExecutable(name: string, dirs: readonly string[]): Promise
   return null;
 }
 
-function runBoundedProcess(options: {
+async function runBoundedProcess(options: {
   readonly program: string;
   readonly args: readonly string[];
   readonly cwd: string;
@@ -58,12 +59,28 @@ function runBoundedProcess(options: {
   readonly binaryStdout?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
 }): Promise<{readonly exitCode: number | null; readonly timedOut: boolean; readonly cancelled: boolean; readonly stdout: string; readonly stdoutBase64?: string; readonly stderr: string; readonly truncated: boolean}> {
+  let command = options.program;
+  let args = [...options.args];
+  if (options.offline) {
+    try {
+      const prepared = await offlineSandboxAdapterForPlatform().prepareOfflineBoundedProcess({
+        program: options.program,
+        args: options.args,
+        cwd: options.cwd,
+        isolatedTempDir: options.isolatedTempDir,
+      });
+      command = prepared.program;
+      args = [...prepared.args];
+    } catch (cause) {
+      const reasonCode =
+        cause !== null && typeof cause === 'object' && 'reasonCode' in cause && typeof cause.reasonCode === 'string'
+          ? cause.reasonCode
+          : 'offline_sandbox_unavailable';
+      const message = cause instanceof Error ? cause.message : '离线进程沙箱不可用，已拒绝无沙箱执行。';
+      throw new ParticipantError('offline_sandbox_unavailable', message, {reasonCode});
+    }
+  }
   return new Promise((resolve, reject) => {
-    const useSandbox = options.offline && process.platform === 'darwin';
-    const command = useSandbox ? '/usr/bin/sandbox-exec' : options.program;
-    const args = useSandbox
-      ? ['-p', '(version 1)(allow default)(deny network*)', options.program, ...options.args]
-      : [...options.args];
     const baseEnv: NodeJS.ProcessEnv = options.envPath === undefined ? {...process.env} : {...process.env, PATH: options.envPath};
     if (options.isolatedTempDir !== undefined) {
       baseEnv.HOME = options.isolatedTempDir;

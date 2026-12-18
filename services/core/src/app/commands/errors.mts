@@ -428,4 +428,10 @@ export const commandErrorEncoders = {
   "list_note_tags": [errorOwners.error51],
   "ensure_note_tag": [errorOwners.error51],
   "confirm_app_quit": 'string',
+  "agent_plugin_tools_pending": 'string',
+  "agent_plugin_tools_decide": 'string',
+  "agent_get_conversation_goal": 'string',
+  "agent_set_conversation_goal": 'string',
+  "agent_get_conversation_goal_policy": 'string',
+  "agent_set_conversation_goal_policy": 'string',
 } as const;

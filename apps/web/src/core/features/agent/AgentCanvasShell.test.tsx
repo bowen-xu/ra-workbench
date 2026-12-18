@@ -343,3 +343,16 @@ it("submits a reader action into the current workspace conversation without crea
   await act(async()=>send("explain selection",resources));
   expect(receive).toHaveBeenCalledExactlyOnceWith("explain selection",resources);expect(create).not.toHaveBeenCalled();expect(document.querySelector<HTMLInputElement>('[aria-label="current draft"]')!.value).toBe("retained draft");
 });
+
+it("preserves goalMode: true in draft messageRequest and switches to independent mode when no workspace host is mounted", async () => {
+  const {useAgentCanvasMessage}=await import("./AgentCanvasShell");
+  let send!:ReturnType<typeof useAgentCanvasMessage>;
+  function Sender(){send=useAgentCanvasMessage();return null;}
+  const host=document.createElement("div");document.body.append(host);const root=createRoot(host);
+  unmount=async()=>{await act(async()=>root.unmount());host.remove();};
+  await act(async()=>root.render(<AgentCanvasShell independent initialMode="workspace"><Sender/></AgentCanvasShell>));
+  let receipt!:Promise<void>;
+  await act(async()=>{receipt=send("生成完整学习体系",undefined,{mode:"draft",goalMode:true});});
+  await receipt;
+  expect(host.querySelector<HTMLElement>(".independent-test-panel")?.hidden).toBe(false);
+});

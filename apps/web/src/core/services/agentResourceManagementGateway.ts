@@ -29,6 +29,22 @@ export interface AgentWebAccessPolicy {
   readonly conversationOverride: ConversationWebAccessMode;
   readonly effectiveEnabled: boolean;
 }
+export type PluginToolApprovalDecision = "allow_once" | "allow_session" | "deny";
+export interface PluginToolApprovalRequest {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly callId: string;
+  readonly pluginId: string;
+  readonly toolName: string;
+  readonly displayToolName: string;
+  readonly description: string;
+  readonly argumentsJson: string;
+  readonly riskLevel: "safe" | "risky";
+}
+export interface PluginToolApprovalGateway {
+  pending(conversationId: string): Promise<readonly PluginToolApprovalRequest[]>;
+  decide(conversationId: string, requestId: string, decision: PluginToolApprovalDecision): Promise<void>;
+}
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Agent 资源响应无效");
   return value as Record<string, unknown>;
@@ -72,6 +88,121 @@ export function decodeWebAccessPolicy(value: unknown): AgentWebAccessPolicy {
     effectiveEnabled: row.effectiveEnabled,
   };
 }
+export function decodePluginToolApprovalRequests(
+  value: unknown,
+  expectedConversationId: string,
+): readonly PluginToolApprovalRequest[] {
+  if (!Array.isArray(value) || value.length > 16) {
+    throw new Error("插件工具审批列表响应无效");
+  }
+  const boundedMultiline = (candidate: unknown, maxBytes: number): string => {
+    if (
+      typeof candidate !== "string" ||
+      candidate.includes("\0") ||
+      new TextEncoder().encode(candidate).length > maxBytes
+    ) {
+      throw new Error("插件工具审批内容无效");
+    }
+    return candidate;
+  };
+  return value.map(item => {
+    const row = object(item);
+    const conversationId = text(row.conversationId);
+    if (conversationId !== expectedConversationId) {
+      throw new Error("插件工具审批身份不匹配");
+    }
+    const riskLevel = row.riskLevel;
+    if (riskLevel !== "safe" && riskLevel !== "risky") {
+      throw new Error("插件工具风险等级无效");
+    }
+    return {
+      id: text(row.id),
+      conversationId,
+      callId: text(row.callId),
+      pluginId: text(row.pluginId),
+      toolName: text(row.toolName),
+      displayToolName: text(row.displayToolName),
+      description: boundedMultiline(row.description, 16_384),
+      argumentsJson: boundedMultiline(row.argumentsJson, 131_072),
+      riskLevel,
+    };
+  });
+}
+export type AgentConversationGoalStatus = "active" | "paused" | "blocked" | "budget_limited" | "usage_limited" | "complete";
+export type AgentConversationGoalAction = "activate" | "pause" | "resume" | "clear" | "update_objective" | "set_budget";
+export interface AgentConversationGoalRecord {
+  readonly conversationId: string;
+  readonly objective: string;
+  readonly status: AgentConversationGoalStatus;
+  readonly summary: string | null;
+  readonly tokenBudget: number | null;
+  readonly tokensUsed: number;
+  readonly timeUsedSeconds: number;
+  readonly continuationCount: number;
+  readonly maxContinuations: number;
+  readonly createdAtMs: number;
+  readonly updatedAtMs: number;
+}
+export interface AgentSetConversationGoalRequest {
+  readonly conversationId: string;
+  readonly action: AgentConversationGoalAction;
+  readonly objective?: string | null;
+  readonly tokenBudget?: number | null;
+  readonly maxContinuations?: number | null;
+}
+export interface AgentConversationGoalPolicy {
+  readonly allowed: boolean;
+  readonly source: "conversation" | "default";
+}
+
+export function decodeConversationGoal(value: unknown): AgentConversationGoalRecord | null {
+  if (value === null || value === undefined) return null;
+  const row = object(value);
+  const status = row.status;
+  if (
+    status !== "active" &&
+    status !== "paused" &&
+    status !== "blocked" &&
+    status !== "budget_limited" &&
+    status !== "usage_limited" &&
+    status !== "complete"
+  ) {
+    throw new Error("目标模式状态无效");
+  }
+  const summary = row.summary === null || row.summary === undefined ? null : String(row.summary);
+  const tokenBudget = typeof row.tokenBudget === "number" && Number.isFinite(row.tokenBudget) ? row.tokenBudget : null;
+  const tokensUsed = typeof row.tokensUsed === "number" && Number.isFinite(row.tokensUsed) ? row.tokensUsed : 0;
+  const timeUsedSeconds = typeof row.timeUsedSeconds === "number" && Number.isFinite(row.timeUsedSeconds) ? row.timeUsedSeconds : 0;
+  return {
+    conversationId: text(row.conversationId),
+    objective: typeof row.objective === "string" ? row.objective : "",
+    status,
+    summary,
+    tokenBudget,
+    tokensUsed,
+    timeUsedSeconds,
+    continuationCount: typeof row.continuationCount === "number" ? row.continuationCount : 0,
+    maxContinuations: typeof row.maxContinuations === "number" ? row.maxContinuations : 16,
+    createdAtMs: typeof row.createdAtMs === "number" ? row.createdAtMs : 0,
+    updatedAtMs: typeof row.updatedAtMs === "number" ? row.updatedAtMs : 0,
+  };
+}
+
+export function decodeConversationGoalPolicy(value: unknown): AgentConversationGoalPolicy {
+  const row = object(value);
+  if (typeof row.allowed !== "boolean") {
+    throw new Error("目标模式策略响应无效");
+  }
+  const source = row.source;
+  if (source !== "conversation" && source !== "default") {
+    throw new Error("目标模式策略来源无效");
+  }
+  return {
+    allowed: row.allowed,
+    source,
+  };
+}
+
 async function call(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   if (!hasPlatformCapabilities()) throw new Error("资源管理需要桌面应用");
   return invoke<unknown>(command, args);
@@ -102,9 +233,39 @@ export const agentResourceManagementGateway = {
     decodeWebAccessPolicy(await call("agent_set_global_web_access", {enabled})),
   setConversationWebAccess: async (conversationId: string, mode: ConversationWebAccessMode): Promise<AgentWebAccessPolicy> =>
     decodeWebAccessPolicy(await call("agent_set_conversation_web_access", {conversationId, mode})),
+  listPendingPluginToolApprovals: async (conversationId: string): Promise<readonly PluginToolApprovalRequest[]> =>
+    decodePluginToolApprovalRequests(await call("agent_plugin_tools_pending", {conversationId}), conversationId),
+  decidePluginToolApproval: (conversationId: string, requestId: string, decision: PluginToolApprovalDecision): Promise<void> =>
+    mutate("agent_plugin_tools_decide", {conversationId, requestId, decision}),
+  getConversationGoal: async (conversationId?: string | null): Promise<AgentConversationGoalRecord | null> => {
+    if (!hasPlatformCapabilities()) return null;
+    return decodeConversationGoal(await call("agent_get_conversation_goal", {conversationId: conversationId ?? null}));
+  },
+  setConversationGoal: async (request: AgentSetConversationGoalRequest): Promise<AgentConversationGoalRecord | null> => {
+    if (!hasPlatformCapabilities()) return null;
+    return decodeConversationGoal(await call("agent_set_conversation_goal", {request}));
+  },
+  getConversationGoalPolicy: async (conversationId?: string | null): Promise<AgentConversationGoalPolicy> => {
+    if (!hasPlatformCapabilities()) return {allowed: true, source: "default"};
+    return decodeConversationGoalPolicy(await call("agent_get_conversation_goal_policy", {conversationId: conversationId ?? null}));
+  },
+  setConversationGoalPolicy: async (conversationId: string, allowed: boolean): Promise<AgentConversationGoalPolicy> => {
+    if (!hasPlatformCapabilities()) return {allowed, source: "conversation"};
+    return decodeConversationGoalPolicy(await call("agent_set_conversation_goal_policy", {conversationId, allowed}));
+  },
 };
 export const agentWebAccessGateway = {
   getPolicy: agentResourceManagementGateway.getWebAccessPolicy,
   setGlobal: agentResourceManagementGateway.setGlobalWebAccess,
   setConversation: agentResourceManagementGateway.setConversationWebAccess,
+};
+export const agentPluginToolApprovalGateway: PluginToolApprovalGateway = {
+  pending: agentResourceManagementGateway.listPendingPluginToolApprovals,
+  decide: agentResourceManagementGateway.decidePluginToolApproval,
+};
+export const agentGoalGateway = {
+  get: agentResourceManagementGateway.getConversationGoal,
+  set: agentResourceManagementGateway.setConversationGoal,
+  getPolicy: agentResourceManagementGateway.getConversationGoalPolicy,
+  setPolicy: agentResourceManagementGateway.setConversationGoalPolicy,
 };

@@ -8,9 +8,11 @@ import type {
   AiTaskSpecDraft,
   ChatGptAccountStatus,
   ChatGptLoginStart,
+  LlmAuthMode,
   LlmConfiguration,
   LlmModelRouteDraft,
   LlmModelKind,
+  LlmProtocol,
   LlmProviderConfigDraft,
   LlmProviderId,
   LlmProviderModels,
@@ -27,17 +29,31 @@ import {
   decodeLlmProviderModels,
 } from "./aiDecoders";
 
+export type ExtendedLlmProviderId = LlmProviderId | "gemini";
+export type ExtendedLlmProtocol = LlmProtocol | "openai-responses" | "openai-chat";
+export type ExtendedCredentialProviderId = AiCredentialUpdate["providerId"] | "openai" | "gemini";
+
+export interface ExtendedLlmProviderConfigDraft extends Omit<LlmProviderConfigDraft, "providerId"> {
+  readonly providerId: ExtendedLlmProviderId;
+  readonly authMode?: LlmAuthMode | null;
+  readonly protocol?: ExtendedLlmProtocol | null;
+}
+
+export interface ExtendedAiCredentialUpdate extends Omit<AiCredentialUpdate, "providerId"> {
+  readonly providerId: ExtendedCredentialProviderId;
+}
+
 export interface AiAssistanceGateway {
   getLlmConfiguration(): Promise<LlmConfiguration>;
-  saveLlmProviderConfig(draft: LlmProviderConfigDraft): Promise<LlmConfiguration>;
+  saveLlmProviderConfig(draft: ExtendedLlmProviderConfigDraft): Promise<LlmConfiguration>;
   saveLlmModelRoutes(drafts: readonly LlmModelRouteDraft[]): Promise<LlmConfiguration>;
   fetchLlmProviderModels(providerId: LlmProviderId, refresh?: boolean): Promise<LlmProviderModels>;
   getChatGptAccountStatus(): Promise<ChatGptAccountStatus>;
   startChatGptLogin(): Promise<ChatGptLoginStart>;
   cancelChatGptLogin(loginId: string): Promise<boolean>;
   logoutChatGpt(): Promise<boolean>;
-  setCredential(update: AiCredentialUpdate): Promise<AiCredentialSummary>;
-  deleteCredential(providerId: AiCredentialUpdate["providerId"]): Promise<AiCredentialSummary>;
+  setCredential(update: ExtendedAiCredentialUpdate): Promise<AiCredentialSummary>;
+  deleteCredential(providerId: ExtendedCredentialProviderId): Promise<AiCredentialSummary>;
   previewTask(draft: AiTaskSpecDraft): Promise<AiTaskPreview>;
   startRun(draft: AiTaskSpecDraft): Promise<AiRun>;
   getRun(runId: string): Promise<AiRun>;
@@ -121,8 +137,22 @@ function unavailable(): never {
   throw new Error("AI provider 设置只在桌面应用中可用；浏览器预览不会保存凭据或调用外部服务。");
 }
 
+const browserRawProviders = providerDefaults.providers.some((provider) => provider.id === "gemini")
+  ? providerDefaults.providers
+  : [
+      ...providerDefaults.providers,
+      {
+        id: "gemini",
+        displayName: "Gemini API",
+        authMode: "api-key",
+        protocol: "openai-compatible",
+        defaultBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"],
+        modelKinds: ["text", "embedding", "vision"],
+      },
+    ];
+
 const browserLlmConfiguration: LlmConfiguration = {
-  providers: providerDefaults.providers.map((provider) => ({
+  providers: browserRawProviders.map((provider) => ({
     providerId: provider.id as LlmProviderId,
     displayName: provider.displayName,
     authMode: provider.authMode as "api-key" | "chatgpt-login",
@@ -132,7 +162,7 @@ const browserLlmConfiguration: LlmConfiguration = {
     baseUrl: provider.defaultBaseUrls[0] ?? "",
     usesDefaultBaseUrl: true,
     enabled: false,
-    timeoutMs: 60_000,
+    timeoutMs: provider.id === "openai" || provider.id === "gemini" ? 120_000 : 60_000,
     credentialConfigured: false,
   })),
   defaultModels: [

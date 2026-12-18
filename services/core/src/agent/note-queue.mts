@@ -10,7 +10,8 @@ import { Scope, ScopeSerde } from './note-scope.mts';
 import { WorkerRetention } from './repository/catalog/worker-retention.mts';
 import * as inputQueue from './repository/input-queue.mts';
 import { Error as SubmissionError } from './note-submission.mts';
-import { observeNoteSessionTargetFromStore, observeQueueScopeTargetFromStore, type NoteSessionTargetObservation, } from '../notes/linked-source-questions.mts';
+import { observeNoteSessionTargetFromStore, observeQueueScopeTargetFromStore, type NoteSessionTargetObservation } from '../notes/linked-source-questions.mts';
+import { readScopedInputQueue } from './submission-pipeline/index.mts';
 
 export { Scope };
 
@@ -104,33 +105,19 @@ export async function read(store: AppStore, request: ReadRequest): Promise<Respo
   } catch {
     throw new contract.CommandError('Unavailable');
   }
-  const retained = new WorkerRetention();
   try {
-    return await retained.spawn(async () => {
-      let guard;
-      try {
-        guard = await store.connection();
-      } catch {
-        throw new contract.CommandError('Unavailable');
-      }
-      try {
-        let queue;
-        try {
-          queue = await inputQueue.readChecked(guard.raw, request.conversationId, db => authorizeScope(request.scope, db, request.conversationId, observed));
-        } catch (cause) {
-          throw contract.CommandError.from(cause);
-        }
-        return { scope: request.scope, queue: contract.state(queue) };
-      } finally {
-        await guard.close();
-      }
+    const queue = await readScopedInputQueue<void>(store, request.conversationId, {
+      authorizeInTransaction: db => authorizeScope(request.scope, db, request.conversationId, observed),
     });
+    return { scope: request.scope, queue: contract.state(queue) };
   } catch (cause) {
-    if (cause instanceof contract.CommandError)
+    if (cause instanceof inputQueue.Error || cause instanceof inputQueue.QueueStorageError) {
+      throw contract.CommandError.from(cause);
+    }
+    if (cause instanceof contract.CommandError) {
       throw cause;
+    }
     throw new contract.CommandError('Unavailable');
-  } finally {
-    await retained[Symbol.asyncDispose]();
   }
 }
 

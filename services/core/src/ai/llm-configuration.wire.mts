@@ -46,3 +46,33 @@ export interface ModelEntry {
 export const ModelEntrySerde = defineSerde<ModelEntry>({kind:'struct',denyUnknown:false,fields:{
   "id": {shape: {kind: 'string'}}
 }});
+
+export interface GeminiNativeModelEntry {
+  readonly "name": string;
+  readonly "displayName": (string | null);
+  readonly "description": (string | null);
+  readonly "inputTokenLimit": (bigint | null);
+  readonly "outputTokenLimit": (bigint | null);
+  readonly "supportedGenerationMethods": (readonly string[] | null);
+  readonly "thinking": (boolean | null);
+}
+
+export const GeminiNativeModelEntrySerde = defineSerde<GeminiNativeModelEntry>({kind:'struct',denyUnknown:false,fields:{
+  "name": {shape: {kind: 'string'}},
+  "displayName": {shape: {kind: 'option', item: {kind: 'string'}}, default: null},
+  "description": {shape: {kind: 'option', item: {kind: 'string'}}, default: null},
+  "inputTokenLimit": {shape: {kind: 'option', item: {kind: 'i64'}}, default: null},
+  "outputTokenLimit": {shape: {kind: 'option', item: {kind: 'i64'}}, default: null},
+  "supportedGenerationMethods": {shape: {kind: 'option', item: {kind: 'array', item: {kind: 'string'}}}, default: null},
+  "thinking": {shape: {kind: 'option', item: {kind: 'bool'}}, default: null},
+}});
+
+export interface GeminiNativeModelsResponse {
+  readonly "models": readonly (GeminiNativeModelEntry)[];
+  readonly "nextPageToken": (string | null);
+}
+
+export const GeminiNativeModelsResponseSerde = defineSerde<GeminiNativeModelsResponse>({kind:'struct',denyUnknown:false,fields:{
+  "models": {shape: {kind: 'array', item: {kind: 'ref', resolve: () => GeminiNativeModelEntrySerde.shape}}},
+  "nextPageToken": {shape: {kind: 'option', item: {kind: 'string'}}, default: null},
+}});

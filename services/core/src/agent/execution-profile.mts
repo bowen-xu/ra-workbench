@@ -164,19 +164,26 @@ export class AgentExecutionProfile implements AgentExecutionProfileOptions {
   compactionStrategy(transport: ModelTransport): compaction_strategy.CompactionStrategy {
     try {
       let strategy = transport.preparedCompactionStrategy();
+      const effectivePolicy =
+        strategy !== null &&
+        this.compaction_policy === NativeCompactionPolicy.ChatGptResponsesV2 &&
+        ['openai', 'qwen', 'gemini'].includes(this.model.providerId) &&
+        ownedValueEqual(strategy.binding(), NativeCompactionPolicy.Text.binding(this.model))
+          ? NativeCompactionPolicy.Text
+          : this.compaction_policy;
       if (strategy === null) {
-        if (this.compaction_policy === NativeCompactionPolicy.TokenBudgetReset) {
+        if (effectivePolicy === NativeCompactionPolicy.TokenBudgetReset) {
           strategy = resetStrategy(structuredClone(this.model));
-        } else if (this.compaction_policy === NativeCompactionPolicy.Text) {
+        } else if (effectivePolicy === NativeCompactionPolicy.Text) {
           strategy = textStrategyWithPrompt(transport, structuredClone(this.model), this.compact_prompt);
         } else {
           throw new ModelError('UnsupportedCapability');
         }
       }
-      if (!ownedValueEqual(strategy.binding(), this.compaction_policy.binding(this.model)) || this.compaction_policy !== NativeCompactionPolicy.TokenBudgetReset && !transport.supportsCompactionKind(strategy.binding().kind)) {
+      if (!ownedValueEqual(strategy.binding(), effectivePolicy.binding(this.model)) || effectivePolicy !== NativeCompactionPolicy.TokenBudgetReset && !transport.supportsCompactionKind(strategy.binding().kind)) {
         throw new ModelError('UnsupportedCapability');
       }
-      return this.compaction_policy === NativeCompactionPolicy.Text ? textStrategyWithPrompt(transport, structuredClone(this.model), strategy.textCompactionPrompt()) : strategy;
+      return effectivePolicy === NativeCompactionPolicy.Text ? textStrategyWithPrompt(transport, structuredClone(this.model), strategy.textCompactionPrompt()) : strategy;
     } catch (cause) {
       if (cause instanceof ModelError) {
         throw new AgentModelPreparationError('Transport', cause);
@@ -193,21 +200,28 @@ export class AgentExecutionProfile implements AgentExecutionProfileOptions {
   }
   async transportInner(store: AppStore, record: SubmissionRecord, prepared: PreparedAgentModel, history: ModelHistory | null, frozen: FrozenContextPolicy | null): Promise<ModelTransport> {
     let restored = frozen === null ? await SqliteContextPolicy.restored(store.sharedAgentConnection(), record) : null;
-    if (!ownedValueEqual(this.model, record.input.model) || !ownedValueEqual(prepared.identity(), record.input.model) || prepared.reasoningEffort() !== record.input.reasoningEffort || prepared.serviceTier() !== record.input.serviceTier || record.input.reasoningEffort !== null && !this.capabilities.reasoningEfforts.includes(record.input.reasoningEffort) || this.max_output_tokens === 0 || this.max_input_bytes === 0n || !this.capabilities.tools || prepared.isChatgpt() && this.request_policy !== ChatRequestPolicy.ProviderDefault || !prepared.isChatgpt() && ![NativeCompactionPolicy.Text, NativeCompactionPolicy.TokenBudgetReset].includes(this.compaction_policy)) {
+    const effectiveCompactionPolicy =
+      !prepared.isChatgpt() &&
+      frozen === null &&
+      this.compaction_policy === NativeCompactionPolicy.ChatGptResponsesV2 &&
+      ['openai', 'qwen', 'gemini'].includes(this.model.providerId)
+        ? NativeCompactionPolicy.Text
+        : this.compaction_policy;
+    if (!ownedValueEqual(this.model, record.input.model) || !ownedValueEqual(prepared.identity(), record.input.model) || prepared.reasoningEffort() !== record.input.reasoningEffort || prepared.serviceTier() !== record.input.serviceTier || record.input.reasoningEffort !== null && !this.capabilities.reasoningEfforts.includes(record.input.reasoningEffort) || this.max_output_tokens === 0 || this.max_input_bytes === 0n || !this.capabilities.tools || prepared.usesResponsesProtocol() && this.request_policy !== ChatRequestPolicy.ProviderDefault || !prepared.isChatgpt() && ![NativeCompactionPolicy.Text, NativeCompactionPolicy.TokenBudgetReset].includes(effectiveCompactionPolicy)) {
       throw new AgentModelPreparationError('Transport', new ModelError('UnsupportedCapability'));
     }
-    if (this.chat_developer_model !== null && (!ownedValueEqual(this.chat_developer_model, this.model) || prepared.isChatgpt())) {
+    if (this.chat_developer_model !== null && (!ownedValueEqual(this.chat_developer_model, this.model) || prepared.usesResponsesProtocol())) {
       throw new ModelError('UnsupportedCapability');
     }
     const auth = prepared.isChatgpt() ? 'codex_backend' : 'api_key';
-    if (restored !== null && (!ownedValueEqual(restored.binding, this.compaction_policy.binding(this.model)) || restored.max_output_tokens !== this.max_output_tokens || !ownedValueEqual(restored.chat_developer_model, this.chat_developer_model) || restored.authentication !== auth)) {
+    if (restored !== null && (!ownedValueEqual(restored.binding, effectiveCompactionPolicy.binding(this.model)) || restored.max_output_tokens !== this.max_output_tokens || !ownedValueEqual(restored.chat_developer_model, this.chat_developer_model) || restored.authentication !== auth)) {
       restored = null;
     }
     let budget: compaction_strategy.CompactionBudget | null;
     const saved = frozen ?? restored;
     if (saved !== null) {
       validateFrozenPolicy(saved);
-      if (!ownedValueEqual(saved.binding, this.compaction_policy.binding(this.model)) || saved.authentication !== auth || saved.max_output_tokens !== this.max_output_tokens || !ownedValueEqual(saved.chat_developer_model, this.chat_developer_model)) {
+      if (!ownedValueEqual(saved.binding, effectiveCompactionPolicy.binding(this.model)) || saved.authentication !== auth || saved.max_output_tokens !== this.max_output_tokens || !ownedValueEqual(saved.chat_developer_model, this.chat_developer_model)) {
         throw new ModelError('UnsupportedCapability');
       }
       budget = saved.budget;
@@ -225,13 +239,13 @@ export class AgentExecutionProfile implements AgentExecutionProfileOptions {
       }
     }
     const frozenPolicy = new SqliteContextPolicy(store.sharedAgentConnection(), record, frozen ?? {
-      reasoning_summary: this.reasoning_summary,
+      reasoning_summary: prepared.isChatgpt() ? this.reasoning_summary : null,
       chat_developer_model: structuredClone(this.chat_developer_model),
       schema_version: 1,
       compact_prompt: this.compact_prompt,
       token_budget_settings: this.token_budget_settings,
-      tool_truncation_policy: restored === null ? prepared.catalogTruncationPolicy() : restored.tool_truncation_policy,
-      binding: this.compaction_policy.binding(this.model),
+      tool_truncation_policy: prepared.isChatgpt() ? (restored === null ? prepared.catalogTruncationPolicy() : restored.tool_truncation_policy) : null,
+      binding: effectiveCompactionPolicy.binding(this.model),
       budget,
       max_output_tokens: this.max_output_tokens,
       scope: this.context_budget_policy.scope,
@@ -243,7 +257,7 @@ export class AgentExecutionProfile implements AgentExecutionProfileOptions {
     if (snapshot.reasoning_summary !== null && !supportsReasoningSummary(this.model)) {
       throw new ModelError('UnsupportedCapability');
     }
-    let estimator: accounting.ContextTokenEstimator = prepared.isChatgpt() ? new ResponsesContextEstimator() : new accounting.Utf8JsonTokenEstimator();
+    let estimator: accounting.ContextTokenEstimator = prepared.usesResponsesProtocol() ? new ResponsesContextEstimator() : new accounting.Utf8JsonTokenEstimator();
     estimator = new accounting.ServerObservedEstimator(estimator);
     if (snapshot.scope === 'body_after_prefix') {
       estimator = new SqlitePrefillEstimator(store.sharedAgentConnection(), record.conversation_id, this.model, estimator);
@@ -258,20 +272,25 @@ export class AgentExecutionProfile implements AgentExecutionProfileOptions {
     });
     let inner: ModelTransport;
     let strategy: compaction_strategy.CompactionStrategy;
-    if (prepared.isChatgpt()) {
-      const state = new SqliteResponsesState(store.sharedAgentConnection(), {
+    if (prepared.usesResponsesProtocol()) {
+      const baseState = new SqliteResponsesState(store.sharedAgentConnection(), {
         conversation_id: record.conversation_id,
         turn_id: record.turn_id,
         context_snapshot_id: record.context_snapshot_id,
         model: structuredClone(record.input.model),
-      }, 32 * 1024 * 1024).withNativeReadPolicy(this.compaction_policy);
-      const responses = prepared.intoChatgptTransport(structuredClone(this.capabilities), state).withReasoningSummary(structuredClone(this.model), snapshot.reasoning_summary);
+      }, 32 * 1024 * 1024);
+      const state = prepared.isChatgpt() ? baseState.withNativeReadPolicy(effectiveCompactionPolicy) : baseState;
+      const responses = prepared.intoResponsesTransport(structuredClone(this.capabilities), state).withReasoningSummary(structuredClone(this.model), snapshot.reasoning_summary);
       inner = responses;
-      strategy = this.compaction_policy === NativeCompactionPolicy.Text ? textStrategyWithPrompt(inner, structuredClone(this.model), prompt) : this.compaction_policy.responsesStrategyWithAccounting(responses, structuredClone(this.model), inputAccounting);
-      strategy = new NativeReadStrategy(strategy, this.compaction_policy);
+      if (prepared.isChatgpt()) {
+        strategy = effectiveCompactionPolicy === NativeCompactionPolicy.Text ? textStrategyWithPrompt(inner, structuredClone(this.model), prompt) : effectiveCompactionPolicy.responsesStrategyWithAccounting(responses, structuredClone(this.model), inputAccounting);
+        strategy = new NativeReadStrategy(strategy, effectiveCompactionPolicy);
+      } else {
+        strategy = effectiveCompactionPolicy === NativeCompactionPolicy.TokenBudgetReset ? resetStrategy(structuredClone(this.model)) : textStrategyWithPrompt(inner, structuredClone(this.model), prompt);
+      }
     } else {
       inner = this.chatTransport(prepared, snapshot.chat_developer_model);
-      strategy = this.compaction_policy === NativeCompactionPolicy.TokenBudgetReset ? resetStrategy(structuredClone(this.model)) : textStrategyWithPrompt(inner, structuredClone(this.model), prompt);
+      strategy = effectiveCompactionPolicy === NativeCompactionPolicy.TokenBudgetReset ? resetStrategy(structuredClone(this.model)) : textStrategyWithPrompt(inner, structuredClone(this.model), prompt);
     }
     return new AccountingTransport(frozenPolicy, history, inner, inputAccounting, strategy, nativeTokenBudget);
   }

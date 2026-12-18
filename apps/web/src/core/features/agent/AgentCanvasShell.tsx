@@ -25,7 +25,8 @@ import type { AgentCanvasMessage, AgentCanvasMessageOptions } from "./AgentCanva
 import { ConversationDrawerHeader } from "./ConversationDrawerHeader";
 import { reconcileEvidenceDrafts } from "./evidenceImageGateway";
 import { AgentDraftReferenceCountProvider, AgentReferenceCountBadge } from "./AgentDraftReferenceCount";
-import { OPEN_AGENT_CONVERSATION, type OpenAgentConversation } from "./openAgentConversation";
+import { agentEventBus } from "./bus/agentEventBus";
+import { NavigationEpochController, PendingCanvasMessageGate } from "./session/agentNavigationCoordinator";
 import { AgentActivityProvider, AgentActivityIcon, agentLauncherDescription } from "./AgentActivity";
 import { OverlayScopeContext, useOverlayPanelScope, type OverlayScope } from "../../components/overlay/overlayScope";
 import { AgentChatPinProvider, useAgentChatPin } from "./AgentChatPin";
@@ -140,37 +141,18 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
   const [requestedIndependent, setRequestedIndependent] = useState<string | null>(null);
   // A navigation owns its async results only until a newer user intent. The
   // guard controls presentation, not the underlying context or file save.
-  const navigationEpoch = useRef(0);
-  const captureNavigation = useCallback(() => {
-    const epoch = navigationEpoch.current;
-    return () => navigationEpoch.current === epoch;
-  }, []);
+  const navigationEpoch = useRef(new NavigationEpochController());
+  const captureNavigation = useCallback(() => navigationEpoch.current.captureGuard(), []);
   const previousNavigationRevision = useRef(navigationRevision);
   useLayoutEffect(() => {
     if (previousNavigationRevision.current === navigationRevision)
       return;
     previousNavigationRevision.current = navigationRevision;
-    navigationEpoch.current += 1;
+    navigationEpoch.current.advance();
     setRequestedIndependent(null);
   }, [navigationRevision]);
-  useEffect(() => {
-    const handle = (event: Event) => {
-      const detail = (event as CustomEvent<{
-        id: string;
-        directory: AgentContextDirectory | null;
-      }>).detail;
-      // A retained workspace host can finish saving after the user has switched
-      // chats. Its directory remains saved, but must not navigate the new chat.
-      if (modeRef.current !== "workspace" || !host?.selectedId || host.selectedId !== detail.id) {
-        return;
-      }
-      selectContext(detail.id, detail.directory, false);
-    };
-    window.addEventListener("research-assistant:agent-directory-changed", handle);
-    return () => window.removeEventListener("research-assistant:agent-directory-changed", handle);
-  });
   function selectContext(id: string, _directory: AgentContextDirectory | null, _archived: boolean): void {
-    navigationEpoch.current++;
+    navigationEpoch.current.advance();
     if (modeRef.current === "workspace")
       host?.onOpenChange(false);
     setRequestedIndependent(id);
@@ -178,15 +160,21 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     setEmptyOpen(true);
   }
   useEffect(() => {
-    const handle = (event: Event) => {
-      const request = (event as CustomEvent<OpenAgentConversation>).detail;
+    return agentEventBus.onDirectoryChanged(detail => {
+      // A retained workspace host can finish saving after the user has switched
+      // chats. Its directory remains saved, but must not navigate the new chat.
+      if (modeRef.current !== "workspace" || !host?.selectedId || host.selectedId !== detail.id) {
+        return;
+      }
+      selectContext(detail.id, detail.directory, false);
+    });
+  });
+  useEffect(() => {
+    return agentEventBus.onOpenConversation(request => {
       onNavigationIntent?.();
-      event.preventDefault();
       selectContext(request.id, null, false);
       request.resolve();
-    };
-    window.addEventListener(OPEN_AGENT_CONVERSATION, handle);
-    return () => window.removeEventListener(OPEN_AGENT_CONVERSATION, handle);
+    });
   });
   const hostVisible = mode === "workspace";
   const emptyOpenRef = useRef(emptyOpen);
@@ -194,8 +182,8 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
   const [listOpen, setListOpen] = useWorkspaceState("chat-list-open", false, workspaceBoolean, independent);
   const [draftRequest, setDraftRequest] = useState(0);
   const [messageRequest, setMessageRequest] = useState<AgentCanvasMessage | null>(null);
-  const pendingMessage = useRef<AgentCanvasMessage | null>(null);
-  useEffect(() => () => pendingMessage.current?.reject(new Error("聊天窗已关闭，请重试。")), []);
+  const pendingMessageGate = useRef(new PendingCanvasMessageGate());
+  useEffect(() => () => pendingMessageGate.current.rejectActive(new Error("聊天窗已关闭，请重试。")), []);
   const launcher = useRef<HTMLButtonElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const open = hostVisible ? host?.open ?? emptyOpen : emptyOpen;
@@ -268,10 +256,8 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     toggleRef.current?.focus();
   }
   function selectionStarted(): void {
-    // Invalidate the previous owner at click time, before this selection's
-    // metadata and directory reads can wait or resolve out of order.
     onNavigationIntent?.();
-    navigationEpoch.current += 1;
+    navigationEpoch.current.advance();
   }
   function newConversation(): void {
     onNavigationIntent?.();
@@ -279,14 +265,14 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
       host?.onNewConversation();
       return;
     }
-    navigationEpoch.current += 1;
+    navigationEpoch.current.advance();
     setRequestedIndependent(null);
     setMode("independent");
     setEmptyOpen(true);
     setDraftRequest(value => value + 1);
   }
   function sendMessage(text: string, resources?: AgentCanvasMessage["resources"], options?: AgentCanvasMessageOptions): Promise<void> {
-    if (pendingMessage.current) {
+    if (pendingMessageGate.current.hasActive) {
       return Promise.reject(new Error("聊天窗正在处理请求，请稍后重试。"));
     }
     if (hostVisible && host && !options?.evidence?.length) {
@@ -301,29 +287,19 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
       setEmptyOpen(open);
     if (options?.evidence?.length) {
       setMode("independent");
-      // A workspace-bound conversation cannot be prepared by the independent
-      // gateway. Keep its draft/runtime and capture into a fresh pending chat.
       if (hostVisible)
         setDraftRequest(value => value + 1);
+    } else if (hostVisible && !host) {
+      setMode("independent");
     }
-    return new Promise<void>((resolve, reject) => {
-      const finish = (settle: () => void): void => {
-        if (pendingMessage.current !== request)
-          return;
-        pendingMessage.current = null;
-        setMessageRequest(null);
-        settle();
-      };
-      const request: AgentCanvasMessage = {
+    return pendingMessageGate.current.enqueue(
+      {
         text,
         ...(resources ? { resources } : {}),
         ...(options ? { options } : {}),
-        resolve: () => finish(resolve),
-        reject: reason => finish(() => reject(reason)),
-      };
-      pendingMessage.current = request;
-      setMessageRequest(request);
-    });
+      },
+      setMessageRequest,
+    );
   }
   const latestMessage = useRef(sendMessage);
   latestMessage.current = sendMessage;

@@ -1,7 +1,7 @@
 // Run with node --test.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -28,6 +28,8 @@ import {
   WEB_FETCH_TOOL_NAME,
   WebFetchTools,
 } from '../../src/agent/web-tools.mts';
+import { openFixtureConnection } from '../original/agent/sqlite-fixture-owner.mts';
+import { migrateThrough } from '../original/storage-migration-fixture.mts';
 import { context, fixture, names } from './session-start-fixture.mts';
 
 test('database migration from version 1 to version 2 and cold reopen preserves global and per-conversation web access policy', async t => {
@@ -48,19 +50,15 @@ test('database migration from version 1 to version 2 and cold reopen preserves g
     noteProjectionRuntime,
   });
 
-  // 1. Create a pre-upgrade version 1 database with an existing conversation (rollback migration 2 before reopening).
+  // 1. Create a genuine pre-upgrade version 1 database with an existing conversation before opening AppStore.
   {
-    const initialStore = await AppStore.openWithPaths(paths, openPorts());
+    await mkdir(paths.dataDirectory, { recursive: true });
+    const db = await openFixtureConnection(join(paths.dataDirectory, 'research-assistant.sqlite3'));
     try {
-      await using guard = await initialStore.connection();
-      const db = guard.raw;
+      await migrateThrough(db, 1);
       await db.run('INSERT INTO agent_conversations(id, title) VALUES (?1, ?2)', [conversationId, 'Pre-upgrade conversation']);
-      await db.run('DROP TABLE IF EXISTS agent_conversation_web_access');
-      await db.run('DROP TABLE IF EXISTS agent_runtime_preferences');
-      await db.run('DELETE FROM migration_checksums WHERE version >= 2');
-      await db.run('DELETE FROM schema_migrations WHERE version >= 2');
     } finally {
-      await initialStore.sharedAgentConnection().close();
+      await db.close();
     }
   }
 
@@ -135,7 +133,7 @@ test('Responses API encodes native web_search according to mode and losslessly c
     capturedHistory: null,
     requestId: randomUUID(),
     model,
-    messages: [{ kind: 'user', content: [{ kind: 'text', text: 'Search recent papers' }], sourceItemId: null }],
+    messages: [{ kind: 'user', content: [{ kind: 'text', text: 'Search recent articles' }], sourceItemId: null }],
     tools: [],
     maxOutputTokens: 1024,
     parallelToolCalls: false,
@@ -189,7 +187,7 @@ test('Responses API encodes native web_search according to mode and losslessly c
   const followUp = encodeResponsesRequest({
     ...makeRequest('live'),
     messages: [
-      { kind: 'user', content: [{ kind: 'text', text: 'Search recent papers' }], sourceItemId: null },
+      { kind: 'user', content: [{ kind: 'text', text: 'Search recent articles' }], sourceItemId: null },
       { kind: 'canonicalOutput', item: doneWebSearch.item },
     ],
   }, capabilities, ResponsesEndpointKind.Platform);

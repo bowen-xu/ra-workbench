@@ -458,4 +458,87 @@ describe("local LLM route picker", () => {
     const option = container.querySelector<HTMLOptionElement>('datalist option[value="model-a"]');
     expect(option?.textContent).toBe("");
   });
+
+  it("reconciles incompatible Gemini reasoning effort when switching models on blur", async () => {
+    const geminiProviderId = "gemini" as LlmConfiguration["providers"][number]["providerId"];
+    cacheLlmModels(geminiProviderId, [
+      {
+        id: "gemini-4-hydrogen",
+        displayName: "Gemini 4 Hydrogen",
+        description: "",
+        isDefault: false,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: ["low", "medium", "high", "xhigh"],
+      },
+      {
+        id: "gemini-4-carbon",
+        displayName: "Gemini 4 Carbon",
+        description: "",
+        isDefault: false,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: ["low", "medium", "high"],
+      },
+    ]);
+    let current: LlmConfiguration = {
+      providers: [{
+        providerId: geminiProviderId,
+        displayName: "Gemini API",
+        authMode: "api-key",
+        protocol: "openai-compatible",
+        modelKinds: ["text", "embedding", "vision"],
+        defaultBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"],
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+        usesDefaultBaseUrl: true,
+        enabled: true,
+        timeoutMs: 120_000,
+        credentialConfigured: true,
+      }],
+      defaultModels: [{
+        routeKind: "default",
+        routeId: "text",
+        label: "文本模型",
+        modelKind: "text",
+        selection: { providerId: geminiProviderId, modelId: "gemini-4-hydrogen", reasoningEffort: "xhigh" },
+      }],
+      useCases: [{
+        routeKind: "use_case",
+        routeId: "selection_explanation",
+        label: "选区解释",
+        modelKind: "text",
+      }],
+    };
+    const saveLlmModelRoutes = vi.fn(async (drafts: readonly LlmModelRouteDraft[]) => {
+      current = {
+        ...current,
+        useCases: [{ ...current.useCases[0]!, selection: drafts[0]?.selection }],
+      } as LlmConfiguration;
+      return current;
+    });
+    const gateway = {
+      getLlmConfiguration: vi.fn(async () => current),
+      fetchLlmProviderModels: vi.fn(),
+      saveLlmModelRoutes,
+    } as unknown as AiAssistanceGateway;
+
+    await act(async () => root.render(<LlmRoutePicker gateway={gateway} onSelection={() => undefined} taskKind="selection_explanation" />));
+    await act(async () => undefined);
+
+    const input = container.querySelector<HTMLInputElement>('input[list="local-models-selection_explanation"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "gemini-4-carbon");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      input.focus();
+      input.blur();
+    });
+    await act(async () => undefined);
+
+    expect(saveLlmModelRoutes).toHaveBeenCalledWith([{
+      routeKind: "use_case",
+      routeId: "selection_explanation",
+      selection: { providerId: "gemini", modelId: "gemini-4-carbon", reasoningEffort: "medium" },
+    }]);
+  });
 });

@@ -99,7 +99,7 @@ export class CatalogModel {
     return {
       vision: this.input_modalities.some(value => value === 'image'),
       tools: true,
-      parallelTools: false,
+      parallelTools: true,
       reasoningEfforts: this.descriptor(false).supportedReasoningEfforts,
     };
   }

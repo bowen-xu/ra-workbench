@@ -1,4 +1,5 @@
 import { ControlHint } from "../../components/ControlHint";
+import { UiSelect, type UiSelectOption } from "../../ui/overlay/UiSelect";
 import { SettingGroup, SettingRow, SettingsHint } from "./SettingsLayout";
 import "./AiProviderSettings.css";
 import { hasPlatformCapabilities } from "../../runtime/appRuntime";
@@ -21,6 +22,9 @@ import {
   aiAssistanceErrorMessage,
   getAiAssistanceGateway,
   type AiAssistanceGateway,
+  type ExtendedCredentialProviderId,
+  type ExtendedLlmProtocol,
+  type ExtendedLlmProviderConfigDraft,
 } from "../../services/aiAssistanceGateway";
 import { notify } from "../../services/notifications";
 import { announceLlmConfigurationChanged } from "../models/llmConfigurationEvents";
@@ -34,6 +38,31 @@ import {
 
 type ProviderAction = "idle" | "saving" | "loading-models" | "deleting";
 type ModelsByProvider = Partial<Record<LlmProviderId, readonly LlmModelDescriptor[]>>;
+
+type OpenAiTransportMode = "chatgpt-oauth" | "api-key-responses" | "api-key-chat";
+
+const OPENAI_TRANSPORT_OPTIONS: readonly UiSelectOption<OpenAiTransportMode>[] = [
+  { value: "chatgpt-oauth", label: "ChatGPT 账号登录（Responses）" },
+  { value: "api-key-responses", label: "API Key · Responses API" },
+  { value: "api-key-chat", label: "API Key · Chat Completions" },
+];
+
+function openAiModeFromProvider(provider: LlmProviderConfig): OpenAiTransportMode {
+  if (provider.authMode === "chatgpt-login") return "chatgpt-oauth";
+  return (provider.protocol as ExtendedLlmProtocol) === "openai-responses" ? "api-key-responses" : "api-key-chat";
+}
+
+function protocolDescription(protocol: ExtendedLlmProtocol): string {
+  switch (protocol) {
+    case "openai-responses":
+      return "OpenAI Responses API";
+    case "openai-chat":
+    case "openai-compatible":
+      return "OpenAI Chat 兼容接口";
+    case "codex-cli":
+      return "内置 ChatGPT Responses 接口";
+  }
+}
 
 interface ProviderEditorProps {
   readonly versionGateway?: CodexCatalogVersionGateway | undefined;
@@ -158,11 +187,47 @@ function ChatGptEditor({
     }
   }
 
+  async function switchOpenAiMode(nextMode: OpenAiTransportMode): Promise<void> {
+    if (nextMode === "chatgpt-oauth") return;
+    setBusy(true);
+    try {
+      const configuration = await gateway.saveLlmProviderConfig({
+        providerId: provider.providerId,
+        enabled: false,
+        baseUrl: "",
+        timeoutMs: provider.timeoutMs,
+        authMode: "api-key",
+        protocol: nextMode === "api-key-responses" ? "openai-responses" : "openai-chat",
+      });
+      onModels(provider.providerId, undefined);
+      onChanged(configuration);
+      notify.success("已切换为 API Key 鉴权模式，请配置 API key 后启用。");
+    } catch (reason: unknown) {
+      notify.error(aiAssistanceErrorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <section className="api-provider-panel">
     <header className="api-provider-panel-heading">
       <div><div className="api-provider-name"><h3>{provider.displayName}</h3><span>{status === undefined ? "检查中" : status.configured ? "已登录" : "未登录"}</span></div>
         <small>内置 ChatGPT OAuth 登录（仅用于登录与账号状态）· 无需 Codex CLI</small></div>
     </header>
+    {provider.providerId === "openai" && (
+      <SettingGroup label="鉴权与传输协议">
+        <SettingRow title="接入方式" description="可切换 ChatGPT 账号登录或平台 API Key（支持 Responses API）。">
+          <UiSelect
+            label="OpenAI 接入方式"
+            size="sm"
+            disabled={busy || !desktopAvailable}
+            value={openAiModeFromProvider(provider)}
+            options={OPENAI_TRANSPORT_OPTIONS}
+            onValueChange={(next) => void switchOpenAiMode(next)}
+          />
+        </SettingRow>
+      </SettingGroup>
+    )}
     <SettingGroup label="ChatGPT 账号">
       <SettingRow title={status?.email ?? "ChatGPT 账号"} description="凭据保存在本应用独立的数据目录，无需安装 Codex CLI。"><span>{status === undefined ? "检查中" : status.configured ? "已登录" : "未登录"}</span></SettingRow>
       <CodexCatalogVersionSetting enabled={desktopAvailable} gateway={versionGateway} onChanged={setVersions}/>
@@ -189,12 +254,18 @@ export interface AiProviderSettingsProps {
   readonly onClose: () => void;
 }
 
-function providerDraft(provider: LlmProviderConfig): LlmProviderConfigDraft {
+function providerDraft(provider: LlmProviderConfig): ExtendedLlmProviderConfigDraft {
   return {
     providerId: provider.providerId,
     enabled: provider.enabled,
     baseUrl: provider.baseUrl,
     timeoutMs: provider.timeoutMs,
+    ...(provider.providerId === "openai"
+      ? {
+          authMode: provider.authMode,
+          protocol: provider.protocol as ExtendedLlmProtocol,
+        }
+      : {}),
   };
 }
 
@@ -216,8 +287,8 @@ function ProviderEditor({
   onModels,
   provider,
 }: ProviderEditorProps): React.JSX.Element {
-  const apiProviderId = provider.providerId as "deepseek" | "qwen";
-  const [draft, setDraft] = useState<LlmProviderConfigDraft>(() => providerDraft(provider));
+  const apiProviderId = provider.providerId as ExtendedCredentialProviderId;
+  const [draft, setDraft] = useState<ExtendedLlmProviderConfigDraft>(() => providerDraft(provider));
   const [apiKey, setApiKey] = useState("");
   const [keyEditing, setKeyEditing] = useState(!provider.credentialConfigured);
   const [keyVisible, setKeyVisible] = useState(false);
@@ -249,6 +320,8 @@ function ProviderEditor({
         enabled: draft.enabled,
         baseUrl: draft.baseUrl.trim() === provider.defaultBaseUrls[0] ? "" : draft.baseUrl,
         timeoutMs: draft.timeoutMs,
+        ...(draft.authMode !== undefined ? { authMode: draft.authMode } : {}),
+        ...(draft.protocol !== undefined ? { protocol: draft.protocol } : {}),
       });
       if (credentialUpdated || draft.baseUrl !== provider.baseUrl) onModels(provider.providerId, undefined);
       onChanged(configuration);
@@ -304,20 +377,89 @@ function ProviderEditor({
     ? provider.enabled ? "已启用" : "已保存 · 未启用"
     : "未配置";
 
+  async function switchOpenAiModeFromApiKey(nextMode: OpenAiTransportMode): Promise<void> {
+    if (nextMode === "chatgpt-oauth") {
+      setAction("saving");
+      try {
+        const configuration = await gateway.saveLlmProviderConfig({
+          providerId: provider.providerId,
+          enabled: true,
+          baseUrl: "",
+          timeoutMs: draft.timeoutMs,
+          authMode: "chatgpt-login",
+          protocol: "codex-cli",
+        });
+        onModels(provider.providerId, undefined);
+        onChanged(configuration);
+        notify.success("已切回 ChatGPT 账号登录模式。");
+      } catch (reason: unknown) {
+        notify.error(aiAssistanceErrorMessage(reason));
+      } finally {
+        setAction("idle");
+      }
+      return;
+    }
+    const nextProtocol: ExtendedLlmProtocol = nextMode === "api-key-responses" ? "openai-responses" : "openai-chat";
+    setDraft((current) => ({ ...current, authMode: "api-key", protocol: nextProtocol }));
+  }
+
   return (
     <form className="api-provider-panel" onSubmit={(event) => void save(event)}>
       <header className="api-provider-panel-heading">
         <div>
           <div className="api-provider-name"><h3>{provider.displayName}</h3><span>{availability}</span></div>
-          <small>OpenAI 兼容接口 · {provider.modelKinds.map((kind) => kind === "text" ? "文本" : kind === "embedding" ? "Embedding" : "视觉").join(" / ")}</small>
+          <small>{protocolDescription((draft.protocol ?? provider.protocol) as ExtendedLlmProtocol)} · {provider.modelKinds.map((kind) => kind === "text" ? "文本" : kind === "embedding" ? "Embedding" : "视觉").join(" / ")}</small>
         </div>
         <label className="api-provider-toggle">
-          <input className="settings-switch" role="switch" checked={draft.enabled} disabled={isBusy} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} type="checkbox" />
+          <input
+            className="settings-switch"
+            role="switch"
+            checked={draft.enabled}
+            disabled={isBusy}
+            onChange={(event) => {
+              const nextEnabled = event.target.checked;
+              setDraft({ ...draft, enabled: nextEnabled });
+              if (desktopAvailable && provider.credentialConfigured && apiKey.trim() === "") {
+                setAction("saving");
+                void gateway.saveLlmProviderConfig({
+                  providerId: draft.providerId,
+                  enabled: nextEnabled,
+                  baseUrl: draft.baseUrl.trim() === provider.defaultBaseUrls[0] ? "" : draft.baseUrl,
+                  timeoutMs: draft.timeoutMs,
+                  ...(draft.authMode !== undefined ? { authMode: draft.authMode } : {}),
+                  ...(draft.protocol !== undefined ? { protocol: draft.protocol } : {}),
+                })
+                  .then((configuration) => {
+                    onChanged(configuration);
+                    notify.success(nextEnabled ? `已启用 ${provider.displayName}。` : `已停用 ${provider.displayName}。`);
+                  })
+                  .catch((reason: unknown) => notify.error(aiAssistanceErrorMessage(reason)))
+                  .finally(() => setAction("idle"));
+              }
+            }}
+            type="checkbox"
+          />
           启用
         </label>
       </header>
 
       <div className="api-provider-fields setting-group">
+        {provider.providerId === "openai" && (
+          <SettingRow title="接入方式" description="选择平台 Responses API、Chat 接口或切回 ChatGPT 登录。">
+            <UiSelect
+              label="OpenAI 接入方式"
+              size="sm"
+              disabled={isBusy || !desktopAvailable}
+              value={
+                (draft.protocol ?? provider.protocol) === "openai-responses"
+                  ? "api-key-responses"
+                  : "api-key-chat"
+              }
+              options={OPENAI_TRANSPORT_OPTIONS}
+              onValueChange={(next) => void switchOpenAiModeFromApiKey(next)}
+            />
+          </SettingRow>
+        )}
         <SettingRow title="Base URL" description={provider.usesDefaultBaseUrl ? "使用默认地址；清空保存可恢复默认值。" : "自定义地址"}><input aria-label="Base URL" disabled={isBusy} onChange={event => setDraft({ ...draft, baseUrl: event.target.value })} value={draft.baseUrl} /></SettingRow>
         <SettingRow title="请求超时" description="单位：秒"><input aria-label="超时" disabled={isBusy} max={300} min={1} onChange={event => setDraft({ ...draft, timeoutMs: event.target.valueAsNumber * 1_000 })} type="number" value={draft.timeoutMs / 1_000} /></SettingRow>
         <SettingRow title="模型目录"><span>{models === undefined ? "尚未缓存" : models.length + " 个模型"}</span></SettingRow>
@@ -390,8 +532,19 @@ function RouteRow({
     onChange({ providerId: value as LlmProviderId, modelId });
   }
 
+  const selectedModel = models[providerId as LlmProviderId]?.find((model) => model.id === modelId);
+  const supportsReasoning =
+    providerId === "openai"
+    || ((providerId as string) === "gemini" && (selectedModel === undefined || selectedModel.supportedReasoningEfforts.length > 0));
+  const reasoningOptions =
+    selectedModel?.supportedReasoningEfforts
+    ?? (["low", "medium", "high", "xhigh"] as const);
+  const savedEffort = route.selection?.reasoningEffort;
+  const savedEffortUnsupported =
+    savedEffort !== undefined && !reasoningOptions.includes(savedEffort);
+
   return (
-    <div className={`api-route-row${providerId === "openai" ? " api-route-row-reasoning" : ""}`}>
+    <div className={`api-route-row${supportsReasoning ? " api-route-row-reasoning" : ""}`}>
       <div><strong>{route.label}</strong><small>{route.routeKind === "use_case" ? `默认继承“${route.modelKind === "text" ? "文本模型" : route.modelKind}”` : route.modelKind}</small></div>
       <select aria-label={`${route.label} Provider`} onChange={(event) => selectProvider(event.target.value)} value={providerId}>
         <option value="">{route.routeKind === "use_case" ? "继承默认" : "未配置"}</option>
@@ -406,19 +559,19 @@ function RouteRow({
         value={modelId}
       />
       <datalist id={modelListId}>{(models[providerId as LlmProviderId] ?? []).map((model) => <option key={model.id} value={model.id} />)}</datalist>
-      {providerId === "openai" && <select
+      {supportsReasoning && <select
         aria-label={`${route.label} 推理强度`}
         disabled={modelId === ""}
         onChange={(event) => onChange({
-          providerId: "openai",
+          providerId: providerId as LlmProviderId,
           modelId,
           ...(event.target.value === "" ? {} : { reasoningEffort: event.target.value as NonNullable<LlmModelSelection["reasoningEffort"]> }),
         })}
-        value={route.selection?.reasoningEffort ?? ""}
+        value={savedEffort ?? ""}
       >
         <option value="">模型默认</option>
-        {(models.openai?.find((model) => model.id === modelId)?.supportedReasoningEfforts
-          ?? ["low", "medium", "high", "xhigh"]).map((effort) => <option key={effort} value={effort}>{effort}</option>)}
+        {savedEffortUnsupported && <option disabled value={savedEffort}>{savedEffort}（当前模型不支持）</option>}
+        {reasoningOptions.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
       </select>}
     </div>
   );

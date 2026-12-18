@@ -11,11 +11,16 @@
 .agent-goal strong, .agent-goal-label { min-width: 0; overflow: hidden; color: var(--foreground); font-size: var(--ui-font-caption); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .agent-goal strong { flex-shrink: 0; }
 .agent-goal-label { flex: 1 1 0; color: var(--muted-foreground); }
+.agent-goal-usage { flex-shrink: 0; color: var(--muted-foreground); font-size: var(--ui-font-meta); white-space: nowrap; }
 .agent-goal-actions { display: inline-flex; flex-shrink: 0; align-items: center; gap: 2px; margin-left: auto; opacity: 0; pointer-events: none; transition: opacity .14s ease; }
 .agent-goal:hover .agent-goal-actions, .agent-goal:focus-within .agent-goal-actions { opacity: 1; pointer-events: auto; }
 .agent-goal-status-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--muted-foreground); box-shadow: 0 0 0 3px var(--muted); }
 .agent-goal-status-dot.running { background: oklch(0.62 0.14 148); box-shadow: 0 0 0 3px oklch(0.62 0.14 148 / 20%); }
 .dark .agent-goal-status-dot.running { background: oklch(0.72 0.14 148); box-shadow: 0 0 0 3px oklch(0.72 0.14 148 / 24%); }
+.agent-goal[data-goal-state="blocked"] .agent-goal-status-dot,
+.agent-goal[data-goal-state="budget_limited"] .agent-goal-status-dot,
+.agent-goal[data-goal-state="usage_limited"] .agent-goal-status-dot { background: oklch(0.70 0.16 68); box-shadow: 0 0 0 3px oklch(0.70 0.16 68 / 22%); }
+.agent-goal[data-goal-state="complete"] .agent-goal-status-dot { background: var(--primary); box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 22%, transparent); }
 .agent-goal-action { display: grid; place-items: center; width: 20px; height: 20px; margin-left: auto; border: 0; border-radius: 9999px; padding: 0; color: var(--muted-foreground); background: transparent; font: inherit; font-size: var(--ui-font-caption); cursor: pointer; }
 .agent-goal-action svg { width: 1em; height: 1em; }
 .agent-goal-action:hover { background: var(--accent); color: var(--accent-foreground); }
@@ -23,6 +28,7 @@
 .agent-goal-modal { width: min(460px, 100%); box-sizing: border-box; border: 1px solid var(--border); border-radius: calc(var(--radius) + 6px); padding: 20px; background: var(--popover); color: var(--popover-foreground); box-shadow: var(--canvas-dock-shadow); }
 .agent-goal-modal h2 { margin: 0 0 16px; color: var(--foreground); font-size: var(--ui-font-heading); }
 .agent-goal-modal label { display: block; margin-bottom: 6px; color: var(--muted-foreground); font-size: var(--ui-font-caption); font-weight: 600; }
+.agent-goal-modal-field { margin-top: 12px; }
 .agent-goal-modal input { width: 100%; box-sizing: border-box; border: 1px solid var(--input); border-radius: 9999px; padding: 9px 10px; color: var(--foreground); background: var(--surface-editor); font: inherit; outline: none; }
 .agent-goal-modal p { margin: 10px 0 0; color: var(--muted-foreground); font-size: var(--ui-font-caption); }
 .agent-goal-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }

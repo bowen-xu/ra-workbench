@@ -1,6 +1,7 @@
 // Original core/ai/codex_model_catalog/transport.rs, Workbench c54f796.
 import type { ChatGptLease } from '../../agent/authentication/index.mts';
 import { AiError } from '../error.mts';
+import { outboundFetch } from '../provider/system-proxy.mts';
 import { CatalogModel, validate } from './model.mts';
 import { MAX_BYTES, type CatalogCache } from './cache.mts';
 import { MODELS_URL } from './index.mts';
@@ -44,7 +45,7 @@ export class HttpCatalogTransport implements CatalogTransport {
       }
       let response;
       try {
-        response = await fetch(request);
+        response = await outboundFetch(request);
       } catch {
         if (revoked)
           throw new AiError('Provider', 'authentication');

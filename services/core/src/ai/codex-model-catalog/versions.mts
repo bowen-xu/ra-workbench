@@ -100,13 +100,15 @@ export function decodeRelease(bytes: Buffer): string {
   return version;
 }
 
+import { outboundFetch } from '../provider/system-proxy.mts';
+
 export async function latest(): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
     let response;
     try {
-      response = await fetch(RELEASE_URL, {
+      response = await outboundFetch(RELEASE_URL, {
         redirect: 'error',
         headers: { 'User-Agent': 'Research-Assistant', Accept: 'application/vnd.github+json' },
         signal: controller.signal,

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LlmModelSelection } from "@research-assistant/core/ai";
 import type { AgentUserInput, AgentResourceScope, AgentChildTaskSummary, AgentTaskKind } from "@research-assistant/core/agent";
-import type { ConversationWebAccessMode } from "../../../public/agent";
+import type { ConversationWebAccessMode, PluginToolApprovalGateway } from "../../../public/agent";
 import type { ReadMessageData } from "../../../public/agentPresentation/AgentMessageData";
 import type { AgentComposerDraftAccess } from "../../../public/agentSubmission/useAgentComposerInput";
 import type { AgentCommandGateway } from "../../../public/agentSubmission/agentCommandGateway";
@@ -17,6 +17,7 @@ export interface AgentSubmitOptions {
   readonly userInput?: readonly AgentUserInput[];
   readonly contextScope: AgentContextScope;
   readonly goalMode?: boolean;
+  readonly replaceGoal?: boolean;
   readonly modelSelection?: LlmModelSelection;
   readonly includeSourceRetrieval?: boolean;
   readonly webAccessMode?: ConversationWebAccessMode;
@@ -24,6 +25,7 @@ export interface AgentSubmitOptions {
 
 export interface AgentPanelProps {
   readonly approvalConversationId?: string;
+  readonly pluginToolApprovalGateway?: PluginToolApprovalGateway;
   /** True when approvalConversationId is a client-generated ID not yet persisted in SQLite. */
   readonly conversationPending?: boolean;
   /** Independent hosts own context selection outside the writing composer. */
@@ -96,7 +98,12 @@ export interface AgentPanelProps {
   readonly onSteer?: (text: string, userInput?: readonly AgentUserInput[]) => void;
   readonly steeringPending?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
+  readonly conversationLastModel?: LlmModelSelection | undefined;
   readonly onModelSelectionChange?: (selection: LlmModelSelection | undefined) => void;
+  readonly goalMode?: boolean;
+  readonly onGoalModeChange?: (enabled: boolean) => void;
+  readonly goalModeAllowed?: boolean;
+  readonly onGoalAction?: (action: "pause" | "resume" | "clear") => void | Promise<void>;
   readonly onSubmit?: (message: string, options: AgentSubmitOptions) => void | false;
   /** Host prepares commands with the same selected model and resource scope. */
   readonly onSubmitCommand?: (command: string, options: AgentSubmitOptions) => void;

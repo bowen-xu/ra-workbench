@@ -26,6 +26,7 @@ import type { AppStore } from '../storage/index.mts';
 import { findByChild } from './repository/subtasks.mts';
 import { SqliteStopHookAudit } from './repository/stop-hook-audit.mts';
 import { NativeStopRuntime, type NativeStopHandlers } from './compaction-hook-config/native.mts';
+import { CompositeStopHooks, GoalStopBinding, GoalStopRuntime } from './goal-verifier.mts';
 import type { StopTarget } from './stop-hook-process.mts';
 import type { HookWorkspaceHandle } from './compaction-hook-factory.mts';
 import { resource } from './context-session/resource-grants.mts';
@@ -196,6 +197,8 @@ export class BudgetedTransport extends ModelTransport {
 export interface ExecutionOptions {
   mcpOwner?: McpToolProvider | null;
   stopHooks: NativeStopBinding | null;
+  goalStopHooks?: GoalStopBinding | null;
+  goalContextProvider?: (() => Promise<string | null>) | null;
   compactionHooks: CompactionHooks | null;
   model: ModelIdentity;
   transport: ModelTransport;
@@ -214,6 +217,8 @@ export class AgentExecution implements AsyncDisposable {
     await this.mcpOwner?.[Symbol.asyncDispose]();
   }
   readonly stopHooks: NativeStopBinding | null;
+  readonly goalStopHooks: GoalStopBinding | null;
+  readonly goalContextProvider: (() => Promise<string | null>) | null;
   readonly compactionHooks: CompactionHooks | null;
   readonly model: ModelIdentity;
   readonly transport: ModelTransport;
@@ -227,6 +232,8 @@ export class AgentExecution implements AsyncDisposable {
   constructor(options: ExecutionOptions) {
     this.mcpOwner = options.mcpOwner?.retain() ?? null;
     this.stopHooks = options.stopHooks;
+    this.goalStopHooks = options.goalStopHooks ?? null;
+    this.goalContextProvider = options.goalContextProvider ?? null;
     this.compactionHooks = options.compactionHooks;
     this.model = options.model;
     this.transport = options.transport;
@@ -320,8 +327,8 @@ export class AgentExecution implements AsyncDisposable {
             new Set(record.input.skillInstructions.map(prompt => prompt.identity)),
             signal,
           );
-    const stopRuntime =
-      process.platform === 'darwin' && this.stopHooks !== null
+    const nativeStopRuntime =
+      this.stopHooks !== null
         ? new NativeStopRuntime(
             this.stopHooks.handlers,
             service,
@@ -332,6 +339,11 @@ export class AgentExecution implements AsyncDisposable {
             this.stopHooks.target,
           )
         : null;
+    const goalStopRuntime =
+      this.goalStopHooks !== null
+        ? new GoalStopRuntime(this.goalStopHooks, service, record, signal)
+        : null;
+    const stopRuntime = CompositeStopHooks.from(nativeStopRuntime, goalStopRuntime);
     const sampling = new NativeSamplingContext(
       this,
       service,

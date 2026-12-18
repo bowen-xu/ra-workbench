@@ -18,7 +18,9 @@ import {
   type LlmModelRoute,
   type LlmModelSelection,
   type LlmProviderConfig,
+  type LlmProviderId,
   type LlmProviderModels,
+  type LlmReasoningEffort,
 } from "@research-assistant/core/ai";
 
 type JsonRecord = Readonly<Record<string, unknown>>;
@@ -49,23 +51,28 @@ export function decodeList<T>(value: unknown, decode: (item: unknown) => T | und
 export function decodeAiCredentialSummary(value: unknown): AiCredentialSummary | undefined {
   const data = record(value); if (data === undefined) return undefined;
   if ("apiKey" in data) return undefined;
-  const providerId = oneOf(data.providerId, ["deepseek", "qwen", "qwen-embedding"] as const);
+  const providerId = oneOf(data.providerId, ["deepseek", "qwen", "qwen-embedding", "openai", "gemini"] as const);
   const configured = boolean(data.configured); const maskedValue = optionalString(data.maskedValue);
   if (providerId === undefined || configured === undefined || maskedValue === undefined) return undefined;
-  return { providerId, configured, ...(maskedValue === null ? {} : { maskedValue }) };
+  return { providerId: providerId as AiCredentialSummary["providerId"], configured, ...(maskedValue === null ? {} : { maskedValue }) };
 }
 
-const LLM_PROVIDER_IDS = ["deepseek", "qwen", "openai"] as const;
+const LLM_PROVIDER_IDS = ["deepseek", "qwen", "openai", "gemini"] as const;
 const LLM_MODEL_KINDS = ["text", "embedding", "vision"] as const;
-const LLM_REASONING_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
+const LLM_REASONING_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const LLM_CONTEXT_WINDOW_SOURCES = ["provider_runtime", "provider_catalog", "models_dev"] as const;
+
+function decodeReasoningEffort(value: unknown): LlmReasoningEffort | undefined {
+  const matched = oneOf(value, LLM_REASONING_EFFORTS);
+  return matched === undefined ? undefined : (matched as LlmReasoningEffort);
+}
 
 function decodeLlmSelection(value: unknown): LlmModelSelection | undefined {
   const data = record(value); if (data === undefined) return undefined;
   const providerId = oneOf(data.providerId, LLM_PROVIDER_IDS); const modelId = string(data.modelId);
-  const reasoningEffort = data.reasoningEffort === undefined ? null : oneOf(data.reasoningEffort, LLM_REASONING_EFFORTS);
+  const reasoningEffort = data.reasoningEffort === undefined ? null : decodeReasoningEffort(data.reasoningEffort);
   return providerId === undefined || modelId === undefined || reasoningEffort === undefined ? undefined
-    : { providerId, modelId, ...(reasoningEffort === null ? {} : { reasoningEffort }) };
+    : { providerId: providerId as LlmProviderId, modelId, ...(reasoningEffort === null ? {} : { reasoningEffort }) };
 }
 
 function decodeLlmRoute(value: unknown): LlmModelRoute | undefined {
@@ -83,7 +90,7 @@ function decodeLlmProvider(value: unknown): LlmProviderConfig | undefined {
   const data = record(value); if (data === undefined || "apiKey" in data) return undefined;
   const providerId = oneOf(data.providerId, LLM_PROVIDER_IDS); const displayName = string(data.displayName);
   const authMode = oneOf(data.authMode, ["api-key", "chatgpt-login"] as const);
-  const protocol = oneOf(data.protocol, ["openai-compatible", "codex-cli"] as const);
+  const protocol = oneOf(data.protocol, ["openai-compatible", "openai-chat", "openai-responses", "codex-cli"] as const);
   const modelKinds = decodeList(data.modelKinds, (item) => oneOf(item, LLM_MODEL_KINDS));
   const defaultBaseUrls = decodeList(data.defaultBaseUrls, string); const baseUrl = string(data.baseUrl);
   const usesDefaultBaseUrl = boolean(data.usesDefaultBaseUrl); const enabled = boolean(data.enabled);
@@ -93,7 +100,7 @@ function decodeLlmProvider(value: unknown): LlmProviderConfig | undefined {
     || defaultBaseUrls === undefined || baseUrl === undefined || usesDefaultBaseUrl === undefined
     || enabled === undefined || timeoutMs === undefined || credentialConfigured === undefined
     || credentialMask === undefined) return undefined;
-  return { providerId, displayName, authMode, protocol, modelKinds, defaultBaseUrls, baseUrl,
+  return { providerId: providerId as LlmProviderId, displayName, authMode, protocol: protocol as LlmProviderConfig["protocol"], modelKinds, defaultBaseUrls, baseUrl,
     usesDefaultBaseUrl, enabled, timeoutMs, credentialConfigured,
     ...(credentialMask === null ? {} : { credentialMask }) };
 }
@@ -115,7 +122,7 @@ export function decodeLlmProviderModels(value: unknown): LlmProviderModels | und
   const source = status && oneOf(status.source, ["remote", "cache", "bundled"] as const);
   const stale = status && boolean(status.stale), fetchedAt = status && optionalInteger(status.fetchedAt);
   if (data.catalog !== undefined && (!status || source === undefined || stale === undefined || fetchedAt == null || fetchedAt < 0)) return undefined;
-  return providerId === undefined || models === undefined ? undefined : { providerId, models,
+  return providerId === undefined || models === undefined ? undefined : { providerId: providerId as LlmProviderId, models,
     ...(status ? {catalog: {source: source!, stale: stale!, fetchedAt: fetchedAt!}} : {}) };
 }
 
@@ -125,9 +132,8 @@ function decodeLlmModelDescriptor(value: unknown): LlmModelDescriptor | undefine
   const description = string(data.description); const isDefault = boolean(data.isDefault);
   const supportsFastMode = data.supportsFastMode === undefined ? null : boolean(data.supportsFastMode);
   const defaultReasoningEffort = data.defaultReasoningEffort === undefined
-    ? null : oneOf(data.defaultReasoningEffort, LLM_REASONING_EFFORTS);
-  const supportedReasoningEfforts = decodeList(data.supportedReasoningEfforts,
-    (item) => oneOf(item, LLM_REASONING_EFFORTS));
+    ? null : decodeReasoningEffort(data.defaultReasoningEffort);
+  const supportedReasoningEfforts = decodeList(data.supportedReasoningEfforts, decodeReasoningEffort);
   const contextWindowTokens = optionalInteger(data.contextWindowTokens);
   const contextWindowSource = data.contextWindowSource === undefined
     ? null : oneOf(data.contextWindowSource, LLM_CONTEXT_WINDOW_SOURCES);
@@ -196,7 +202,7 @@ function decodeEvidencePreview(value: unknown): AiEvidencePreview | undefined {
 export function decodeAiTaskPreview(value: unknown): AiTaskPreview | undefined {
   const data = record(value); if (data === undefined) return undefined;
   const taskKind = string(data.taskKind); const providerId = string(data.providerId); const modelId = string(data.modelId);
-  const reasoningEffort = data.reasoningEffort === undefined ? null : oneOf(data.reasoningEffort, LLM_REASONING_EFFORTS);
+  const reasoningEffort = data.reasoningEffort === undefined ? null : decodeReasoningEffort(data.reasoningEffort);
   const isCloud = boolean(data.isCloud); const scopeHash = string(data.scopeHash); const inputItemCount = integer(data.inputItemCount);
   const scopeItems = decodeList(data.scopeItems, decodeScopeItem); const requiresCloudConsent = boolean(data.requiresCloudConsent);
   const evidencePreview = decodeList(data.evidencePreview, decodeEvidencePreview);
@@ -265,7 +271,7 @@ export function decodeAiRun(value: unknown): AiRun | undefined {
   const data = record(value); if (data === undefined) return undefined;
   const id = string(data.id); const taskKind = string(data.taskKind); const status = oneOf(data.status, AI_RUN_STATUSES);
   const providerId = string(data.providerId); const modelId = string(data.modelId); const pipelineVersion = string(data.pipelineVersion);
-  const reasoningEffort = data.reasoningEffort === undefined ? null : oneOf(data.reasoningEffort, LLM_REASONING_EFFORTS);
+  const reasoningEffort = data.reasoningEffort === undefined ? null : decodeReasoningEffort(data.reasoningEffort);
   const promptVersion = string(data.promptVersion); const outputSchemaVersion = integer(data.outputSchemaVersion); const userGoal = string(data.userGoal);
   const scopeHash = string(data.scopeHash); const inputItemCount = integer(data.inputItemCount); const maxInputTokens = integer(data.maxInputTokens);
   const maxOutputTokens = integer(data.maxOutputTokens); const timeoutMs = integer(data.timeoutMs); const cancelRequested = boolean(data.cancelRequested);

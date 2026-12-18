@@ -3,8 +3,9 @@ import defaults from '@research-assistant/core/ai/provider-defaults' with { type
 import type { Connection } from '../storage/connection.mts';
 import type { JsonCredentialStore, ProviderSecret } from './credential.mts';
 import { AiError } from './error.mts';
+import { outboundFetch } from './provider/system-proxy.mts';
 import type { AiProviderSettings, LlmConfiguration, LlmModelDescriptor, LlmModelRoute, LlmModelRouteDraft, LlmModelSelection, LlmModelSelectionDraft, LlmProviderConfig, LlmProviderConfigDraft, LlmProviderModels } from './model.mts';
-import { ProviderCatalogSerde, ModelsResponseSerde, type ProviderCatalog, type ProviderCatalogEntry } from './llm-configuration.wire.mts';
+import { ProviderCatalogSerde, ModelsResponseSerde, GeminiNativeModelsResponseSerde, type GeminiNativeModelEntry, type ProviderCatalog, type ProviderCatalogEntry } from './llm-configuration.wire.mts';
 import { text, optionalText, integer, boolean, transaction, type SqlRow } from './sql-values.mts';
 
 const MAX_MODEL_RESPONSE_BYTES = 1024 * 1024;
@@ -39,17 +40,98 @@ function useCaseRoutes(): readonly (readonly [string, string, 'text' | 'vision']
   return [...merged.values()];
 }
 
-interface StoredProviderConfig {
+export const SUPPORTED_LLM_AUTH_MODES = ['api-key', 'chatgpt-login'] as const;
+export type SupportedLlmAuthMode = (typeof SUPPORTED_LLM_AUTH_MODES)[number];
+export const SUPPORTED_LLM_PROTOCOLS = ['openai-compatible', 'openai-chat', 'openai-responses', 'codex-cli'] as const;
+export type SupportedLlmProtocol = (typeof SUPPORTED_LLM_PROTOCOLS)[number];
+export const OPENAI_PLATFORM_DEFAULT_BASE_URL = 'https://api.openai.com/v1';
+export const GEMINI_DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
+
+const GEMINI_PROVIDER_CATALOG_ENTRY: ProviderCatalogEntry = {
+  id: 'gemini',
+  displayName: 'Gemini API',
+  authMode: 'api-key',
+  protocol: 'openai-compatible',
+  defaultBaseUrls: [GEMINI_DEFAULT_BASE_URL],
+  modelKinds: ['text', 'embedding', 'vision'],
+};
+
+export interface StoredProviderConfig {
   readonly enabled: boolean;
   readonly baseUrl: string;
   readonly timeoutMs: bigint;
+  readonly authMode: string | null;
+  readonly protocol: string | null;
+}
+
+export function resolveProviderTransportSpec(
+  entry: ProviderCatalogEntry,
+  overrideAuthMode?: string | null,
+  overrideProtocol?: string | null,
+): {
+  readonly authMode: SupportedLlmAuthMode;
+  readonly protocol: SupportedLlmProtocol;
+  readonly defaultBaseUrls: readonly string[];
+} {
+  const rawAuthMode = overrideAuthMode != null && trim(overrideAuthMode) !== '' ? trim(overrideAuthMode) : entry.authMode;
+  const rawProtocol = overrideProtocol != null && trim(overrideProtocol) !== '' ? trim(overrideProtocol) : entry.protocol;
+  if (!(SUPPORTED_LLM_AUTH_MODES as readonly string[]).includes(rawAuthMode)) {
+    throw new AiError('InvalidInput', 'Provider 鉴权模式无效');
+  }
+  if (!(SUPPORTED_LLM_PROTOCOLS as readonly string[]).includes(rawProtocol)) {
+    throw new AiError('InvalidInput', 'Provider 传输协议无效');
+  }
+  const authMode = rawAuthMode as SupportedLlmAuthMode;
+  const protocol = rawProtocol as SupportedLlmProtocol;
+  if (authMode === 'chatgpt-login') {
+    if (entry.authMode !== 'chatgpt-login' || protocol !== 'codex-cli') {
+      throw new AiError('InvalidInput', 'ChatGPT 登录鉴权仅支持内置 Codex Responses 传输协议');
+    }
+    return {
+      authMode,
+      protocol,
+      defaultBaseUrls: [],
+    };
+  }
+  if (protocol === 'codex-cli') {
+    throw new AiError('InvalidInput', 'API Key 鉴权不支持 codex-cli 协议，请选用 openai-responses 或 openai-chat');
+  }
+  const defaultBaseUrls =
+    entry.defaultBaseUrls.length > 0
+      ? entry.defaultBaseUrls
+      : entry.id === 'openai'
+        ? [OPENAI_PLATFORM_DEFAULT_BASE_URL]
+        : [];
+  if (defaultBaseUrls.length === 0) {
+    throw new AiError('InvalidInput', 'API Key Provider 缺少默认 Base URL');
+  }
+  return {
+    authMode,
+    protocol,
+    defaultBaseUrls,
+  };
 }
 const trim = (value: string): string => value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+
+export function normalizeProviderModelId(providerId: string, rawModelId: string): string {
+  const id = trim(rawModelId);
+  if (providerId === 'gemini' && id.startsWith('models/')) {
+    return trim(id.slice('models/'.length));
+  }
+  return id;
+}
 
 export function catalog(): ProviderCatalog {
   let value: ProviderCatalog;
   try {
-    value = ProviderCatalogSerde.decode(ProviderCatalogSerde.encode(defaults));
+    const rawProviders = Array.isArray((defaults as { readonly providers?: unknown }).providers)
+      ? (defaults as { readonly providers: readonly ProviderCatalogEntry[] }).providers
+      : null;
+    const rawCatalog =
+      rawProviders !== null && !rawProviders.some(provider => provider.id === 'gemini')
+        ? { ...defaults, providers: [...rawProviders, GEMINI_PROVIDER_CATALOG_ENTRY] }
+        : defaults;
+    value = ProviderCatalogSerde.decode(ProviderCatalogSerde.encode(rawCatalog));
   } catch {
     throw new AiError('InvalidInput', '内置 Provider 目录格式无效');
   }
@@ -58,7 +140,7 @@ export function catalog(): ProviderCatalog {
   }
   const ids = new Set<string>();
   for (const provider of value.providers) {
-    if (ids.has(provider.id) || provider.modelKinds.length === 0 || !['api-key', 'chatgpt-login'].includes(provider.authMode) || !['openai-compatible', 'codex-cli'].includes(provider.protocol)
+    if (ids.has(provider.id) || provider.modelKinds.length === 0 || !(SUPPORTED_LLM_AUTH_MODES as readonly string[]).includes(provider.authMode) || !(SUPPORTED_LLM_PROTOCOLS as readonly string[]).includes(provider.protocol)
       || provider.authMode === 'api-key' && provider.defaultBaseUrls.length === 0 || provider.authMode === 'chatgpt-login' && provider.defaultBaseUrls.length !== 0) {
       throw new AiError('InvalidInput', '内置 Provider 目录内容无效');
     }
@@ -92,20 +174,47 @@ export async function saveProvider(connection: Connection, credentials: JsonCred
   if (draft.timeoutMs < 1000n || draft.timeoutMs > 300000n) {
     throw new AiError('InvalidInput', 'Provider 超时必须在 1–300 秒之间');
   }
+  const existing = (await loadStoredProviders(connection)).get(entry.id);
+  const requestedAuthMode = draft.authMode !== undefined ? draft.authMode : (existing?.authMode ?? null);
+  const requestedProtocol = draft.protocol !== undefined ? draft.protocol : (existing?.protocol ?? null);
+  const spec = resolveProviderTransportSpec(entry, requestedAuthMode, requestedProtocol);
   const baseUrl = trim(draft.baseUrl);
   if (baseUrl !== '')
     validateBaseUrl(entry.id, baseUrl);
-  if (entry.authMode === 'chatgpt-login') {
+  if (spec.authMode === 'chatgpt-login') {
     if (baseUrl !== '') {
       throw new AiError('InvalidInput', 'ChatGPT 登录 Provider 不接受 Base URL');
     }
   } else if (draft.enabled && !(await credentials.summary(entry.id)).configured) {
     throw new AiError('CredentialMissing');
   }
-  await connection.run(`update llm_provider_configs
-         set enabled = ?2, base_url = ?3, timeout_ms = ?4,
-             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         where provider_id = ?1`, [entry.id, draft.enabled, baseUrl, draft.timeoutMs]);
+  const storedAuthMode = spec.authMode === entry.authMode ? null : spec.authMode;
+  const storedProtocol = spec.protocol === entry.protocol ? null : spec.protocol;
+  const hasTransportColumns = await hasProviderTransportColumns(connection);
+  if (hasTransportColumns) {
+    await connection.run(`insert into llm_provider_configs
+           (provider_id, enabled, base_url, timeout_ms, auth_mode, protocol, updated_at)
+           values (?1, ?2, ?3, ?4, ?5, ?6, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+           on conflict(provider_id) do update set
+             enabled = excluded.enabled,
+             base_url = excluded.base_url,
+             timeout_ms = excluded.timeout_ms,
+             auth_mode = excluded.auth_mode,
+             protocol = excluded.protocol,
+             updated_at = excluded.updated_at`, [entry.id, draft.enabled, baseUrl, draft.timeoutMs, storedAuthMode, storedProtocol]);
+  } else {
+    if (storedAuthMode !== null || storedProtocol !== null) {
+      throw new AiError('InvalidInput', '数据库尚未升级至支持自定义协议版本');
+    }
+    await connection.run(`insert into llm_provider_configs
+           (provider_id, enabled, base_url, timeout_ms, updated_at)
+           values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+           on conflict(provider_id) do update set
+             enabled = excluded.enabled,
+             base_url = excluded.base_url,
+             timeout_ms = excluded.timeout_ms,
+             updated_at = excluded.updated_at`, [entry.id, draft.enabled, baseUrl, draft.timeoutMs]);
+  }
   return getConfiguration(connection, credentials);
 }
 
@@ -127,7 +236,8 @@ export async function saveRoutes(connection: Connection, credentials: JsonCreden
       if (!provider.modelKinds.includes(kind)) {
         throw new AiError('InvalidInput', `${provider.displayName} 不支持 ${kind} 模型`);
       }
-      if (trim(draft.selection.modelId) === '' || Buffer.byteLength(trim(draft.selection.modelId)) > 240) {
+      const normalizedId = normalizeProviderModelId(provider.id, draft.selection.modelId);
+      if (normalizedId === '' || Buffer.byteLength(normalizedId) > 240) {
         throw new AiError('InvalidInput', '模型 ID 不能为空且不得超过 240 字符');
       }
     }
@@ -151,11 +261,280 @@ export async function selectionForRoute(connection: Connection, routeKind: strin
   return (await loadRoutes(connection)).get(routeKey(routeKind, routeId)) ?? null;
 }
 
+interface RawGeminiCandidate {
+  readonly id: string;
+  readonly displayName: string;
+  readonly description: string;
+  readonly thinking: boolean;
+  readonly contextTokens: bigint | null;
+  readonly outputTokens: bigint | null;
+}
+
+export interface GeminiReasoningProfile {
+  readonly supportedReasoningEfforts: readonly string[];
+  readonly defaultReasoningEffort: string | null;
+}
+
+export function resolveGeminiReasoningProfile(
+  rawModelId: string,
+  thinking: boolean,
+  outputTokenLimit: bigint | null = null,
+): GeminiReasoningProfile {
+  if (!thinking) {
+    return { supportedReasoningEfforts: [], defaultReasoningEffort: null };
+  }
+  const normalized = normalizeProviderModelId('gemini', rawModelId).toLowerCase();
+  // Gemma thinking models (e.g. gemma-4-*) expose a binary thinking_level switch: minimal (off) / high (on).
+  if (normalized.startsWith('gemma-')) {
+    return {
+      supportedReasoningEfforts: ['minimal', 'high'],
+      defaultReasoningEffort: 'high',
+    };
+  }
+  const version = normalized.startsWith('gemini-') ? dynamicLeadingVersion('gemini', normalized) : -1;
+  // Legacy Gemini 2.x models use thinking_budget; Flash variants can disable thinking via "none", while Pro requires thinking.
+  if (version > 0 && version < 3) {
+    const canDisable = normalized.includes('flash');
+    return {
+      supportedReasoningEfforts: canDisable ? ['none', 'low', 'medium', 'high'] : ['low', 'medium', 'high'],
+      defaultReasoningEffort: 'medium',
+    };
+  }
+  // Gemini 4+ high-headroom reasoning models (outputTokenLimit >= 65536) support xhigh; 32k-capped variants stop at high.
+  if (version >= 4) {
+    const supportsXhigh = outputTokenLimit !== null && outputTokenLimit >= 65536n;
+    return {
+      supportedReasoningEfforts: supportsXhigh ? ['low', 'medium', 'high', 'xhigh'] : ['low', 'medium', 'high'],
+      defaultReasoningEffort: 'medium',
+    };
+  }
+  // Gemini 3.x Flash-Lite models default to minimal (zero thinking tokens) and support minimal..high.
+  if (version >= 3 && normalized.includes('flash-lite')) {
+    return {
+      supportedReasoningEfforts: ['minimal', 'low', 'medium', 'high'],
+      defaultReasoningEffort: 'minimal',
+    };
+  }
+  // Gemini 3.x Pro / Flash, unversioned aliases (*-latest), and other thinking models universally accept low/medium/high.
+  return {
+    supportedReasoningEfforts: ['low', 'medium', 'high'],
+    defaultReasoningEffort: 'medium',
+  };
+}
+
+function dynamicLeadingVersion(providerId: string, modelId: string): number {
+  const prefix = `${providerId}-`;
+  const rest = modelId.startsWith(prefix) ? modelId.slice(prefix.length) : modelId;
+  const match = /^(\d+(?:\.\d+)?)(?=-|$)/u.exec(rest);
+  if (match === null) {
+    return -1;
+  }
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) ? parsed : -1;
+}
+
+function compareDynamicGeminiCandidates(a: RawGeminiCandidate, b: RawGeminiCandidate): number {
+  // 1. General full-context reasoning models (from dynamic API metadata) before narrow-context / non-thinking endpoints (TTS, image, music).
+  const aTier = a.thinking && a.contextTokens !== null && a.contextTokens >= 262144n ? 0 : a.thinking ? 1 : 2;
+  const bTier = b.thinking && b.contextTokens !== null && b.contextTokens >= 262144n ? 0 : b.thinking ? 1 : 2;
+  if (aTier !== bTier) {
+    return aTier - bTier;
+  }
+  // 2. Primary provider family (`gemini-*`) before auxiliary families (`gemma-*`, `lyria-*`, etc.).
+  const aPrimary = a.id.startsWith('gemini-') ? 0 : 1;
+  const bPrimary = b.id.startsWith('gemini-') ? 0 : 1;
+  if (aPrimary !== bPrimary) {
+    return aPrimary - bPrimary;
+  }
+  // 3. Generic parsed leading version descending (e.g. 5 > 4 > 3.8 > 3.1 > 3 > 2.5 > unversioned aliases).
+  const aVersion = dynamicLeadingVersion('gemini', a.id);
+  const bVersion = dynamicLeadingVersion('gemini', b.id);
+  if (aVersion !== bVersion) {
+    return bVersion - aVersion;
+  }
+  return Buffer.compare(Buffer.from(a.id), Buffer.from(b.id));
+}
+
+async function fetchOpenAiCompatibleModelIds(provider: LlmProviderConfig, secret: ProviderSecret): Promise<readonly string[]> {
+  const endpoint = `${provider.baseUrl.replace(/\/+$/u, '')}/models`;
+  let response: Response;
+  try {
+    response = await outboundFetch(endpoint, {
+      headers: { Authorization: `Bearer ${secret.expose()}` },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(Number(provider.timeoutMs)),
+    });
+  } catch {
+    return [];
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    return [];
+  }
+  let raw: Uint8Array;
+  try {
+    raw = new Uint8Array(await response.arrayBuffer());
+    if (raw.length > MAX_MODEL_RESPONSE_BYTES) {
+      return [];
+    }
+    const parsed = ModelsResponseSerde.decode(raw);
+    return parsed.data
+      .map(model => normalizeProviderModelId(provider.providerId, model.id))
+      .filter(id => id !== '' && Buffer.byteLength(id) <= 240);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchGeminiNativeModels(provider: LlmProviderConfig, secret: ProviderSecret): Promise<LlmProviderModels | null> {
+  const trimmedBase = provider.baseUrl.replace(/\/+$/u, '');
+  if (!/\/openai$/u.test(trimmedBase)) {
+    return null;
+  }
+  const restRoot = trimmedBase.replace(/\/openai$/u, '');
+  const compatPromise = fetchOpenAiCompatibleModelIds(provider, secret);
+  const collected: GeminiNativeModelEntry[] = [];
+  let pageToken: string | null = null;
+  for (let page = 0; page < 5; page++) {
+    const url = new URL(`${restRoot}/models`);
+    url.searchParams.set('pageSize', '1000');
+    if (pageToken !== null && pageToken !== '') {
+      url.searchParams.set('pageToken', pageToken);
+    }
+    let response: Response;
+    try {
+      response = await outboundFetch(url, {
+        headers: { 'x-goog-api-key': secret.expose() },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(Number(provider.timeoutMs)),
+      });
+    } catch (cause) {
+      await compatPromise.catch(() => []);
+      throw new AiError(cause instanceof Error && cause.name === 'TimeoutError' ? 'Timeout' : 'TemporaryUnavailable');
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      if (response.status === 404 && page === 0) {
+        return null;
+      }
+      throw httpError(response.status);
+    }
+    const length = response.headers.get('content-length');
+    if (length !== null && BigInt(length) > BigInt(MAX_MODEL_RESPONSE_BYTES)) {
+      await response.body?.cancel();
+      throw new AiError('Provider', 'invalid_response');
+    }
+    let raw: Uint8Array;
+    try {
+      raw = new Uint8Array(await response.arrayBuffer());
+    } catch {
+      throw new AiError('Provider', 'invalid_response');
+    }
+    if (raw.length > MAX_MODEL_RESPONSE_BYTES) {
+      throw new AiError('Provider', 'invalid_response');
+    }
+    let parsed;
+    try {
+      parsed = GeminiNativeModelsResponseSerde.decode(raw);
+    } catch {
+      return page === 0 ? null : (() => { throw new AiError('Provider', 'invalid_response'); })();
+    }
+    collected.push(...parsed.models);
+    if (parsed.nextPageToken === null || trim(parsed.nextPageToken) === '') {
+      break;
+    }
+    pageToken = trim(parsed.nextPageToken);
+  }
+  const compatIds = await compatPromise;
+  const nonGenerativeIds = new Set<string>();
+  const seen = new Set<string>();
+  const candidates: RawGeminiCandidate[] = [];
+  for (const entry of collected) {
+    const id = normalizeProviderModelId('gemini', entry.name);
+    if (id === '' || Buffer.byteLength(id) > 240) {
+      continue;
+    }
+    const methods = entry.supportedGenerationMethods;
+    if (methods !== null && !methods.includes('generateContent')) {
+      nonGenerativeIds.add(id);
+      continue;
+    }
+    if (seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    const displayName = entry.displayName !== null && trim(entry.displayName) !== ''
+      ? trim(entry.displayName)
+      : id;
+    const description = entry.description !== null ? trim(entry.description) : '';
+    const contextTokens = entry.inputTokenLimit !== null && entry.inputTokenLimit > 0n
+      ? entry.inputTokenLimit
+      : null;
+    const outputTokens = entry.outputTokenLimit !== null && entry.outputTokenLimit > 0n
+      ? entry.outputTokenLimit
+      : null;
+    candidates.push({
+      id,
+      displayName,
+      description,
+      thinking: entry.thinking === true,
+      contextTokens,
+      outputTokens,
+    });
+  }
+  for (const compatId of compatIds) {
+    if (seen.has(compatId) || nonGenerativeIds.has(compatId) || compatId.includes('embedding')) {
+      continue;
+    }
+    seen.add(compatId);
+    candidates.push({
+      id: compatId,
+      displayName: compatId,
+      description: '',
+      thinking: false,
+      contextTokens: null,
+      outputTokens: null,
+    });
+  }
+  candidates.sort(compareDynamicGeminiCandidates);
+  const displayNameCounts = new Map<string, number>();
+  for (const item of candidates) {
+    displayNameCounts.set(item.displayName, (displayNameCounts.get(item.displayName) ?? 0) + 1);
+  }
+  const models: LlmModelDescriptor[] = candidates.map(item => {
+    const reasoning = resolveGeminiReasoningProfile(item.id, item.thinking, item.outputTokens);
+    return {
+      id: item.id,
+      displayName: (displayNameCounts.get(item.displayName) ?? 0) > 1 && item.displayName !== item.id
+        ? `${item.displayName} (${item.id})`
+        : item.displayName,
+      description: item.description,
+      isDefault: false,
+      defaultReasoningEffort: reasoning.defaultReasoningEffort,
+      supportedReasoningEfforts: reasoning.supportedReasoningEfforts,
+      supportsFastMode: false,
+      contextWindowTokens: item.contextTokens,
+      contextWindowSource: item.contextTokens !== null ? 'provider_catalog' : null,
+    };
+  });
+  return {
+    providerId: provider.providerId,
+    models,
+    catalog: null,
+  };
+}
+
 export async function fetchModels(provider: LlmProviderConfig, secret: ProviderSecret): Promise<LlmProviderModels> {
+  if (provider.providerId === 'gemini') {
+    const nativeModels = await fetchGeminiNativeModels(provider, secret);
+    if (nativeModels !== null) {
+      return nativeModels;
+    }
+  }
   const endpoint = `${provider.baseUrl.replace(/\/+$/, '')}/models`;
   let response: Response;
   try {
-    response = await fetch(endpoint, {
+    response = await outboundFetch(endpoint, {
       headers: { Authorization: `Bearer ${secret.expose()}` },
       redirect: 'manual',
       signal: AbortSignal.timeout(Number(provider.timeoutMs)),
@@ -187,7 +566,7 @@ export async function fetchModels(provider: LlmProviderConfig, secret: ProviderS
   } catch {
     throw new AiError('Provider', 'invalid_response');
   }
-  const ids = [...new Set(parsed.data.map(model => trim(model.id)).filter(id => id !== '' && Buffer.byteLength(id) <= 240))].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  const ids = [...new Set(parsed.data.map(model => normalizeProviderModelId(provider.providerId, model.id)).filter(id => id !== '' && Buffer.byteLength(id) <= 240))].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
   const models: LlmModelDescriptor[] = ids.map(id => ({
     displayName: id,
     id,
@@ -206,32 +585,45 @@ export async function fetchModels(provider: LlmProviderConfig, secret: ProviderS
   };
 }
 
-async function loadStoredProviders(connection: Connection): Promise<Map<string, StoredProviderConfig>> {
-  return new Map((await connection.all('select provider_id, enabled, base_url, timeout_ms from llm_provider_configs', []) as SqlRow[]).map(row => [
+async function hasProviderTransportColumns(connection: Connection): Promise<boolean> {
+  const columns = (await connection.all("pragma table_info('llm_provider_configs')", []) as SqlRow[])
+    .map(row => text(row, 'name'));
+  return columns.includes('auth_mode') && columns.includes('protocol');
+}
+
+export async function loadStoredProviders(connection: Connection): Promise<Map<string, StoredProviderConfig>> {
+  const hasTransport = await hasProviderTransportColumns(connection);
+  const query = hasTransport
+    ? 'select provider_id, enabled, base_url, timeout_ms, auth_mode, protocol from llm_provider_configs'
+    : 'select provider_id, enabled, base_url, timeout_ms from llm_provider_configs';
+  return new Map((await connection.all(query, []) as SqlRow[]).map(row => [
     text(row, 'provider_id'),
     {
       enabled: boolean(row, 'enabled'),
       baseUrl: text(row, 'base_url'),
       timeoutMs: integer(row, 'timeout_ms'),
+      authMode: hasTransport ? optionalText(row, 'auth_mode') : null,
+      protocol: hasTransport ? optionalText(row, 'protocol') : null,
     },
   ]));
 }
 
 async function providerConfig(entry: ProviderCatalogEntry, stored: StoredProviderConfig | undefined, credentials: JsonCredentialStore): Promise<LlmProviderConfig> {
+  const spec = resolveProviderTransportSpec(entry, stored?.authMode ?? null, stored?.protocol ?? null);
   const storedBaseUrl = trim(stored?.baseUrl ?? '');
   const usesDefaultBaseUrl = storedBaseUrl === '';
-  const summary = entry.authMode === 'api-key' ? await credentials.summary(entry.id) : null;
+  const summary = spec.authMode === 'api-key' ? await credentials.summary(entry.id) : null;
   return {
     providerId: entry.id,
     displayName: entry.displayName,
-    authMode: entry.authMode,
-    protocol: entry.protocol,
+    authMode: spec.authMode,
+    protocol: spec.protocol,
     modelKinds: entry.modelKinds,
-    defaultBaseUrls: entry.defaultBaseUrls,
-    baseUrl: usesDefaultBaseUrl ? entry.defaultBaseUrls[0] ?? '' : storedBaseUrl,
+    defaultBaseUrls: spec.defaultBaseUrls,
+    baseUrl: usesDefaultBaseUrl ? spec.defaultBaseUrls[0] ?? '' : storedBaseUrl,
     usesDefaultBaseUrl,
     enabled: stored?.enabled ?? false,
-    timeoutMs: stored?.timeoutMs ?? 60000n,
+    timeoutMs: stored?.timeoutMs ?? (entry.id === 'openai' || entry.id === 'gemini' ? 120000n : 60000n),
     credentialConfigured: summary?.configured ?? false,
     credentialMask: summary?.maskedValue ?? null,
   };
@@ -293,24 +685,31 @@ async function persistRoute(tx: Connection, draft: LlmModelRouteDraft): Promise<
     draft.routeId,
     modelKind,
     draft.selection.providerId,
-    trim(draft.selection.modelId),
+    normalizeProviderModelId(draft.selection.providerId, draft.selection.modelId),
     normalizedReasoningEffort(draft.selection.providerId, draft.selection.reasoningEffort),
   ]);
 }
 
 function normalizedReasoningEffort(providerId: string, input: string | null): string | null {
   const value = input === null ? null : trim(input) || null;
-  if (providerId !== 'openai')
-    return null;
-  if (value !== null && !['none', 'low', 'medium', 'high', 'xhigh', 'max'].includes(value)) {
-    throw new AiError('InvalidInput', 'OpenAI reasoning effort 无效');
+  if (providerId === 'openai') {
+    if (value !== null && !['none', 'low', 'medium', 'high', 'xhigh', 'max'].includes(value)) {
+      throw new AiError('InvalidInput', 'OpenAI reasoning effort 无效');
+    }
+    return value;
   }
-  return value;
+  if (providerId === 'gemini') {
+    if (value !== null && !['none', 'minimal', 'low', 'medium', 'high', 'xhigh'].includes(value)) {
+      throw new AiError('InvalidInput', 'Gemini reasoning effort 无效');
+    }
+    return value;
+  }
+  return null;
 }
 
 export async function resolveModelSelection(connection: Connection, taskKind: string, override: LlmModelSelectionDraft | null): Promise<LlmModelSelection> {
   if (override !== null) {
-    const modelId = trim(override.modelId);
+    const modelId = normalizeProviderModelId(override.providerId, override.modelId);
     if (modelId === '' || Buffer.byteLength(modelId) > 240) {
       throw new AiError('InvalidInput', '模型 ID 不能为空且不得超过 240 字符');
     }
@@ -326,7 +725,10 @@ export async function resolveModelSelection(connection: Connection, taskKind: st
   if (selection === undefined) {
     throw new AiError('InvalidInput', '请先配置文本模型或当前功能模型');
   }
-  return selection;
+  return {
+    ...selection,
+    modelId: normalizeProviderModelId(selection.providerId, selection.modelId),
+  };
 }
 
 export async function generationSettings(connection: Connection, credentials: JsonCredentialStore, providerId: string, modelId: string): Promise<AiProviderSettings> {
@@ -360,7 +762,14 @@ export function validateBaseUrl(providerId: string, value: string): void {
   } catch {
     throw new AiError('InvalidInput', 'Provider Base URL 无效');
   }
-  const expected = providerId === 'deepseek' ? parsed.hostname === 'api.deepseek.com' : providerId === 'qwen' && parsed.hostname.endsWith('.aliyuncs.com');
+  const expected =
+    providerId === 'deepseek'
+      ? parsed.hostname === 'api.deepseek.com'
+      : providerId === 'qwen'
+        ? parsed.hostname.endsWith('.aliyuncs.com')
+        : providerId === 'openai'
+          ? (parsed.hostname === 'api.openai.com' || parsed.hostname.endsWith('.openai.com'))
+          : providerId === 'gemini' && (parsed.hostname === 'generativelanguage.googleapis.com' || parsed.hostname.endsWith('.googleapis.com'));
   if (parsed.protocol !== 'https:' || !expected || parsed.username !== '' || parsed.password !== '' || parsed.search !== '' || parsed.hash !== '') {
     throw new AiError('InvalidInput', 'Provider Base URL 必须是目录所允许的无凭据 HTTPS 地址');
   }

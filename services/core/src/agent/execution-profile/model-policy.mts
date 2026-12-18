@@ -7,7 +7,11 @@ import { NativeCompactionPolicy } from './compaction.mts';
 import { ChatRequestPolicy, OutputTokenParameter, type AgentHost } from '../model.mts';
 
 export function executionProfile(model: ModelIdentity, mode: AgentExecutionMode): AgentExecutionProfile {
-  return executionProfileWithCompaction(model, mode, mode === AgentExecutionMode.ChatGptDefault ? NativeCompactionPolicy.ChatGptResponsesV2 : NativeCompactionPolicy.Text);
+  const defaultPolicy =
+    mode === AgentExecutionMode.ChatGptDefault && model.providerId === 'openai'
+      ? NativeCompactionPolicy.ChatGptResponsesV2
+      : NativeCompactionPolicy.Text;
+  return executionProfileWithCompaction(model, mode, defaultPolicy);
 }
 
 export function executionProfileWithCompaction(model: ModelIdentity, mode: AgentExecutionMode, policy: NativeCompactionPolicy): AgentExecutionProfile {
@@ -17,7 +21,7 @@ export function executionProfileWithCompaction(model: ModelIdentity, mode: Agent
   let requestPolicy: ChatRequestPolicy;
   if (mode === AgentExecutionMode.DeepSeekNonThinking && model.providerId === 'deepseek' && ['deepseek-v4-pro', 'deepseek-v4-flash'].includes(model.modelId)) {
     requestPolicy = ChatRequestPolicy.DeepSeekNonThinking;
-  } else if (mode === AgentExecutionMode.ChatGptDefault && model.providerId === 'openai' && rustTrim(model.modelId) !== '') {
+  } else if (mode === AgentExecutionMode.ChatGptDefault && ['openai', 'qwen', 'gemini'].includes(model.providerId) && rustTrim(model.modelId) !== '') {
     requestPolicy = ChatRequestPolicy.ProviderDefault;
   } else {
     throw new UnsupportedExecutionProfile();
@@ -36,11 +40,11 @@ export function executionProfileWithCompaction(model: ModelIdentity, mode: Agent
     capabilities: {
       vision: false,
       tools: true,
-      parallelTools: false,
-      reasoningEfforts: mode === AgentExecutionMode.ChatGptDefault ? ['none', 'low', 'medium', 'high', 'xhigh', 'max'] : [],
+      parallelTools: true,
+      reasoningEfforts: mode === AgentExecutionMode.ChatGptDefault ? ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] : [],
     },
     token_parameter: OutputTokenParameter.MaxTokens,
-    max_output_tokens: 4096,
+    max_output_tokens: model.providerId === 'gemini' ? 16384 : 4096,
     max_input_bytes: (1n << 64n) - 1n,
     limits: {
       model_calls: null,
@@ -48,8 +52,8 @@ export function executionProfileWithCompaction(model: ModelIdentity, mode: Agent
       output_bytes: null,
       tool_output_bytes: 131072n,
       response: {
-        textBytes: 131072n,
-        argumentBytes: 65536n,
+        textBytes: model.providerId === 'gemini' ? 262144n : 131072n,
+        argumentBytes: model.providerId === 'gemini' ? 262144n : 65536n,
         toolCalls: 16n,
       },
     },

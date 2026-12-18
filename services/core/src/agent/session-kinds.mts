@@ -11,7 +11,7 @@
 import type { JsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
 import { PluginDeclaredError } from '../plugin-data/errors.mts';
 import type { PluginSubmissionKind, PluginWorkspaceBuildSpec } from '../plugin-data/submission-kinds.mts';
-import { PluginTools, type PluginToolSessionContext } from './plugin-tools.mts';
+import { PluginTools, type PluginToolExecutionContext, type PluginToolSessionContext } from './plugin-tools.mts';
 import type { AppStore } from '../storage/index.mts';
 import { hostInstructions } from './host-instructions.mts';
 import { coreBindingTargetQuery } from './binding-kinds.mts';
@@ -223,9 +223,9 @@ export class SessionKindProviders {
       ...(observations === undefined ? {} : { preparationObservations: observations }),
     }) as Promise<SettledPreparation>;
   }
-  /** Session-scoped read-only tools declared by the package that provides `kind`.
+  /** Session-scoped tools declared by the package that provides `kind`.
    * Returns null when the kind has no provider or declares no session tools. */
-  sessionTools(kind: string, session: PluginToolSessionContext): PluginTools | null {
+  sessionTools(kind: string, session: PluginToolSessionContext, executionContext?: PluginToolExecutionContext): PluginTools | null {
     const provider = this.provider(kind);
     if (provider === null || provider.tools === undefined || provider.tools.length === 0) {
       return null;
@@ -234,7 +234,7 @@ export class SessionKindProviders {
       pluginId: provider.pluginId,
       packageKey: provider.packageKey,
       agentTools: provider.tools,
-    }, call => this.run(call) as Promise<JsonValue>, session);
+    }, call => this.run(call) as Promise<JsonValue>, session, executionContext);
   }
   /** Sandboxed workspace build specification declared by the package that provides `kind`. */
   workspaceBuild(kind: string): {

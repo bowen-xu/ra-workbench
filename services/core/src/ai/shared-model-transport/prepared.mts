@@ -88,7 +88,7 @@ export async function callPreparedModel(prepared: PreparedAgentModel, input: Pro
   };
   let transport;
   let transportName: string;
-  if (prepared.isChatgpt()) {
+  if (prepared.usesResponsesProtocol()) {
     let continuation;
     try {
       continuation = new ResponsesContinuation(requestId, model, BigInt(MAX_MODEL_INPUT_BYTES));
@@ -96,7 +96,7 @@ export async function callPreparedModel(prepared: PreparedAgentModel, input: Pro
       throw mapModelError(cause as ModelError);
     }
     try {
-      transport = prepared.intoChatgptTransport(capabilities, continuation);
+      transport = prepared.intoResponsesTransport(capabilities, continuation);
     } catch (cause) {
       throw new AiError('Provider', (cause as {
         kind: string;

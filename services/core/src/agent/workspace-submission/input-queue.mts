@@ -8,28 +8,25 @@ import { QueueError } from '@research-assistant/agent-core/input-queue';
 import type { Connection } from '../../storage/connection.mts';
 import { intoQueue, QueueEditFailure, type QueueEditIntent } from '../../data-interface/sql-immediate/queue-edit/types.mts';
 import { workerFailure } from '../queue-contract.mts';
+import { readScopedInputQueue } from '../submission-pipeline/index.mts';
 
 export async function readInputQueue(self: WorkspaceSubmissionService, workspaceResource: string, conversation: string) {
-  const store = self.store.clone();
   try {
-    await using retention = self.workerRetention();
-    return await retention.spawn(async () => {
-      // The package that provides the conversation's kind confirms the scope before Core takes its connection; the transaction then checks the binding alone.
-      let scope: ConfirmedScope;
-      try {
-        scope = await confirmScope(self, conversation, workspaceResource);
-      } catch (cause) {
-        throw new inputQueue.Error(unbound(cause) ? 'Closed' : 'Storage');
-      }
-      const db = await store.connection().catch(() => {
-        throw new inputQueue.Error('Storage');
-      });
-      try {
-        return await inputQueue.readChecked(db.raw, conversation, db => binding(db, scope));
-      } finally {
-        await db.close();
-      }
-    });
+    return await readScopedInputQueue<ConfirmedScope>(
+      self.store,
+      conversation,
+      {
+        async beforeConnection() {
+          try {
+            return await confirmScope(self, conversation, workspaceResource);
+          } catch (cause) {
+            throw new inputQueue.Error(unbound(cause) ? 'Closed' : 'Storage');
+          }
+        },
+        authorizeInTransaction: (db, scope) => binding(db, scope),
+      },
+      self.workerRetention(),
+    );
   } catch (cause) {
     if (cause instanceof inputQueue.Error)
       throw cause;

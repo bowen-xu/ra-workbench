@@ -224,4 +224,33 @@ describe("durable turn failures across Agent hosts", () => {
       expect(() => project([{ ...diagnostic, error }])).toThrow();
     }
   });
+  it("omits internal hookPrompt continuation items from visible conversation messages", () => {
+    const messages = projectConversationMessages(project([
+      {
+        type: "itemAccepted",
+        turnId,
+        itemId: "00000000-0000-4000-8000-000000000091",
+        kind: {
+          type: "hookPrompt",
+          invocationId: "00000000-0000-4000-8000-000000000092",
+          fragments: [{ runId: "00000000-0000-4000-8000-000000000093", inputText: "<hook_prompt>continue goal</hook_prompt>" }],
+        },
+        text: "",
+        phase: null,
+        source: null,
+      },
+      {
+        type: "itemAccepted",
+        turnId,
+        itemId: "00000000-0000-4000-8000-000000000094",
+        kind: { type: "assistantMessage" },
+        text: "继续执行并已完成。",
+        phase: "finalAnswer",
+        source: null,
+      },
+      { type: "turnFinished", turnId, outcome: "completed" },
+    ]));
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.content).toBe("继续执行并已完成。");
+  });
 });

@@ -14,8 +14,8 @@ export interface GenerationProvider {capabilities(): ProviderCapabilities; gener
 export interface EmbeddingProvider {embed(request: EmbeddingRequest, cancellation: CancellationSignal): Promise<EmbeddingResponse>}
 export function capabilitiesFor(providerId: string): ProviderCapabilities | null {
   if (providerId === 'fixture-generation') return FixtureGenerationProvider.default().capabilities();
-  if (!['deepseek', 'openai', 'qwen', 'qwen-embedding'].includes(providerId)) return null;
+  if (!['deepseek', 'openai', 'qwen', 'qwen-embedding', 'gemini'].includes(providerId)) return null;
   const embedding = providerId === 'qwen-embedding';
   return {providerId, providerKind: embedding ? 'embedding' : 'generation', isCloud: true, supportsStructuredOutput: !embedding, supportsStreaming: !embedding,
-    supportsCancellation: true, supportsUsage: providerId !== 'openai', supportsVisionInput: providerId === 'openai' || providerId === 'qwen'};
+    supportsCancellation: true, supportsUsage: providerId !== 'openai', supportsVisionInput: providerId === 'openai' || providerId === 'qwen' || providerId === 'gemini'};
 }

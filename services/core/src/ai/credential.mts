@@ -82,14 +82,16 @@ function validMcpHandle(handle: string): boolean {
   return handle.startsWith('mcp:') && Buffer.byteLength(handle) > 4 && Buffer.byteLength(handle) <= 256 && !/\p{Cc}/u.test(handle);
 }
 
+const ALLOWED_CREDENTIAL_PROVIDERS = ['deepseek', 'qwen', 'qwen-embedding', 'openai', 'gemini'] as const;
+
 function validateProviderId(id: string): void {
-  if (!['deepseek', 'qwen', 'qwen-embedding'].includes(id)) {
+  if (!(ALLOWED_CREDENTIAL_PROVIDERS as readonly string[]).includes(id)) {
     throw new AiError('InvalidInput', '不支持的凭据 provider');
   }
 }
 
 function validate(document: CredentialDocument): void {
-  if (document.schemaVersion !== CREDENTIAL_SCHEMA_VERSION || Object.keys(document.providers).some(id => !['deepseek', 'qwen', 'qwen-embedding'].includes(id))
+  if (document.schemaVersion !== CREDENTIAL_SCHEMA_VERSION || Object.keys(document.providers).some(id => !(ALLOWED_CREDENTIAL_PROVIDERS as readonly string[]).includes(id))
     || Object.values(document.providers).some(value => trim(value.apiKey) === '') || Object.keys(document.mcp).some(handle => !validMcpHandle(handle))
     || Object.values(document.mcp).some(value => trim(value.apiKey) === '')) {
     throw new AiError('CredentialInvalid');

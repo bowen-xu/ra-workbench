@@ -235,6 +235,7 @@ export async function startSelectedChecked(store: AppStore, sessions: AgentSessi
     instructions: NOTES,
     executionTools: true,
     hooks: models !== null,
+    goalModeAllowedByDefault: false,
   };
   const failed = (_phase: SessionStartFailure) => new Error('RecoveryRequired');
   return startPrepared(store, models, sessions, kind, {

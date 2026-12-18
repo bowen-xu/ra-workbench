@@ -10,7 +10,7 @@
  * one is prepared. */
 
 import type {PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
-import type {PluginAgentTool} from './agent-tools.mts';
+import {decodeSinglePluginAgentTool, type PluginAgentTool} from './agent-tools.mts';
 
 /** Plugin-declared sandboxed workspace build tool attached to a submission kind.
  * Core owns the sandboxed process execution on the active workspace lease and
@@ -67,20 +67,7 @@ function decodeKindTools(
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_TOOLS) return fail(prefix);
   const names = new Set<string>();
-  return raw.map((entry, idx) => {
-    const field = `${prefix}[${idx}]`;
-    if (!object(entry) || !exact(entry, ['name', 'description', 'parameters', 'operation'])) return fail(field);
-    if (typeof entry.name !== 'string' || !TOOL_NAME.test(entry.name) || names.has(entry.name)) return fail(`${field}.name`);
-    names.add(entry.name);
-    if (typeof entry.description !== 'string' || entry.description.trim() === '' || CONTROL.test(entry.description)
-      || Buffer.byteLength(entry.description) > MAX_DESCRIPTION_BYTES) return fail(`${field}.description`);
-    const parameters = entry.parameters;
-    if (!object(parameters) || (parameters.type !== undefined && parameters.type !== 'object')
-      || Buffer.byteLength(JSON.stringify(parameters)) > MAX_PARAMETERS_BYTES) return fail(`${field}.parameters`);
-    const op = typeof entry.operation === 'string' ? operations.find(c => c.name === entry.operation) : undefined;
-    if (op === undefined || op.access !== 'read') return fail(`${field}.operation`);
-    return {name: entry.name, description: entry.description, parameters, operation: op.name, capability: op.capability};
-  });
+  return raw.map((entry, idx) => decodeSinglePluginAgentTool(entry, operations, `${prefix}[${idx}]`, names, fail));
 }
 
 function decodeWorkspaceBuild(

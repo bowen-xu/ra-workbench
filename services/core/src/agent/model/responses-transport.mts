@@ -1,5 +1,5 @@
 // Original responses_transport.rs, c54f796. Owned HTTP/SSE; credential refresh is a single explicitly rejected pre-stream retry, never a paid-stream retry.
-import { Agent } from 'undici';
+import { OutboundHttpClient } from '../../ai/provider/system-proxy.mts';
 import { ModelTransport, ModelError, checkModelSignal, type ModelCapabilities, type ModelRequest, type ModelStream, type ModelStreamEvent } from '@research-assistant/agent-core/model';
 import type { ModelIdentity } from '@research-assistant/agent-core/protocol';
 import { accounting, checkpoint, compaction_strategy } from '@research-assistant/agent-core/context';
@@ -137,7 +137,7 @@ export class ResponsesTransport extends ModelTransport implements AsyncDisposabl
     return 'ResponsesTransport { private authentication and routing state }';
   }
   preview_wire: PreviewResponsesWire | null = null;
-  readonly client: Agent;
+  readonly client: OutboundHttpClient;
   reasoning_summary: readonly [ModelIdentity, reasoning.ResponsesReasoningSummary] | null = null;
   turn_state: readonly [string, string] | null = null;
   private constructor(readonly config: ResponsesTransportConfig, readonly endpoint: string, readonly kind: ResponsesEndpointKind, public auth: Authentication, readonly receipts: ResponsesReceiptSink) {
@@ -146,7 +146,7 @@ export class ResponsesTransport extends ModelTransport implements AsyncDisposabl
       throw new ModelError('InvalidRequest');
     }
     try {
-      this.client = new Agent({ connect: { timeout: Number(config.timeout < 15000n ? config.timeout : 15000n) } });
+      this.client = new OutboundHttpClient({ connectTimeoutMs: Number(config.timeout < 15000n ? config.timeout : 15000n) });
     } catch {
       throw new ModelError('Unavailable');
     }
@@ -390,10 +390,7 @@ export class ResponsesTransport extends ModelTransport implements AsyncDisposabl
       } : request => {
         if (this.auth.kind === 'Preview')
           throw new ModelError('InvalidRequest');
-        const init: RequestInit & {
-          dispatcher: Agent;
-        } = { redirect: 'manual', dispatcher: this.client };
-        return fetch(request, init);
+        return this.client.fetch(request, { redirect: 'manual' });
       });
       let response;
       try {

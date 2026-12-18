@@ -19,13 +19,26 @@ import type { FileWorkspaceHandle } from './text-tools/index.mts';
 import type { HookWorkspaceHandle } from './compaction-hook-factory.mts';
 import { registration as hookSpillRegistration } from './compaction-hook-spill/tool.mts';
 import { AgentExecution, NativeStopBinding } from './execution.mts';
+import {
+  getGoalContinuationCoordinator,
+  type GoalContinuationCoordinator,
+  type GoalContinuationStarter,
+} from './goal-continuation.mts';
+import {
+  getConversationGoal,
+  isGoalModeAllowedForConversation,
+  loadActiveGoalContextXml,
+} from './goal-state.mts';
+import { goalToolRegistration } from './goal-tools.mts';
 import type { AgentExecutionProfile } from './execution-profile.mts';
 import { registrationWithHooks } from './host-execution.mts';
+import { probeHostOfflineSandboxCapability } from './process.mts';
 import type { McpToolProvider } from './mcp-runtime.mts';
 import type { AgentModelResolver } from './model.mts';
 import { pluginToolRegistration } from './plugin-tools.mts';
 import { getWebAccessPolicy } from './web-access-policy.mts';
 import { webFetchToolRegistration } from './web-tools.mts';
+import { subagentToolRegistration } from './subagents/index.mts';
 import type { AgentSessionService, SubmissionAdmission } from './service.mts';
 
 export interface SessionKind {
@@ -37,6 +50,8 @@ export interface SessionKind {
   readonly executionTools: boolean;
   /** Whether the host's stop hooks and compaction hooks are prepared for the turn. */
   readonly hooks: boolean;
+  /** Default Goal Mode eligibility when no per-conversation policy row is persisted. */
+  readonly goalModeAllowedByDefault?: boolean;
 }
 
 export interface PreparedSession {
@@ -52,6 +67,12 @@ export interface PreparedSession {
   readonly workspace?: HookWorkspaceHandle;
   /** The file workspace the source tools read through, when the kind's tools have one. */
   readonly fileWorkspace?: FileWorkspaceHandle;
+  /** Optional cross-turn Goal Mode auto-continuation starter invoked after turn completion. */
+  readonly startContinuationTurn?: GoalContinuationStarter;
+  /** Marks turns automatically started by GoalContinuationCoordinator so stall state persists across waves. */
+  readonly isGoalContinuationTurn?: boolean;
+  /** Optional custom coordinator override (primarily for deterministic testing). */
+  readonly goalContinuationCoordinator?: GoalContinuationCoordinator;
 }
 /** The step of the flow that could not prepare the turn. Each start reports it in its own error. */
 export type SessionStartFailure = 'tools' | 'hooks' | 'start';
@@ -72,7 +93,7 @@ export async function startPrepared(store: AppStore, models: AgentModelResolver 
     workspace = registered.workspace;
   }
   // The spill tool goes with the hook workspace, whichever tools brought it: the host's, or the kind's own when it composes them with the host's execution tools.
-  if (process.platform === 'darwin' && (kind.executionTools || prepared.workspace !== undefined)) {
+  if ((kind.executionTools || prepared.workspace !== undefined) && (await probeHostOfflineSandboxCapability()).available) {
     try {
       tools = hookSpillRegistration(store, prepared.record, prepared.profile, workspace, tools);
     } catch (cause) {
@@ -81,11 +102,31 @@ export async function startPrepared(store: AppStore, models: AgentModelResolver 
   }
   // The source tools read through the file workspace the kind's tools have, where they have one.
   tools = prepared.fileWorkspace === undefined ? await resourceRegistration(store, prepared.record, tools) : await registrationWithWorkspace(store, prepared.record, tools, prepared.fileWorkspace);
-  tools = await pluginToolRegistration(store, tools);
+  tools = await pluginToolRegistration(store, tools, {
+    store,
+    conversationId: prepared.record.conversation_id,
+    submissionRequestId: prepared.record.request_id,
+    onPhaseChange: async phase => {
+      await sessions.commitPayload(prepared.record.conversation_id, prepared.record.request_id, {
+        type: 'phaseChanged',
+        turnId: prepared.record.turn_id,
+        phase,
+      });
+    },
+  });
   const webAccessPolicy = await getWebAccessPolicy(store, prepared.record.conversation_id);
   if (webAccessPolicy.effectiveEnabled) {
     tools = webFetchToolRegistration(tools);
   }
+  tools = await subagentToolRegistration({
+    store,
+    models,
+    sessions,
+    parentRecord: prepared.record,
+    host: kind.host,
+    baseInstructions: kind.instructions,
+    ...(prepared.fileWorkspace !== undefined ? { fileWorkspace: prepared.fileWorkspace } : {}),
+  }, tools);
   let stopHooks: NativeStopBinding | null = null;
   let compactionHooks: CompactionHooks | null = null;
   let compactionStrategy: CompactionStrategy | null = null;
@@ -93,14 +134,29 @@ export async function startPrepared(store: AppStore, models: AgentModelResolver 
     if (models === null)
       throw failure('hooks', undefined);
     try {
-      if (process.platform === 'darwin') {
-        stopHooks = await NativeStopBinding.prepare(models, kind.host, store, prepared.record, workspace);
-      }
+      stopHooks = await NativeStopBinding.prepare(models, kind.host, store, prepared.record, workspace);
       compactionHooks = await models.prepareCompactionHooksForProfile(kind.host, prepared.record, prepared.profile, workspace);
     } catch (cause) {
       throw failure('hooks', cause);
     }
   }
+  const defaultGoalAllowed = kind.goalModeAllowedByDefault ?? true;
+  const goalModeAllowed = await isGoalModeAllowedForConversation(
+    store,
+    prepared.record.conversation_id,
+    defaultGoalAllowed,
+  );
+  const activeGoalAtStart = goalModeAllowed
+    ? (await getConversationGoal(store, prepared.record.conversation_id))?.status === 'active'
+    : false;
+  if (goalModeAllowed) {
+    tools = goalToolRegistration(store, prepared.record.conversation_id, tools, {
+      defaultAllowed: defaultGoalAllowed,
+    });
+  }
+  const goalContextProvider = goalModeAllowed
+    ? () => loadActiveGoalContextXml(store, prepared.record.conversation_id, defaultGoalAllowed)
+    : null;
   try {
     compactionStrategy = prepared.profile.compactionStrategy(prepared.transport);
   } catch (cause) {
@@ -109,6 +165,8 @@ export async function startPrepared(store: AppStore, models: AgentModelResolver 
   await using execution = new AgentExecution({
     mcpOwner: prepared.mcp,
     stopHooks,
+    goalStopHooks: null,
+    goalContextProvider,
     compactionHooks,
     compactionStrategy,
     model: prepared.record.input.model,
@@ -120,9 +178,29 @@ export async function startPrepared(store: AppStore, models: AgentModelResolver 
     maxInputBytes: prepared.profile.max_input_bytes,
     webSearchMode: webAccessPolicy.effectiveEnabled ? 'live' : 'disabled',
   });
+  let admission: SubmissionAdmission;
   try {
-    return await start(execution);
+    admission = await start(execution);
   } catch (cause) {
     throw failure('start', cause);
   }
+  if (
+    goalModeAllowed &&
+    admission.kind === 'Started' &&
+    prepared.startContinuationTurn !== undefined
+  ) {
+    const coordinator =
+      prepared.goalContinuationCoordinator ?? getGoalContinuationCoordinator(sessions);
+    void coordinator.observeTurn({
+      store,
+      sessions,
+      record: prepared.record,
+      owned: admission.owned,
+      defaultAllowed: defaultGoalAllowed,
+      goalActiveAtTurnStart: activeGoalAtStart,
+      isContinuationTurn: prepared.isGoalContinuationTurn === true,
+      startContinuationTurn: prepared.startContinuationTurn,
+    });
+  }
+  return admission;
 }

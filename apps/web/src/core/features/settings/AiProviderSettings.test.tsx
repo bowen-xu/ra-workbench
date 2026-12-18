@@ -346,4 +346,113 @@ describe("floating AI API settings", () => {
     expect(notifications.warning).toHaveBeenCalledWith("暂时无法刷新，正在使用该账号上次成功获取的模型目录。");
     expect(notifications.success).not.toHaveBeenCalled();
   });
+
+  it("renders OpenAI API-Key Responses configuration without adding extra providers", async () => {
+    const openAiApiKeyResponses: LlmConfiguration = {
+      ...configuration(true),
+      providers: [{
+        providerId: "openai",
+        displayName: "OpenAI / ChatGPT",
+        authMode: "api-key",
+        protocol: "openai-responses",
+        modelKinds: ["text", "vision"],
+        defaultBaseUrls: ["https://api.openai.com/v1"],
+        baseUrl: "https://api.openai.com/v1",
+        usesDefaultBaseUrl: true,
+        enabled: true,
+        timeoutMs: 60_000,
+        credentialConfigured: true,
+        credentialMask: "••••5678",
+      }],
+    };
+    const saveLlmProviderConfig = vi.fn(async () => openAiApiKeyResponses);
+    const gateway = {
+      getLlmConfiguration: vi.fn(async () => openAiApiKeyResponses),
+      saveLlmProviderConfig,
+      setCredential: vi.fn(),
+    } as unknown as AiAssistanceGateway;
+
+    await act(async () => root.render(<AiProviderSettings desktopAvailable gateway={gateway} onClose={() => undefined} />));
+    await act(async () => undefined);
+
+    const panels = [...document.body.querySelectorAll<HTMLElement>(".api-provider-panel")];
+    expect(panels).toHaveLength(1);
+    expect(panels[0]?.textContent).toContain("OpenAI / ChatGPT");
+    expect(panels[0]?.querySelector<HTMLInputElement>(".api-key-control input")?.value).toBe("••••5678");
+    await act(async () => button("保存 Provider").click());
+    expect(saveLlmProviderConfig).toHaveBeenCalledWith({
+      providerId: "openai",
+      enabled: true,
+      baseUrl: "",
+      timeoutMs: 60_000,
+      authMode: "api-key",
+      protocol: "openai-responses",
+    });
+  });
+
+  it("shows model-specific Gemini reasoning options without a 'none' default fallback and hides effort on non-thinking models", async () => {
+    cacheLlmModels("gemini" as LlmConfiguration["providers"][number]["providerId"], [
+      {
+        id: "gemini-4-hydrogen",
+        displayName: "Gemini 4 Hydrogen",
+        description: "",
+        isDefault: false,
+        defaultReasoningEffort: "medium",
+        supportedReasoningEfforts: ["low", "medium", "high", "xhigh"],
+      },
+      {
+        id: "gemini-3.5-transcribe",
+        displayName: "Gemini 3.5 Transcribe",
+        description: "",
+        isDefault: false,
+        supportedReasoningEfforts: [],
+      },
+    ]);
+    const geminiConfig: LlmConfiguration = {
+      providers: [{
+        providerId: "gemini" as LlmConfiguration["providers"][number]["providerId"],
+        displayName: "Gemini API",
+        authMode: "api-key",
+        protocol: "openai-compatible",
+        modelKinds: ["text", "embedding", "vision"],
+        defaultBaseUrls: ["https://generativelanguage.googleapis.com/v1beta/openai"],
+        baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+        usesDefaultBaseUrl: true,
+        enabled: true,
+        timeoutMs: 120_000,
+        credentialConfigured: true,
+        credentialMask: "••••9999",
+      }],
+      defaultModels: [
+        {
+          routeKind: "default",
+          routeId: "text",
+          label: "文本模型",
+          modelKind: "text",
+          selection: { providerId: "gemini" as LlmConfiguration["providers"][number]["providerId"], modelId: "gemini-4-hydrogen", reasoningEffort: "medium" },
+        },
+        {
+          routeKind: "default",
+          routeId: "vision",
+          label: "视觉模型",
+          modelKind: "vision",
+          selection: { providerId: "gemini" as LlmConfiguration["providers"][number]["providerId"], modelId: "gemini-3.5-transcribe" },
+        },
+      ],
+      useCases: [],
+    };
+    const gateway = {
+      getLlmConfiguration: vi.fn(async () => geminiConfig),
+      fetchLlmProviderModels: vi.fn(),
+    } as unknown as AiAssistanceGateway;
+
+    await act(async () => root.render(<AiProviderSettings desktopAvailable gateway={gateway} onClose={() => undefined} />));
+    await act(async () => undefined);
+
+    const textEffortSelect = document.body.querySelector<HTMLSelectElement>('select[aria-label="文本模型 推理强度"]');
+    expect(textEffortSelect).not.toBeNull();
+    const values = [...(textEffortSelect?.querySelectorAll("option") ?? [])].map((opt) => opt.value);
+    expect(values).toEqual(["", "low", "medium", "high", "xhigh"]);
+    expect(document.body.querySelector('select[aria-label="视觉模型 推理强度"]')).toBeNull();
+  });
 });

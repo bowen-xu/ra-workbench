@@ -13,6 +13,7 @@ import {
 } from './index.mts';
 import {assertUnmanagedDestination, pickAvailableDestination, writeExternalAtomically} from './core-destination.mts';
 import {assertNoSymlinks, resolveWorkspaceScope, validateRelative} from './core-workspace.mts';
+import {countDocumentPages, projectPageRange, projectStrippedFullDocument, stripInlineImageUris} from '../../docling/projection.mts';
 
 const SHA256_RE = /^[0-9a-f]{64}$/u;
 const MAX_INLINE_OBJECT_BYTES = 12 * 1024 * 1024;
@@ -589,6 +590,21 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         const attachmentId = requirePayloadString(record, 'attachmentId', '附件标识无效。').trim();
         const contentSha256 = requirePayloadString(record, 'contentSha256', '内容摘要无效。').trim();
         const includeJson = record.includeJson !== false;
+        const parseOptionalPage = (value: unknown, field: string): number | null => {
+          if (value === undefined || value === null) return null;
+          if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+            throw new ParticipantError('invalid_input', `解析结果页码参数 ${field} 无效。`);
+          }
+          return value;
+        };
+        const pageIndex = parseOptionalPage(record.pageIndex, 'pageIndex');
+        const reqStartPage = parseOptionalPage(record.startPage, 'startPage');
+        const reqEndPage = parseOptionalPage(record.endPage, 'endPage');
+        if (reqStartPage !== null && reqEndPage !== null && reqEndPage < reqStartPage) {
+          throw new ParticipantError('invalid_input', '解析结果页码范围无效（endPage 不能小于 startPage）。');
+        }
+        const startPage = pageIndex ?? reqStartPage ?? reqEndPage;
+        const endPage = pageIndex ?? reqEndPage ?? reqStartPage;
         if (attachmentId.length === 0 || contentSha256.length === 0) {
           throw new ParticipantError('invalid_input', '附件标识与内容摘要不能为空。');
         }
@@ -602,11 +618,54 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         );
         if (row !== undefined) {
           if (!includeJson) return {parse: {id: String(row.id)}, hasStaleParse: false};
+          if (startPage !== null && endPage !== null) {
+            let projected;
+            try {
+              projected = await projectPageRange(context.db, String(row.id), startPage, endPage);
+            } catch {
+              throw new ParticipantError('storage_error', '解析结果按页投影失败。');
+            }
+            if (Buffer.byteLength(projected.projectedJson) > 8 * 1024 * 1024) {
+              throw new ParticipantError(
+                'payload_too_large',
+                `所选页码范围（第 ${startPage + 1}–${endPage + 1} 页，共 ${projected.totalPages} 页）的解析结果 JSON 超过 8 MiB 上限，请缩小 startPage / endPage 范围后重试。`,
+              );
+            }
+            let jsonContent: JsonValue;
+            try {jsonContent = JSON.parse(projected.projectedJson) as JsonValue;}
+            catch {throw new ParticipantError('storage_error', '解析结果 JSON 已损坏。');}
+            return {
+              parse: {
+                id: String(row.id),
+                jsonContent,
+                totalPages: projected.totalPages,
+                startPage,
+                endPage,
+              },
+              hasStaleParse: false,
+            };
+          }
           if (Buffer.byteLength(row.json_content) > 8 * 1024 * 1024) {
-            throw new ParticipantError('payload_too_large', '解析结果 JSON 超过 8 MiB 上限。');
+            // Try stripping embedded base64 PNGs inside SQLite JSONB first: 500-page textbooks with 150+ figures
+            // frequently exceed 30 MiB raw only because of inline `image.uri` data URLs, while pure structure is ~2–4 MiB.
+            const stripped = await projectStrippedFullDocument(context.db, String(row.id)).catch(() => null);
+            if (stripped !== null && Buffer.byteLength(stripped.projectedJson) <= 8 * 1024 * 1024) {
+              let jsonContent: JsonValue;
+              try {jsonContent = JSON.parse(stripped.projectedJson) as JsonValue;}
+              catch {throw new ParticipantError('storage_error', '解析结果 JSON 已损坏。');}
+              return {
+                parse: {id: String(row.id), jsonContent, totalPages: stripped.totalPages},
+                hasStaleParse: false,
+              };
+            }
+            const totalPages = stripped?.totalPages ?? await countDocumentPages(context.db, String(row.id)).catch(() => 0);
+            const guidance = totalPages > 0
+              ? `（共 ${totalPages} 页）；请使用 startPage / endPage（例如每次 10–25 页）分页读取，或先使用 view="outline" 获取目录、view="text" / research_search_sources 读取或检索正文。`
+              : '。';
+            throw new ParticipantError('payload_too_large', `解析结果 JSON 超过 8 MiB 上限${guidance}`);
           }
           let jsonContent: JsonValue;
-          try {jsonContent = JSON.parse(row.json_content) as JsonValue;}
+          try {jsonContent = stripInlineImageUris(JSON.parse(row.json_content) as JsonValue);}
           catch {throw new ParticipantError('storage_error', '解析结果 JSON 已损坏。');}
           return {parse: {id: String(row.id), jsonContent}, hasStaleParse: false};
         }

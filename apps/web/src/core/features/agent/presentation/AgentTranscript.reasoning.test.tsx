@@ -47,9 +47,15 @@ it("keeps the final outside the process and pairs a tool receipt across a summar
   expect(groups[0]!.compareDocumentPosition(host.querySelector(".agent-reasoning-summary")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const answer = host.querySelector('[data-agent-message-id="turn/final"]')!;
   expect(answer.closest(".agent-turn-process")).toBeNull();
-  expect(answer.querySelector("[data-test-reply-actions]")).not.toBeNull();
-  expect(answer.getAttribute("data-latest-response")).toBe("true");
-  expect(host.querySelectorAll(".agent-reasoning-summary")).toHaveLength(2);
+  expect(answer.closest(".agent-turn-content")).toBeNull();
+  const summaries = host.querySelectorAll(".agent-reasoning-summary");
+  expect(summaries).toHaveLength(2);
+  expect(summaries[0]!.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(answer.compareDocumentPosition(summaries[1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const deferredFooter = host.querySelector('[data-deferred-response-footer="true"]')!;
+  expect(deferredFooter).not.toBeNull();
+  expect(deferredFooter.querySelector("[data-test-reply-actions]")).not.toBeNull();
+  expect(deferredFooter.getAttribute("data-latest-response")).toBe("true");
   expect([...assistantMetadataIds([prompt, final, summary], false)]).toEqual(["turn/final"]);
 });
 it("shows live shimmer and preserves interrupted parts without a visible label or fake answer", async () => {
