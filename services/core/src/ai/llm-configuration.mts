@@ -3,7 +3,13 @@ import defaults from '@research-assistant/core/ai/provider-defaults' with { type
 import type { Connection } from '../storage/connection.mts';
 import type { JsonCredentialStore, ProviderSecret } from './credential.mts';
 import { AiError } from './error.mts';
-import { outboundFetch } from './provider/system-proxy.mts';
+import {
+  describeOutboundError,
+  isOutboundHeaderInputError,
+  isOutboundTimeoutError,
+  isRetryableOutboundTransportError,
+  outboundFetch,
+} from './provider/system-proxy.mts';
 import type { AiProviderSettings, LlmConfiguration, LlmModelDescriptor, LlmModelRoute, LlmModelRouteDraft, LlmModelSelection, LlmModelSelectionDraft, LlmProviderConfig, LlmProviderConfigDraft, LlmProviderModels } from './model.mts';
 import { ProviderCatalogSerde, ModelsResponseSerde, GeminiNativeModelsResponseSerde, type GeminiNativeModelEntry, type ProviderCatalog, type ProviderCatalogEntry } from './llm-configuration.wire.mts';
 import { text, optionalText, integer, boolean, transaction, type SqlRow } from './sql-values.mts';
@@ -386,6 +392,64 @@ async function fetchOpenAiCompatibleModelIds(provider: LlmProviderConfig, secret
   }
 }
 
+const MODEL_FETCH_RETRY_DELAY_MS = 250;
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise(resolve => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function fetchModelEndpointWithRetry(
+  url: URL | string,
+  headers: Readonly<Record<string, string>>,
+  timeoutMs: number,
+  options?: { readonly retryHttp5xx?: boolean },
+): Promise<Response> {
+  const deadlineMs = Date.now() + Math.max(1000, timeoutMs);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const remainingMs = deadlineMs - Date.now();
+    if (remainingMs <= 0) {
+      throw new AiError('Timeout', `访问 ${typeof url === 'string' ? new URL(url).host : url.host} 超时`);
+    }
+    const signal = AbortSignal.timeout(remainingMs);
+    try {
+      const response = await outboundFetch(url, {
+        headers,
+        redirect: 'manual',
+        signal,
+      });
+      if (
+        attempt === 0
+        && options?.retryHttp5xx === true
+        && response.status >= 500
+        && response.status <= 599
+        && deadlineMs - Date.now() > MODEL_FETCH_RETRY_DELAY_MS + 1000
+      ) {
+        await response.body?.cancel();
+        await sleepMs(MODEL_FETCH_RETRY_DELAY_MS);
+        continue;
+      }
+      return response;
+    } catch (cause) {
+      if (isOutboundHeaderInputError(cause)) {
+        throw new AiError('InvalidInput', 'API key 包含无法用于 HTTP 请求头的非法字符或换行，请重新粘贴后重试');
+      }
+      if (
+        attempt === 0
+        && isRetryableOutboundTransportError(cause, signal)
+        && deadlineMs - Date.now() > MODEL_FETCH_RETRY_DELAY_MS + 1000
+      ) {
+        await sleepMs(MODEL_FETCH_RETRY_DELAY_MS);
+        continue;
+      }
+      const safeDetail = describeOutboundError(cause, url);
+      throw new AiError(isOutboundTimeoutError(cause) ? 'Timeout' : 'TemporaryUnavailable', safeDetail);
+    }
+  }
+  throw new AiError('TemporaryUnavailable');
+}
+
 async function fetchGeminiNativeModels(provider: LlmProviderConfig, secret: ProviderSecret): Promise<LlmProviderModels | null> {
   const trimmedBase = provider.baseUrl.replace(/\/+$/u, '');
   if (!/\/openai$/u.test(trimmedBase)) {
@@ -395,55 +459,55 @@ async function fetchGeminiNativeModels(provider: LlmProviderConfig, secret: Prov
   const compatPromise = fetchOpenAiCompatibleModelIds(provider, secret);
   const collected: GeminiNativeModelEntry[] = [];
   let pageToken: string | null = null;
-  for (let page = 0; page < 5; page++) {
-    const url = new URL(`${restRoot}/models`);
-    url.searchParams.set('pageSize', '1000');
-    if (pageToken !== null && pageToken !== '') {
-      url.searchParams.set('pageToken', pageToken);
-    }
-    let response: Response;
-    try {
-      response = await outboundFetch(url, {
-        headers: { 'x-goog-api-key': secret.expose() },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(Number(provider.timeoutMs)),
-      });
-    } catch (cause) {
-      await compatPromise.catch(() => []);
-      throw new AiError(cause instanceof Error && cause.name === 'TimeoutError' ? 'Timeout' : 'TemporaryUnavailable');
-    }
-    if (!response.ok) {
-      await response.body?.cancel();
-      if (response.status === 404 && page === 0) {
-        return null;
+  try {
+    for (let page = 0; page < 5; page++) {
+      const url = new URL(`${restRoot}/models`);
+      url.searchParams.set('pageSize', '1000');
+      if (pageToken !== null && pageToken !== '') {
+        url.searchParams.set('pageToken', pageToken);
       }
-      throw httpError(response.status);
+      const response = await fetchModelEndpointWithRetry(
+        url,
+        { 'x-goog-api-key': secret.expose() },
+        Number(provider.timeoutMs),
+        { retryHttp5xx: page === 0 },
+      );
+      if (!response.ok) {
+        await response.body?.cancel();
+        if (response.status === 404 && page === 0) {
+          return null;
+        }
+        throw httpError(response.status);
+      }
+      const length = response.headers.get('content-length');
+      if (length !== null && BigInt(length) > BigInt(MAX_MODEL_RESPONSE_BYTES)) {
+        await response.body?.cancel();
+        throw new AiError('Provider', 'invalid_response');
+      }
+      let raw: Uint8Array;
+      try {
+        raw = new Uint8Array(await response.arrayBuffer());
+      } catch {
+        throw new AiError('Provider', 'invalid_response');
+      }
+      if (raw.length > MAX_MODEL_RESPONSE_BYTES) {
+        throw new AiError('Provider', 'invalid_response');
+      }
+      let parsed;
+      try {
+        parsed = GeminiNativeModelsResponseSerde.decode(raw);
+      } catch {
+        return page === 0 ? null : (() => { throw new AiError('Provider', 'invalid_response'); })();
+      }
+      collected.push(...parsed.models);
+      if (parsed.nextPageToken === null || trim(parsed.nextPageToken) === '') {
+        break;
+      }
+      pageToken = trim(parsed.nextPageToken);
     }
-    const length = response.headers.get('content-length');
-    if (length !== null && BigInt(length) > BigInt(MAX_MODEL_RESPONSE_BYTES)) {
-      await response.body?.cancel();
-      throw new AiError('Provider', 'invalid_response');
-    }
-    let raw: Uint8Array;
-    try {
-      raw = new Uint8Array(await response.arrayBuffer());
-    } catch {
-      throw new AiError('Provider', 'invalid_response');
-    }
-    if (raw.length > MAX_MODEL_RESPONSE_BYTES) {
-      throw new AiError('Provider', 'invalid_response');
-    }
-    let parsed;
-    try {
-      parsed = GeminiNativeModelsResponseSerde.decode(raw);
-    } catch {
-      return page === 0 ? null : (() => { throw new AiError('Provider', 'invalid_response'); })();
-    }
-    collected.push(...parsed.models);
-    if (parsed.nextPageToken === null || trim(parsed.nextPageToken) === '') {
-      break;
-    }
-    pageToken = trim(parsed.nextPageToken);
+  } catch (cause) {
+    await compatPromise.catch(() => []);
+    throw cause;
   }
   const compatIds = await compatPromise;
   const nonGenerativeIds = new Set<string>();
@@ -532,16 +596,12 @@ export async function fetchModels(provider: LlmProviderConfig, secret: ProviderS
     }
   }
   const endpoint = `${provider.baseUrl.replace(/\/+$/, '')}/models`;
-  let response: Response;
-  try {
-    response = await outboundFetch(endpoint, {
-      headers: { Authorization: `Bearer ${secret.expose()}` },
-      redirect: 'manual',
-      signal: AbortSignal.timeout(Number(provider.timeoutMs)),
-    });
-  } catch (cause) {
-    throw new AiError(cause instanceof Error && cause.name === 'TimeoutError' ? 'Timeout' : 'TemporaryUnavailable');
-  }
+  const response = await fetchModelEndpointWithRetry(
+    endpoint,
+    { Authorization: `Bearer ${secret.expose()}` },
+    Number(provider.timeoutMs),
+    { retryHttp5xx: true },
+  );
   if (!response.ok) {
     await response.body?.cancel();
     throw httpError(response.status);
@@ -776,5 +836,14 @@ export function validateBaseUrl(providerId: string, value: string): void {
 }
 
 function httpError(status: number): AiError {
-  return new AiError('Provider', status === 401 || status === 403 ? 'authentication' : status === 402 ? 'insufficient_balance' : status === 429 ? 'rate_limited' : status >= 500 && status <= 599 ? 'temporary_unavailable' : 'invalid_request');
+  const code = status === 401 || status === 403
+    ? 'authentication'
+    : status === 402
+      ? 'insufficient_balance'
+      : status === 429
+        ? 'rate_limited'
+        : status >= 500 && status <= 599
+          ? 'temporary_unavailable'
+          : 'invalid_request';
+  return new AiError('Model', { code, cause: `HTTP ${status}` });
 }

@@ -61,8 +61,8 @@ function display(kind: AiErrorKind, detail: Detail | undefined): string {
     case 'CredentialFileType': return '本地凭据路径不是普通文件';
     case 'CredentialIo': return '本地凭据文件操作失败';
     case 'CredentialLocation': return '无法定位本地凭据目录';
-    case 'TemporaryUnavailable': return 'provider 暂时不可用';
-    case 'Timeout': return 'provider 请求超时';
+    case 'TemporaryUnavailable': return value !== '' ? `provider 暂时不可用（${value}）` : 'provider 暂时不可用';
+    case 'Timeout': return value !== '' ? `provider 请求超时（${value}）` : 'provider 请求超时';
     case 'Canceled': return 'AI 运行已取消';
     case 'Provider': return 'provider 请求失败';
     case 'ToolOutcomeDiagnostic': return `工具执行结果尚未确认：${String(detail)}`;

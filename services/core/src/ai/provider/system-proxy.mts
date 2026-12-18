@@ -1,15 +1,17 @@
 import { execFile } from 'node:child_process';
-import { Agent, ProxyAgent, type Dispatcher } from 'undici';
+import { Agent, ProxyAgent, fetch as undiciFetch, type Dispatcher, type RequestInit as UndiciRequestInit } from 'undici';
 
 export interface ResolvedProxyConfig {
   readonly httpProxy: string | null;
   readonly httpsProxy: string | null;
+  readonly socksProxy?: string | null;
   readonly bypassRules: readonly string[];
 }
 
 const EMPTY_PROXY_CONFIG: ResolvedProxyConfig = {
   httpProxy: null,
   httpsProxy: null,
+  socksProxy: null,
   bypassRules: [],
 };
 
@@ -30,7 +32,12 @@ function normalizeProxyUri(raw: string | undefined): string | null {
   const candidate = /^[a-z][a-z0-9+.-]*:\/\//iu.test(trimmed) ? trimmed : `http://${trimmed}`;
   try {
     const parsed = new URL(candidate);
-    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.hostname === '') {
+    const allowedProtocol =
+      parsed.protocol === 'http:'
+      || parsed.protocol === 'https:'
+      || parsed.protocol === 'socks5:'
+      || parsed.protocol === 'socks:';
+    if (!allowedProtocol || parsed.hostname === '') {
       return null;
     }
     return parsed.toString().replace(/\/$/u, '');
@@ -39,7 +46,7 @@ function normalizeProxyUri(raw: string | undefined): string | null {
   }
 }
 
-function formatHostPortProxy(host: string | undefined, port: string | undefined): string | null {
+function formatHostPortProxy(host: string | undefined, port: string | undefined, scheme: 'http' | 'socks5' = 'http'): string | null {
   if (!host || !port) {
     return null;
   }
@@ -49,7 +56,7 @@ function formatHostPortProxy(host: string | undefined, port: string | undefined)
     return null;
   }
   const bracketedHost = cleanHost.includes(':') && !cleanHost.startsWith('[') ? `[${cleanHost}]` : cleanHost;
-  return normalizeProxyUri(`http://${bracketedHost}:${cleanPort}`);
+  return normalizeProxyUri(`${scheme}://${bracketedHost}:${cleanPort}`);
 }
 
 export function parseMacOsScutilProxy(output: string): ResolvedProxyConfig {
@@ -87,15 +94,19 @@ export function parseMacOsScutilProxy(output: string): ResolvedProxyConfig {
   }
 
   const httpProxy = kv.get('HTTPEnable') === '1'
-    ? formatHostPortProxy(kv.get('HTTPProxy'), kv.get('HTTPPort'))
+    ? formatHostPortProxy(kv.get('HTTPProxy'), kv.get('HTTPPort'), 'http')
     : null;
   const httpsProxy = kv.get('HTTPSEnable') === '1'
-    ? formatHostPortProxy(kv.get('HTTPSProxy'), kv.get('HTTPSPort'))
+    ? formatHostPortProxy(kv.get('HTTPSProxy'), kv.get('HTTPSPort'), 'http')
+    : null;
+  const socksProxy = kv.get('SOCKSEnable') === '1'
+    ? formatHostPortProxy(kv.get('SOCKSProxy'), kv.get('SOCKSPort'), 'socks5')
     : null;
 
   return {
     httpProxy,
     httpsProxy,
+    socksProxy,
     bypassRules,
   };
 }
@@ -164,7 +175,8 @@ export function readEnvProxy(env: NodeJS.ProcessEnv = process.env): ResolvedProx
   const allProxy = normalizeProxyUri(env.ALL_PROXY ?? env.all_proxy);
   const httpProxy = normalizeProxyUri(env.HTTP_PROXY ?? env.http_proxy) ?? allProxy;
   const httpsProxy = normalizeProxyUri(env.HTTPS_PROXY ?? env.https_proxy) ?? httpProxy;
-  if (httpProxy === null && httpsProxy === null) {
+  const socksProxy = allProxy !== null && (allProxy.startsWith('socks5://') || allProxy.startsWith('socks://')) ? allProxy : null;
+  if (httpProxy === null && httpsProxy === null && socksProxy === null) {
     return null;
   }
   const rawNoProxy = env.NO_PROXY ?? env.no_proxy ?? '';
@@ -174,6 +186,7 @@ export function readEnvProxy(env: NodeJS.ProcessEnv = process.env): ResolvedProx
   return {
     httpProxy,
     httpsProxy,
+    socksProxy,
     bypassRules,
   };
 }
@@ -200,6 +213,10 @@ async function discoverOsSystemProxy(): Promise<ResolvedProxyConfig> {
     return out !== null ? parseWindowsRegProxy(out) : EMPTY_PROXY_CONFIG;
   }
   return EMPTY_PROXY_CONFIG;
+}
+
+export function invalidateSystemProxyCache(): void {
+  cachedOsProxy = null;
 }
 
 export async function resolveActiveProxyConfig(): Promise<ResolvedProxyConfig> {
@@ -277,9 +294,10 @@ export function selectProxyUriForUrl(targetUrl: URL, config: ResolvedProxyConfig
   if (shouldBypassProxy(targetUrl, config.bypassRules)) {
     return null;
   }
+  const fallbackSocks = config.socksProxy ?? null;
   return targetUrl.protocol === 'https:'
-    ? (config.httpsProxy ?? config.httpProxy)
-    : (config.httpProxy ?? config.httpsProxy);
+    ? (config.httpsProxy ?? config.httpProxy ?? fallbackSocks)
+    : (config.httpProxy ?? config.httpsProxy ?? fallbackSocks);
 }
 
 function extractTargetUrl(input: Request | URL | string): URL | null {
@@ -296,6 +314,150 @@ function extractTargetUrl(input: Request | URL | string): URL | null {
   }
 }
 
+const errorProxyContext = new WeakMap<object, string | null>();
+
+function sanitizeProxyHostPort(proxyUri: string | null): string | null {
+  if (proxyUri === null) {
+    return null;
+  }
+  try {
+    const parsed = new URL(proxyUri);
+    const scheme = parsed.protocol.replace(/:$/u, '');
+    return `${scheme}://${parsed.host}`;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeTargetHost(target: Request | URL | string): string {
+  const url = extractTargetUrl(target);
+  return url !== null ? url.host : '目标服务';
+}
+
+function collectCauseChain(cause: unknown): readonly Error[] {
+  const chain: Error[] = [];
+  let current: unknown = cause;
+  for (let depth = 0; depth < 6 && current instanceof Error; depth++) {
+    chain.push(current);
+    current = (current as Error & { readonly cause?: unknown }).cause;
+  }
+  return chain;
+}
+
+function errorCodeOf(error: Error): string | null {
+  const raw = (error as Error & { readonly code?: unknown }).code;
+  return typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null;
+}
+
+export function isOutboundTimeoutError(cause: unknown): boolean {
+  for (const err of collectCauseChain(cause)) {
+    if (err.name === 'TimeoutError' || err.name === 'ConnectTimeoutError' || err.name === 'HeadersTimeoutError' || err.name === 'BodyTimeoutError') {
+      return true;
+    }
+    const code = errorCodeOf(err);
+    if (
+      code === 'UND_ERR_CONNECT_TIMEOUT'
+      || code === 'UND_ERR_HEADERS_TIMEOUT'
+      || code === 'UND_ERR_BODY_TIMEOUT'
+      || code === 'ETIMEDOUT'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function isOutboundHeaderInputError(cause: unknown): boolean {
+  if (!(cause instanceof TypeError)) {
+    return false;
+  }
+  const hasNetworkCause = (cause as Error & { readonly cause?: unknown }).cause !== undefined;
+  if (hasNetworkCause) {
+    return false;
+  }
+  return /ByteString|invalid header|Headers\./iu.test(cause.message);
+}
+
+export function isRetryableOutboundTransportError(cause: unknown, callerSignal?: AbortSignal | null): boolean {
+  if (callerSignal?.aborted) {
+    return false;
+  }
+  if (isOutboundHeaderInputError(cause)) {
+    return false;
+  }
+  for (const err of collectCauseChain(cause)) {
+    if (err.name === 'AbortError') {
+      return false;
+    }
+  }
+  return cause instanceof Error;
+}
+
+export function describeOutboundError(cause: unknown, target: Request | URL | string): string {
+  const host = sanitizeTargetHost(target);
+  const proxyUri = typeof cause === 'object' && cause !== null ? (errorProxyContext.get(cause) ?? null) : null;
+  const safeProxy = sanitizeProxyHostPort(proxyUri);
+  const route = safeProxy !== null ? `经代理 ${safeProxy}` : '直连';
+  const chain = collectCauseChain(cause);
+
+  let code: string | null = null;
+  let proxyStatus: string | null = null;
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const err = chain[i]!;
+    const foundCode = errorCodeOf(err);
+    if (foundCode !== null && code === null) {
+      code = foundCode;
+    }
+    const proxyMatch = /Proxy response \((\d{3})\)/u.exec(err.message);
+    if (proxyMatch?.[1] && proxyStatus === null) {
+      proxyStatus = `代理返回 HTTP ${proxyMatch[1]}`;
+    }
+  }
+
+  if (proxyStatus !== null) {
+    return `${route}访问 ${host} 失败：${proxyStatus}`;
+  }
+  if (isOutboundTimeoutError(cause)) {
+    return `${route}连接 ${host} 超时${code !== null ? `（${code}）` : ''}`;
+  }
+  if (code !== null) {
+    return `${route}访问 ${host} 失败（${code}）`;
+  }
+  const leafName = chain[chain.length - 1]?.name;
+  return `${route}访问 ${host} 失败${leafName ? `（${leafName}）` : ''}`;
+}
+
+async function normalizeUndiciFetchArgs(
+  input: Request | URL | string,
+  init: RequestInit | undefined,
+  dispatcher: Dispatcher,
+): Promise<readonly [string | URL, UndiciRequestInit]> {
+  if (typeof input === 'string' || input instanceof URL) {
+    return [input, { ...(init as UndiciRequestInit | undefined), dispatcher }];
+  }
+  const mergedHeaders: [string, string][] = [...input.headers.entries()];
+  const finalHeaders = init?.headers !== undefined ? init.headers : mergedHeaders;
+  const signal = init?.signal !== undefined ? init.signal : input.signal;
+  let body: BodyInit | null | undefined = init?.body;
+  let needsDuplex = false;
+  if (body === undefined && input.body !== null) {
+    // Materialize global Request body into a known-length Uint8Array so undici sends
+    // Content-Length (preserving original Web Request semantics instead of chunked TE).
+    body = new Uint8Array(await input.arrayBuffer());
+  } else if (body instanceof ReadableStream) {
+    needsDuplex = true;
+  }
+  const normalized: Record<string, unknown> = {
+    method: init?.method ?? input.method,
+    headers: finalHeaders,
+    redirect: init?.redirect ?? input.redirect,
+    ...(body !== null && body !== undefined ? { body, ...(needsDuplex ? { duplex: 'half' } : {}) } : {}),
+    ...(signal !== null && signal !== undefined ? { signal } : {}),
+    dispatcher,
+  };
+  return [input.url, normalized as UndiciRequestInit];
+}
+
 export class OutboundHttpClient implements AsyncDisposable {
   private readonly connectTimeoutMs: number;
   private readonly directAgent: Agent;
@@ -307,14 +469,14 @@ export class OutboundHttpClient implements AsyncDisposable {
     this.directAgent = new Agent({ connect: { timeout: this.connectTimeoutMs } });
   }
 
-  async dispatcherFor(targetUrl: URL | null): Promise<Dispatcher> {
+  async resolveDispatcher(targetUrl: URL | null): Promise<{ readonly dispatcher: Dispatcher; readonly proxyUri: string | null }> {
     if (this.closed || targetUrl === null || isLoopbackOrInternalHost(targetUrl.hostname)) {
-      return this.directAgent;
+      return { dispatcher: this.directAgent, proxyUri: null };
     }
     const config = await resolveActiveProxyConfig();
     const proxyUri = selectProxyUriForUrl(targetUrl, config);
     if (proxyUri === null) {
-      return this.directAgent;
+      return { dispatcher: this.directAgent, proxyUri: null };
     }
     let agent = this.proxyAgents.get(proxyUri);
     if (agent === undefined) {
@@ -326,17 +488,41 @@ export class OutboundHttpClient implements AsyncDisposable {
       });
       this.proxyAgents.set(proxyUri, agent);
     }
-    return agent;
+    return { dispatcher: agent, proxyUri };
+  }
+
+  async dispatcherFor(targetUrl: URL | null): Promise<Dispatcher> {
+    return (await this.resolveDispatcher(targetUrl)).dispatcher;
+  }
+
+  private evictProxyAgent(proxyUri: string): void {
+    const stale = this.proxyAgents.get(proxyUri);
+    if (stale !== undefined) {
+      this.proxyAgents.delete(proxyUri);
+      void stale.close().catch(() => undefined);
+    }
   }
 
   async fetch(input: Request | URL | string, init?: RequestInit): Promise<Response> {
     const targetUrl = extractTargetUrl(input);
-    const dispatcher = await this.dispatcherFor(targetUrl);
-    const mergedInit: RequestInit & { dispatcher: Dispatcher } = {
-      ...init,
-      dispatcher,
-    };
-    return globalThis.fetch(input, mergedInit);
+    const { dispatcher, proxyUri } = await this.resolveDispatcher(targetUrl);
+    const [fetchUrl, fetchInit] = await normalizeUndiciFetchArgs(input, init, dispatcher);
+    try {
+      const response = await undiciFetch(fetchUrl, fetchInit);
+      return response as unknown as Response;
+    } catch (cause) {
+      if (typeof cause === 'object' && cause !== null) {
+        errorProxyContext.set(cause, proxyUri);
+      }
+      const callerSignal = init?.signal ?? (typeof input !== 'string' && !(input instanceof URL) ? input.signal : undefined);
+      if (isRetryableOutboundTransportError(cause, callerSignal)) {
+        invalidateSystemProxyCache();
+        if (proxyUri !== null) {
+          this.evictProxyAgent(proxyUri);
+        }
+      }
+      throw cause;
+    }
   }
 
   async close(): Promise<void> {

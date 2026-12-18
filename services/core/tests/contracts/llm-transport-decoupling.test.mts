@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
+import { connect as netConnect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { isNilUuid } from '@research-assistant/agent-core/primitives';
 import { AgentHost, AgentModelPreparationError, AgentModelResolver } from '../../src/ai/agent-configuration.mts';
-import { JsonCredentialStore } from '../../src/ai/credential.mts';
+import { JsonCredentialStore, ProviderSecret } from '../../src/ai/credential.mts';
 import { AiError } from '../../src/ai/error.mts';
-import { getConfiguration, resolveGeminiReasoningProfile, saveProvider, saveRoutes } from '../../src/ai/llm-configuration.mts';
+import { fetchModels, getConfiguration, resolveGeminiReasoningProfile, saveProvider, saveRoutes } from '../../src/ai/llm-configuration.mts';
 import { OutputTokenParameter, encode as encodeChatRequest, resolveGeminiWireReasoningEffort } from '../../src/agent/model/chat-request.mts';
 import { ChatDecoder } from '../../src/agent/model/chat-decoder.mts';
 import { executionProfile, AgentExecutionMode } from '../../src/agent/execution-profile.mts';
@@ -16,6 +18,10 @@ import { ResponseAssembler } from '@research-assistant/agent-core/model';
 import { NativeItemData } from '@research-assistant/agent-core/protocol';
 import { ResponsesContinuation } from '../../src/agent/model/responses-continuation.mts';
 import {
+  OutboundHttpClient,
+  describeOutboundError,
+  invalidateSystemProxyCache,
+  isOutboundTimeoutError,
   parseMacOsScutilProxy,
   parseWindowsRegProxy,
   readEnvProxy,
@@ -527,6 +533,243 @@ test('Gemini reasoning effort profiles, route validation, and wire-level safegua
       routeId: 'text',
       selection: { providerId: 'gemini', modelId: 'gemini-4-hydrogen', reasoningEffort: 'max' },
     }]),
+    err => err instanceof AiError && err.kind === 'InvalidInput',
+  );
+});
+
+test('system-proxy supports SOCKS5 fallback, global Request POST bodies, proxy routing, timeout classification, and sanitized error diagnostics', async t => {
+  // 1. macOS SOCKS5-only fallback & ALL_PROXY=socks5://
+  const socksOnlyScutil = `<dictionary> {
+  HTTPEnable : 0
+  HTTPSEnable : 0
+  SOCKSEnable : 1
+  SOCKSProxy : 127.0.0.1
+  SOCKSPort : 7891
+}`;
+  const socksCfg = parseMacOsScutilProxy(socksOnlyScutil);
+  assert.equal(socksCfg.httpProxy, null);
+  assert.equal(socksCfg.httpsProxy, null);
+  assert.equal(socksCfg.socksProxy, 'socks5://127.0.0.1:7891');
+  assert.equal(
+    selectProxyUriForUrl(new URL('https://generativelanguage.googleapis.com/v1beta/models'), socksCfg),
+    'socks5://127.0.0.1:7891',
+  );
+
+  const envSocks = readEnvProxy({ ALL_PROXY: 'socks5://127.0.0.1:1080' });
+  assert.ok(envSocks !== null);
+  assert.equal(
+    selectProxyUriForUrl(new URL('https://generativelanguage.googleapis.com/v1beta/models'), envSocks),
+    'socks5://127.0.0.1:1080',
+  );
+
+  // 2. globalThis.Request (GET + POST with body/headers) works seamlessly through OutboundHttpClient (undici.fetch)
+  let receivedMethod = '';
+  let receivedHeader = '';
+  let receivedBody = '';
+  let localFlakyCalls = 0;
+  const localServer = createHttpServer((req, res) => {
+    receivedMethod = req.method ?? '';
+    receivedHeader = String(req.headers['x-ra-test'] ?? '');
+    const chunks: Buffer[] = [];
+    req.on('data', chunk => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      receivedBody = Buffer.concat(chunks).toString('utf8');
+      if (req.url === '/flaky/models') {
+        localFlakyCalls += 1;
+        if (localFlakyCalls === 1) {
+          res.writeHead(503, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ error: 'temporary' }));
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ data: [{ id: 'demo-model' }] }));
+        return;
+      }
+      if (req.url === '/forbidden/models') {
+        res.writeHead(403, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'denied' }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    });
+  });
+  await new Promise<void>(resolve => localServer.listen(0, '127.0.0.1', () => resolve()));
+  t.after(() => new Promise<void>(resolve => localServer.close(() => resolve())));
+  const localPort = (localServer.address() as { readonly port: number }).port;
+
+  const client = new OutboundHttpClient({ connectTimeoutMs: 5_000 });
+  t.after(() => client.close());
+  const postReq = new Request(`http://127.0.0.1:${localPort}/echo`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-ra-test': 'ok-value' },
+    body: JSON.stringify({ hello: 'world' }),
+  });
+  const postRes = await client.fetch(postReq);
+  assert.equal(postRes.status, 200);
+  assert.deepEqual(await postRes.json(), { ok: true });
+  assert.equal(receivedMethod, 'POST');
+  assert.equal(receivedHeader, 'ok-value');
+  assert.equal(receivedBody, JSON.stringify({ hello: 'world' }));
+
+  // 3. Real proxy routing via local HTTP CONNECT proxy (verifying non-loopback traffic tunnels through ProxyAgent, never direct)
+  let connectTarget = '';
+  const proxyServer = createHttpServer((_req, res) => {
+    res.writeHead(405);
+    res.end();
+  });
+  proxyServer.on('connect', (req, clientSocket, head) => {
+    connectTarget = req.url ?? '';
+    const upstream = netConnect(localPort, '127.0.0.1', () => {
+      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head.length > 0) {
+        upstream.write(head);
+      }
+      upstream.pipe(clientSocket);
+      clientSocket.pipe(upstream);
+    });
+    upstream.on('error', () => clientSocket.destroy());
+    clientSocket.on('error', () => upstream.destroy());
+  });
+  await new Promise<void>(resolve => proxyServer.listen(0, '127.0.0.1', () => resolve()));
+  t.after(() => new Promise<void>(resolve => proxyServer.close(() => resolve())));
+  const proxyPort = (proxyServer.address() as { readonly port: number }).port;
+
+  const prevHttpProxy = process.env.HTTP_PROXY;
+  const prevHttpsProxy = process.env.HTTPS_PROXY;
+  const prevNoProxy = process.env.NO_PROXY;
+  process.env.HTTP_PROXY = `http://127.0.0.1:${proxyPort}`;
+  process.env.HTTPS_PROXY = `http://127.0.0.1:${proxyPort}`;
+  process.env.NO_PROXY = '';
+  invalidateSystemProxyCache();
+  t.after(() => {
+    if (prevHttpProxy === undefined) delete process.env.HTTP_PROXY;
+    else process.env.HTTP_PROXY = prevHttpProxy;
+    if (prevHttpsProxy === undefined) delete process.env.HTTPS_PROXY;
+    else process.env.HTTPS_PROXY = prevHttpsProxy;
+    if (prevNoProxy === undefined) delete process.env.NO_PROXY;
+    else process.env.NO_PROXY = prevNoProxy;
+    invalidateSystemProxyCache();
+  });
+
+  const proxiedRes = await client.fetch('http://proxy-verified.example/v1/models');
+  assert.equal(proxiedRes.status, 200);
+  assert.deepEqual(await proxiedRes.json(), { ok: true });
+  assert.equal(connectTarget, 'proxy-verified.example:80');
+
+  // 4. Timeout classification & sanitized diagnostics (never leak proxy credentials or API keys)
+  const connectTimeoutErr = new TypeError('fetch failed', {
+    cause: Object.assign(new Error('Connect Timeout Error'), {
+      name: 'ConnectTimeoutError',
+      code: 'UND_ERR_CONNECT_TIMEOUT',
+    }),
+  });
+  assert.equal(isOutboundTimeoutError(connectTimeoutErr), true);
+  assert.ok(describeOutboundError(connectTimeoutErr, 'https://generativelanguage.googleapis.com/v1beta/models?key=SECRET123').includes('UND_ERR_CONNECT_TIMEOUT'));
+  assert.equal(
+    describeOutboundError(connectTimeoutErr, 'https://generativelanguage.googleapis.com/v1beta/models?key=SECRET123').includes('SECRET123'),
+    false,
+  );
+
+  // 5. Broken proxy port surfaces sanitized ECONNREFUSED diagnostic with proxy host:port (credentials stripped)
+  const deadPortServer = createHttpServer();
+  await new Promise<void>(resolve => deadPortServer.listen(0, '127.0.0.1', () => resolve()));
+  const deadPort = (deadPortServer.address() as { readonly port: number }).port;
+  await new Promise<void>(resolve => deadPortServer.close(() => resolve()));
+
+  process.env.HTTP_PROXY = `http://secret-user:secret-pass@127.0.0.1:${deadPort}`;
+  process.env.HTTPS_PROXY = `http://secret-user:secret-pass@127.0.0.1:${deadPort}`;
+  invalidateSystemProxyCache();
+
+  await assert.rejects(
+    fetchModels(
+      {
+        providerId: 'gemini',
+        displayName: 'Gemini API',
+        authMode: 'api-key',
+        protocol: 'openai-compatible',
+        modelKinds: ['text'],
+        defaultBaseUrls: ['https://generativelanguage.googleapis.com/v1beta/openai'],
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+        usesDefaultBaseUrl: true,
+        enabled: true,
+        timeoutMs: 5000n,
+        credentialConfigured: true,
+        credentialMask: '••••test',
+      },
+      new ProviderSecret('AIzaSySuperSecretTestKey99999'),
+    ),
+    err => {
+      assert.ok(err instanceof AiError);
+      assert.equal(err.kind, 'TemporaryUnavailable');
+      const msg = err.userMessage();
+      assert.ok(msg.includes(`127.0.0.1:${deadPort}`), `expected proxy host:port in: ${msg}`);
+      assert.ok(msg.includes('generativelanguage.googleapis.com'), `expected target host in: ${msg}`);
+      assert.ok(msg.includes('ECONNREFUSED'), `expected ECONNREFUSED in: ${msg}`);
+      assert.equal(msg.includes('secret-pass'), false, 'must never leak proxy password');
+      assert.equal(msg.includes('AIzaSySuperSecretTestKey99999'), false, 'must never leak API key');
+      return true;
+    },
+  );
+
+  // 6. fetchModels retries once on transient HTTP 503 and surfaces HTTP status on persistent errors
+  const recovered = await fetchModels(
+    {
+      providerId: 'openai',
+      displayName: 'OpenAI',
+      authMode: 'api-key',
+      protocol: 'openai-responses',
+      modelKinds: ['text'],
+      defaultBaseUrls: ['https://api.openai.com/v1'],
+      baseUrl: `http://127.0.0.1:${localPort}/flaky`,
+      usesDefaultBaseUrl: false,
+      enabled: true,
+      timeoutMs: 5000n,
+      credentialConfigured: true,
+      credentialMask: '••••test',
+    },
+    new ProviderSecret('sk-test-retry-secret'),
+  );
+  assert.equal(localFlakyCalls, 2);
+  assert.deepEqual(recovered.models.map(m => m.id), ['demo-model']);
+
+  await assert.rejects(
+    fetchModels(
+      {
+        providerId: 'openai',
+        displayName: 'OpenAI',
+        authMode: 'api-key',
+        protocol: 'openai-responses',
+        modelKinds: ['text'],
+        defaultBaseUrls: ['https://api.openai.com/v1'],
+        baseUrl: `http://127.0.0.1:${localPort}/forbidden`,
+        usesDefaultBaseUrl: false,
+        enabled: true,
+        timeoutMs: 5000n,
+        credentialConfigured: true,
+        credentialMask: '••••test',
+      },
+      new ProviderSecret('sk-test-forbidden-secret'),
+    ),
+    err => {
+      assert.ok(err instanceof AiError);
+      assert.equal(err.code(), 'authentication');
+      assert.ok(err.userMessage().includes('HTTP 403'), `expected HTTP 403 in: ${err.userMessage()}`);
+      assert.equal(err.userMessage().includes('sk-test-forbidden-secret'), false);
+      return true;
+    },
+  );
+
+  // 7. Invalid API key characters rejected cleanly at save time (never silently failing at fetch time)
+  const credDir = await mkdtemp(join(tmpdir(), 'cred-invalid-chars-'));
+  t.after(() => rm(credDir, { recursive: true, force: true }));
+  const credStore = JsonCredentialStore.fromPath(join(credDir, 'credentials.json'));
+  await assert.rejects(
+    async () => credStore.set('gemini', 'AIzaSyTest\nBadKey'),
+    err => err instanceof AiError && err.kind === 'InvalidInput',
+  );
+  await assert.rejects(
+    async () => credStore.set('gemini', 'AIzaSyTest\u200bZeroWidth'),
     err => err instanceof AiError && err.kind === 'InvalidInput',
   );
 });

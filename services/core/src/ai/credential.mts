@@ -255,6 +255,9 @@ export class JsonCredentialStore {
     if (Buffer.byteLength(apiKey) < 8 || Buffer.byteLength(apiKey) > 4096) {
       throw new AiError('InvalidInput', 'API key 长度无效；现有凭据未被修改');
     }
+    if (!/^[\x21-\x7E]+$/u.test(apiKey)) {
+      throw new AiError('InvalidInput', 'API key 包含空白、换行或非 ASCII 字符；现有凭据未被修改');
+    }
     return this.operationLock.run(async () => {
       const document = await this.readDocument(false);
       const providers = { ...document.providers };
