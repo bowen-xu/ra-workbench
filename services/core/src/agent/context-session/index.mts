@@ -245,7 +245,7 @@ export const PrepareRequestSerde = defineSerde<PrepareRequest>({
     userInput: { shape: { kind: 'array', item: UserInputSerde.shape }, default: [] },
     resources: { shape: { kind: 'array', item: sources.ResourceSerde.shape } },
     retrieval: { shape: { kind: 'option', item: RetrievalSelectionSerde.shape } },
-    model: { shape: { kind: 'option', item: ModelSelectionSerde.shape } },
+    model: { shape: { kind: 'option', item: { kind: 'ref', resolve: () => ModelSelectionSerde.shape } } },
     queue: { shape: { kind: 'option', item: ConfirmationSerde.shape } },
   },
 });

@@ -61,7 +61,7 @@ export const PrepareRequestSerde = defineSerde<PrepareRequest>({
     userInput: { shape: { kind: 'array', item: UserInputSerde.shape }, default: [] },
     context: { shape: { kind: 'ref', resolve: () => NoteContextRequestSerde.shape } },
     retrieval: { shape: { kind: 'option', item: RetrievalSelectionSerde.shape }, default: null },
-    model: { shape: { kind: 'option', item: ModelSelectionSerde.shape } },
+    model: { shape: { kind: 'option', item: { kind: 'ref', resolve: () => ModelSelectionSerde.shape } } },
     sessionConfig: { shape: { kind: 'option', item: ConfigOverrideSerde.shape }, default: null },
     turnConfig: { shape: { kind: 'option', item: ConfigOverrideSerde.shape }, default: null },
   },
