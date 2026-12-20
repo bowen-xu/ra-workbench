@@ -19,6 +19,15 @@ import {registerCoreReferenceHolders} from "./coreReferenceHolders";
 import {providesCapability} from "./sourceWorkspaceContribution";
 
 export type RuntimePluginState = "discovered" | "deferred" | "activating" | "ready" | "failed" | "deactivating" | "disabled";
+/** `failed` keeps the static entry routable so the shell can show the cause
+ * and offer `retryDeferredView`; only disabling or a new catalog removes it. */
+export type DeferredPluginViewState = "pending" | "activating" | "failed";
+export interface DeferredPluginViewFailure {
+  /** Stable code of the original failure, e.g. `plugin_lifecycle_timeout`. */
+  readonly code: string;
+  /** The failure message followed by its cause chain. */
+  readonly message: string;
+}
 export interface DeferredPluginView {
   readonly key: string;
   readonly pluginId: string;
@@ -28,6 +37,8 @@ export interface DeferredPluginView {
   readonly priority?: number;
   readonly sourceRole?: "reader" | "editor";
   readonly homeTabId?: string;
+  readonly state: DeferredPluginViewState;
+  readonly error?: DeferredPluginViewFailure;
 }
 export interface RuntimePluginStatus {
   readonly pluginId: string;
@@ -52,6 +63,11 @@ export interface RuntimePluginWorkbench {
   readonly ensureCapabilityActivated: (capabilityId: string) => Promise<void>;
   readonly ensureSourceRoleActivated: (role: "reader" | "editor") => Promise<void>;
   readonly ensureSessionKindActivated: (kind: string) => Promise<void>;
+  /** Runs a fresh activation of the lazy plugin owning `viewId`, together with
+   * its failed lazy dependencies. Rejects only when no attempt can start
+   * (unknown view, disposed workbench, or the original failure while its old
+   * work is still pending); the attempt's outcome is published on the view. */
+  readonly retryDeferredView: (viewId: string) => Promise<void>;
   readonly deactivate: (pluginId: string) => Promise<void>;
   readonly dispose: () => Promise<void>;
   readonly getSnapshot: () => readonly RuntimePluginStatus[];
@@ -71,7 +87,7 @@ export type RuntimePluginWorkbenchErrorCode =
   | "plugin_activation_cleanup_failed" | "plugin_deactivation_failed"
   | "plugin_lifecycle_timeout" | "plugin_workbench_disposed" | "plugin_unknown_instance"
   | "plugin_deactivation_dependency_cycle" | "plugin_capability_undeclared"
-  | "plugin_dependency_failed";
+  | "plugin_dependency_failed" | "plugin_deferred_activation_incomplete" | "plugin_deferred_view_unknown";
 
 export class RuntimePluginWorkbenchError extends Error {
   constructor(readonly code: RuntimePluginWorkbenchErrorCode, readonly pluginId: string,
@@ -157,6 +173,47 @@ function scopedContribution(view: PluginViewContribution, facets: AgentExtension
     render: props => scoped(<RuntimePluginView render={render} viewProps={props} subscribe={subscribe} readPlugins={readPlugins}/>)};
 }
 
+type RuntimePluginManifestValue = DeferredRuntimePlugin["manifest"];
+type RuntimePluginBinding = RuntimePluginLoadResult["bindings"][number];
+
+/** Optional providers are capability fallbacks. Their removal must leave the
+ * consumer mounted so it can surface an explicit unavailable diagnostic while
+ * preserving Core-owned records. Only bindings declared as required make a
+ * consumer a teardown dependent. An undeclared binding remains required for
+ * compatibility with the narrow internal test/catalog contract. */
+function requiredBindingProviders(manifest: RuntimePluginManifestValue, bindings: readonly RuntimePluginBinding[]): string[] {
+  const providers: string[] = [];
+  for (const binding of bindings) {
+    if (binding.pluginId !== manifest.id || binding.provider === "core" || binding.provider === manifest.id) continue;
+    const optional = manifest.consumes.optional.some(requirement => requirement.id === binding.capabilityId
+      && (requirement.provider === undefined || requirement.provider === binding.provider));
+    if (!optional) providers.push(binding.provider);
+  }
+  return providers;
+}
+
+const FAILURE_MESSAGE_LIMIT = 500;
+function failureText(reason: unknown): string {
+  const text = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : String(reason);
+  return text.length > FAILURE_MESSAGE_LIMIT ? text.slice(0, FAILURE_MESSAGE_LIMIT) + "…" : text;
+}
+
+/** Keeps the stable code and the real cause chain of one activation failure. */
+function describeDeferredFailure(reason: Error): DeferredPluginViewFailure {
+  const code = (reason as {code?: unknown}).code;
+  const parts = [failureText(reason)];
+  const pending: unknown[] = [reason.cause];
+  for (let depth = 0; pending.length > 0 && depth < 8; depth += 1) {
+    const cause = pending.shift();
+    if (cause === undefined) continue;
+    if (cause instanceof AggregateError) pending.push(...cause.errors);
+    else parts.push(failureText(cause));
+    if (cause instanceof Error) pending.push(cause.cause);
+  }
+  return Object.freeze({code: typeof code === "string" && code ? code : "plugin_activation_failed",
+    message: parts.join(" · cause: ")});
+}
+
 /** Internal App assembly, not an SDK service. Core save owners and shared
  * runtimes outlive each package. No timeout authorizes forced disposal.
  * `isolateActivationFailures` keeps unrelated plugins starting when one
@@ -173,17 +230,35 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
   const initialLoadListeners = new Set<() => void>();
   const stopping = new Map<string, Promise<void>>();
   const pendingDeferredActivations = new Map<string, Promise<void>>();
+  /** Failures of lazy plugins that have no failed instance to carry them:
+   * load/import failures, activator rejections and incomplete deliveries. */
+  const deferredFailures = new Map<string, Error>();
   let snapshot: readonly RuntimePluginStatus[] = Object.freeze([]);
   let deferredViewsSnapshot: readonly DeferredPluginView[] = Object.freeze([]);
   let deferredActivator: ((pluginId: string) => Promise<void>) | undefined;
   let initialLoadComplete = false;
   let navigation: {readonly effects: PluginViewRegistryEffects} | undefined;
-  let tail: Promise<void> = Promise.resolve();
+  // Lifecycle work is serialized per plugin, not globally: each operation
+  // names the plugins it touches (its dependency closure, or a teardown's
+  // dependents) and waits only for earlier work sharing one of them. Two
+  // plugins in one dependency component therefore keep their order and their
+  // activate/deactivate exclusion, while a 30s timeout of one plugin never
+  // delays an unrelated lazy activation. All lane tails are captured at
+  // enqueue time, so waits always point at earlier work and cannot cycle.
+  const lanes = new Map<string, Promise<void>>();
+  // Whole-catalog reconciliation and disposal rewrite every plugin's maps, so
+  // they stay behind a global barrier that waits for, and holds back, all lanes.
+  let barrier: Promise<void> = Promise.resolve();
   let disposed = false;
   let disposing: Promise<void> | undefined;
   // Core's own objects answer the handshakes of the reference notices for as
   // long as this workbench has plugins to tell them.
   const releaseReferenceHolders = registerCoreReferenceHolders();
+  const deferredFailure = (pluginId: string): Error | undefined => {
+    const instance = instances.get(pluginId);
+    if (instance?.state === "failed") return instance.error ?? deferredFailures.get(pluginId);
+    return deferredFailures.get(pluginId);
+  };
   const publish = (): void => {
     const activeEntries: RuntimePluginStatus[] = [...instances.values()].map(instance => Object.freeze({
       pluginId: instance.plugin.manifest.id, entryUrl: instance.plugin.entryUrl,
@@ -193,18 +268,24 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     }));
     const nextDeferredViews: DeferredPluginView[] = [];
     for (const [pluginId, deferred] of deferredPlugins) {
-      if (!instances.has(pluginId)) {
+      const instance = instances.get(pluginId);
+      const failure = deferredFailure(pluginId);
+      if (!instance) {
         activeEntries.push(Object.freeze({
           pluginId,
           packageKey: deferred.packageKey,
           entryUrl: deferred.entryUrl,
           version: deferred.manifest.version,
           provides: deferred.manifest.provides,
-          state: "deferred",
+          state: failure ? "failed" : "deferred",
+          ...(failure ? {error: failure} : {}),
         }));
       }
-      const instance = instances.get(pluginId);
-      if (instance?.state === "ready" || instance?.state === "failed" || instance?.state === "disabled") continue;
+      if (instance?.state === "ready" || instance?.state === "disabled") continue;
+      // A failed lazy plugin keeps its entry so navigation stays on its route.
+      const state: DeferredPluginViewState = failure ? "failed"
+        : pendingDeferredActivations.has(pluginId) || instance !== undefined ? "activating" : "pending";
+      const described = failure ? describeDeferredFailure(failure) : undefined;
       for (const view of deferred.manifest.contributes?.views ?? []) {
         nextDeferredViews.push(Object.freeze({
           key: `deferred:${pluginId}/${view.id}`,
@@ -215,6 +296,8 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
           ...(view.priority === undefined ? {} : {priority: view.priority}),
           ...(view.sourceRole === undefined ? {} : {sourceRole: view.sourceRole}),
           ...(view.homeTabId === undefined ? {} : {homeTabId: view.homeTabId}),
+          state,
+          ...(described ? {error: described} : {}),
         }));
       }
     }
@@ -267,10 +350,48 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     open: (view, signal) => requireNavigation(view.pluginId, view.id).open(view, signal),
     prepareClose: (view, signal) => requireNavigation(view.pluginId, view.id).prepareClose(view, signal),
   }, {closeTimeoutMs: lifecycleTimeoutMs});
-  const enqueue = (run: () => Promise<void>): Promise<void> => {
-    const pending = tail.then(run);
-    tail = pending.catch(() => undefined);
+  /** `afterBarrier: false` is only for work enqueued by the global operation
+   * itself, which already waited for everything before it. */
+  const enqueueScoped = <T,>(scope: ReadonlySet<string>, run: () => Promise<T>, afterBarrier = true): Promise<T> => {
+    const previous = [...(afterBarrier ? [barrier] : []), ...[...scope].flatMap(id => lanes.get(id) ?? [])];
+    const pending = Promise.all(previous).then(run);
+    const settled = pending.then(() => undefined, () => undefined);
+    for (const id of scope) lanes.set(id, settled);
+    void settled.then(() => { for (const id of scope) if (lanes.get(id) === settled) lanes.delete(id); });
     return pending;
+  };
+  const enqueueGlobal = <T,>(run: () => Promise<T>): Promise<T> => {
+    const pending = Promise.all([barrier, ...lanes.values()]).then(run);
+    barrier = pending.then(() => undefined, () => undefined);
+    return pending;
+  };
+  /** The plugins an activation touches: itself and its required providers. */
+  const dependencyScope = (seeds: Iterable<string>, bindings: readonly RuntimePluginBinding[] = [],
+    manifests: ReadonlyMap<string, RuntimePluginManifestValue> = new Map()): Set<string> => {
+    const scope = new Set<string>(), stack = [...seeds];
+    while (stack.length > 0) {
+      const id = stack.pop()!;
+      if (scope.has(id)) continue;
+      scope.add(id);
+      const instance = instances.get(id);
+      if (instance) stack.push(...instance.dependencies);
+      const manifest = manifests.get(id) ?? instance?.plugin.manifest ?? deferredPlugins.get(id)?.manifest;
+      if (manifest) stack.push(...manifest.dependencies.required.map(dependency => dependency.id),
+        ...requiredBindingProviders(manifest, bindings));
+    }
+    return scope;
+  };
+  /** The plugins a teardown touches: itself and every instance depending on it. */
+  const dependentScope = (seeds: Iterable<string>): Set<string> => {
+    const scope = new Set(seeds);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [id, instance] of instances) {
+        if (scope.has(id) || ![...instance.dependencies].some(dependency => scope.has(dependency))) continue;
+        scope.add(id); grew = true;
+      }
+    }
+    return scope;
   };
   const runCleanups = async (instance: RuntimePluginInstance, deadline: number, rollback: boolean): Promise<void> => {
     instance.cleaning = true;
@@ -454,6 +575,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     };
     loadFailures.clear();
     deferredPlugins.clear();
+    deferredFailures.clear();
     for (const deferred of result.deferred ?? []) {
       deferredPlugins.set(deferred.manifest.id, deferred);
     }
@@ -497,12 +619,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         .filter(dependency => (isolate && failedIds.has(dependency.id))
           || result.plugins.some(candidate => candidate.manifest.id === dependency.id))
         .map(dependency => dependency.id));
-      for (const binding of result.bindings) {
-        if (binding.pluginId !== plugin.manifest.id || binding.provider === "core" || binding.provider === plugin.manifest.id) continue;
-        const optional = plugin.manifest.consumes.optional.some(requirement => requirement.id === binding.capabilityId
-          && (requirement.provider === undefined || requirement.provider === binding.provider));
-        if (!optional) dependencies.add(binding.provider);
-      }
+      for (const provider of requiredBindingProviders(plugin.manifest, result.bindings)) dependencies.add(provider);
       instances.set(plugin.manifest.id, {plugin, dependencies, state: "discovered", cleanups: [],
         acceptsContext: false, retained: false, cleaning: false});
     }
@@ -559,7 +676,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       if (isolate) loadFailures.set(failure.pluginId, failure);
     };
     if (isolate) for (const failure of result.failures ?? []) {
-      deferredPlugins.delete(failure.pluginId);
+      if (deferredPlugins.has(failure.pluginId)) deferredFailures.set(failure.pluginId, failure.error);
       record(failure);
     }
     const allPlugins: LoadedRuntimePlugin[] = [
@@ -575,12 +692,9 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         .filter(dependency => (isolate && failedIds.has(dependency.id))
           || allPlugins.some(candidate => candidate.manifest.id === dependency.id))
         .map(dependency => dependency.id));
-      for (const binding of result.bindings) {
-        if (binding.pluginId !== plugin.manifest.id || binding.provider === "core" || binding.provider === plugin.manifest.id) continue;
-        const optional = plugin.manifest.consumes.optional.some(requirement => requirement.id === binding.capabilityId
-          && (requirement.provider === undefined || requirement.provider === binding.provider));
-        if (!optional) dependencies.add(binding.provider);
-      }
+      for (const provider of requiredBindingProviders(plugin.manifest, result.bindings)) dependencies.add(provider);
+      deferredFailures.delete(plugin.manifest.id);
+      loadFailures.delete(plugin.manifest.id);
       instances.set(plugin.manifest.id, {plugin, dependencies, state: "discovered", cleanups: [],
         acceptsContext: false, retained: false, cleaning: false});
     }
@@ -593,20 +707,32 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       if (!isolate) {
         const extensions = facets.get(pluginId);
         if (!extensions) throw new Error("agent_extension_consumer_unavailable: " + pluginId);
-        await activatePlugin(instance, extensions, configurations.get(pluginId));
-        deferredPlugins.delete(pluginId);
-        publish();
+        try {
+          await activatePlugin(instance, extensions, configurations.get(pluginId));
+          deferredPlugins.delete(pluginId);
+          deferredFailures.delete(pluginId);
+          loadFailures.delete(pluginId);
+          publish();
+        } catch (cause) {
+          const failure = cause instanceof RuntimePluginWorkbenchError ? cause
+            : error(instance, "plugin_activation_failed", {cause});
+          if (deferredPlugins.has(pluginId)) deferredFailures.set(pluginId, failure);
+          publish();
+          throw cause;
+        }
         continue;
       }
       if (instance.state === "failed") {
-        deferredPlugins.delete(pluginId);
+        const failure = instance.error ?? error(instance, "plugin_activation_failed");
+        if (deferredPlugins.has(pluginId)) deferredFailures.set(pluginId, failure);
         publish();
+        record({pluginId, error: failure});
         continue;
       }
       const failedDep = [...instance.dependencies].find(depId => failedIds.has(depId));
       if (failedDep !== undefined) {
         const failure = error(instance, "plugin_dependency_failed", {cause: failedErrors.get(failedDep)}, failedDep);
-        deferredPlugins.delete(pluginId);
+        if (deferredPlugins.has(pluginId)) deferredFailures.set(pluginId, failure);
         transition(instance, "failed", failure);
         record({pluginId, error: failure});
         continue;
@@ -616,28 +742,64 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         if (!extensions) throw new Error("agent_extension_consumer_unavailable: " + pluginId);
         await activatePlugin(instance, extensions, configurations.get(pluginId));
         deferredPlugins.delete(pluginId);
+        deferredFailures.delete(pluginId);
+        loadFailures.delete(pluginId);
         publish();
       } catch (cause) {
-        deferredPlugins.delete(pluginId);
+        const failure = cause instanceof RuntimePluginWorkbenchError ? cause
+          : error(instance, "plugin_activation_failed", {cause});
+        if (deferredPlugins.has(pluginId)) deferredFailures.set(pluginId, failure);
         publish();
-        record({pluginId, error: cause instanceof RuntimePluginWorkbenchError ? cause
-          : error(instance, "plugin_activation_failed", {cause})});
+        record({pluginId, error: failure});
       }
     }
     if (isolate && failures.length > 0) throw new RuntimePluginFailures(failures);
   };
-  const triggerDeferredPlugins = (pluginIds: readonly string[]): Promise<void> => {
+  const recordDeferredFailure = (pluginId: string, failure: Error): void => {
+    if (!deferredPlugins.has(pluginId)) return;
+    deferredFailures.set(pluginId, failure);
+    if (isolateActivationFailures) {
+      const deferred = deferredPlugins.get(pluginId);
+      loadFailures.set(pluginId, {pluginId, ...(deferred?.packageKey ? {packageKey: deferred.packageKey} : {}), error: failure});
+    }
+    publish();
+  };
+  const triggerDeferredPlugins = (pluginIds: readonly string[], retry = false): Promise<void> => {
     if (disposed || !deferredActivator || pluginIds.length === 0) return Promise.resolve();
     const activator = deferredActivator;
     const tasks: Promise<void>[] = [];
     for (const pluginId of pluginIds) {
       if (!deferredPlugins.has(pluginId)) continue;
       const existing = instances.get(pluginId);
-      if (existing && (existing.state === "ready" || existing.state === "failed")) continue;
+      if (existing?.state === "ready") continue;
+      if (!retry && (existing?.state === "failed" || deferredFailure(pluginId) !== undefined)) continue;
       let pending = pendingDeferredActivations.get(pluginId);
       if (!pending) {
-        pending = activator(pluginId).finally(() => { pendingDeferredActivations.delete(pluginId); });
+        const run = (async () => {
+          try {
+            await activator(pluginId);
+          } catch (cause) {
+            const matched = cause instanceof RuntimePluginFailures
+              ? cause.failures.find(item => item.pluginId === pluginId)?.error
+              : undefined;
+            if (matched) recordDeferredFailure(pluginId, matched);
+            else if (deferredFailure(pluginId) === undefined) {
+              recordDeferredFailure(pluginId, cause instanceof Error ? cause : new Error(String(cause)));
+            }
+            return;
+          }
+          if (deferredPlugins.has(pluginId) && deferredFailure(pluginId) === undefined && instances.get(pluginId)?.state !== "ready") {
+            const deferred = deferredPlugins.get(pluginId);
+            recordDeferredFailure(pluginId, new RuntimePluginWorkbenchError(
+              "plugin_deferred_activation_incomplete", pluginId, deferred?.entryUrl ?? "<deferred>"));
+          }
+        })();
+        pending = run.finally(() => {
+          if (pendingDeferredActivations.get(pluginId) === pending) pendingDeferredActivations.delete(pluginId);
+          publish();
+        });
         pendingDeferredActivations.set(pluginId, pending);
+        publish();
       }
       tasks.push(pending);
     }
@@ -735,8 +897,16 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       deferredActivator = activator;
       return () => { if (deferredActivator === activator) deferredActivator = undefined; };
     },
-    activate: result => enqueue(() => apply(result)).finally(completeInitialLoad),
-    activateDeferred: result => enqueue(() => applyDeferred(result)),
+    activate: result => enqueueGlobal(() => apply(result)).finally(completeInitialLoad),
+    activateDeferred(result) {
+      const manifests = new Map(result.plugins.map(plugin => [plugin.manifest.id, plugin.manifest] as const));
+      const seeds = new Set<string>([
+        ...result.plugins.map(plugin => plugin.manifest.id),
+        ...(result.failures ?? []).map(failure => failure.pluginId),
+      ]);
+      const scope = seeds.size === 0 ? new Set(["<deferred-empty>"]) : dependencyScope(seeds, result.bindings, manifests);
+      return enqueueScoped(scope, () => applyDeferred(result));
+    },
     ensureViewActivated: viewId => triggerDeferredPlugins(matchingDeferredPlugins(deferred =>
       deferred.activationEvents.includes(`onView:${viewId}`)
       || (deferred.manifest.contributes?.views?.some(view => view.id === viewId) ?? false))),
@@ -748,15 +918,57 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       || (deferred.manifest.contributes?.views?.some(view => view.sourceRole === role) ?? false))),
     ensureSessionKindActivated: kind => triggerDeferredPlugins(matchingDeferredPlugins(deferred =>
       deferred.activationEvents.includes(`onSessionKind:${kind}`))),
+    retryDeferredView(viewId) {
+      if (disposed) return Promise.reject(new RuntimePluginWorkbenchError("plugin_workbench_disposed", "<deferred>", "<workbench>", undefined, viewId));
+      const owner = [...deferredPlugins.entries()].find(([, deferred]) =>
+        deferred.manifest.contributes?.views?.some(view => view.id === viewId));
+      if (!owner) {
+        if (views.getSnapshot().some(view => view.id === viewId)) return Promise.resolve();
+        return Promise.reject(new RuntimePluginWorkbenchError("plugin_deferred_view_unknown", "<deferred>", "<deferred>", undefined, viewId));
+      }
+      const [pluginId] = owner;
+      const existing = instances.get(pluginId);
+      if (existing?.state === "ready") return Promise.resolve();
+      if (existing?.state === "failed" && existing.retained) {
+        return Promise.reject(existing.error ?? error(existing, "plugin_lifecycle_timeout"));
+      }
+      // Clear non-retained failure state across the plugin's dependency closure
+      // so the fresh attempt transitions visibly to "activating" and does not
+      // trip over stale loadFailures from the previous attempt.
+      for (const id of dependencyScope([pluginId])) {
+        const dep = instances.get(id);
+        if (dep?.state === "failed" && dep.retained) continue;
+        if (dep?.state === "failed") instances.delete(id);
+        deferredFailures.delete(id);
+        loadFailures.delete(id);
+      }
+      publish();
+      return triggerDeferredPlugins([pluginId], true);
+    },
     deactivate(pluginId) {
       if (disposed) return Promise.reject(new RuntimePluginWorkbenchError("plugin_workbench_disposed", pluginId, "<workbench>"));
-      if (deferredPlugins.has(pluginId) && !instances.has(pluginId)) {
+      if (deferredPlugins.has(pluginId) && !instances.has(pluginId) && !pendingDeferredActivations.has(pluginId)) {
         deferredPlugins.delete(pluginId);
+        deferredFailures.delete(pluginId);
+        loadFailures.delete(pluginId);
         publish();
         return Promise.resolve();
       }
       const current = stopping.get(pluginId); if (current) return current;
-      const pending = enqueue(() => stopWithDependents(pluginId));
+      const pending = enqueueScoped(dependentScope([pluginId]), async () => {
+        if (deferredPlugins.has(pluginId) && !instances.has(pluginId)) {
+          deferredPlugins.delete(pluginId);
+          deferredFailures.delete(pluginId);
+          loadFailures.delete(pluginId);
+          publish();
+          return;
+        }
+        await stopWithDependents(pluginId);
+        const removedDeferred = deferredPlugins.delete(pluginId);
+        const removedFailure = deferredFailures.delete(pluginId);
+        const removedLoad = loadFailures.delete(pluginId);
+        if (removedDeferred || removedFailure || removedLoad) publish();
+      });
       stopping.set(pluginId, pending);
       void pending.then(() => { stopping.delete(pluginId); }, () => { stopping.delete(pluginId); });
       return pending;
@@ -764,7 +976,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     dispose() {
       if (disposing) return disposing;
       disposed = true;
-      disposing = enqueue(async () => {
+      disposing = enqueueGlobal(async () => {
         const failures: unknown[] = [];
         const attempts = new Map<string, Promise<void>>();
         for (const instance of [...instances.values()].reverse()) {

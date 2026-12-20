@@ -171,4 +171,196 @@ describe("VS Code-style static contributes.views and lazy activation", () => {
       releaseNav();
     }
   });
+
+  it("isolates independent lazy plugin activations so a hung plugin never blocks unrelated lazy views", async () => {
+    const packages = [
+      pkg("slow_lazy", "a", {
+        contributes: {views: [{id: "slow", title: "Slow", priority: 200}]},
+        activationEvents: ["onView:slow"],
+      }),
+      pkg("fast_lazy", "b", {
+        contributes: {views: [{id: "fast", title: "Fast", priority: 180}]},
+        activationEvents: ["onView:fast"],
+      }),
+    ];
+    let releaseSlow!: () => void;
+    const slowEntered = new Promise<void>(resolve => {
+      // resolved when slow_lazy.activate starts
+      releaseSlow = resolve;
+    });
+    const loader = createRuntimePluginLoader({
+      gateway: {discover: async () => ({packages})},
+      coreCapabilities: [],
+      isolateFailures: true,
+      isDeferred: () => true,
+      importModule: async url => {
+        if (url.includes("a".repeat(64))) {
+          return {
+            activate() {
+              releaseSlow();
+              // Never resolves; will eventually hit lifecycleTimeoutMs.
+              return new Promise<void>(() => {});
+            },
+          };
+        }
+        return {
+          activate(ctx: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
+            ctx.registerView({id: "fast", title: "Fast", priority: 180, render: () => null});
+          },
+        };
+      },
+    });
+
+    selectAppRuntime({mode: "desktop", storage: localStorage, gateways: {}, dispose() {}});
+    const workbench = createRuntimePluginWorkbench({
+      storage: localStorage,
+      lifecycleTimeoutMs: 5_000,
+      isolateActivationFailures: true,
+    });
+    const releaseNav = workbench.attachNavigation({open: async () => undefined, prepareClose: async () => true});
+    const releaseActivator = workbench.attachDeferredActivator(async pluginId => {
+      const loaded = await loader.loadPlugin!(pluginId);
+      await workbench.activateDeferred(loaded);
+    });
+    try {
+      await workbench.activate(await loader.load());
+      const slowActivation = workbench.ensureViewActivated("slow");
+      await slowEntered;
+
+      // While slow_lazy is hung inside activate(), fast_lazy must activate immediately.
+      const started = Date.now();
+      await workbench.ensureViewActivated("fast");
+      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(workbench.getSnapshot().find(s => s.pluginId === "fast_lazy")?.state).toBe("ready");
+      expect(workbench.views.getSnapshot().some(v => v.id === "fast")).toBe(true);
+      expect(workbench.getDeferredViews().find(v => v.id === "slow")?.state).toBe("activating");
+
+      // Prevent unhandled rejection when slow_lazy stays pending during cleanup.
+      void slowActivation.catch(() => undefined);
+    } finally {
+      releaseActivator();
+      releaseNav();
+    }
+  });
+
+  it("retains failed deferred views with diagnostics, retries after activation or import failure, and removes only on deactivate", async () => {
+    let failImport = true;
+    let failActivate = true;
+    const packages = [
+      pkg("flaky_import", "a", {
+        contributes: {views: [{id: "flaky-import", title: "Flaky Import", priority: 200}]},
+        activationEvents: ["onView:flaky-import"],
+      }),
+      pkg("flaky_activate", "b", {
+        contributes: {views: [{id: "flaky-activate", title: "Flaky Activate", priority: 190}]},
+        activationEvents: ["onView:flaky-activate"],
+      }),
+    ];
+    const loader = createRuntimePluginLoader({
+      gateway: {discover: async () => ({packages})},
+      coreCapabilities: [],
+      isolateFailures: true,
+      isDeferred: () => true,
+      importModule: async url => {
+        if (url.includes("a".repeat(64))) {
+          if (failImport) throw new Error("network_chunk_404");
+          return {
+            activate(ctx: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
+              ctx.registerView({id: "flaky-import", title: "Flaky Import", priority: 200, render: () => null});
+            },
+          };
+        }
+        return {
+          activate(ctx: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
+            if (failActivate) throw new Error("init_boom");
+            ctx.registerView({id: "flaky-activate", title: "Flaky Activate", priority: 190, render: () => null});
+          },
+        };
+      },
+    });
+
+    selectAppRuntime({mode: "desktop", storage: localStorage, gateways: {}, dispose() {}});
+    const workbench = createRuntimePluginWorkbench({storage: localStorage, isolateActivationFailures: true});
+    const releaseNav = workbench.attachNavigation({open: async () => undefined, prepareClose: async () => true});
+    const releaseActivator = workbench.attachDeferredActivator(async pluginId => {
+      const loaded = await loader.loadPlugin!(pluginId);
+      await workbench.activateDeferred(loaded);
+    });
+    try {
+      await workbench.activate(await loader.load());
+      expect(workbench.getDeferredViews().map(v => [v.id, v.state])).toEqual([
+        ["flaky-import", "pending"],
+        ["flaky-activate", "pending"],
+      ]);
+
+      // 1) Import failure keeps the view routable with state === "failed" and real error details.
+      await workbench.ensureViewActivated("flaky-import");
+      const failedImportView = workbench.getDeferredViews().find(v => v.id === "flaky-import");
+      expect(failedImportView?.state).toBe("failed");
+      expect(failedImportView?.error?.code).toBe("plugin_import_failed");
+      expect(failedImportView?.error?.message).toContain("network_chunk_404");
+      expect(workbenchNavigationItems({plugins: []}, workbench.views.getSnapshot(), workbench.getDeferredViews())
+        .some(item => item.id === "flaky-import")).toBe(true);
+
+      // 2) Activation failure keeps the view routable with state === "failed" and real error details.
+      await workbench.ensureViewActivated("flaky-activate");
+      const failedActivateView = workbench.getDeferredViews().find(v => v.id === "flaky-activate");
+      expect(failedActivateView?.state).toBe("failed");
+      expect(failedActivateView?.error?.code).toBe("plugin_activation_failed");
+      expect(failedActivateView?.error?.message).toContain("init_boom");
+
+      // 3) Retry succeeds for both import-failed and activation-failed plugins.
+      failImport = false;
+      failActivate = false;
+      await workbench.retryDeferredView("flaky-import");
+      await workbench.retryDeferredView("flaky-activate");
+      expect(workbench.getDeferredViews()).toEqual([]);
+      expect(workbench.getSnapshot().find(s => s.pluginId === "flaky_import")?.state).toBe("ready");
+      expect(workbench.getSnapshot().find(s => s.pluginId === "flaky_activate")?.state).toBe("ready");
+      expect(workbench.views.getSnapshot().map(v => v.id).sort()).toEqual(["flaky-activate", "flaky-import"]);
+    } finally {
+      releaseActivator();
+      await workbench.dispose();
+      releaseNav();
+    }
+  });
+
+  it("removes a failed deferred view only when the plugin is deactivated", async () => {
+    const packages = [
+      pkg("broken_lazy", "c", {
+        contributes: {views: [{id: "broken", title: "Broken", priority: 180}]},
+        activationEvents: ["onView:broken"],
+      }),
+    ];
+    const loader = createRuntimePluginLoader({
+      gateway: {discover: async () => ({packages})},
+      coreCapabilities: [],
+      isolateFailures: true,
+      isDeferred: () => true,
+      importModule: async () => ({
+        activate() { throw new Error("broken_forever"); },
+      }),
+    });
+
+    selectAppRuntime({mode: "desktop", storage: localStorage, gateways: {}, dispose() {}});
+    const workbench = createRuntimePluginWorkbench({storage: localStorage, isolateActivationFailures: true});
+    const releaseNav = workbench.attachNavigation({open: async () => undefined, prepareClose: async () => true});
+    const releaseActivator = workbench.attachDeferredActivator(async pluginId => {
+      const loaded = await loader.loadPlugin!(pluginId);
+      await workbench.activateDeferred(loaded);
+    });
+    try {
+      await workbench.activate(await loader.load());
+      await workbench.ensureViewActivated("broken");
+      expect(workbench.getDeferredViews().find(v => v.id === "broken")?.state).toBe("failed");
+
+      await workbench.deactivate("broken_lazy");
+      expect(workbench.getDeferredViews()).toEqual([]);
+      expect(workbench.getSnapshot().find(s => s.pluginId === "broken_lazy")?.state).toBe("disabled");
+    } finally {
+      releaseActivator();
+      await workbench.dispose();
+      releaseNav();
+    }
+  });
 });

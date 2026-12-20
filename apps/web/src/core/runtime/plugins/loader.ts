@@ -505,23 +505,33 @@ export function createRuntimePluginLoader(options: RuntimePluginLoaderOptions): 
       if (!state) return {plugins: [], bindings: [], unavailableOptional: []};
       const byId = new Map(state.frontendPackages.map(pkg => [pkg.manifest.id, pkg]));
       const target = byId.get(pluginId);
-      if (!target || state.loadedById.has(pluginId)) {
+      if (!target) {
         return {plugins: [], bindings: state.bindings, unavailableOptional: state.unavailableOptional};
       }
-      // Gather transitive closure of required dependencies not yet loaded.
-      const neededIds = new Set<string>();
-      const collectNeeded = (id: string): void => {
-        if (neededIds.has(id) || state.loadedById.has(id)) return;
+      // Gather the full required dependency closure so retries after a failed
+      // activation or import can replay both cached modules and failed imports.
+      const closureIds = new Set<string>();
+      const collectClosure = (id: string): void => {
+        if (closureIds.has(id)) return;
         const pkg = byId.get(id);
         if (!pkg) return;
-        neededIds.add(id);
-        for (const depId of requiredProvidersOf(pkg.manifest, state.bindings)) collectNeeded(depId);
+        closureIds.add(id);
+        for (const depId of requiredProvidersOf(pkg.manifest, state.bindings)) collectClosure(depId);
       };
-      collectNeeded(pluginId);
-      const toLoad = state.frontendPackages.filter(pkg => neededIds.has(pkg.manifest.id));
+      collectClosure(pluginId);
+      const toLoad: (ResolvedRuntimePluginPackage & {readonly manifest: RuntimeFrontendPluginManifest})[] = [];
+      for (const pkg of state.frontendPackages) {
+        const id = pkg.manifest.id;
+        if (!closureIds.has(id) || state.loadedById.has(id)) continue;
+        state.failedErrors.delete(id);
+        toLoad.push(pkg);
+      }
       const failures: RuntimePluginLoadFailure[] = [];
-      await importPackagesInWaves(toLoad, state.bindings, state.isolate, state.loadedById, state.failedErrors, failures);
-      const plugins = toLoad
+      if (toLoad.length > 0) {
+        await importPackagesInWaves(toLoad, state.bindings, state.isolate, state.loadedById, state.failedErrors, failures);
+      }
+      const plugins = state.frontendPackages
+        .filter(pkg => closureIds.has(pkg.manifest.id))
         .map(pkg => state.loadedById.get(pkg.manifest.id))
         .filter((plugin): plugin is LoadedRuntimePlugin => plugin !== undefined);
       const loadedIds = new Set(state.loadedById.keys());
