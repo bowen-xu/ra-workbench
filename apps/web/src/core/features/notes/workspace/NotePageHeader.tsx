@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import type { NotePage, NotePageId } from "@research-assistant/core/notes";
 
-import { ActionMenuItem } from "../../../components/ActionMenu";
+import { Button, UiDropdownMenuItem } from "../../../ui";
 import { NoteExportMenu } from "../transfer/NoteExportMenu";
 import { HbsNoteOperationLogMenu } from "../../../components/hbs/HbsNoteOperationLogMenu";
 import type { NoteSaveStatus } from "../editor/noteSaveController";
@@ -59,7 +59,7 @@ export function NotePageHeader(props: NotePageHeaderProps): React.JSX.Element {
     leading={breadcrumbs.length > 0 ? <nav aria-label="页面路径" className="note-page-breadcrumbs">
       {breadcrumbs.map((page, index) => <span key={page.id}>
         {index > 0 && <ChevronRight aria-hidden="true" size={13} />}
-        <button onClick={() => props.onOpenPage(page.id)} type="button">{page.title}</button>
+        <Button variant="ghost" size="xs" onClick={() => props.onOpenPage(page.id)} type="button">{page.title}</Button>
       </span>)}
     </nav> : undefined}
     center={<div className="note-page-diff-controls" ref={props.onDiffControlsTarget} />}
@@ -73,12 +73,12 @@ export function NotePageHeader(props: NotePageHeaderProps): React.JSX.Element {
     onFavoriteChange={props.onFavoriteChange}
     {...(props.moreButtonRef === undefined ? {} : { moreButtonRef: props.moreButtonRef })}
   >
-    <ActionMenuItem onClick={props.onOpenRelations}><GitCompareArrows aria-hidden="true" size={16} />出链与反链</ActionMenuItem>
-    <ActionMenuItem onClick={props.onOpenHistory}><History aria-hidden="true" size={16} />版本历史</ActionMenuItem>
+    <UiDropdownMenuItem icon={<GitCompareArrows aria-hidden="true" size={16} />} onClick={props.onOpenRelations}>出链与反链</UiDropdownMenuItem>
+    <UiDropdownMenuItem icon={<History aria-hidden="true" size={16} />} onClick={props.onOpenHistory}>版本历史</UiDropdownMenuItem>
     <NoteExportMenu pageId={props.page.id} title={props.page.title}/>
     <HbsNoteOperationLogMenu pageId={props.page.id}/>
-    <ActionMenuItem disabled={writing} onClick={props.onDuplicate}><Copy aria-hidden="true" size={16} />创建副本</ActionMenuItem>
-    <ActionMenuItem disabled={writing} onClick={props.onArchive}><Archive aria-hidden="true" size={16} />归档</ActionMenuItem>
-    <ActionMenuItem disabled={writing} className="danger-text" onClick={props.onTrash}><Trash2 aria-hidden="true" size={16} />移到回收站</ActionMenuItem>
+    <UiDropdownMenuItem disabled={writing} icon={<Copy aria-hidden="true" size={16} />} onClick={props.onDuplicate}>创建副本</UiDropdownMenuItem>
+    <UiDropdownMenuItem disabled={writing} icon={<Archive aria-hidden="true" size={16} />} onClick={props.onArchive}>归档</UiDropdownMenuItem>
+    <UiDropdownMenuItem destructive disabled={writing} icon={<Trash2 aria-hidden="true" size={16} />} onClick={props.onTrash}>移到回收站</UiDropdownMenuItem>
   </NotePageToolbar>;
 }

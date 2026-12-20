@@ -1699,7 +1699,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/common-components@file:.dependencies/sdk/web/common-components-0.1.0.tgz':
-    resolution: {integrity: sha512-x1ss2tDT8y31AKI7yFtljBQts8L+aTSff6ViExM9ccD8ZoARNptr7EdLVRFOLDayXPe/R9KDe5ZZdvCSLA2Zlw==, tarball: file:.dependencies/sdk/web/common-components-0.1.0.tgz}
+    resolution: {integrity: sha512-t+k3rTTk8O2dLEcOywigPfAgb0qryPL3PTZL8jXf247047A0oz/rBNpeeGkuKEuDqK0a91KY3NMmpTvYxmkZPA==, tarball: file:.dependencies/sdk/web/common-components-0.1.0.tgz}
     version: 0.1.0
     peerDependencies:
       '@types/react': 19.2.14
@@ -1708,7 +1708,7 @@ packages:
       react-dom: 19.2.8
 
   '@research-assistant/core@file:.dependencies/sdk/web/core-0.1.0.tgz':
-    resolution: {integrity: sha512-B+40Fe9dKd1E+y4ABj23mIyAl5cUL9Bxc3pfKc4HvXkul3O1JhA8FzPLMm2tNt9mZXAvW249U50RbwREz0zsoA==, tarball: file:.dependencies/sdk/web/core-0.1.0.tgz}
+    resolution: {integrity: sha512-4x6CCSAQeBzQY/eHAP+tUWf3l2nn9lmTE+7/V92JDfu/nDRw7daiyg/qFSl2hTXDdppac/DQwG90R4AWs2V7JQ==, tarball: file:.dependencies/sdk/web/core-0.1.0.tgz}
     version: 0.1.0
 
   '@research-assistant/data@file:.dependencies/sdk/web/data-0.1.0.tgz':
@@ -1728,7 +1728,7 @@ packages:
     version: 0.1.0
 
   '@research-assistant/workbench-sdk@file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz':
-    resolution: {integrity: sha512-X02aCqnET9ECKJBhj1JE8zaoeKV7IlV2EW0tRa6LdUs9LjPEWugxKakQLWuEKjBrAjBq7+s1oS+l5rwWf9TKEw==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
+    resolution: {integrity: sha512-k4F+nGkxEKv6CX3bwPh0APRv1vL/pKwnNz46wiSvBEQjpsGCtQOrVYPpscHtNjsRQajzofzbVtt1Y9awfvpKtw==, tarball: file:.dependencies/sdk/web/workbench-sdk-0.1.0.tgz}
     version: 0.1.0
     peerDependencies:
       '@ariakit/react': 0.4.35

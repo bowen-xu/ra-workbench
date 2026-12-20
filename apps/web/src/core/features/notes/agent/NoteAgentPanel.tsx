@@ -6,6 +6,7 @@ import { AgentMessageData } from "../../agent/AgentMessageData";
 import { AgentCompactionActivity } from "../../agent/AgentCompactionActivity";
 import { readMessageInspection } from "../../agent/messageInspectionGateway";
 import { ControlHint } from "../../../components/ControlHint";
+import { Button, Collapsible, CollapsibleContent, CollapsibleTrigger, UiSelect } from "../../../ui";
 import { AgentComposerTextInput, type AgentComposerInputHandle } from "../../agent/AgentComposerTextInput";
 import {AgentComposerInputState} from "../../agent/AgentComposerInputState";
 import type { AgentResourceGateways } from "../../agent/agentResourceGateways";
@@ -14,7 +15,7 @@ import {AgentSteeringReceipt} from "../../agent/AgentSteeringReceipt";
 import {reconcileSteeringTransfer} from "../../agent/useAgentInputQueue";
 import { useAgentQueueAutoPrepare } from "../../agent/useAgentQueueAutoPrepare";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, MessageCircle, Square, X } from "lucide-react";
+import { ArrowUp, ChevronRight, MessageCircle, Square, X } from "lucide-react";
 import type { LlmModelSelection } from "@research-assistant/core/ai";
 import { agentConversationRequiresToolRecovery, agentTurnFailureReason, agentTurnReconnecting, agentTurnUnconfirmedReceipts, agentTurnUnconfirmedChildCreations, executionModeForModel, type AgentItemProjection, type AgentNoteApplication, type AgentSearchHit, type AgentNoteRewriteReview, type AgentNoteQueueAdmission } from "@research-assistant/core/agent";
 import { noteDocumentPlainText, type ReadingNoteBlock, type NoteBlockV1 } from "@research-assistant/core/notes";
@@ -167,16 +168,16 @@ function NoteAgentWorkspace(props:Host):React.JSX.Element {
     } finally { if (lifecycleRef.current===epoch) setBusy(false); }
   }
   return <>
-    <ControlHint content={host.label}><button ref={trigger} className="note-agent-trigger" type="button" aria-label={`打开 ${host.label}`}  aria-expanded={open} onClick={() => setOpen(true)}><MessageCircle size={22} aria-hidden="true" /></button></ControlHint>
+    <ControlHint wrap content={host.label}><Button ref={trigger} className="note-agent-trigger" size="icon" type="button" aria-label={`打开 ${host.label}`} aria-expanded={open} onClick={() => setOpen(true)}><MessageCircle className="size-5" aria-hidden="true" /></Button></ControlHint>
     {open || selected ? <section hidden={!open} className="note-agent-panel" role="dialog" aria-modal="false" aria-label={host.label}>
-      <header><strong>{host.label} · {host.title}</strong><ControlHint content="隐藏助手，任务继续运行"><button type="button" aria-label={`隐藏 ${host.label}`}  onClick={hide}><X size={18} /></button></ControlHint></header>
+      <header><strong>{host.label} · {host.title}</strong><ControlHint content="隐藏助手，任务继续运行"><Button variant="ghost" size="icon-sm" type="button" aria-label={`隐藏 ${host.label}`} onClick={hide}><X className="size-4" aria-hidden="true" /></Button></ControlHint></header>
       <div className="note-agent-body">
         <aside inert={busy} aria-label="笔记对话">
           <BoundConversationList binding={binding} pendingConversationId={pendingConversationId} selectedId={selected}
             onSelect={(id,_archived,hit,pending) => {if (pending) {setPendingConversationId(id);clearAgentSessionSelection(binding);} else {setPendingConversationId(null);writeAgentSessionSelection(binding,id);}setSelected(id);setSearchHit(hit ?? null);setRefresh(value=>value+1);}}
             onRefreshSelected={()=>setRefresh(value=>value+1)} onArchiveChange={()=>setRefresh(value=>value+1)}
             onDeleted={id=>{if (id===selected) {clearAgentSessionSelection(binding,id);setSelected(null);}}} />
-          {childTasks.length > 0 && <section aria-label="子任务" className="note-agent-child-tasks"><strong>子任务</strong>{childTasks.map((task) => <div key={task.childConversationId}><button disabled={busy} onClick={() => { setSelected(task.childConversationId); setRefresh(value => value + 1); }} type="button"><span>深度 {task.depth} · {task.status}</span><small>{task.modelCalls} 次模型 / {task.toolCalls} 次工具预算</small></button>{task.status === "recovery_required" && <ControlHint content={`使用冻结提交恢复${props.kind === "page" ? "笔记" : "阅读笔记"}子任务`}><button disabled={busy} onClick={() => void resumeChildTask(task.childConversationId)} type="button" >恢复并继续</button></ControlHint>}</div>)}</section>}
+          {childTasks.length > 0 && <section aria-label="子任务" className="note-agent-child-tasks"><strong>子任务</strong>{childTasks.map((task) => <div key={task.childConversationId}><Button variant="ghost" size="sm" className="note-agent-child-task-button" disabled={busy} onClick={() => { setSelected(task.childConversationId); setRefresh(value => value + 1); }} type="button"><span>深度 {task.depth} · {task.status}</span><small>{task.modelCalls} 次模型 / {task.toolCalls} 次工具预算</small></Button>{task.status === "recovery_required" && <ControlHint wrap content={`使用冻结提交恢复${props.kind === "page" ? "笔记" : "阅读笔记"}子任务`}><Button variant="outline" size="xs" disabled={busy} onClick={() => void resumeChildTask(task.childConversationId)} type="button">恢复并继续</Button></ControlHint>}</div>)}</section>}
         </aside>
         {selected ? <NoteAgentSession key={selected} {...props} conversationId={selected} pendingConversation={pendingConversationId === selected} onConversationCreated={handleConversationCreated}
           onCreationFinished={() => {if(selectedRef.current===selected && pendingConversationRef.current===selected){setPendingConversationId(null);setSelected(null);}}} refresh={refresh} searchHit={searchHit} open={open} onBusy={setBusy} onHide={hide} />
@@ -454,7 +455,7 @@ function NoteAgentSession(props:Host & {
           {(item.kind.type === "userMessage" || item.kind.type === "assistantMessage") && <AgentMessageCopyButton value={item.text} className="note-agent-message-copy" />}
         </article>;
         const rendered=timeline.flatMap(entry=>entry.kind==="activity"
-          ? [<details className="note-agent-activity-group" key={`${turnId}/${entry.items[0]?.id ?? "activity"}`}><summary>{noteActivityLabel(entry.items)}</summary><div>{entry.items.map(renderItem)}</div></details>]
+          ? [<Collapsible className="note-agent-activity-group" key={`${turnId}/${entry.items[0]?.id ?? "activity"}`}><CollapsibleTrigger asChild><Button variant="ghost" size="xs" type="button" className="note-agent-activity-trigger"><ChevronRight className="note-agent-activity-chevron size-3.5" aria-hidden="true" /><span>{noteActivityLabel(entry.items)}</span></Button></CollapsibleTrigger><CollapsibleContent forceMount className="note-agent-activity-content data-[state=closed]:hidden">{entry.items.map(renderItem)}</CollapsibleContent></Collapsible>]
           : [renderItem(entry.item)]);
         if(agentTurnReconnecting(turn))rendered.push(<p key={`${turnId}/reconnecting`} role="status">正在重新连接…</p>);
         const receipts = agentTurnUnconfirmedReceipts(turn);
@@ -469,13 +470,13 @@ function NoteAgentSession(props:Host & {
       {state?.phase==="preparing" && <p role="status">正在准备已保存的笔记来源…</p>}
       {state?.preview && state.phase!=="idle" && <div className="note-agent-review">
         <NoteFrozenSubmission input={state.preview.input}/>
-        {(state.phase==="preview" || state.error==="start") && !state.outcome && (!autoDispatch || state.error==="start") && <button type="button" disabled={toolRecoveryBlocked || (!pendingConversation && history.status!=="ready") || !mode || metadata.status!=="ready" || !!metadata.conversation?.archived} onClick={()=>{if(mode)void controller.current?.confirm(mode);}}>{state.error==="start"?"查询或继续原轮次":"确认发送"}</button>}
+        {(state.phase==="preview" || state.error==="start") && !state.outcome && (!autoDispatch || state.error==="start") && <Button size="sm" type="button" disabled={toolRecoveryBlocked || (!pendingConversation && history.status!=="ready") || !mode || metadata.status!=="ready" || !!metadata.conversation?.archived} onClick={()=>{if(mode)void controller.current?.confirm(mode);}}>{state.error==="start"?"查询或继续原轮次":"确认发送"}</Button>}
         {autoDispatch && state.phase==="preview" && !state.error && <p role="status">{!pendingConversation && history.status!=="ready" ? "正在核对对话历史，已保留原提交。" : toolRecoveryBlocked ? "工具操作尚待核对，已保留原提交。" : "上下文已冻结，正在发送…"}</p>}
         {!mode && <p>当前模型尚未通过 Agent 工具调用验证，请返回选择受支持的模型。</p>}
       </div>}
       {state?.error && <p role="alert">{state.error==="prepare"?"来源或笔记指令准备未确认，草稿已保留；请检查已保存内容及应用 Agent 配置。":state.error==="start"?"启动结果未确认；请查询原轮次，不要另建消息重发。":state.error==="startRejected"?"本次发送已被拒绝，请返回检查模型配置、来源或会话状态。":"无法确认停止结果，请重试。"}</p>}
-      {state?.error==="prepare" && <><button type="button" onClick={()=>void controller.current?.retryPrepare(true)}>恢复原回执</button><button type="button" onClick={()=>void controller.current?.retryPrepare()}>重试原请求</button></>}
-      {state?.phase!=="idle" && state?.phase!=="preparing" && state?.phase!=="starting" && (!activeTurn || !!state?.outcome) && !(state?.error==="start"&&!state.outcome) && <button type="button" onClick={()=>controller.current?.dismiss()}>返回输入</button>}
+      {state?.error==="prepare" && <div className="mt-2 flex flex-wrap gap-2"><Button variant="outline" size="xs" type="button" onClick={()=>void controller.current?.retryPrepare(true)}>恢复原回执</Button><Button variant="outline" size="xs" type="button" onClick={()=>void controller.current?.retryPrepare()}>重试原请求</Button></div>}
+      {state?.phase!=="idle" && state?.phase!=="preparing" && state?.phase!=="starting" && (!activeTurn || !!state?.outcome) && !(state?.error==="start"&&!state.outcome) && <Button variant="ghost" size="xs" type="button" onClick={()=>controller.current?.dismiss()}>返回输入</Button>}
       {(!state?.outcome && (state?.stopPending || state?.stopRequested)) || (activeTurn && foreignStopping===activeTurn) ? <p role="status">正在等待任务停止，最终状态以对话历史为准。</p> : null}
       {state?.outcome && <p role="status">本轮{state.outcome==="completed"?"已完成":state.outcome==="canceled"?"已停止":"未完成"}。</p>}
       <AgentCompactionActivity records={inputResources.commandActivities} />
@@ -504,14 +505,28 @@ function NoteAgentSession(props:Host & {
       </AgentComposerInputState>
       <p role="status">{steering.status || (!queueReady?reason:queueTooLong?"补充说明或排队消息最多 64 KB。":activeTurn?"Enter 补充说明 · 沿用本轮模型与冻结资料":reason) || (queueFull?"队列已满，请先处理已有消息。":missing?"所选块已不存在，请重新选择。":"Enter 准备 · Shift+Enter 换行")}</p>
       <div className="note-agent-tools">
-        {props.kind==="page" ? <select aria-label="笔记来源范围" disabled={!!locked||!!activeTurn} value={selection} onChange={event=>setSelection(event.target.value)}><option value="">当前整页</option>{missing&&<option value={selection}>所选块已不存在</option>}{choices.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</select> : <ControlHint content="仅发送已保存批注及保留的来源摘录，不自动附加全文"><span>当前阅读笔记</span></ControlHint>}
+        {props.kind==="page" ? (
+          <UiSelect
+            size="sm"
+            label="笔记来源范围"
+            disabled={!!locked || !!activeTurn}
+            value={selection}
+            onValueChange={setSelection}
+            triggerClassName="note-agent-scope-select"
+            options={[
+              { value: "", label: "当前整页" },
+              ...(missing ? [{ value: selection, label: "所选块已不存在" }] : []),
+              ...choices.map((item) => ({ value: item.id, label: item.label })),
+            ]}
+          />
+        ) : <ControlHint content="仅发送已保存批注及保留的来源摘录，不自动附加全文"><span>当前阅读笔记</span></ControlHint>}
         <AgentModelControl route="note_agent" label="选择 AI 笔记模型" conversationId={resourceScope?.conversationId ?? null} disabled={!!locked||!!activeTurn} onSelection={setModel}/>
         <AgentResourcePickerMenu {...(props.resourceGateways?{gateways:props.resourceGateways}:{})} scope={resourceScope} onSelect={inputResources.select} disabled={queuePreparing || (!!locked && !activeTurn)} />
         <SpeechInputButton value={inputResources.value} onChange={inputResources.change} onStateChange={setSpeech} disabled={queuePreparing || !!locked||!!activeTurn}/>
-        <ControlHint content="排队，作为下一轮消息"><button type="button" aria-label="将消息加入队列"  disabled={!canEnqueue} onClick={()=>void enqueue()}>排队</button></ControlHint>
-        {activeTurn&&<ControlHint content="沿用本轮模型与已确认资料" shortcut="Enter"><button type="submit" disabled={draftResources.draft().queuePlacement?!canEnqueue:!canSteer} >{draftResources.draft().queuePlacement?"放回队列":"补充说明"}</button></ControlHint>}
-        {activeTurn ? <button className="note-agent-send" type="button" aria-label="停止生成" onClick={()=>void stop()} disabled={state?.stopPending||state?.stopRequested||queueState?.stopPending||queueState?.stopRequested||foreignStopping===activeTurn}><Square size={14}/></button>
-          : <button className="note-agent-send" type="submit" aria-label="准备发送消息" disabled={draftResources.draft().queuePlacement||inputResources.commandPending?!canEnqueue:!canPrepare}><ArrowUp size={16}/></button>}
+        <ControlHint wrap content="排队，作为下一轮消息"><Button variant="ghost" size="xs" type="button" aria-label="将消息加入队列" disabled={!canEnqueue} onClick={()=>void enqueue()}>排队</Button></ControlHint>
+        {activeTurn&&<ControlHint wrap content="沿用本轮模型与已确认资料" shortcut="Enter"><Button variant="secondary" size="xs" type="submit" disabled={draftResources.draft().queuePlacement?!canEnqueue:!canSteer}>{draftResources.draft().queuePlacement?"放回队列":"补充说明"}</Button></ControlHint>}
+        {activeTurn ? <Button className="note-agent-send" size="icon-sm" type="button" aria-label="停止生成" onClick={()=>void stop()} disabled={state?.stopPending||state?.stopRequested||queueState?.stopPending||queueState?.stopRequested||foreignStopping===activeTurn}><Square className="size-3.5" aria-hidden="true" /></Button>
+          : <Button className="note-agent-send" size="icon-sm" type="submit" aria-label="准备发送消息" disabled={draftResources.draft().queuePlacement||inputResources.commandPending?!canEnqueue:!canPrepare}><ArrowUp className="size-4" aria-hidden="true" /></Button>}
       </div>
     </form>
   </div>;

@@ -55,7 +55,8 @@
 .annotation-comment-commit svg { width: 18px; height: 18px; }
 .annotation-comment-hint { display: grid; gap: 6px; }
 .annotation-comment-hint > span { display: flex; justify-content: space-between; gap: 18px; }
-.annotation-comment-popover { z-index: 120; padding: 0; border: 0; border-radius: 20px; box-shadow: var(--canvas-dock-shadow); background: transparent; }
+.annotation-comment-popover { z-index: 120; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.annotation-comment-popover .annotation-comment-editor { box-shadow: var(--canvas-dock-shadow); }
 .agent-evidence-edit-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; gap: 12px; }
 .agent-evidence-edit-actions > div { display: flex; gap: 8px; margin-left: auto; }
 .agent-evidence-edit-actions .agent-evidence-icon-action { width: 30px; height: 30px; border-radius: 50%; }

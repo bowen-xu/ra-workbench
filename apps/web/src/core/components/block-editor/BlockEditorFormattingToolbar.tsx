@@ -84,8 +84,8 @@ function ColorStyleMenu(): React.JSX.Element | null {
     history.remember(choice);
   };
   const swatch = (choice: ColorChoice, recent = false) => {
-    const text = choice.color === "default" ? "#2f2c27" : COLORS_DEFAULT[choice.color]!.text;
-    const background = choice.color === "default" ? "#fff" : COLORS_DEFAULT[choice.color]!.background;
+    const text = choice.color === "default" ? "var(--foreground)" : COLORS_DEFAULT[choice.color]!.text;
+    const background = choice.color === "default" ? "var(--popover)" : COLORS_DEFAULT[choice.color]!.background;
     const kindName = choice.kind === "textColor" ? "文本颜色" : "背景颜色";
     return <ActionMenuItem key={`${choice.kind}-${choice.color}`} role="menuitemradio"
       aria-label={`${recent ? "最近使用 · " : ""}${kindName} · ${names[choice.color]}`}
@@ -106,7 +106,7 @@ function ColorStyleMenu(): React.JSX.Element | null {
       return false;
     }}
     className="block-color-control" triggerRender={<ToolbarItem />} portalElement={editor.portalElement}
-    triggerClassName="bn-ak-button bn-ak-secondary block-color-trigger"
+    triggerClassName="workbench-selection-toolbar__btn bn-ak-button bn-ak-secondary block-color-trigger"
     contentClassName="block-color-menu" trigger={<span className="block-color-trigger-icon" aria-hidden="true">A</span>}>
     {history.recent.length > 0 && <section aria-label="最近使用"><h3>最近使用</h3>
       <div className="block-color-grid">{history.recent.map(choice => swatch(choice, true))}</div></section>}
@@ -123,7 +123,7 @@ function ClearFormattingButton(): React.JSX.Element | null {
     && (editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block]).some(block => block.content !== undefined) });
   if (!enabled) return null;
   return <ControlHint content="清除样式"><ToolbarItem aria-label="清除样式"
-    className="bn-ak-button bn-ak-secondary bn-button" onMouseDown={event => event.preventDefault()} onClick={() => {
+    className="workbench-selection-toolbar__btn bn-ak-button bn-ak-secondary bn-button" onMouseDown={event => event.preventDefault()} onClick={() => {
       clearBlockEditorFormatting(editor);
     }}><RemoveFormatting /></ToolbarItem></ControlHint>;
 }

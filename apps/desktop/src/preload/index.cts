@@ -42,22 +42,44 @@ function booleanReply(value: unknown): boolean {
   if (typeof value !== 'boolean') throw {code: 'DESKTOP_OPERATION_REPLY_INVALID', message: 'Desktop boolean reply is invalid'}; return value;
 }
 
+const desktopEventListeners = new Map<string, Set<(value: DesktopEvent) => void>>();
+let desktopEventRegistered = false;
+const dispatchDesktopEvent = (_event: Electron.IpcRendererEvent, value: DesktopEvent): void => {
+  const listeners = desktopEventListeners.get(value.event);
+  if (!listeners) return;
+  for (const listener of [...listeners]) listener(value);
+};
+
 const bridge: DesktopBridge = {
   protocolVersion: 2,
   fileDrop(listener) {dropListeners.add(listener); return () => {dropListeners.delete(listener);};},
   invoke: (command, json) => electron.ipcRenderer.invoke('desktop:invoke', command, json),
   async listen(name, listener) {
     let subscribed = true;
-    const receive = (_event: Electron.IpcRendererEvent, value: DesktopEvent) => {if (subscribed && value.event === name) listener(value);};
-    electron.ipcRenderer.on('desktop:event', receive);
+    const receive = (value: DesktopEvent) => {if (subscribed && value.event === name) listener(value);};
+    if (!desktopEventRegistered) {
+      electron.ipcRenderer.on('desktop:event', dispatchDesktopEvent);
+      desktopEventRegistered = true;
+    }
+    let listeners = desktopEventListeners.get(name);
+    if (!listeners) {listeners = new Set(); desktopEventListeners.set(name, listeners);}
+    listeners.add(receive);
     let token: unknown;
     try {token = await electron.ipcRenderer.invoke('desktop:listen', name);
       if (typeof token !== 'string') throw {code: 'DESKTOP_LISTEN_REPLY_INVALID', message: 'Desktop subscription reply is invalid'};
-    } catch (cause) {electron.ipcRenderer.removeListener('desktop:event', receive); throw cause;}
+    } catch (cause) {
+      listeners.delete(receive);
+      if (listeners.size === 0) desktopEventListeners.delete(name);
+      throw cause;
+    }
     return () => {
       if (!subscribed) return;
       subscribed = false;
-      electron.ipcRenderer.removeListener('desktop:event', receive);
+      const current = desktopEventListeners.get(name);
+      if (current) {
+        current.delete(receive);
+        if (current.size === 0) desktopEventListeners.delete(name);
+      }
       electron.ipcRenderer.send('desktop:unlisten', token);
     };
   },

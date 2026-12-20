@@ -3,6 +3,7 @@ import { PopoverDisclosure, PopoverProvider, usePopoverStore, useStoreState } fr
 import { CornerDownLeft } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EditorView } from "@tiptap/pm/view";
+import { Button } from "../../ui/primitives/button";
 import { useEditorReadOnly } from "./EditorReadOnly";
 import { EquationSourceInput, type EquationSourceInputHandle } from "./EquationSourceInput";
 import "./InlineFormulaEditor.css";
@@ -118,7 +119,7 @@ export function InlineFormulaEditor({ source, getView, onChange, onDelete, onFin
           onMoveOut(trigger.current, side);
           popover.hide(); onFinish();
         }} />
-      <button type="button" className="inline-equation-done" onClick={complete}>完成<CornerDownLeft aria-hidden="true" /></button>
+      <Button type="button" size="sm" className="inline-equation-done" onClick={complete}>完成<CornerDownLeft className="size-3.5" aria-hidden="true" /></Button>
     </Popover>}
   </PopoverProvider>;
 }

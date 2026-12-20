@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AgentMarkdown } from "./AgentMarkdown";
 import { StreamRevealDurationProvider } from "../../components/StreamReveal/StreamReveal";
+import { MarkdownRenderScope } from "./markdown/MarkdownRenderScope";
 import { demoAgentMarkdownMessages } from "../../../app/previews/agent/DemoAgentMarkdownMessages";
 
 let host: HTMLDivElement, root: Root, now: number;
@@ -116,4 +117,38 @@ it("keeps completed backslash formulas atomic while streaming", async () => {
   expect(host.querySelector(".stream-reveal-glyph.is-atomic .katex")).not.toBeNull();
   expect(host.querySelector(".stream-reveal-glyph.is-block .katex-display")).not.toBeNull();
   expect(host.querySelector(".katex-mathml .stream-reveal-glyph")).toBeNull();
+});
+
+it("keeps settled active-block glyphs done without resetting progress on subsequent appends", async () => {
+  await render("");
+  await render("甲乙", true, 120);
+  tick(120);
+  const initialGlyphs = glyphs();
+  expect(initialGlyphs).toHaveLength(2);
+  expect(initialGlyphs.every(node => node.dataset.streamRevealDone === "true")).toBe(true);
+  const setPropertySpy = vi.spyOn(initialGlyphs[0]!.style, "setProperty");
+  await render("甲乙丙丁", true, 120);
+  expect(setPropertySpy).not.toHaveBeenCalled();
+  expect(progress(0)).toBe(1);
+  expect(progress(1)).toBe(1);
+  expect(progress(2)).toBe(0);
+  expect(progress(3)).toBe(0);
+});
+
+it("reuses the scope snapshot cache on remount so finished text never flashes blank", async () => {
+  await act(async () => root.render(
+    <MarkdownRenderScope>
+      <AgentMarkdown key="slot-1" value="已完成的正文" streaming />
+    </MarkdownRenderScope>,
+  ));
+  await act(async () => { await vi.advanceTimersByTimeAsync(80); });
+  expect(host.textContent).toBe("已完成的正文");
+  // Remount with a new key before advancing timers: must keep rendered text immediately (no blank flash).
+  await act(async () => root.render(
+    <MarkdownRenderScope>
+      <AgentMarkdown key="slot-2" value="已完成的正文" streaming={false} />
+    </MarkdownRenderScope>,
+  ));
+  expect(host.textContent).toBe("已完成的正文");
+  expect(glyphs().every(node => node.dataset.streamRevealDone === "true")).toBe(true);
 });

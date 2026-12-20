@@ -43,7 +43,7 @@ export function NoteTableHandleMenu({orientation}: {readonly orientation: "row" 
       disabled={!editor.isEditable} hideOnClick={false} onClick={toggleHeader}>
       <span>{isRow ? "表头行" : "表头列"}</span><SwitchIndicator checked={checked}/>
     </NoteActionMenuItem>}
-    <NoteActionMenuItem disabled={!editor.isEditable} onClick={()=>{if(editor.isEditable)handles.removeRowOrColumn(index,orientation);}}>
+    <NoteActionMenuItem data-destructive="true" disabled={!editor.isEditable} onClick={()=>{if(editor.isEditable)handles.removeRowOrColumn(index,orientation);}}>
       <Trash2 aria-hidden="true"/><span>{isRow ? "删除行" : "删除列"}</span>
     </NoteActionMenuItem>
     <NoteActionMenuItem disabled={!editor.isEditable} onClick={before}><BeforeIcon aria-hidden="true"/><span>{isRow ? "在上方插入行" : "在左侧插入列"}</span></NoteActionMenuItem>

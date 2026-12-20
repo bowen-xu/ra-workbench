@@ -10,7 +10,7 @@ describe("note editor focus styling", () => {
     );
 
     expect(styles).toMatch(
-      /\.block-editor \.bn-editor:focus-visible \{[^}]*outline: 0 !important;[^}]*box-shadow: none !important;[^}]*caret-color: #245d3d;[^}]*\}/u,
+      /\.block-editor \.bn-editor:focus-visible \{[^}]*outline: 0 !important;[^}]*box-shadow: none !important;[^}]*caret-color: var\(--primary\);[^}]*\}/u,
     );
   });
 });

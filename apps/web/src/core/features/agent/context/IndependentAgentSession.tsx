@@ -5,9 +5,11 @@ import { AgentSubmissionFeedback } from "../AgentSubmissionFeedback";
 import { AgentRecoveryMessage } from "../AgentRecoveryMessage";
 import { AGENT_START_FAILURE, isAgentStartRejection, recoverAgentPreparationFailure } from "../agentPreparationFailure";
 import { notify } from "../../../services/notifications";
+import { openTextDocument } from "../../../public/textEditor";
 import {
   agentGoalGateway,
   agentWebAccessGateway,
+  type AgentConversationGoalHistoryRecord,
   type AgentConversationGoalRecord,
   type AgentConversationGoalStatus,
 } from "../../../public/agent";
@@ -58,13 +60,14 @@ import { recoverRejectedSteer } from "../rejectedSteerQueue";
 import { useConversationSteeringHandoff } from "./useConversationSteeringHandoff";
 import { useHiddenHandoffQueueInputs } from "./useHiddenHandoffQueueInputs";
 import { independentQueuePreparingPresentation } from "../queuePreparingPresentation";
+import { contextAutoSignature } from "../session/agentNavigationCoordinator";
 
 const DRAFT_ACKNOWLEDGED = "research-assistant:independent-steering-draft-acknowledged";
 
-function mapGoalRecordState(status: AgentConversationGoalStatus): AgentGoalState {
+function mapGoalRecordState(status: AgentConversationGoalStatus, running: boolean): AgentGoalState {
   switch (status) {
     case "active":
-      return "running";
+      return running ? "running" : "paused";
     case "paused":
       return "paused";
     case "blocked":
@@ -208,31 +211,35 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     }
   }), [id]);
   const nativeContext = useNativeConversationContext(id, pending, gateway, setContext, reason => setError(`无法恢复上下文：${message(reason)}`), { readOnly: archived });
-  const candidates = useAgentContextCandidates(), candidate = candidates[0];
+  const candidates = useAgentContextCandidates();
   useEffect(() => {
-    if (!pending || !candidate || initial.error || storage.getItem(pendingKey) !== null || guardedBlocked) {
+    const activeCandidates = candidates.slice(0, 32);
+    if (!pending || activeCandidates.length === 0 || initial.error || storage.getItem(pendingKey) !== null || guardedBlocked) {
       return;
     }
     const autoKey = `research-assistant:context-auto:${id}`;
     const automatic = storage.getItem(autoKey);
-    const candidateKey = agentContextKey(candidate.resource);
+    const candidateSignature = contextAutoSignature(activeCandidates);
     // An unsent automatic draft follows current defaults. Manual permissions,
     // deselections and an admitted/frozen request keep their saved authority.
-    if (automatic === "manual" || (automatic !== null && automatic !== candidateKey)
+    if (automatic === "manual" || (automatic !== null && automatic !== candidateSignature)
       || (automatic === null && (context.persistent.length > 0 || context.temporary.length > 0))) {
       return;
     }
     try {
-      const next = selectAgentContext(context, candidate, "persistent");
+      let next = context;
+      for (const item of activeCandidates) {
+        next = selectAgentContext(next, item, "persistent");
+      }
       if (JSON.stringify(next) === JSON.stringify(context))
         return;
       writeAgentContextState(id, next);
-      storage.setItem(autoKey, candidateKey);
+      storage.setItem(autoKey, candidateSignature);
       setContext(next);
     } catch {
       setError("无法保存推荐上下文，请重试。");
     }
-  }, [pending, pendingKey, id, candidate, context, storage, initial.error, guardedBlocked]);
+  }, [pending, pendingKey, id, candidates, context, storage, initial.error, guardedBlocked]);
   const [recoveryBlocked, setRecoveryBlocked] = useState(() => storage.getItem(pendingKey) !== null);
   const [recoveryAttempt, setRecoveryAttempt] = useState(0);
   useEffect(() => {
@@ -285,6 +292,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
   const pendingGoalPolicyRef = useRef<boolean | null>(null);
   const [goalPolicySaving, setGoalPolicySaving] = useState(false);
   const [goalRecord, setGoalRecord] = useState<AgentConversationGoalRecord | null>(null);
+  const [completedGoals, setCompletedGoals] = useState<readonly AgentConversationGoalHistoryRecord[]>([]);
   const draftGoalModeRef = useRef(storage.getItem(goalDraftKey) === "1");
   const [goalMode, setGoalMode] = useState(() => draftGoalModeRef.current);
   const goalActiveInStoreRef = useRef(false);
@@ -369,35 +377,41 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     }
   };
   const handleGoalEditObjective = async (nextObjective: string): Promise<void> => {
-    if (pending) return;
-    try {
-      const epoch = ++goalRequestEpochRef.current;
-      const updated = await agentGoalGateway.set({
-        conversationId: id,
-        action: "update_objective",
-        objective: nextObjective,
-      });
-      if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
-        applyGoalRecord(updated, { syncDraftToggle: false });
-      }
-    } catch {
-      notify.error("更新目标内容失败，请重试。");
+    if (pending) {
+      throw new Error("对话尚未创建，无法保存目标内容。");
+    }
+    const epoch = ++goalRequestEpochRef.current;
+    const updated = await agentGoalGateway.set({
+      conversationId: id,
+      action: "update_objective",
+      objective: nextObjective,
+    });
+    if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
+      applyGoalRecord(updated, { syncDraftToggle: false });
     }
   };
-  const handleGoalEditBudget = async (tokenBudget: number | null): Promise<void> => {
-    if (pending) return;
-    try {
-      const epoch = ++goalRequestEpochRef.current;
-      const updated = await agentGoalGateway.set({
-        conversationId: id,
-        action: "set_budget",
-        tokenBudget,
-      });
-      if (alive.current && currentId.current === id && goalRequestEpochRef.current === epoch) {
-        applyGoalRecord(updated, { syncDraftToggle: false });
-      }
-    } catch {
-      notify.error("更新目标预算失败，请重试。");
+  const handleGoalOpenEditor = (): void => {
+    if (!goalRecord) {
+      return;
+    }
+    const label = `目标 · ${title.trim() || "当前对话"}`;
+    const currentText = goalRecord.objective;
+    const opened = openTextDocument({
+      id: `goal:${id}`,
+      path: `${label}.md`,
+      title: label,
+      content: currentText,
+      baseline: currentText,
+      save: async (content) => {
+        const next = content.trim();
+        if (!next) {
+          throw new Error("目标内容不能为空。");
+        }
+        await handleGoalEditObjective(next);
+      },
+    });
+    if (!opened) {
+      notify.error("无法打开目标编辑器标签页。");
     }
   };
   useEffect(() => {
@@ -405,6 +419,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     if (pending) {
       goalActiveInStoreRef.current = false;
       setGoalRecord(null);
+      setCompletedGoals([]);
       return;
     }
     const readEpoch = goalRequestEpochRef.current;
@@ -430,6 +445,16 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       .catch(() => {
         if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
         goalActiveInStoreRef.current = false;
+      });
+    void agentGoalGateway
+      .listHistory(id)
+      .then(items => {
+        if (cancelled || currentId.current !== id) return;
+        setCompletedGoals(items);
+      })
+      .catch(() => {
+        if (cancelled || currentId.current !== id) return;
+        setCompletedGoals([]);
       });
     return () => {
       cancelled = true;
@@ -1320,11 +1345,22 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     if (!messageRequest || externalRequest.current === messageRequest)
       return;
     if (messageRequest.options?.mode === "draft") {
-      externalRequest.current = messageRequest;
+      if (taskObservation.state?.status === "checking") {
+        return;
+      }
       if (archived || recoveryBlocked || guardedBlocked || taskObservation.blocked || preview || operation.current) {
+        externalRequest.current = messageRequest;
         messageRequest.reject(new Error("请先恢复待发送请求或新建对话。"));
         return;
       }
+      if (!pending && !nativeContext.ready) {
+        if (nativeContext.recovery || (!nativeContext.loading && !nativeContext.saving)) {
+          externalRequest.current = messageRequest;
+          messageRequest.reject(new Error("无法核对对话上下文，请重试。"));
+        }
+        return;
+      }
+      externalRequest.current = messageRequest;
       try {
         const previous = inputDraft.current.evidence ?? [];
         const incoming = messageRequest.options.evidence ?? [];
@@ -1337,14 +1373,15 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         // Validate and persist the whole draft before acknowledging capture.
         const input = agentDraftInput(next);
         const validated = agentDraftFromInput(next.text, input);
+        const incomingResources = messageRequest.resources ?? [];
         const persistentKeys = new Set(context.persistent.map(entry => agentContextKey(entry.resource)));
         const contextNext = incoming.length === 0
-          ? mergePersistentExternalResources(context, messageRequest.resources ?? [], candidates, opened)
+          ? mergePersistentExternalResources(context, incomingResources, candidates, opened)
           : {
               ...context,
               temporary: [...new Map([
                   ...context.temporary,
-                  ...(messageRequest.resources ?? [])
+                  ...incomingResources
                     .filter(resource => !persistentKeys.has(agentContextKey(resource)))
                     .map(resource => ({
                       resource,
@@ -1352,7 +1389,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
                     })),
                 ].map(entry => [agentContextKey(entry.resource), entry])).values()],
             };
-        if (incoming.length === 0 && (messageRequest.resources?.length ?? 0) > 0) {
+        if (incoming.length === 0 && incomingResources.length > 0) {
           storage.setItem(`research-assistant:context-auto:${id}`, "manual");
         }
         storage.setItem(draftVersionKey, crypto.randomUUID());
@@ -1366,10 +1403,30 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
           setDraftGoalMode(true);
           setGoalMode(true);
         }
+        if (!pending && incomingResources.length > 0 && JSON.stringify(contextNext) !== JSON.stringify(context)) {
+          void nativeContext.save(contextNext).then(
+            () => {
+              if (alive.current) {
+                setError(undefined);
+              }
+              messageRequest.resolve();
+            },
+            reason => {
+              if (alive.current) {
+                setError(`无法保存上下文：${message(reason)}`);
+              }
+              messageRequest.reject(reason);
+            },
+          );
+          return;
+        }
         messageRequest.resolve();
       } catch (reason) {
         messageRequest.reject(reason);
       }
+      return;
+    }
+    if (taskObservation.state?.status === "checking") {
       return;
     }
     if (archived || recoveryBlocked || guardedBlocked || handoffBlocked || taskObservation.state || preview || running || retrieval.pending || operation.current) {
@@ -1381,6 +1438,13 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       if (history.status === "error") {
         externalRequest.current = messageRequest;
         messageRequest.reject(new Error("无法读取聊天历史，请重试。"));
+      }
+      return;
+    }
+    if (!pending && !nativeContext.ready) {
+      if (nativeContext.recovery || (!nativeContext.loading && !nativeContext.saving)) {
+        externalRequest.current = messageRequest;
+        messageRequest.reject(new Error("无法核对对话上下文，请重试。"));
       }
       return;
     }
@@ -1413,6 +1477,10 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     retrieval.pending,
     pending,
     history.status,
+    nativeContext.ready,
+    nativeContext.loading,
+    nativeContext.saving,
+    nativeContext.recovery,
   ]);
   const taskSettling = !!taskObservation.state && !running;
   const guardedSnapshot = guarded?.getSnapshot();
@@ -1508,14 +1576,6 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
         setGoalMode(true);
         return;
       }
-      if (
-        goalRecord.status === "budget_limited"
-        && goalRecord.tokenBudget !== null
-        && goalRecord.tokensUsed >= goalRecord.tokenBudget
-      ) {
-        notify.info("当前目标已达到 Token 预算上限，请先点击「编辑目标」提高或清空 Token 预算后再继续。");
-        return;
-      }
       try {
         const epoch = ++goalRequestEpochRef.current;
         const updated = await agentGoalGateway.set({ conversationId: id, action: "resume" });
@@ -1563,22 +1623,21 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       notify.error(action === "clear" ? "清除目标失败，请重试。" : "暂停目标失败，请重试。");
     }
   };
-  const taskStackGoal: AgentGoal | undefined = goalModeAllowed && goalRecord ? {
+  const effectiveGoalState = goalRecord && goalRecord.status !== "complete"
+    ? mapGoalRecordState(goalRecord.status, running)
+    : undefined;
+  const taskStackGoal: AgentGoal | undefined = goalModeAllowed && goalRecord && goalRecord.status !== "complete" && effectiveGoalState ? {
     text: goalRecord.objective || "当前对话目标",
-    state: mapGoalRecordState(goalRecord.status),
+    state: effectiveGoalState,
     summary: goalRecord.summary,
-    tokenBudget: goalRecord.tokenBudget,
     tokensUsed: goalRecord.tokensUsed,
     timeUsedSeconds: goalRecord.timeUsedSeconds,
     continuationCount: goalRecord.continuationCount,
     maxContinuations: goalRecord.maxContinuations,
     ...(goalRecord.summary ? { statusDescription: goalRecord.summary } : {}),
     onDelete: () => void handleGoalAction("clear"),
-    ...(goalRecord.status !== "complete" ? {
-      onToggle: () => void handleGoalAction(goalRecord.status === "active" ? "pause" : "resume"),
-    } : {}),
-    onEdit: (nextObjective) => void handleGoalEditObjective(nextObjective),
-    onEditBudget: (nextBudget) => void handleGoalEditBudget(nextBudget),
+    onToggle: () => void handleGoalAction(effectiveGoalState === "running" ? "pause" : "resume"),
+    onOpenEditor: handleGoalOpenEditor,
   } : undefined;
   const queueControls = queue.state || taskStackGoal ? <AgentTaskStack {...(queue.state ? { queue: {
       state: queue.state,
@@ -1650,6 +1709,16 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       .then(goal => {
         if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
         applyGoalRecord(goal, { syncDraftToggle: turnFinished });
+        if (goal?.status === "complete" || turnFinished) {
+          void agentGoalGateway
+            .listHistory(id)
+            .then(items => {
+              if (!cancelled && currentId.current === id) {
+                setCompletedGoals(items);
+              }
+            })
+            .catch(() => undefined);
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -1676,7 +1745,7 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       window.clearInterval(timer);
     };
   }, [pending, running, id, goalRecord?.status, goalMode]);
-  return <AgentPanel approvalConversationId={id} childTasks={childTasks} goalMode={goalModeAllowed && goalMode} goalModeAllowed={goalModeAllowed} onGoalModeChange={handleGoalModeChange} onGoalAction={handleGoalAction} {...(onOpenChildTask ? { onOpenChildTask } : {})} onReconcileChildTask={handleReconcileChildTask} {...(historyHeader ? { historyHeader } : {})} conversationPending={pending} turnFeedback={turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null} isSubmitting={busy} composerAccessory={queueControls} {...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {})} {...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
+  return <AgentPanel approvalConversationId={id} childTasks={childTasks} completedGoals={completedGoals} goalMode={goalModeAllowed && goalMode} goalModeAllowed={goalModeAllowed} onGoalModeChange={handleGoalModeChange} onGoalAction={handleGoalAction} {...(onOpenChildTask ? { onOpenChildTask } : {})} onReconcileChildTask={handleReconcileChildTask} {...(historyHeader ? { historyHeader } : {})} conversationPending={pending} turnFeedback={turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null} isSubmitting={busy} composerAccessory={queueControls} {...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {})} {...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
     queuePreparation: {
       status: queuePreparationStatus,
       onRecover: recoverQueue,
@@ -1717,5 +1786,5 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       ignored = true;
     });
     return ignored ? false : undefined;
-  }} onCancel={() => void stop()} contextControls={<AgentContextControl recommendations={recommendations} pending={pending} captureDirectoryNavigation={captureDirectoryNavigation} beforeDirectoryChange={ensureCreated} conversationId={id} {...(onDirectoryChanged ? { onDirectoryChanged } : {})} state={context} onChange={changeContext} gateway={gateway} goalModeAllowed={goalModeAllowed} goalPolicySaving={goalPolicySaving} onGoalModeAllowedChange={handleGoalModeAllowedChange} disabled={archived || (!pending && !nativeContext.ready) || busy || recoveryBlocked || guardedBlocked || preview !== null || running || retrieval.pending || nativeContext.loading || nativeContext.saving}/>} submissionControls={controls}/>;
+  }} onCancel={() => void stop()} contextControls={<AgentContextControl recommendations={recommendations} pending={pending} captureDirectoryNavigation={captureDirectoryNavigation} beforeDirectoryChange={ensureCreated} conversationId={id} {...(onDirectoryChanged ? { onDirectoryChanged } : {})} state={context} onChange={changeContext} gateway={gateway} inheritedContext={nativeContext.inherited} goalModeAllowed={goalModeAllowed} goalPolicySaving={goalPolicySaving} onGoalModeAllowedChange={handleGoalModeAllowedChange} disabled={archived || !!nativeContext.inherited || (!pending && !nativeContext.ready) || busy || recoveryBlocked || guardedBlocked || preview !== null || running || retrieval.pending || nativeContext.loading || nativeContext.saving}/>} submissionControls={controls}/>;
 }

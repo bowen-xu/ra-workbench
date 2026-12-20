@@ -10,6 +10,7 @@ import { DeveloperModeSettings } from "./DeveloperMode";
 import { KeyboardShortcutSettings } from "./KeyboardShortcutSettings";
 import { PreviewDataSettings } from "./PreviewDataSettings";
 import { SettingGroup, SettingRow } from "./SettingsLayout";
+import { LocalStorageSettingsSkeleton, PluginSettingsDirectorySkeleton, ServicesSettingsSkeleton } from "./SettingsSkeletons";
 import "./SettingsWorkspace.css";
 import { getAppRuntime } from "../../runtime/appRuntime";
 import { storageBackend } from "../../runtime/storagePersistence";
@@ -69,6 +70,7 @@ function PluginSettingsDirectory({
   readonly onOpenPluginHub: () => void;
 }): React.JSX.Element {
   const [plugins, setPlugins] = useState<readonly ManagedPluginView[]>([]);
+  const [loading, setLoading] = useState(Boolean(gateway));
   const [query, setQuery] = useState(initialQuery?.value ?? "");
   const [values, setValues] = useState<Readonly<Record<string, boolean | string>>>({});
 
@@ -77,11 +79,18 @@ function PluginSettingsDirectory({
   }, [initialQuery?.token]);
 
   useEffect(() => {
-    if (!active || !gateway) return;
+    if (!gateway) {
+      setLoading(false);
+      return;
+    }
+    if (!active) return;
     let disposed = false;
+    let initialized = false;
     const load = (): void => {
+      if (!initialized) setLoading(true);
       void gateway.list().then(items => {
         if (disposed) return;
+        initialized = true;
         setPlugins(items);
         setValues(prev => {
           const next: Record<string, boolean | string> = {...prev};
@@ -94,7 +103,12 @@ function PluginSettingsDirectory({
           }
           return next;
         });
-      }).catch(() => undefined);
+      }).catch(() => undefined).finally(() => {
+        if (!disposed) {
+          initialized = true;
+          setLoading(false);
+        }
+      });
     };
     load();
     const unsubscribe = gateway.subscribe?.(load);
@@ -145,7 +159,9 @@ function PluginSettingsDirectory({
         )}
       </label>
     </div>
-    {matched.length === 0 ? (
+    {loading && plugins.length === 0 ? (
+      <PluginSettingsDirectorySkeleton />
+    ) : matched.length === 0 ? (
       <p className="settings-empty">{plugins.length === 0 ? "尚未安装插件。" : "没有匹配的插件配置。"}</p>
     ) : matched.map(plugin => (
       <section className="settings-section" key={plugin.id}>
@@ -276,10 +292,10 @@ export function SettingsWorkspace({ onOpenApiSettings, onOpenPluginHub, pluginSe
         {page === "shortcuts" && <KeyboardShortcutSettings />}
         {page === "resources" && <AgentResourceSettings active={visible && active === "resources"} />}
         {page === "services" && <><header className="settings-page-heading"><h2>本地服务</h2><p>管理文献解析与浏览器采集连接。</p></header>
-          <Suspense fallback={<p role="status">正在读取服务设置…</p>}><DoclingSettings active={visible && active === "services"} onManageModels={() => { setQuery(""); choose("storage"); }} />{browserCaptureAvailable
+          <Suspense fallback={<ServicesSettingsSkeleton />}><DoclingSettings active={visible && active === "services"} onManageModels={() => { setQuery(""); choose("storage"); }} />{browserCaptureAvailable
             ? <BrowserConnectorSettings active={visible && active === "services"} />
             : <section className="settings-section"><h3>浏览器文献采集</h3><p role="status">browser_capture_unavailable：当前未装配文献管理插件，浏览器采集连接暂不可用；原设置与已采集资源保留。</p></section>}</Suspense></>}
-        {page === "storage" && <Suspense fallback={<p role="status">正在读取本地存储…</p>}><LocalStorageSettings active={visible && active === "storage"} /></Suspense>}
+        {page === "storage" && <Suspense fallback={<LocalStorageSettingsSkeleton />}><LocalStorageSettings active={visible && active === "storage"} /></Suspense>}
         {page === "advanced" && <><header className="settings-page-heading"><h2>高级</h2><p>开发与调试选项。</p></header><DeveloperModeSettings /><PreviewDataSettings /></>}
       </div>)}
     </div>

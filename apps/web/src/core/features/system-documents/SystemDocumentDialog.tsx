@@ -1,4 +1,5 @@
 import { Dialog } from "../../components/overlay/OverlayDialog";
+import { Skeleton } from "../../public/ui";
 import { DialogHeading } from "@ariakit/react";
 import { Copy, ExternalLink, FileText, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -47,7 +48,27 @@ export function SystemDocumentDialog({ id, workflow, onClose, gateway = systemDo
   return <Dialog open portal className="system-document-dialog" aria-label="内置指令文档" hideOnInteractOutside={false} hideOnEscape={() => { onClose(); return false; }}>
     <header><div><DialogHeading render={<h2 />}>内置指令文档</DialogHeading><p>在独立标签页中编辑文档，保存后立即用于后续任务。</p></div><button type="button" aria-label="关闭内置文档" onClick={onClose}><X size={18} /></button></header>
     <div className="system-document-list" aria-label="内置文档列表">
-      {loading ? <p role="status">正在读取文档列表…</p> : failed ? <p role="alert">无法读取内置文档，请关闭后重试。</p> : visible.length === 0 ? <p role="status">暂无内置文档。</p> : visible.map(document => <div className="system-document-row" key={document.id}>
+      {loading ? (
+        <div role="status" aria-busy="true">
+          <span className="sr-only">正在读取文档列表…</span>
+          {[
+            { name: "w-36", desc: "w-56" },
+            { name: "w-44", desc: "w-64" },
+            { name: "w-32", desc: "w-52" },
+            { name: "w-40", desc: "w-60" },
+          ].map((row, index) => (
+            <div className="system-document-row" key={index} aria-hidden="true">
+              <Skeleton aria-hidden="true" className="size-10 shrink-0 rounded-[10px]" />
+              <div className="system-document-copy">
+                <Skeleton aria-hidden="true" className={`h-4 rounded-md ${row.name}`} />
+                <Skeleton aria-hidden="true" className={`h-3 max-w-full rounded-md ${row.desc}`} />
+              </div>
+              <Skeleton aria-hidden="true" className="h-7 w-8 shrink-0 rounded-[7px]" />
+              <Skeleton aria-hidden="true" className="h-7 w-16 shrink-0 rounded-[7px]" />
+            </div>
+          ))}
+        </div>
+      ) : failed ? <p role="alert">无法读取内置文档，请关闭后重试。</p> : visible.length === 0 ? <p role="status">暂无内置文档。</p> : visible.map(document => <div className="system-document-row" key={document.id}>
         <span className="system-document-icon"><FileText size={21} strokeWidth={1.6} aria-hidden="true" /></span>
         <div className="system-document-copy">
           <span className="system-document-name">{document.name}</span>

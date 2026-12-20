@@ -85,3 +85,41 @@ it("merges floating source notes into the source already recommended by its tab"
     expect(suggestions).toEqual(candidates);
   }finally{await act(async()=>root.unmount());recommend.mockReset();}
 });
+
+it("keeps activation order stable when slower async tab recommendations resolve after faster ones",async()=>{
+  const pending=new Map<string,{resolve:(value:AgentContextSelection)=>void;reject:(reason?:unknown)=>void}>();
+  recommend.mockImplementation((item:AgentContextSelection)=>new Promise((resolve,reject)=>pending.set(item.resource.resourceId,{resolve,reject})));
+  let candidates:readonly AgentContextSelection[]=[];
+  function Doc({id,active}:{id:string;active:boolean}){useAgentContextCandidate(selection(id),active,"tab");return null;}
+  function Observe(){candidates=useAgentContextCandidates();return null;}
+  const root=createRoot(document.createElement("div"));
+  try{
+    // First activate "older", then activate "newer" (higher activatedSeq).
+    await act(async()=>root.render(<AgentContextProvider><Doc id="older" active/><Doc id="newer" active={false}/><Observe/></AgentContextProvider>));
+    await act(async()=>root.render(<AgentContextProvider><Doc id="older" active/><Doc id="newer" active/><Observe/></AgentContextProvider>));
+    // "newer" resolves first, then "older" resolves later — "older" must NOT hijack candidates[0].
+    await act(async()=>pending.get("newer")!.resolve(selection("newer")));
+    expect(candidates.map(item=>item.resource.resourceId)).toEqual(["newer"]);
+    await act(async()=>pending.get("older")!.resolve(selection("older")));
+    expect(candidates.map(item=>item.resource.resourceId)).toEqual(["newer","older"]);
+  }finally{await act(async()=>root.unmount());recommend.mockReset();}
+});
+
+it("blocks lower-priority tabs while the primary active tab is still resolving, and falls back on failure",async()=>{
+  const pending=new Map<string,{resolve:(value:AgentContextSelection)=>void;reject:(reason?:unknown)=>void}>();
+  recommend.mockImplementation((item:AgentContextSelection)=>new Promise((resolve,reject)=>pending.set(item.resource.resourceId,{resolve,reject})));
+  let candidates:readonly AgentContextSelection[]=[];
+  function Doc({id,active}:{id:string;active:boolean}){useAgentContextCandidate(selection(id),active,"tab");return null;}
+  function Observe(){candidates=useAgentContextCandidates();return null;}
+  const root=createRoot(document.createElement("div"));
+  try{
+    await act(async()=>root.render(<AgentContextProvider><Doc id="lower" active/><Doc id="primary" active={false}/><Observe/></AgentContextProvider>));
+    await act(async()=>root.render(<AgentContextProvider><Doc id="lower" active/><Doc id="primary" active/><Observe/></AgentContextProvider>));
+    // Lower-priority tab resolves first while primary tab is still resolving -> must not jump to candidates[0].
+    await act(async()=>pending.get("lower")!.resolve(selection("lower")));
+    expect(candidates).toEqual([]);
+    // When primary tab fails, gracefully fall back to the resolved lower-priority tab instead of stalling.
+    await act(async()=>pending.get("primary")!.reject(new Error("network error")));
+    expect(candidates.map(item=>item.resource.resourceId)).toEqual(["lower"]);
+  }finally{await act(async()=>root.unmount());recommend.mockReset();}
+});

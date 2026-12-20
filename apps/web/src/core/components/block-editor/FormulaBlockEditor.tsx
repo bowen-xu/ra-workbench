@@ -2,6 +2,7 @@ import { Popover } from "../overlay/OverlayPopup";
 import { PopoverDisclosure, PopoverProvider, usePopoverStore, useStoreState } from "@ariakit/react";
 import { CornerDownLeft } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Button } from "../../ui/primitives/button";
 import { useEditorReadOnly } from "./EditorReadOnly";
 import { EquationSourceInput, type EquationSourceInputHandle } from "./EquationSourceInput";
 import { useBlockHighlight } from "./BlockHighlight";
@@ -90,9 +91,9 @@ export function FormulaBlockEditor({ blockId, source, onChange, children }: {
       <EquationSourceInput inputRef={input} aria-label="公式 LaTeX 源码"
         placeholder="输入 LaTeX 公式，例如 E = mc^2" value={draft}
         onChange={source => { if (!readOnly) setDraft(source); }} onComplete={complete} onCancel={() => popover.hide()} />
-      <button className="note-formula-done" type="button" onClick={complete}>
-        完成<CornerDownLeft aria-hidden="true" />
-      </button>
+      <Button className="note-formula-done" size="sm" type="button" onClick={complete}>
+        完成<CornerDownLeft className="size-3.5" aria-hidden="true" />
+      </Button>
     </Popover>}
   </PopoverProvider>;
 }

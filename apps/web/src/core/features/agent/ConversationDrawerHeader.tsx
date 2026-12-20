@@ -10,7 +10,7 @@ export function ConversationDrawerHeader({children, closeButton}: {
 }): React.JSX.Element {
   const [target, setTarget] = useState<HTMLDivElement | null>(null);
   return <HeaderTarget.Provider value={target}>
-    <header aria-label="对话列表工具栏"><div className="conversation-drawer-header-actions" ref={setTarget}/>{closeButton}</header>
+    <header className="conversation-drawer-header" aria-label="对话列表工具栏"><div className="conversation-drawer-header-actions" ref={setTarget}/>{closeButton}</header>
     {children}
   </HeaderTarget.Provider>;
 }

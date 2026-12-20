@@ -39,7 +39,7 @@ export function NoteSelectionAskAi({ editor, pageId }: {
     } } });
   }, [editor, pageId]);
   const toolbar = useCallback((props: FormattingToolbarProps) => <BlockEditorFormattingToolbar {...props} leadingControls={
-    <ToolbarItem render={<SelectionAskAiButton className="bn-ak-button bn-ak-secondary"
+    <ToolbarItem render={<SelectionAskAiButton className="workbench-selection-toolbar__btn bn-ak-button bn-ak-secondary"
       onMouseDown={event => event.preventDefault()} onClick={open} />} />
   } />, [open]);
   const close = () => {

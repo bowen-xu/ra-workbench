@@ -172,3 +172,38 @@ it("reloads native authority after a resource-created grant without racing an in
   expect(displayed).toEqual(added);
   expect(readConversationContext("conversation")).toEqual(added);
 });
+
+it("keeps inherited subagent context read-only without saving or overwriting client cache", async () => {
+  selectAppStorage(storage);
+  const inherited = {
+    parentConversationId: "parent-1",
+    agentType: "explorer" as const,
+    maxAccess: "readOnly" as const,
+    focusLabel: "实验章节",
+  };
+  const state: AgentContextState = {
+    ...EMPTY_AGENT_CONTEXT,
+    persistent: [{ label: "参考 PDF", resource: { kind: "source", resourceId: "source-1", access: "readOnly" } }],
+  };
+  const saveConfiguration = vi.fn();
+  const readConfiguration = vi.fn(async () => ({ revision: 0, state, inherited }));
+  const gateway = { readConfiguration, saveConfiguration } as unknown as AgentContextGateway;
+  let hook!: ReturnType<typeof useNativeConversationContext>;
+  let displayed = EMPTY_AGENT_CONTEXT;
+  function Harness() {
+    hook = useNativeConversationContext("sub-explorer", false, gateway, next => { displayed = next; }, vi.fn());
+    return null;
+  }
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  dispose = () => act(async () => root.unmount());
+  await act(async () => root.render(<Harness />));
+
+  expect(displayed).toEqual(state);
+  expect(hook.ready).toBe(true);
+  expect(hook.inherited).toEqual(inherited);
+  expect(saveConfiguration).not.toHaveBeenCalled();
+  await expect(hook.save(EMPTY_AGENT_CONTEXT)).rejects.toThrow("AGENT_CONTEXT_READ_ONLY");
+  expect(saveConfiguration).not.toHaveBeenCalled();
+});

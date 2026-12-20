@@ -1,25 +1,199 @@
-.editor-diff-controls.editor-diff-control-row { display: flex; flex-wrap: wrap; flex-shrink: 0; align-items: center; justify-content: flex-end; gap: 6px 8px; min-height: 38px; padding: 4px 8px 6px; color: #66756b; font: var(--ui-font-caption)/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-.editor-diff-control-group { display: inline-flex; flex-shrink: 0; align-items: center; overflow: hidden; border: 1px solid #cdd9cf; border-radius: 999px; background: #fff; }
-.editor-diff-navigation-group { border-color: #c6d5c9; }
-.editor-diff-bulk-group { border-color: #c6d5c9; }
-.editor-diff-controls.editor-diff-control-row > .editor-diff-navigation-group > .editor-diff-control-icon { display: inline-flex; align-items: center; min-width: 0; padding: 0 3px 0 9px; color: #52665a; text-align: left; }
-.editor-diff-controls.editor-diff-control-row > .editor-diff-control-group > span { min-width: 34px; padding: 0 7px; color: #52665a; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
-.editor-diff-controls.editor-diff-control-row button { display: inline-grid; flex-shrink: 0; place-items: center; min-width: 28px; height: 28px; margin: 0; border: 0; border-radius: 0; padding: 0 6px; color: #53665a; background: transparent; white-space: nowrap; cursor: pointer; }
-.editor-diff-controls.editor-diff-control-row button:hover:not(:disabled) { background: #eef5ef; }
-.editor-diff-controls.editor-diff-control-row button:disabled { cursor: default; opacity: .4; }
-.editor-diff-controls.editor-diff-control-row .editor-diff-accept { color: #238344; background: #f5fbf6; }
-.editor-diff-controls.editor-diff-control-row .editor-diff-reject { color: #bd3b35; background: #fff8f7; }
-.editor-diff-controls.editor-diff-control-row .editor-diff-all { min-width: auto; border-left: 0; padding: 0 10px; color: #3d714c; background: transparent; }
-.editor-diff-chunk-actions { display: flex; justify-content: flex-end; padding: 4px 10px 6px; }
-.editor-diff-chunk-actions > div { display: inline-flex; overflow: hidden; border: 1px solid #ced5cf; border-radius: 999px; background: #f1f2f0; }
-.editor-diff-chunk-actions button { margin: 0; border: 0; border-radius: 999px; padding: 4px 12px; color: #49564d; background: transparent; font: var(--ui-font-label)/1.4 Inter, "PingFang SC", sans-serif; cursor: pointer; }
-.editor-diff-chunk-actions .editor-diff-chunk-keep { color: #24753a; background: #dff7df; }
-.editor-diff-chunk-actions .editor-diff-chunk-undo:hover { background: #e5e8e3; }
-.editor-diff-chunk-actions .editor-diff-chunk-keep:hover { background: #c9eec9; }
-.editor-diff-chunk-actions .editor-diff-chunk-incoming { color: #647687; background: #edf0f2; }
-.editor-diff-chunk-actions .editor-diff-chunk-incoming:hover,
-.editor-diff-chunk-actions .editor-diff-chunk-incoming:focus-visible { color: #1765a8; background: #d5e9fc; }
-.editor-diff-chunk-actions button:disabled { opacity: .4; cursor: default; }
+.editor-diff-controls.editor-diff-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  min-height: 38px;
+  padding: 4px 8px 6px;
+  color: var(--muted-foreground);
+  font: 500 var(--ui-font-caption)/1 var(--app-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+}
+.editor-diff-control-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 30px;
+  box-sizing: border-box;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl, 18px);
+  background: var(--card);
+  box-shadow: 0 1px 2px oklch(0.153 0.006 107.1 / 4%);
+}
+.editor-diff-bulk-group {
+  gap: 0;
+  padding: 0;
+  align-items: stretch;
+  overflow: hidden;
+}
+.editor-diff-bulk-separator {
+  width: 1px;
+  height: auto;
+  align-self: stretch;
+  background: var(--border);
+}
+.editor-diff-control-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px 0 7px;
+  color: var(--muted-foreground);
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.editor-diff-control-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+.editor-diff-control-divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 1px;
+  flex-shrink: 0;
+  background: var(--border);
+}
+.editor-diff-controls.editor-diff-control-row button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-2xl, 18px);
+  padding: 0;
+  color: var(--muted-foreground);
+  background: transparent;
+  font: 500 var(--ui-font-caption)/1 var(--app-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  box-shadow: none;
+  transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease;
+}
+.editor-diff-controls.editor-diff-control-row button:hover:not(:disabled) {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.editor-diff-controls.editor-diff-control-row button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 45%, transparent);
+}
+.editor-diff-controls.editor-diff-control-row button:disabled { cursor: default; opacity: .45; }
+.editor-diff-controls.editor-diff-control-row .editor-diff-accept {
+  color: var(--diff-add-fg);
+  background: transparent;
+}
+.editor-diff-controls.editor-diff-control-row .editor-diff-accept:hover:not(:disabled) {
+  color: var(--diff-add-fg);
+  background: var(--diff-add-bg);
+}
+.editor-diff-controls.editor-diff-control-row .editor-diff-reject {
+  color: var(--diff-del-fg);
+  background: transparent;
+}
+.editor-diff-controls.editor-diff-control-row .editor-diff-reject:hover:not(:disabled) {
+  color: var(--diff-del-fg);
+  background: var(--diff-del-bg);
+}
+.editor-diff-controls.editor-diff-control-row .editor-diff-all {
+  min-width: auto;
+  height: 100%;
+  border-radius: 0;
+  padding: 0 11px;
+  background: transparent;
+}
+.editor-diff-controls.editor-diff-control-row .editor-diff-all:active {
+  transform: none;
+}
+.editor-diff-controls.editor-diff-control-row .editor-diff-all-undo {
+  color: var(--diff-del-fg);
+  background: transparent;
+}
+.editor-diff-controls.editor-diff-control-row .editor-diff-all-undo:hover:not(:disabled) {
+  color: var(--diff-del-fg);
+  background: var(--diff-del-bg);
+}
+.editor-diff-controls.editor-diff-control-row .editor-diff-all-keep {
+  color: var(--diff-add-fg);
+  background: transparent;
+}
+.editor-diff-controls.editor-diff-control-row .editor-diff-all-keep:hover:not(:disabled) {
+  color: var(--diff-add-fg);
+  background: var(--diff-add-bg);
+}
+.editor-diff-chunk-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 10px 6px;
+}
+.editor-diff-chunk-actions > div {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl, 18px);
+  background: var(--card);
+  box-shadow: 0 1px 2px oklch(0.153 0.006 107.1 / 6%);
+}
+.editor-diff-chunk-actions > div button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-2xl, 18px);
+  padding: 0 10px;
+  color: var(--foreground);
+  background: transparent;
+  font: 500 var(--ui-font-meta, 12px)/1 var(--app-font-family, Inter, "PingFang SC", sans-serif);
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  box-shadow: none;
+  transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease;
+}
+.editor-diff-chunk-actions > div button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 45%, transparent);
+}
+.editor-diff-chunk-actions > div .editor-diff-chunk-undo {
+  color: var(--diff-del-fg);
+  background: transparent;
+}
+.editor-diff-chunk-actions > div .editor-diff-chunk-undo:hover:not(:disabled) {
+  color: var(--diff-del-fg);
+  background: var(--diff-del-bg);
+}
+.editor-diff-chunk-actions > div .editor-diff-chunk-keep {
+  color: var(--diff-add-fg);
+  background: var(--diff-add-bg);
+}
+.editor-diff-chunk-actions > div .editor-diff-chunk-keep:hover:not(:disabled) {
+  color: var(--diff-add-fg);
+  background: color-mix(in oklch, var(--diff-add-bg) 82%, var(--diff-add-fg));
+}
+.editor-diff-chunk-actions > div .editor-diff-chunk-incoming {
+  color: var(--editor-diff-incoming-foreground, #647687);
+  background: color-mix(in oklch, var(--editor-diff-incoming-line, #edf0f2) 60%, transparent);
+}
+.editor-diff-chunk-actions > div .editor-diff-chunk-incoming:hover:not(:disabled),
+.editor-diff-chunk-actions > div .editor-diff-chunk-incoming:focus-visible:not(:disabled) {
+  color: var(--editor-diff-incoming-foreground, #1765a8);
+  background: var(--editor-diff-incoming-line, #d5e9fc);
+}
+.editor-diff-chunk-actions > div button:disabled { opacity: .45; cursor: default; }
 
 /* Read-only incoming/current conflict presentation belongs to review. */
 .text-editor-incoming { padding: 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }

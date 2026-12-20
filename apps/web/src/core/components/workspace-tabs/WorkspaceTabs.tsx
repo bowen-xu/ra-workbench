@@ -96,16 +96,22 @@ export function WorkspaceTabBar({ owner, homeOwner = owner, textActive, navigate
           ref={element => { if (element) refs.current.set(tab.id, element); else refs.current.delete(tab.id); }}
           onPointerDown={event=>drag.start(tab.id,event)}
           onClick={() => {if(!drag.consumeClick())navigate(tab.owner, tab.destination, tab.select, tab.presentation);}} onDoubleClick={() => tab.pin?.()}>
-          {tab.icon === "pdf" ? <span className="workspace-tab-pdf" aria-hidden="true">PDF</span> : tab.icon === "code" ? <FileCode2 size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}<span className="workspace-tab-title">{tab.title}</span>{tab.pending && <span className="workspace-tab-pending" aria-label="待审变更" />}
+          {tab.icon === "pdf" ? <span className="workspace-tab-pdf" aria-hidden="true">PDF</span> : tab.icon === "code" ? <FileCode2 size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />}<span className="workspace-tab-title">{tab.title}</span>
         </button></ControlHint>
         {tab.close ? (
           <button className="workspace-tab-close" type="button" aria-label={`关闭 ${tab.title}`} onClick={tab.close}>
             <X className="workspace-tab-close-icon" size={13} aria-hidden="true" />
-            {tab.dirty && <span className="workspace-tab-dirty" aria-label="未保存" />}
+            {tab.dirty ? (
+              <span className="workspace-tab-dirty" aria-label="未保存" />
+            ) : tab.pending ? (
+              <span className="workspace-tab-pending" aria-label="待审变更" />
+            ) : null}
           </button>
-        ) : (
-          tab.dirty && <span className="workspace-tab-dirty workspace-tab-dirty--standalone" aria-label="未保存" />
-        )}
+        ) : tab.dirty ? (
+          <span className="workspace-tab-dirty workspace-tab-dirty--standalone" aria-label="未保存" />
+        ) : tab.pending ? (
+          <span className="workspace-tab-pending workspace-tab-pending--standalone" aria-label="待审变更" />
+        ) : null}
       </ReorderItem>)}
     </ReorderGroup>
   </div>;

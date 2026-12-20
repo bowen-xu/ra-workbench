@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CodeXml, X } from "lucide-react";
 import { ControlHint } from "../../components/ControlHint";
+import { Skeleton } from "../../public/ui";
 import { useDeveloperMode } from "../settings/DeveloperMode";
 import { AgentMessageCopyButton } from "./AgentMessageCopyButton";
 import { useAgentInlineData } from "./useAgentInlineData";
@@ -93,6 +94,25 @@ function MessageDataDialog({ source, onClose }: {
   <div className="agent-message-data-toolbar"><p>{source.messages ? "本地记录的消息事件与本轮冻结提交；不等同于供应商 HTTP 报文。缺失的记录不会由当前设置或源码补填。" : "本地记录的命令状态与命令网关返回值；不等同于供应商 HTTP 报文。"}</p>{data !== null && <AgentMessageCopyButton className="agent-message-data-copy" value={data}/>}</div>
   {data !== null ? <pre tabIndex={0}>{data}</pre>
       : failed ? <div className="agent-message-data-state"><p role="alert">无法读取这条消息的原始记录。</p><button type="button" onClick={() => setAttempt(value => value + 1)}>重试读取</button></div>
-        : <p className="agent-message-data-state" role="status">正在读取原始数据…</p>}
+        : (
+          <div className="agent-message-data-state space-y-2.5 p-5 text-left" role="status" aria-busy="true">
+            <span className="sr-only">正在读取原始数据…</span>
+            {[
+              { indent: "", width: "w-12" },
+              { indent: "pl-4", width: "w-56" },
+              { indent: "pl-4", width: "w-44" },
+              { indent: "pl-8", width: "w-72" },
+              { indent: "pl-8", width: "w-64" },
+              { indent: "pl-8", width: "w-48" },
+              { indent: "pl-4", width: "w-36" },
+              { indent: "pl-4", width: "w-60" },
+              { indent: "", width: "w-10" },
+            ].map((line, index) => (
+              <div key={index} className={line.indent} aria-hidden="true">
+                <Skeleton aria-hidden="true" className={`h-3.5 max-w-full rounded-md ${line.width}`} />
+              </div>
+            ))}
+          </div>
+        )}
   </dialog>, document.body);
 }

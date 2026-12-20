@@ -96,29 +96,31 @@ export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly Pa
       active = false;
     };
   }, [key, targets]);
-  if (!targets.length)
-    return files;
-  if (resolved?.key !== key) {
-    return files.map(file => targets.some(target => target.path === file.path) ? {
-      ...file,
-      lines: [],
-      omitted: true,
-      omissionReason: "正在读取当次正式保存前后快照…",
-    } : file);
-  }
-  const value = result(row);
-  if (resolved.previews.length === 0)
-    return files;
-  const resolvedPaths = new Set(resolved.previews.map(preview => preview.path));
-  const previews = Array.isArray(value?.fileDiffs) ? value.fileDiffs : [];
-  return toolPatchDiffFiles({
-    ...row,
-    result: {
-      ...row.result!,
-      content: JSON.stringify({
-        ...value,
-        fileDiffs: [...previews.filter(value => !resolvedPaths.has(object(value)?.path)), ...resolved.previews],
-      }),
-    },
-  });
+  return useMemo(() => {
+    if (!targets.length)
+      return files;
+    if (resolved?.key !== key) {
+      return files.map(file => targets.some(target => target.path === file.path) ? {
+        ...file,
+        lines: [],
+        omitted: true,
+        omissionReason: "正在读取当次正式保存前后快照…",
+      } : file);
+    }
+    const value = result(row);
+    if (resolved.previews.length === 0)
+      return files;
+    const resolvedPaths = new Set(resolved.previews.map(preview => preview.path));
+    const previews = Array.isArray(value?.fileDiffs) ? value.fileDiffs : [];
+    return toolPatchDiffFiles({
+      ...row,
+      result: {
+        ...row.result!,
+        content: JSON.stringify({
+          ...value,
+          fileDiffs: [...previews.filter(value => !resolvedPaths.has(object(value)?.path)), ...resolved.previews],
+        }),
+      },
+    });
+  }, [targets, files, resolved, key, row]);
 }

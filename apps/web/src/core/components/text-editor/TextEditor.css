@@ -1,11 +1,11 @@
 .text-documents-host, .text-document-host, .text-editor { height: 100%; min-height: 0; }
 .text-document-host[hidden], .text-documents-host[hidden] { display: none; }
-.text-editor { display: flex; flex-direction: column; overflow: hidden; background: #fffefb; color: #263a2d; }
-.text-editor-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px 12px 0; position: relative; z-index: 2; flex: none; background: #fffefb; }
+.text-editor { display: flex; flex-direction: column; overflow: hidden; background: var(--surface-editor, #fffefb); color: var(--foreground, #263a2d); }
+.text-editor-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px 12px 0; position: relative; z-index: 2; flex: none; background: var(--surface-editor, #fffefb); }
 .text-editor-toolbar button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 28px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; padding: 3px 7px; font: inherit; font-size: var(--ui-font-meta); }
-.text-editor-toolbar button:hover:not(:disabled) { background: #e6ece2; }
+.text-editor-toolbar button:hover:not(:disabled) { background: var(--accent, #e6ece2); }
 .text-editor-surface { flex: 1; min-height: 0; overflow: hidden; user-select: text; }
-.text-editor footer { display: flex; justify-content: space-between; gap: 12px; padding: 5px 12px; border-top: 1px solid #dce1d7; color: #667568; font-size: var(--ui-font-caption); }
+.text-editor footer { display: flex; justify-content: space-between; gap: 12px; padding: 5px 12px; border-top: 1px solid var(--border, #dce1d7); color: var(--muted-foreground, #667568); font-size: var(--ui-font-caption); }
 .text-editor > .editor-diff-controls { flex: none; padding: 8px 12px; }
 
 .text-save-dialog { position:fixed;inset:0;margin:auto;width:min(440px,90vw);height:fit-content;padding:24px;background:#faf9f5;color:#263a2d;border:1px solid #dce1d7;border-radius:14px;box-shadow:0 18px 70px #19291d33;z-index:1200; }
@@ -16,13 +16,13 @@
 .text-save-dialog button:last-child { background:#395042;color:white; }
 .text-path-separator { color:#929a92; }
 .text-editor-toolbar-actions { display:flex; align-items:center; gap:10px; flex:none; margin-left:auto; }
-.text-editor-toolbar-actions>button, .text-editor-toolbar .text-editor-file-menu-trigger { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; flex:none; width:32px; height:32px; padding:0; border:1px solid #dce1d7; border-radius:50%; background:#fffefb; }
+.text-editor-toolbar-actions>button, .text-editor-toolbar .text-editor-file-menu-trigger { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; flex:none; width:32px; height:32px; padding:0; border:1px solid var(--border, #dce1d7); border-radius:50%; background:var(--card, #fffefb); }
 .text-editor-toolbar-actions>button svg, .text-editor-file-menu-trigger svg { display:block; flex:none; }
 .text-editor-toolbar-actions>button:disabled { opacity:.4; cursor:not-allowed; }
 .text-editor-surface[hidden] { display:none; }
 
-.text-editor-toolbar::after { content:""; position:absolute; top:100%; left:0; right:0; height:8px; background:linear-gradient(#fffefb, #fffefb00); pointer-events:none; }
-.text-editor-path { display:flex; align-items:center; gap:8px; flex:0 1 auto; min-width:0; max-width:100%; min-height:32px; padding:0 10px; border:1px solid #e3e5de; border-radius:18px; background:#fffefb; font-size:var(--ui-font-meta); color:#667568; white-space:nowrap; }
+.text-editor-toolbar::after { content:""; position:absolute; top:100%; left:0; right:0; height:8px; background:linear-gradient(var(--surface-editor, #fffefb), transparent); pointer-events:none; }
+.text-editor-path { display:flex; align-items:center; gap:8px; flex:0 1 auto; min-width:0; max-width:100%; min-height:32px; padding:0 10px; border:1px solid var(--border, #e3e5de); border-radius:18px; background:var(--card, #fffefb); font-size:var(--ui-font-meta); color:var(--muted-foreground, #667568); white-space:nowrap; }
 .text-editor-path>svg, .text-path-root, .text-path-separator { flex:none; }
 .text-path-tail { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
 

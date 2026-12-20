@@ -48,3 +48,93 @@ it("rejects an in-flight PDF when its actual reader owner is withdrawn", async (
   await act(async () => ready!());
   expect(pdf).not.toHaveBeenCalled();
 });
+
+it("forwards pdfPage, trimmed quote, and locate callbacks for bare PDF links", async () => {
+  let result!: Promise<unknown>;
+  let settled = false;
+  await act(async () => {
+    result = navigateSource("source://library/record-7/pdf", {
+      locate: true,
+      pdfPage: 13,
+      quote: "  Bayesian inference updates beliefs.  ",
+    }).then((value) => { settled = true; return value; });
+  });
+  await act(async () => { ready!(); });
+  expect(pdf).toHaveBeenCalledOnce();
+  const payload = pdf.mock.calls[0]?.[0] as Record<string, unknown>;
+  expect(payload).toMatchObject({
+    sourceId: "record-7",
+    attachmentId: "pdf",
+    pageIndex: 12,
+    quoteExact: "Bayesian inference updates beliefs.",
+    state: "exact",
+  });
+  expect(payload.searchAcrossDocument).toBeUndefined();
+  expect(typeof payload.navigationOnLocated).toBe("function");
+  expect(typeof payload.navigationOnError).toBe("function");
+  expect(settled).toBe(false);
+
+  const anchor = { getAnchorRect: () => new DOMRect(10, 20, 120, 18) };
+  await act(async () => {
+    (payload.navigationOnLocated as (location?: unknown) => void)(anchor);
+    await expect(result).resolves.toBe(anchor);
+  });
+  expect(settled).toBe(true);
+});
+
+it("forwards pdfPage without quote as page_only navigation", async () => {
+  let result!: Promise<unknown>;
+  await act(async () => {
+    result = navigateSource("source://library/record-7/pdf", { pdfPage: 7 });
+  });
+  await act(async () => { ready!(); await result; });
+  expect(pdf).toHaveBeenCalledOnce();
+  const payload = pdf.mock.calls[0]?.[0] as Record<string, unknown>;
+  expect(payload).toMatchObject({
+    sourceId: "record-7",
+    attachmentId: "pdf",
+    pageIndex: 6,
+    quoteExact: "",
+    state: "page_only",
+  });
+  expect(payload.searchAcrossDocument).toBeUndefined();
+});
+
+it("forwards quote-only navigation with searchAcrossDocument enabled for legacy citations", async () => {
+  let result!: Promise<unknown>;
+  await act(async () => {
+    result = navigateSource("source://library/record-7/pdf", {
+      locate: true,
+      quote: "  The posterior is proportional to likelihood times prior. ",
+    });
+  });
+  await act(async () => { ready!(); });
+  expect(pdf).toHaveBeenCalledOnce();
+  const payload = pdf.mock.calls[0]?.[0] as Record<string, unknown>;
+  expect(payload).toMatchObject({
+    sourceId: "record-7",
+    attachmentId: "pdf",
+    pageIndex: 0,
+    quoteExact: "The posterior is proportional to likelihood times prior.",
+    searchAcrossDocument: true,
+    state: "page_only",
+  });
+  expect(typeof payload.navigationOnLocated).toBe("function");
+  await act(async () => {
+    (payload.navigationOnLocated as () => void)();
+    await expect(result).resolves.toBeUndefined();
+  });
+});
+
+it("rejects invalid non-positive or non-integer pdfPage values cleanly", async () => {
+  for (const invalidPage of [0, -3, 2.5, Number.NaN]) {
+    let rejected!: Promise<void>;
+    await act(async () => {
+      const result = navigateSource("source://library/record-7/pdf", { pdfPage: invalidPage });
+      rejected = expect(result).rejects.toThrow("PDF 页码必须是大于等于 1 的整数");
+    });
+    await rejected;
+    expect(chooseView).not.toHaveBeenCalled();
+    expect(pdf).not.toHaveBeenCalled();
+  }
+});

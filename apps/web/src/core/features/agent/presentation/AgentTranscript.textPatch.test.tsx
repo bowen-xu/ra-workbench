@@ -113,3 +113,22 @@ it("keeps patch results attached to their own earlier turn when a later message 
     expect(view.host.querySelector('[data-agent-message-id="reply-two"] [aria-label="本轮变更"]')).toBeNull();
   } finally { await view.close(); }
 });
+it("places a tool-only turn's deferred metadata footer after its trailing change card instead of leaving a gap above the card", async () => {
+  const view = await setup();
+  try {
+    await view.render([
+      { id: "user-one", turnId: "one", role: "user", content: "修改笔记", turnFinished: true },
+      { id: "commentary-one", turnId: "one", role: "assistant", phase: "commentary", content: "我来修改笔记。", turnFinished: true },
+      { ...result("one", "patch-one"), turnFinished: true },
+      { id: "user-two", turnId: "two", role: "user", content: "继续", turnFinished: true },
+    ]);
+    const row = view.host.querySelector('[data-transcript-row="one"]')!;
+    const turn = row.querySelector(".agent-turn")!;
+    const card = row.querySelector('[aria-label="本轮变更"]')!;
+    const footer = row.querySelector('[data-deferred-response-footer="true"]')!;
+    expect(turn.nextElementSibling).toBe(card);
+    expect(card.nextElementSibling).toBe(footer);
+    expect(footer.querySelector(".agent-message-meta")).not.toBeNull();
+    expect(turn.querySelector('[data-deferred-response-footer="true"]')).toBeNull();
+  } finally { await view.close(); }
+});

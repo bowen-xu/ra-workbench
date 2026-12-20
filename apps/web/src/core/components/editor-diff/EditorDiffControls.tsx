@@ -1,4 +1,5 @@
 import { ControlHint } from "../ControlHint";
+import { Button, ButtonGroup, ButtonGroupSeparator } from "../../ui";
 import { Check, ChevronDown, ChevronUp, GitCompareArrows, X } from "lucide-react";
 import "./EditorDiffControls.css";
 
@@ -13,17 +14,38 @@ export function EditorDiffControls({ count, active, disabled = false, showBulk =
 }): React.JSX.Element | null {
   if (!count) return null;
   return <div className="editor-diff-controls editor-diff-control-row" aria-label="变更控制">
-    <div className="editor-diff-control-group editor-diff-navigation-group">
-      <span className="editor-diff-control-icon" aria-hidden="true"><GitCompareArrows size={15} /></span>
-      <span aria-label="当前变更位置">{`${active}/${count}`}</span>
-      <ControlHint content="上一处变更"><button aria-label="上一处变更" disabled={disabled} onClick={() => onMove("previous")} type="button"><ChevronUp aria-hidden="true" size={15} /></button></ControlHint>
-      <ControlHint content="下一处变更"><button aria-label="下一处变更" disabled={disabled} onClick={() => onMove("next")} type="button"><ChevronDown aria-hidden="true" size={15} /></button></ControlHint>
-      <ControlHint content="应用当前变更"><button aria-label="应用当前变更" className="editor-diff-accept" disabled={disabled || !active} onClick={() => onResolve("keep", "current")} type="button"><Check aria-hidden="true" size={15} /></button></ControlHint>
-      <ControlHint content="撤销当前变更"><button aria-label="撤销当前变更" className="editor-diff-reject" disabled={disabled || !active} onClick={() => onResolve("undo", "current")} type="button"><X aria-hidden="true" size={15} /></button></ControlHint>
+    <div className="editor-diff-control-group editor-diff-navigation-group" data-slot="button-group">
+      <span className="editor-diff-control-counter">
+        <span className="editor-diff-control-icon" aria-hidden="true"><GitCompareArrows size={14} /></span>
+        <span aria-label="当前变更位置">{`${active}/${count}`}</span>
+      </span>
+      <span className="editor-diff-control-divider" aria-hidden="true" />
+      <ControlHint content="上一处变更" wrap>
+        <Button aria-label="上一处变更" className="editor-diff-nav" disabled={disabled} onClick={() => onMove("previous")} size="icon-xs" type="button" variant="ghost">
+          <ChevronUp aria-hidden="true" size={14} />
+        </Button>
+      </ControlHint>
+      <ControlHint content="下一处变更" wrap>
+        <Button aria-label="下一处变更" className="editor-diff-nav" disabled={disabled} onClick={() => onMove("next")} size="icon-xs" type="button" variant="ghost">
+          <ChevronDown aria-hidden="true" size={14} />
+        </Button>
+      </ControlHint>
+      <span className="editor-diff-control-divider" aria-hidden="true" />
+      <ControlHint content="应用当前变更" wrap>
+        <Button aria-label="应用当前变更" className="editor-diff-accept" disabled={disabled || !active} onClick={() => onResolve("keep", "current")} size="icon-xs" type="button" variant="ghost">
+          <Check aria-hidden="true" size={14} />
+        </Button>
+      </ControlHint>
+      <ControlHint content="撤销当前变更" wrap>
+        <Button aria-label="撤销当前变更" className="editor-diff-reject" disabled={disabled || !active} onClick={() => onResolve("undo", "current")} size="icon-xs" type="button" variant="ghost">
+          <X aria-hidden="true" size={14} />
+        </Button>
+      </ControlHint>
     </div>
-    {showBulk && <div className="editor-diff-control-group editor-diff-bulk-group">
-      <ControlHint content="Undo all"><button aria-label="Undo all" className="editor-diff-all" disabled={disabled} onClick={() => onResolve("undo", "all")} type="button">Undo all</button></ControlHint>
-      <ControlHint content="Keep all"><button aria-label="Keep all" className="editor-diff-all" disabled={disabled} onClick={() => onResolve("keep", "all")} type="button">Keep all</button></ControlHint>
-    </div>}
+    {showBulk && <ButtonGroup className="editor-diff-control-group editor-diff-bulk-group">
+      <Button aria-label="Undo all" className="editor-diff-all editor-diff-all-undo" disabled={disabled} onClick={() => onResolve("undo", "all")} size="xs" type="button" variant="ghost">Undo all</Button>
+      <ButtonGroupSeparator className="editor-diff-bulk-separator" />
+      <Button aria-label="Keep all" className="editor-diff-all editor-diff-all-keep" disabled={disabled} onClick={() => onResolve("keep", "all")} size="xs" type="button" variant="ghost">Keep all</Button>
+    </ButtonGroup>}
   </div>;
 }

@@ -9,7 +9,7 @@ export const SelectionAskAiButton = forwardRef<HTMLButtonElement,
   Omit<ComponentPropsWithoutRef<"button">, "children" | "type" | "aria-label">
 >(function SelectionAskAiButton(props, ref) {
   return <ControlHint content="问AI"><button {...props} ref={ref} type="button" aria-label="问AI">
-    <MessageSquareQuote aria-hidden="true" size={18} />
+    <MessageSquareQuote aria-hidden="true" size={15} strokeWidth={1.75} />
   </button></ControlHint>;
 });
 

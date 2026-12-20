@@ -148,3 +148,25 @@ it("uses permanent delete actions instead of pinning in the archived view", asyn
     expect(container.querySelector('[aria-label="置顶对话"]')).toBeNull();
   } finally { await act(async () => root.unmount()); }
 });
+
+it("renders Rhea primitives for toolbar, search input, create button, scroll area, and row actions", async () => {
+  const conversation = { id: "rhea-1", title: "Rhea Styled Conversation", archived: false, durableCount: 0, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" };
+  const container = document.createElement("div"); document.body.append(container); const root = createRoot(container);
+  const catalog: AgentCatalogGateway = { list: vi.fn(async () => ({ schemaVersion: 1 as const, conversations: [conversation], next: null })), rename: vi.fn(), renameStatus: vi.fn() };
+  try {
+    await act(async () => root.render(<BoundConversationList binding={{ kind: "workspace", resourceId: "rhea-test" }} selectedId={conversation.id} onSelect={vi.fn()} catalog={catalog} />));
+    const createButton = container.querySelector<HTMLButtonElement>('[aria-label="新对话"]');
+    expect(createButton?.getAttribute("data-slot")).toBe("button");
+    expect(container.querySelector('[data-slot="scroll-area"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="scroll-area-viewport"]')).not.toBeNull();
+    const rowButton = container.querySelector<HTMLButtonElement>('[data-conversation-id="rhea-1"] > button');
+    expect(rowButton?.getAttribute("data-slot")).toBe("button");
+    expect(rowButton?.getAttribute("aria-current")).toBe("true");
+    const archiveButton = container.querySelector<HTMLButtonElement>('[aria-label="归档对话"]');
+    expect(archiveButton?.getAttribute("data-slot")).toBe("button");
+    expect(archiveButton?.closest(".control-hint-anchor")).not.toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="搜索对话"]')!.click());
+    expect(container.querySelector('[data-slot="input-group"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="input-group-control"][type="search"]')).not.toBeNull();
+  } finally { await act(async () => root.unmount()); container.remove(); }
+});

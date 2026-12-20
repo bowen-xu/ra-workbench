@@ -74,6 +74,10 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   const generation = useRef(new NavigationEpochController());
   const creating = useRef(false);
   const selectionInFlight = useRef(false);
+  const routedMessageRequest = useRef<AgentCanvasMessage | null>(null);
+  const messageRequestRef = useRef<AgentCanvasMessage | null | undefined>(messageRequest);
+  messageRequestRef.current = messageRequest;
+  const errorOwner = useRef<AgentCanvasMessage | null>(null);
   const previousNavigationRevision = useRef(navigationRevision);
   useLayoutEffect(() => {
     if (previousNavigationRevision.current === navigationRevision)
@@ -119,7 +123,13 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
       setRefresh(value => value + 1);
     });
   }, []);
-  async function select(next: string, archived = false, reveal = true): Promise<void> {
+  const requestedConversationId = messageRequest?.options?.conversationId?.trim() || null;
+  async function select(
+    next: string,
+    archived = false,
+    reveal = true,
+    options?: { readonly refreshList?: boolean; readonly failOnNotFound?: boolean },
+  ): Promise<void> {
     if (creating.current || sessionBusy)
       return;
     // Both reads may finish after another click or host change. Only the latest
@@ -128,6 +138,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     selectionInFlight.current = true;
     retrySelection.current = null;
     setBusy(true);
+    errorOwner.current = null;
     setError(undefined);
     let metadataConfirmed = false;
     try {
@@ -143,6 +154,9 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
       setSelected(metadata);
       setSelectedDirectory({ id: next, directory });
       setPending(false);
+      if (options?.refreshList) {
+        setRefresh(value => value + 1);
+      }
       if (reveal) {
         navigation.current.onSelectContext?.(next, directory, metadata.archived ?? archived);
         navigation.current.onOpenChange(true);
@@ -150,7 +164,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     } catch (reason) {
       if (!alive.current || !generation.current.isCurrent(request))
         return;
-      if (!reveal && !metadataConfirmed && reason === "notFound") {
+      if (!reveal && !metadataConfirmed && reason === "notFound" && !options?.failOnNotFound) {
         independentSessionStorage.clearObsoleteSelectionIfMatching(storage, next);
         setId(null);
         setSelected(null);
@@ -162,7 +176,8 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
           archived,
           reveal,
         };
-        setError("无法核对对话及上下文，请重试。");
+        errorOwner.current = messageRequestRef.current ?? null;
+        setError(!metadataConfirmed && reason === "notFound" ? "找不到目标对话，请重试。" : "无法核对对话及上下文，请重试。");
       }
     } finally {
       if (alive.current && generation.current.isCurrent(request)) {
@@ -209,10 +224,28 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     }
   }, [open, id, pending, workspaceActive, navigationPending, messageRequest]);
   useEffect(() => {
-    if (!workspaceActive && !navigationPending && (open || messageRequest) && !id && !busy && !restoring && !error) {
+    if (!workspaceActive && !navigationPending && (open || messageRequest) && !id && !busy && !restoring && !error && !requestedConversationId) {
       void create(messageRequest?.options?.reveal !== false);
     }
-  }, [open, messageRequest, id, busy, restoring, error, workspaceActive, navigationPending]);
+  }, [open, messageRequest, id, busy, restoring, error, workspaceActive, navigationPending, requestedConversationId]);
+  useEffect(() => {
+    if (!requestedConversationId || !messageRequest || workspaceActive || navigationPending)
+      return;
+    if (!pending && id === requestedConversationId && selectedDirectory?.id === requestedConversationId)
+      return;
+    if (routedMessageRequest.current === messageRequest)
+      return;
+    if (creating.current || sessionBusy) {
+      routedMessageRequest.current = messageRequest;
+      messageRequest.reject(new Error("聊天窗正在处理请求，请稍后重试。"));
+      return;
+    }
+    routedMessageRequest.current = messageRequest;
+    void select(requestedConversationId, false, messageRequest.options?.reveal !== false, {
+      refreshList: true,
+      failOnNotFound: true,
+    });
+  }, [requestedConversationId, id, pending, selectedDirectory, workspaceActive, navigationPending, sessionBusy, messageRequest]);
   useEffect(() => {
     if (draftRequest <= 0)
       return;
@@ -227,11 +260,12 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     });
   }, [draftRequest]);
   useEffect(() => {
-    if (externalId && externalId !== id) {
+    if (externalId && externalId !== id && externalId !== requestedConversationId) {
       const request = generation.current.advance();
       selectionInFlight.current = false;
       setBusy(false);
       setRestoreId(null);
+      errorOwner.current = null;
       setError(undefined);
       setId(externalId);
       setPending(false);
@@ -242,7 +276,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
           setSelected(row);
       }).catch(() => undefined);
     }
-  }, [externalId]);
+  }, [externalId, requestedConversationId]);
   async function refreshSelected(): Promise<void> {
     if (!id)
       return;
@@ -263,9 +297,10 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     retrySelection.current = null;
     setCreatingBusy(true);
     setBusy(true);
+    errorOwner.current = null;
     setError(undefined);
     try {
-      const next = independentSessionStorage.preparePendingDraft(storage, candidates[0]);
+      const next = independentSessionStorage.preparePendingDraft(storage, candidates);
       generation.current.advance();
       setId(next);
       setSelected(null);
@@ -277,6 +312,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
       }
     } catch (reason) {
       if (alive.current) {
+        errorOwner.current = messageRequestRef.current ?? null;
         setError(reason instanceof Error ? reason.message : String(reason));
       }
     } finally {
@@ -328,9 +364,16 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     onDeleteContext?.(next);
   }
   useEffect(() => {
-    if (messageRequest && error && !busy)
+    if (
+      messageRequest &&
+      error &&
+      !busy &&
+      !selectionInFlight.current &&
+      !creating.current &&
+      (errorOwner.current === messageRequest || (!id && !requestedConversationId))
+    )
       messageRequest.reject(new Error(error));
-  }, [messageRequest, error, busy]);
+  }, [messageRequest, error, busy, id, requestedConversationId]);
   // Metadata/directory reads set busy but must not lock the list: another click
   // can supersede them. Creation and session-owned operations retain their guard.
   const list = <div inert={creatingBusy || sessionBusy}><BoundConversationList binding={null} selectedId={id} pendingConversationId={pending ? id : null} onCreate={() => void create()} onSelect={(next, archived) => {
@@ -338,12 +381,18 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     void select(next, archived);
   }} onArchiveChange={archiveChanged} onDeleted={deleted} onRefreshSelected={() => void refreshSelected()} refreshToken={refresh} catalog={agentCatalogGateway} metadata={agentMetadataGateway} archives={agentArchiveGateway} search={agentSearchGateway} deletions={agentDeletionGateway} exports={agentConversationExportGateway}/></div>;
   const independentReady = id !== null && (pending || selectedDirectory?.id === id);
+  const deliverableMessageRequest =
+    messageRequest &&
+    handledDraftRequest === draftRequest &&
+    (!requestedConversationId || (!pending && id === requestedConversationId && selectedDirectory?.id === requestedConversationId))
+      ? messageRequest
+      : null;
   return <>{!workspaceActive && (id && independentReady ? selectedDirectory?.id === id && selectedDirectory.directory
-      ? WorkspaceConversationSession ? <Suspense fallback={<AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} historyReady={false} inputDisabled isSubmitting submittingText="正在读取对话……"/>}><WorkspaceConversationSession messageRequest={messageRequest ?? null} key={id} id={id} directory={selectedDirectory.directory} title={selected?.title ?? "对话"} archived={selected?.archived ?? false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} onRenamed={row => {
+      ? WorkspaceConversationSession ? <Suspense fallback={<AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} historyReady={false} inputDisabled isSubmitting submittingText="正在读取对话……"/>}><WorkspaceConversationSession messageRequest={deliverableMessageRequest} key={id} id={id} directory={selectedDirectory.directory} title={selected?.title ?? "对话"} archived={selected?.archived ?? false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} onRenamed={row => {
         setSelected(row);
         setRefresh(value => value + 1);
       }}/></Suspense> : <AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} conversationTitle={selected?.title ?? "对话"} historyReady inputDisabled disabledReason="当前工作台尚未接入写作对话"/>
-      : <IndependentAgentSession messageRequest={handledDraftRequest === draftRequest ? messageRequest ?? null : null} key={id} pending={pending} ensureCreated={ensureCreated} id={id} onOpenChildTask={childId => {
+      : <IndependentAgentSession messageRequest={deliverableMessageRequest} key={id} pending={pending} ensureCreated={ensureCreated} id={id} onOpenChildTask={childId => {
         setSubagentOrigin(prev => ({
           childId,
           parentId: prev?.childId === id ? prev.parentId : id,

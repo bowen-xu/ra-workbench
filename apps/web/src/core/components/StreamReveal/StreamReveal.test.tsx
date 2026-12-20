@@ -85,3 +85,17 @@ it("respects reduced motion when restoring already received text", async () => {
     expect([...host.querySelectorAll<HTMLElement>(".stream-reveal-glyph")].every(node => node.style.getPropertyValue("--stream-reveal-progress") === "1")).toBe(true);
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+it("marks settled glyphs done and skips rewriting them on subsequent appends", async () => {
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(content("甲乙")));
+    const firstGlyph = host.querySelector<HTMLElement>(".stream-reveal-glyph")!;
+    expect(firstGlyph.dataset.streamRevealDone).toBe("true");
+    const spy = vi.spyOn(firstGlyph.style, "setProperty");
+    await act(async () => root.render(content("甲乙丙")));
+    expect(spy).not.toHaveBeenCalled();
+    const lastGlyph = host.querySelector<HTMLElement>(".stream-reveal-glyph:last-child")!;
+    expect(lastGlyph.dataset.streamRevealDone).toBeUndefined();
+    expect(Number(lastGlyph.style.getPropertyValue("--stream-reveal-progress"))).toBeLessThan(1);
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LlmModelSelection } from "@research-assistant/core/ai";
 import type { AgentUserInput, AgentResourceScope, AgentChildTaskSummary, AgentTaskKind } from "@research-assistant/core/agent";
-import type { ConversationWebAccessMode, PluginToolApprovalGateway } from "../../../public/agent";
+import type { AgentConversationGoalHistoryRecord, ConversationWebAccessMode, PluginToolApprovalGateway } from "../../../public/agent";
 import type { ReadMessageData } from "../../../public/agentPresentation/AgentMessageData";
 import type { AgentComposerDraftAccess } from "../../../public/agentSubmission/useAgentComposerInput";
 import type { AgentCommandGateway } from "../../../public/agentSubmission/agentCommandGateway";
@@ -88,6 +88,7 @@ export interface AgentPanelProps {
   readonly conversationRename?: import("../../../public/agentConversations/ConversationHeaderTitle").ConversationTitleRenameAccess;
   readonly messages?: readonly AgentMessageView[];
   readonly childTasks?: readonly AgentChildTaskSummary[];
+  readonly completedGoals?: readonly AgentConversationGoalHistoryRecord[];
   readonly onOpenChildTask?: (conversationId: string) => void;
   readonly onReconcileChildTask?: (conversationId: string) => void;
   readonly onResumeChildTask?: (conversationId: string) => void;

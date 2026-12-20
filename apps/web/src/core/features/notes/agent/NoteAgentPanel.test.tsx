@@ -123,8 +123,9 @@ it("waits for saved revision, reviews the selected block and sends only after co
   await render("dirty");await click("打开 AI 笔记助手");await click("选择测试对话");await type("Explain this block");
   expect(button("准备发送消息").disabled).toBe(true);
   await render("saved",4);
-  const scope=container.querySelector<HTMLSelectElement>('select[aria-label="笔记来源范围"]')!;
-  await act(async()=>{scope.value="block-1";scope.dispatchEvent(new Event("change",{bubbles:true}));});
+  await click("笔记来源范围");
+  const option=Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item=>item.textContent?.includes("Saved evidence"))!;
+  await act(async()=>option.click());
   await click("准备发送消息");
   expect(f.prepare).toHaveBeenCalledWith(expect.objectContaining({conversationId,text:"Explain this block",context:{pageId,expectedRevision:4,blockId:"block-1"}}));
   expect(f.start).not.toHaveBeenCalled();
@@ -181,7 +182,7 @@ it("offers native rewrite review only for a completed successful result paired w
   project(result,"research_read_source");await render();expect(container.textContent).not.toContain("审阅改写提案");
   project(result);await render();expect(f.review).not.toHaveBeenCalled();
   expect(container.querySelectorAll(".note-agent-activity-group")).toHaveLength(1);
-  expect(container.querySelector(".note-agent-activity-group summary")?.textContent).toContain("research_propose_note_rewrite");
+  expect(container.querySelector(".note-agent-activity-group .note-agent-activity-trigger")?.textContent).toContain("research_propose_note_rewrite");
   f.review.mockImplementationOnce(()=>new Promise(()=>{}));await click("审阅改写提案");
   expect(f.review).toHaveBeenCalledExactlyOnceWith({conversationId,pageId,turnId,itemId});
   expect(f.start).not.toHaveBeenCalled();expect(f.prepare).not.toHaveBeenCalled();

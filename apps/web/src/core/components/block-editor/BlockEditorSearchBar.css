@@ -14,11 +14,11 @@
 
 /* Inline ProseMirror match highlights: view-only decorations, never persisted. */
 .block-editor .block-editor-search-match {
-  background: rgb(235 195 75 / 32%);
-  border-radius: 2px;
+  background: color-mix(in oklch, var(--trust-reviewable) 28%, transparent);
+  border-radius: var(--radius-sm, 6px);
 }
 
 .block-editor .block-editor-search-match-active {
-  background: rgb(230 150 40 / 56%);
-  box-shadow: inset 0 -1.5px 0 #b86a12;
+  background: color-mix(in oklch, var(--trust-reviewable) 52%, transparent);
+  box-shadow: inset 0 -1.5px 0 var(--trust-reviewable);
 }

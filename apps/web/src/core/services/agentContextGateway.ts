@@ -9,7 +9,17 @@ import { getAppRuntime, runtimeAgentGateway } from "../runtime/appRuntime";
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
 import { NATIVE_PREVIEW_OWNER_CAPABILITY, resolveOrRecoverPreviewOwnerIntent } from "../runtime/nativePreviewOwnerIntent";
 import type {contextDirectoryGateway} from "../features/agent/context/contextDirectoryGateway";
-export interface AgentContextConfiguration { readonly revision: number; readonly state: AgentContextState }
+export interface InheritedContextMetadata {
+    readonly parentConversationId: string;
+    readonly agentType: "explorer" | "worker" | "default";
+    readonly maxAccess: "readOnly" | null;
+    readonly focusLabel: string | null;
+}
+export interface AgentContextConfiguration {
+    readonly revision: number;
+    readonly state: AgentContextState;
+    readonly inherited?: InheritedContextMetadata | null;
+}
 export type AgentContextSteerRequest = Omit<AgentWorkspaceSteerRequest, "resourceId">;
 export interface AgentContextGateway {
     /** Stable owner identity survives wrappers that replace unrelated gateway ports. */
@@ -116,7 +126,37 @@ export const agentContextGateway: AgentContextGateway = runtimeAgentGateway("age
     },
     interrupt: async (conversationId: string, turnId: string) => { await agentTurnGateway.interrupt({ conversationId, turnId }); },
 });
+function decodeInheritedMetadata(value: unknown): InheritedContextMetadata | null {
+    if (value === null || value === undefined) return null;
+    if (typeof value !== "object" || Array.isArray(value)) throw new Error("上下文继承元数据无效");
+    const row = value as Record<string, unknown>;
+    if (typeof row.parentConversationId !== "string" || row.parentConversationId.length === 0) {
+        throw new Error("上下文继承父对话身份无效");
+    }
+    const agentType = row.agentType;
+    if (agentType !== "explorer" && agentType !== "worker" && agentType !== "default") {
+        throw new Error("上下文继承角色类型无效");
+    }
+    const maxAccess = row.maxAccess === "readOnly" ? "readOnly" : row.maxAccess === null || row.maxAccess === undefined ? null : (() => { throw new Error("上下文继承权限上限无效"); })();
+    const focusLabel = typeof row.focusLabel === "string" && row.focusLabel.length > 0 ? row.focusLabel : null;
+    return {
+        parentConversationId: row.parentConversationId,
+        agentType,
+        maxAccess,
+        focusLabel,
+    };
+}
 function configuration(value: unknown): AgentContextConfiguration {
-    if (!value || typeof value !== "object" || !("revision" in value) || !("state" in value) || typeof value.revision !== "number" || !Number.isSafeInteger(value.revision) || value.revision < 1) throw new Error("上下文配置回执无效");
-    return {revision:value.revision,state:decodeAgentContextState(value.state)};
+    if (!value || typeof value !== "object" || !("revision" in value) || !("state" in value) || typeof value.revision !== "number" || !Number.isSafeInteger(value.revision)) {
+        throw new Error("上下文配置回执无效");
+    }
+    const inherited = "inherited" in value ? decodeInheritedMetadata((value as { inherited?: unknown }).inherited) : null;
+    if (value.revision < (inherited ? 0 : 1)) {
+        throw new Error("上下文配置回执无效");
+    }
+    return {
+        revision: value.revision,
+        state: decodeAgentContextState(value.state),
+        ...(inherited ? { inherited } : {}),
+    };
 }

@@ -19,7 +19,8 @@ interface Client {
   blocks: readonly MarkdownBlock[];
   revision: number;
 }
-const REFRESH_MS = 80;
+export const MARKDOWN_REFRESH_MS = 32;
+const MAX_CACHED_SNAPSHOTS = 64;
 /** One queue per transcript. Receive every source update, but retain only the
  * latest pending snapshot per message and one in-flight worker request. Input
  * events and durable Agent event acceptance never pass through this queue. */
@@ -27,6 +28,10 @@ export class MarkdownRenderQueue {
   private worker: MarkdownWorkerPort | null = null;
   private readonly clients = new Map<number, Client>();
   private readonly pending = new Map<number, number>();
+  private readonly cache = new Map<string, {
+    plain?: readonly MarkdownBlock[];
+    reveal?: readonly MarkdownBlock[];
+  }>();
   private nextOwner = 0;
   private flight: {
     owner: number;
@@ -37,6 +42,42 @@ export class MarkdownRenderQueue {
   private lastSent = -Infinity;
   private broken = false;
   constructor(private readonly createWorker: () => MarkdownWorkerPort) { }
+  /** Return a recently compiled snapshot in this scope so remounting a message
+   * never flashes blank while waiting for the worker's first reply. */
+  peek(value: string, reveal: boolean, streaming: boolean): MarkdownSnapshot | null {
+    if (this.broken || !value)
+      return null;
+    const entry = this.cache.get(value);
+    if (!entry)
+      return null;
+    const blocks = reveal ? entry.reveal : (entry.plain ?? entry.reveal);
+    if (!blocks)
+      return null;
+    return {
+      value,
+      streaming,
+      reveal: reveal || !entry.plain,
+      blocks,
+      failed: false,
+    };
+  }
+  private remember(value: string, reveal: boolean, blocks: readonly MarkdownBlock[]): void {
+    if (!value)
+      return;
+    const entry = this.cache.get(value) ?? {};
+    if (reveal)
+      entry.reveal = blocks;
+    else
+      entry.plain = blocks;
+    this.cache.delete(value);
+    this.cache.set(value, entry);
+    while (this.cache.size > MAX_CACHED_SNAPSHOTS) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined)
+        break;
+      this.cache.delete(oldest);
+    }
+  }
   connect(receive: Client["receive"]): {
     update(input: MarkdownInput): void;
     dispose(): void;
@@ -88,7 +129,7 @@ export class MarkdownRenderQueue {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
-    const delay = immediate ? 0 : Math.max(0, REFRESH_MS - (performance.now() - this.lastSent));
+    const delay = immediate ? 0 : Math.max(0, MARKDOWN_REFRESH_MS - (performance.now() - this.lastSent));
     if (delay === 0) {
       this.send();
     } else {
@@ -145,6 +186,7 @@ export class MarkdownRenderQueue {
         }
         client.blocks = reply.blocks.map((patch, index) => patch.tree
           ? { revision: patch.revision, tree: patch.tree } : client.blocks[index]!);
+        this.remember(flight.input.value, flight.input.reveal, client.blocks);
       }
       // Appends may display an intermediate accepted snapshot. A replacement
       // or a final received during compilation must never show an older result.
@@ -163,6 +205,7 @@ export class MarkdownRenderQueue {
   }
   private fail(): void {
     this.broken = true;
+    this.cache.clear();
     this.stop();
     for (const client of this.clients.values()) {
       if (client.latest)

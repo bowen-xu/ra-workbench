@@ -9,6 +9,10 @@ export interface SourceNavigationOptions {
   readonly presentation?: "document";
   readonly locate?: boolean;
   readonly annotation?: AgentEvidenceInput;
+  /** 1-based physical PDF page number when navigating to a PDF without a line locator. */
+  readonly pdfPage?: number;
+  /** Verbatim excerpt to match, select, and center inside the target PDF. */
+  readonly quote?: string;
 }
 
 export interface SourceNavigationRequest {

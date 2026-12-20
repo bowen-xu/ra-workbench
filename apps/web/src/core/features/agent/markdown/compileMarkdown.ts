@@ -12,6 +12,8 @@ import type { MarkdownBlockPatch, MarkdownInput } from "./markdownProtocol";
 /** Cache belongs to one visible message in one worker; release on unmount.
  * Keep only the previous snapshot, never an unbounded history of stream chunks. */
 
+const mathProcessor = unified().use(rehypeKatex).use(rehypeMathViewport).freeze();
+
 export class MarkdownCompiler {
   private previous: {
     signature: string;
@@ -30,9 +32,8 @@ export class MarkdownCompiler {
       if (previous?.signature === signature)
         return { revision: previous.revision };
       const block: Root = { type: "root", children: [node] };
-      const processor = unified().use(() => (root: Root) => rehypeStreamReveal({ enabled: input.reveal, source: input.value })(root))
-        .use(rehypeKatex).use(rehypeMathViewport);
-      processor.runSync(block);
+      rehypeStreamReveal({ enabled: input.reveal, source: input.value })(block);
+      mathProcessor.runSync(block);
       sanitizeMarkdownHast(block);
       const revision = ++this.nextRevision;
       return { revision, tree: block.children[0]! };

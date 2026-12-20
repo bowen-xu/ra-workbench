@@ -1,4 +1,5 @@
 import { SettingGroup, SettingRow, SettingsHint } from "./SettingsLayout";
+import { Skeleton } from "../../public/ui";
 import { useNotificationState } from "../../services/useNotificationState";
 import { hasPlatformCapabilities } from "../../runtime/appRuntime";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -119,20 +120,50 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
   }
   const totalBytes = (report?.totalBytes ?? 0) + (models?.totalBytes ?? 0) + pageCacheBytes;
   const denominator = Math.max(totalBytes, categorized, 1);
+  const overviewLoading = report === undefined || models === undefined;
   return <section className="settings-card local-storage-settings">
     <h2>本地存储</h2><p>管理保存在这台设备上的图片、附件、历史版本、解析缓存和模型资源。</p>
     {report?.isLowDiskSpace && <div className="storage-banner warning" role="alert">磁盘可用空间偏低。建议先扫描并清理到期对象。</div>}
-    <section className="settings-storage-overview">
+    <section className="settings-storage-overview" aria-busy={overviewLoading || undefined}>
       <h3>当前设备</h3><p>{hasPlatformCapabilities() ? "内容保存在本机，按引用状态分类。" : "浏览器存储显示当前适配器的用量估算，自动回收只在桌面应用中运行。"}</p>
       <div className="settings-storage-total"><div className="settings-storage-summary">
-        <strong>{report && models ? `${formatBytes(totalBytes)} 已使用` : "正在读取存储报告…"}</strong>
-        {report && <span className="settings-storage-available">{isDesktopRuntime() ? "磁盘可用空间" : "站点可用配额"} {formatBytes(report.availableBytes)}</span>}
+        {overviewLoading ? (
+          <div role="status" className="space-y-2">
+            <span className="sr-only">正在读取存储报告…</span>
+            <Skeleton aria-hidden="true" className="h-5 w-36 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+            <Skeleton aria-hidden="true" className="h-4 w-44 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+          </div>
+        ) : <>
+          <strong>{`${formatBytes(totalBytes)} 已使用`}</strong>
+          <span className="settings-storage-available">{isDesktopRuntime() ? "磁盘可用空间" : "站点可用配额"} {formatBytes(report.availableBytes)}</span>
+        </>}
       </div><button type="button" disabled={action !== "idle"} onClick={() => void refresh().catch(reason => setError(errorMessage(reason)))}>刷新</button></div>
-      <div className="settings-capacity-bar" role="img" aria-label={totalBytes ? "存储容量分布，分类数值见下方图例" : "尚无存储对象"}>{categories.filter(item => item.bytes > 0).map(item => <span key={item.label} style={{ width: `${item.bytes / denominator * 100}%`, background: item.color }} />)}</div>
-      <div className="settings-storage-legend">{categories.map(item => <div key={item.label}><span><i style={{ background: item.color }} />{item.label}</span><strong>{formatBytes(item.bytes)}</strong></div>)}</div>
+      <div className="settings-capacity-bar" role="img" aria-label={overviewLoading ? "正在读取存储容量分布" : totalBytes ? "存储容量分布，分类数值见下方图例" : "尚无存储对象"}>
+        {overviewLoading
+          ? <Skeleton aria-hidden="true" className="h-full w-full rounded-[10px] bg-foreground/[0.07] dark:bg-muted" />
+          : categories.filter(item => item.bytes > 0).map(item => <span key={item.label} style={{ width: `${item.bytes / denominator * 100}%`, background: item.color }} />)}
+      </div>
+      <div className="settings-storage-legend">
+        {overviewLoading
+          ? [0, 1, 2, 3].map(index => (
+            <div key={index} aria-hidden="true">
+              <span>
+                <Skeleton aria-hidden="true" className="size-2.5 rounded-full bg-foreground/[0.07] dark:bg-muted" />
+                <Skeleton aria-hidden="true" className="h-3.5 w-16 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+              </span>
+              <Skeleton aria-hidden="true" className="h-3.5 w-14 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+            </div>
+          ))
+          : categories.map(item => <div key={item.label}><span><i style={{ background: item.color }} />{item.label}</span><strong>{formatBytes(item.bytes)}</strong></div>)}
+      </div>
     </section>
     <SettingGroup label="模型资源">
-      <SettingRow title="Docling FP32 模型" description={models ? `${formatBytes(models.totalBytes)}${models.installedVersion ? ` · ${models.installedVersion}` : " · 未安装可用模型"} · 开发版与正式版共用` : "正在读取模型占用…"}>
+      <SettingRow
+        title="Docling FP32 模型"
+        {...(models
+          ? { description: `${formatBytes(models.totalBytes)}${models.installedVersion ? ` · ${models.installedVersion}` : " · 未安装可用模型"} · 开发版与正式版共用` }
+          : { details: <div role="status" className="mt-1.5"><span className="sr-only">正在读取模型占用…</span><Skeleton aria-hidden="true" className="h-4 w-56 rounded-md" /></div> })}
+      >
         <button type="button" disabled={action !== "idle" || !models?.totalBytes || models.downloading || !hasPlatformCapabilities()} onClick={() => void deleteModels()}>{action === "models" ? "正在删除…" : "删除模型"}</button>
       </SettingRow>
     </SettingGroup>

@@ -421,3 +421,68 @@ it("delivers an explanation to the new general draft only after leaving a direct
   expect(next).not.toBe(oldId);
   expect(ports.deliveries).toHaveBeenCalledExactlyOnceWith(next, request.text);
 });
+
+it("routes a conversationId-targeted message to that conversation without delivering into the previously selected conversation", async () => {
+  const targetId = "44444444-4444-4444-8444-444444444444";
+  localStorage.setItem(selectedKey, oldId);
+  ports.metadata.mockImplementation(({id}: {id: string}) => Promise.resolve({
+    id,
+    title: id === targetId ? "Project B" : "Project A",
+    archived: false,
+  }));
+  const {host, render} = await mount();
+  expect(host.querySelector('[data-session]')?.getAttribute("data-session")).toBe(oldId);
+
+  const request = {
+    text: "整理项目 B 知识体系",
+    options: {mode: "draft" as const, goalMode: true, conversationId: targetId},
+    resolve: vi.fn(),
+    reject: vi.fn(),
+  };
+  await render(0, request);
+  expect(localStorage.getItem(selectedKey)).toBe(targetId);
+  expect(host.querySelector('[data-session]')?.getAttribute("data-session")).toBe(targetId);
+  expect(ports.deliveries).toHaveBeenCalledExactlyOnceWith(targetId, request.text);
+  expect(request.reject).not.toHaveBeenCalled();
+});
+
+it("rejects a conversationId-targeted message instead of falling back when the target conversation does not exist", async () => {
+  const missingId = "55555555-5555-4555-8555-555555555555";
+  localStorage.setItem(selectedKey, oldId);
+  ports.metadata.mockImplementation(({id}: {id: string}) => id === missingId
+    ? Promise.reject("notFound")
+    : Promise.resolve({id, title: "Project A", archived: false}));
+  const {render} = await mount();
+
+  const request = {
+    text: "整理项目 C 知识体系",
+    options: {mode: "draft" as const, reveal: false as const, conversationId: missingId},
+    resolve: vi.fn(),
+    reject: vi.fn(),
+  };
+  await render(0, request);
+  expect(ports.deliveries).not.toHaveBeenCalled();
+  expect(request.reject).toHaveBeenCalledOnce();
+});
+
+it("does not let a stale restore error immediately reject a newly targeted conversationId message", async () => {
+  const targetId = "66666666-6666-4666-8666-666666666666";
+  localStorage.setItem(selectedKey, oldId);
+  ports.metadata.mockImplementation(({id}: {id: string}) => id === oldId
+    ? Promise.reject(new Error("transient network error"))
+    : Promise.resolve({id, title: "Target Project", archived: false}));
+  const {host, render} = await mount();
+  // Startup restore failed, leaving a stale workspace error while busy=false.
+  expect(notify.error).toHaveBeenCalled();
+
+  const request = {
+    text: "整理新项目知识体系",
+    options: {mode: "draft" as const, goalMode: true, conversationId: targetId},
+    resolve: vi.fn(),
+    reject: vi.fn(),
+  };
+  await render(0, request);
+  expect(request.reject).not.toHaveBeenCalled();
+  expect(host.querySelector('[data-session]')?.getAttribute("data-session")).toBe(targetId);
+  expect(ports.deliveries).toHaveBeenCalledExactlyOnceWith(targetId, request.text);
+});

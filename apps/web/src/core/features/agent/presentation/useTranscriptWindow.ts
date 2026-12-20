@@ -47,6 +47,18 @@ export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[]
   const pendingAnchor = useRef<PositionAnchor | null>(null);
   const settledAnchor = useRef<PositionAnchor | null>(null);
   const clearAnchorFrame = useRef<number | undefined>(undefined);
+  function measureRows(element: HTMLElement): boolean {
+    let changed = false;
+    for (const row of element.querySelectorAll<HTMLElement>(":scope > [data-transcript-row]")) {
+      const id = row.dataset.transcriptRow!;
+      const height = row.getBoundingClientRect().height;
+      if (height > 0 && sizes.current.get(id) !== height) {
+        sizes.current.set(id, height);
+        changed = true;
+      }
+    }
+    return changed;
+  }
   function capturePosition(pane: HTMLElement, element: HTMLElement): PositionAnchor | null {
     if (!pane.clientHeight || (pane.scrollHeight <= pane.clientHeight && pane.dataset.followBottom !== "true")) {
       return null;
@@ -158,12 +170,21 @@ export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[]
     };
     let width = pane.clientWidth;
     const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => {
-      rememberPosition(pane, element);
       if (width !== pane.clientWidth) {
+        rememberPosition(pane, element);
         width = pane.clientWidth;
         sizes.current.clear();
+        remeasure(value => value + 1);
+        schedule();
+        return;
       }
-      remeasure(value => value + 1);
+      // Measure rows directly before re-rendering so vertical height changes
+      // (such as expanding a disclosure) update offsets in a single pass
+      // instead of rendering once with stale sizes and remeasuring again.
+      if (measureRows(element)) {
+        rememberPosition(pane, element);
+        remeasure(value => value + 1);
+      }
       schedule();
     });
     resize?.observe(pane);
@@ -229,15 +250,7 @@ export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[]
         pane.scrollTop = next;
     }
     settledAnchor.current = capturePosition(pane, element);
-    let changed = false;
-    for (const row of element.querySelectorAll<HTMLElement>(":scope > [data-transcript-row]")) {
-      const id = row.dataset.transcriptRow!;
-      const height = row.getBoundingClientRect().height;
-      if (height > 0 && sizes.current.get(id) !== height) {
-        sizes.current.set(id, height);
-        changed = true;
-      }
-    }
+    const changed = measureRows(element);
     if (changed) {
       rememberPosition(pane, element);
       remeasure(value => value + 1);

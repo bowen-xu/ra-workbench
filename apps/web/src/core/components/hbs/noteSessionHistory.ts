@@ -10,7 +10,9 @@ import {projectNoteBlockTextIntent} from "../../features/notes/editor/noteBlockT
 
 /** A reversible state step lives in PM's existing history event. It has no
  * document positions and therefore survives unrelated block/cell edits. */
-class SessionStep extends Step {
+const SESSION_STEP_REGISTRY_KEY = Symbol.for("research-assistant.hbsSessionV1.SessionStep");
+
+class LocalSessionStep extends Step {
   constructor(readonly entry: HbsHistoryEntry<NoteDocumentV1>, readonly direction: "before" | "after" = "after") { super(); }
   apply(doc: Node): StepResult { return StepResult.ok(doc); }
   invert(): Step { return new SessionStep(this.entry, this.direction === "before" ? "after" : "before"); }
@@ -20,13 +22,27 @@ class SessionStep extends Step {
     return new SessionStep(value.entry, value.direction);
   }
 }
-Step.jsonID("hbsSessionV1", SessionStep);
+
+type SessionStepConstructor = typeof LocalSessionStep;
+type SessionStepInstance = LocalSessionStep;
+const sessionStepRegistry = globalThis as Record<PropertyKey, unknown>;
+const SessionStep: SessionStepConstructor = (() => {
+  const existing = sessionStepRegistry[SESSION_STEP_REGISTRY_KEY] as SessionStepConstructor | undefined;
+  if (existing) return existing;
+  try {
+    Step.jsonID("hbsSessionV1", LocalSessionStep);
+  } catch (error) {
+    if (!(error instanceof RangeError) || !error.message.includes("Duplicate use of step JSON ID")) throw error;
+  }
+  sessionStepRegistry[SESSION_STEP_REGISTRY_KEY] = LocalSessionStep;
+  return LocalSessionStep;
+})();
 export function appendSessionHistory(transaction: Transaction, entry: HbsHistoryEntry<NoteDocumentV1>): void {
   transaction.step(new SessionStep(entry));
 }
 type Publication = {readonly origin: Transaction} & (
   {readonly kind: "input"; readonly entry: HbsHistoryEntry<NoteDocumentV1>; readonly before: Node; readonly intent?: BlockTextIntent}
-  | {readonly kind: "history"; readonly replays: readonly SessionStep[]});
+  | {readonly kind: "history"; readonly replays: readonly SessionStepInstance[]});
 export function noteSessionHistory(session: HbsSession<NoteDocumentV1>, canReplayHistory: () => boolean = () => true): Plugin {
   const key = new PluginKey<Publication | undefined>("hbs-session-history");
   function publish(publication: Publication, document: Node): void {

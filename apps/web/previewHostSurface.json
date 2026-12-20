@@ -2942,6 +2942,7 @@
         "holdTextEditor",
         "isTextEditorHeld",
         "noteContextCandidate",
+        "openFloatingNote",
         "openNoteDocumentTab",
         "prepareNavigationSessions",
         "reportNoteCreationError",
@@ -2961,7 +2962,8 @@
       "types": [
         "CoreNoteWorkspaceProps",
         "NoteMetadataChanged",
-        "NotePageSource"
+        "NotePageSource",
+        "OpenFloatingNoteOptions"
       ]
     },
     {

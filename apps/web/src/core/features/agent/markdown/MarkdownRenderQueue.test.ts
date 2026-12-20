@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
-import {MarkdownRenderQueue, type MarkdownWorkerPort} from "./MarkdownRenderQueue";
+import {MARKDOWN_REFRESH_MS, MarkdownRenderQueue, type MarkdownWorkerPort} from "./MarkdownRenderQueue";
 import type {MarkdownReply, MarkdownRequest} from "./markdownProtocol";
 let port: MarkdownWorkerPort, queue: MarkdownRenderQueue, sent: MarkdownRequest[];
 const input = (value: string, streaming = true) => ({value, streaming, reveal: true});
@@ -21,12 +21,12 @@ it("coalesces a burst into one latest pending snapshot without losing the final 
   for (let i = 0; i < 1000; i++) client.update(input(`a${i}`));
   expect(sent).toHaveLength(1);
   reply(0); expect(receive).toHaveBeenCalledOnce();
-  vi.advanceTimersByTime(79); expect(sent).toHaveLength(1);
+  vi.advanceTimersByTime(MARKDOWN_REFRESH_MS - 1); expect(sent).toHaveLength(1);
   vi.advanceTimersByTime(1); expect(sent).toHaveLength(2);
   expect(sent[1]).toMatchObject({input: {value: "a999"}});
   client.update(input("a999 final", false));
   reply(1); expect(receive).toHaveBeenCalledOnce();
-  expect(sent).toHaveLength(3); // final does not wait another 80ms
+  expect(sent).toHaveLength(3); // final does not wait another refresh interval
   reply(2); expect(receive.mock.lastCall?.[0].value).toBe("a999 final");
   client.dispose(); expect(port.terminate).toHaveBeenCalledOnce();
 });
@@ -43,7 +43,7 @@ it("services multiple owners fairly, releases caches and cancels queued work on 
   const first = vi.fn(), second = vi.fn();
   const a = queue.connect(first), b = queue.connect(second);
   a.update(input("a")); b.update(input("b")); a.update(input("a tail"));
-  reply(0); vi.advanceTimersByTime(80);
+  reply(0); vi.advanceTimersByTime(MARKDOWN_REFRESH_MS);
   expect(sent[1]).toMatchObject({input: {value: "b"}});
   b.dispose(); reply(1); expect(second).not.toHaveBeenCalled();
   a.dispose(); vi.runAllTimers();
@@ -76,4 +76,20 @@ it("fails safely rather than throwing when a block reuse reference has no matchi
   expect(() => reply(0, false)).not.toThrow();
   expect(receive.mock.lastCall?.[0]).toMatchObject({failed: true, value: "exact text"});
   expect(port.terminate).toHaveBeenCalledOnce(); client.dispose();
+});
+it("retains recently rendered snapshots across single-client unmount/remount and clears on failure", () => {
+  const receive = vi.fn(), client = queue.connect(receive);
+  client.update(input("已排版正文", true));
+  reply(0);
+  const blocks = receive.mock.lastCall![0].blocks;
+  client.dispose();
+  expect(port.terminate).toHaveBeenCalledOnce();
+  // Exact reveal hit and non-reveal fallback both prevent blank flash on remount.
+  expect(queue.peek("已排版正文", true, true)).toMatchObject({value: "已排版正文", streaming: true, reveal: true, blocks, failed: false});
+  expect(queue.peek("已排版正文", false, false)).toMatchObject({value: "已排版正文", streaming: false, reveal: true, blocks, failed: false});
+  const next = queue.connect(vi.fn());
+  next.update(input("已排版正文", false));
+  port.onerror?.(new Event("error"));
+  expect(queue.peek("已排版正文", false, false)).toBeNull();
+  next.dispose();
 });

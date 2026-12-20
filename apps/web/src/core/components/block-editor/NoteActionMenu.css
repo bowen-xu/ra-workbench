@@ -1,14 +1,17 @@
 @import "./BlockEditorMenus.css";
-.note-action-menu, .note-block-action-menu { width:min(240px, calc(100vw - 24px)); padding:6px; border:1px solid var(--note-menu-border); border-radius:10px;
-  background:#fff; color:#302e29; box-shadow:var(--note-menu-shadow); font-size:var(--ui-font-body);
-  max-height:min(440px, var(--popover-available-height, 80vh)); overflow-y:auto; }
-.note-action-menu-item, .note-block-action-item { display:flex; align-items:center; gap:9px; width:100%; padding:7px 8px;
-  border:0; border-radius:5px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
-.note-action-menu-item > span, .note-block-action-item > span { flex:1; }
-.note-action-menu-item > .ui-switch { flex:none; }
-.note-action-menu-item > svg, .note-block-action-item > svg { width:16px; height:16px; flex:none; }
-.note-action-menu-item:hover, .note-action-menu-item[data-active-item],
-.note-block-action-item:hover, .note-block-action-item[data-active-item] { background:var(--note-menu-active-background); color:var(--note-menu-active-text); outline:none; }
-.note-action-menu-item:disabled, .note-block-action-item:disabled { opacity:.45; cursor:default; }
-.note-action-menu-group { margin-top:5px; padding-top:5px; border-top:1px solid #dedbd5; }
-.note-action-menu-group-heading { padding:5px 8px; color:#7d786e; font-size:var(--ui-font-caption); }
+.note-action-menu, .note-block-action-menu { width: min(240px, calc(100vw - 24px)); padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-2xl, 18px);
+  background: var(--popover); color: var(--popover-foreground); box-shadow: var(--ui-shadow-floating-toolbar, var(--canvas-dock-shadow)); font-size: var(--ui-font-label);
+  max-height: min(440px, var(--popover-available-height, 80vh)); overflow-y: auto; outline: none; }
+.note-action-menu-item, .note-block-action-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 6px 10px;
+  border: 0; border-radius: var(--radius-xl, 14px); background: transparent; color: inherit; font: inherit; font-size: var(--ui-font-label); text-align: left; cursor: pointer; outline: none; }
+.note-action-menu-item > span, .note-block-action-item > span { flex: 1; }
+.note-action-menu-item > .ui-switch { flex: none; }
+.note-action-menu-item > svg, .note-block-action-item > svg { width: 16px; height: 16px; flex: none; }
+.note-action-menu-item:is(:hover, [data-active-item]):not(:disabled),
+.note-block-action-item:is(:hover, [data-active-item]):not(:disabled) { background: var(--accent); color: var(--accent-foreground); outline: none; }
+.note-action-menu-item[data-destructive="true"], .note-block-action-item[data-destructive="true"] { color: var(--destructive); }
+.note-action-menu-item[data-destructive="true"]:is(:hover, [data-active-item]):not(:disabled),
+.note-block-action-item[data-destructive="true"]:is(:hover, [data-active-item]):not(:disabled) { background: color-mix(in oklch, var(--destructive) 10%, transparent); color: var(--destructive); }
+.note-action-menu-item:disabled, .note-block-action-item:disabled { background: transparent; opacity: .45; cursor: default; }
+.note-action-menu-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+.note-action-menu-group-heading { padding: 4px 10px; color: var(--muted-foreground); font-size: var(--ui-font-caption); font-weight: 500; }

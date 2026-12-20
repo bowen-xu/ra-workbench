@@ -208,3 +208,36 @@ it("retains the last measurable anchor while hidden and compensates on reopening
   await act(async () => root.render(<Fixture rows={[...items]} />)); await flushFrames();
   expect(pane().scrollTop).toBe(1050);
 });
+
+it("remeasures vertical row growth in a single render on ResizeObserver and skips unchanged ticks", async () => {
+  const callbacks: ResizeObserverCallback[] = [];
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: ResizeObserverCallback) { callbacks.push(callback); }
+    observe() {}
+    disconnect() {}
+  });
+  let commits = 0;
+  function CountingWindow() {
+    const windowed = useTranscriptWindow(items, undefined, {fromEnd: false, estimate: 180});
+    commits++;
+    return <div ref={windowed.body} data-window-body>
+      {windowed.rows.map(({item, gap}) => <Fragment key={item.id}>
+        {gap > 0 && <div aria-hidden="true" style={{height: gap}} />}
+        <div data-transcript-row={item.id}>{item.id}</div>
+      </Fragment>)}
+      {windowed.bottom > 0 && <div aria-hidden="true" style={{height: windowed.bottom}} />}
+    </div>;
+  }
+  await act(async () => root.render(<div className="test-pane agent-messages" data-follow-bottom="false"><CountingWindow /></div>));
+  await flushFrames();
+  commits = 0;
+  // Unchanged vertical ResizeObserver tick should not trigger any re-render.
+  await act(async () => callbacks.forEach(cb => cb([], {} as ResizeObserver)));
+  await flushFrames();
+  expect(commits).toBe(0);
+  // Growing one row should measure directly and trigger only a single re-render.
+  heights.set("row-0", 960);
+  await act(async () => callbacks.forEach(cb => cb([], {} as ResizeObserver)));
+  await flushFrames();
+  expect(commits).toBe(1);
+});

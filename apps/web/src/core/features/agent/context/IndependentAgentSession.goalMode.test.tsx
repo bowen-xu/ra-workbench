@@ -7,6 +7,7 @@ import { selectAppStorage } from "../../../runtime/appStorage";
 import { DemoAgentHistory } from "../../../../app/previews/agent/DemoAgentHistory";
 import { resetAgentConversationProjectionCacheForTests } from "../useAgentConversation";
 import { agentGoalGateway, type AgentConversationGoalRecord } from "../../../public/agent";
+import { OPEN_TEXT_DOCUMENT, type TextDocumentRequest } from "../../../components/text-editor/textDocumentEvents";
 import { notify } from "../../../services/notifications";
 import type { AgentCanvasMessage } from "../AgentCanvasMessage";
 import { IndependentAgentSession } from "./IndependentAgentSession";
@@ -195,12 +196,14 @@ describe("IndependentAgentSession Goal Mode lifecycle", () => {
       );
     });
 
-    // AgentTaskStack renders the goal row even though gateway.queue is undefined (no queue.state)
+    // AgentTaskStack renders the goal row even though gateway.queue is undefined (no queue.state).
+    // When the session is idle (!running), an active record renders in paused/resumable state rather than fake-running.
     await vi.waitFor(() => {
       expect(container.querySelector(".agent-task-stack.has-goal")).not.toBeNull();
     });
-    expect(container.querySelector(".agent-goal strong")?.textContent).toBe("追求目标");
-    expect(container.querySelector(".agent-goal-usage")?.textContent).toBe("12.5k / 50k tokens · 2m");
+    expect(container.querySelector(".agent-goal strong")?.textContent).toBe("暂停目标");
+    expect(container.querySelector(".agent-goal-status-dot.running")).toBeNull();
+    expect(container.querySelector(".agent-goal-usage")).toBeNull();
 
     // Pause via /goal pause
     const input = container.querySelector<HTMLTextAreaElement>("textarea")!;
@@ -227,37 +230,55 @@ describe("IndependentAgentSession Goal Mode lifecycle", () => {
     });
     await vi.waitFor(() => {
       expect(setGoalSpy).toHaveBeenCalledWith({ conversationId, action: "resume" });
-      expect(container.querySelector(".agent-goal strong")?.textContent).toBe("追求目标");
       expect(prepare).toHaveBeenCalledTimes(1);
       expect(start).toHaveBeenCalledTimes(1);
     });
     expect(setGoalSpy.mock.calls.some(call => call[0].action === "activate")).toBe(false);
 
-    // Edit goal objective & budget via modal
+    // Clicking "编辑目标" opens the general TextEditor tab (manual save only, no modal)
+    const openedDocs: TextDocumentRequest[] = [];
+    const onOpenTextDocument = (event: Event) => {
+      event.preventDefault();
+      openedDocs.push((event as CustomEvent<TextDocumentRequest>).detail);
+    };
+    window.addEventListener(OPEN_TEXT_DOCUMENT, onOpenTextDocument);
+    try {
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[aria-label="编辑目标"]')?.click();
+      });
+      expect(document.querySelector(".agent-goal-modal")).toBeNull();
+      expect(openedDocs).toHaveLength(1);
+      const doc = openedDocs[0]!;
+      expect(doc.id).toBe(`goal:${conversationId}`);
+      expect(doc.path).toBe("目标 · 研究对话.md");
+      expect(doc.title).toBe("目标 · 研究对话");
+      expect(doc.content).toBe("梳理扩散模型知识体系");
+      expect(doc.baseline).toBe("梳理扩散模型知识体系");
+      expect(setGoalSpy.mock.calls.some(call => call[0].action === "update_objective")).toBe(false);
+
+      await expect(doc.save!("   ", doc.baseline!)).rejects.toThrow("目标内容不能为空");
+      await act(async () => {
+        await doc.save!("  更新目标内容  ", doc.baseline!);
+      });
+      await vi.waitFor(() => {
+        expect(setGoalSpy).toHaveBeenCalledWith({
+          conversationId,
+          action: "update_objective",
+          objective: "更新目标内容",
+        });
+        expect(container.querySelector(".agent-goal-label")?.textContent).toBe("更新目标内容");
+      });
+      expect(setGoalSpy.mock.calls.some(call => call[0].action === "set_budget")).toBe(false);
+    } finally {
+      window.removeEventListener(OPEN_TEXT_DOCUMENT, onOpenTextDocument);
+    }
+
+    // Without a mounted text-document host, show a clear error toast
+    vi.mocked(notify.error).mockClear();
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[aria-label="编辑目标"]')?.click();
     });
-    const objectiveInput = document.querySelector<HTMLInputElement>('[aria-label="目标内容"]')!;
-    const budgetInput = document.querySelector<HTMLInputElement>('[aria-label="Token 预算"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(objectiveInput, "更新目标内容");
-      objectiveInput.dispatchEvent(new Event("input", { bubbles: true }));
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(budgetInput, "80000");
-      budgetInput.dispatchEvent(new Event("input", { bubbles: true }));
-      document.querySelector<HTMLButtonElement>(".agent-goal-modal-actions button:last-child")?.click();
-    });
-    await vi.waitFor(() => {
-      expect(setGoalSpy).toHaveBeenCalledWith({
-        conversationId,
-        action: "update_objective",
-        objective: "更新目标内容",
-      });
-      expect(setGoalSpy).toHaveBeenCalledWith({
-        conversationId,
-        action: "set_budget",
-        tokenBudget: 80_000,
-      });
-    });
+    expect(notify.error).toHaveBeenCalledWith("无法打开目标编辑器标签页。");
 
     // Toggle off Goal Mode in context dialog
     await act(async () => {
@@ -312,7 +333,7 @@ describe("IndependentAgentSession Goal Mode lifecycle", () => {
     });
 
     await vi.waitFor(() => {
-      expect(container.querySelector(".agent-goal strong")?.textContent).toBe("追求目标");
+      expect(container.querySelector(".agent-goal-label")?.textContent).toBe("梳理扩散模型知识体系");
     });
 
     const input = container.querySelector<HTMLTextAreaElement>("textarea")!;
@@ -348,19 +369,24 @@ describe("IndependentAgentSession Goal Mode lifecycle", () => {
     });
   });
 
-  it("refuses to resume a budget_limited goal whose tokensUsed already hit tokenBudget and prompts the user", async () => {
+  it("allows resuming a legacy budget_limited goal without forced token budget refusal", async () => {
     selectAppStorage(localStorage);
     const limitedGoal = makeGoalRecord(conversationId, {
       status: "budget_limited",
       tokenBudget: 50_000,
       tokensUsed: 50_000,
     });
+    const resumedGoal = makeGoalRecord(conversationId, {
+      status: "active",
+      tokenBudget: null,
+      tokensUsed: 50_000,
+    });
     vi.spyOn(agentGoalGateway, "get").mockResolvedValue(limitedGoal);
     vi.spyOn(agentGoalGateway, "getPolicy").mockResolvedValue({ allowed: true, source: "default" });
-    const setGoalSpy = vi.spyOn(agentGoalGateway, "set").mockResolvedValue(limitedGoal);
+    const setGoalSpy = vi.spyOn(agentGoalGateway, "set").mockResolvedValue(resumedGoal);
     vi.mocked(notify.info).mockClear();
 
-    const { gateway, history, prepare } = createGateway();
+    const { gateway, history, prepare, start } = createGateway();
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
@@ -374,7 +400,7 @@ describe("IndependentAgentSession Goal Mode lifecycle", () => {
       root.render(
         <IndependentAgentSession
           id={conversationId}
-          title="预算受限对话"
+          title="遗留预算状态对话"
           gateway={gateway}
           open
           onOpenChange={() => undefined}
@@ -385,15 +411,123 @@ describe("IndependentAgentSession Goal Mode lifecycle", () => {
     });
 
     await vi.waitFor(() => {
-      expect(container.querySelector(".agent-goal strong")?.textContent).toBe("达到预算上限");
+      expect(container.querySelector(".agent-goal strong")?.textContent).toBe("暂停目标");
     });
 
     await act(async () => {
       container.querySelector<HTMLButtonElement>('[aria-label="继续目标"]')?.click();
     });
 
-    expect(notify.info).toHaveBeenCalledWith(expect.stringContaining("Token 预算"));
-    expect(setGoalSpy).not.toHaveBeenCalled();
-    expect(prepare).not.toHaveBeenCalled();
+    await vi.waitFor(() => {
+      expect(setGoalSpy).toHaveBeenCalledWith({ conversationId, action: "resume" });
+      expect(prepare).toHaveBeenCalledTimes(1);
+      expect(start).toHaveBeenCalledTimes(1);
+    });
+    expect(notify.info).not.toHaveBeenCalledWith(expect.stringContaining("Token 预算"));
+  });
+
+  it("hides the composer goal bar once complete and surfaces completed history in 概览面板", async () => {
+    selectAppStorage(localStorage);
+    const completedGoal = makeGoalRecord(conversationId, {
+      status: "complete",
+      summary: "已输出全部综述章节",
+    });
+    vi.spyOn(agentGoalGateway, "get").mockResolvedValue(completedGoal);
+    vi.spyOn(agentGoalGateway, "getPolicy").mockResolvedValue({ allowed: true, source: "default" });
+    vi.spyOn(agentGoalGateway, "listHistory").mockResolvedValue([
+      {
+        id: "history-1",
+        conversationId,
+        objective: completedGoal.objective,
+        summary: completedGoal.summary,
+        tokensUsed: completedGoal.tokensUsed,
+        timeUsedSeconds: completedGoal.timeUsedSeconds,
+        continuationCount: completedGoal.continuationCount,
+        createdAtMs: completedGoal.createdAtMs,
+        completedAtMs: completedGoal.updatedAtMs,
+      },
+    ]);
+
+    const { gateway, history } = createGateway();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    close = async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      history.dispose();
+    };
+
+    await act(async () => {
+      root.render(
+        <IndependentAgentSession
+          id={conversationId}
+          title="已完成目标对话"
+          gateway={gateway}
+          open
+          onOpenChange={() => undefined}
+          headerControls={null}
+          onStarted={() => undefined}
+        />,
+      );
+    });
+
+    await vi.waitFor(() => {
+      expect(container.querySelector('button[aria-label="概览面板"]')).not.toBeNull();
+    });
+    // Completed goal must NOT show the AgentTaskStack bar above the composer.
+    expect(container.querySelector(".agent-goal")).toBeNull();
+  });
+
+  it("treats an active goal as paused when idle (!running) and resumes in a single click", async () => {
+    selectAppStorage(localStorage);
+    const strandedActiveGoal = makeGoalRecord(conversationId, { status: "active" });
+    vi.spyOn(agentGoalGateway, "get").mockResolvedValue(strandedActiveGoal);
+    vi.spyOn(agentGoalGateway, "getPolicy").mockResolvedValue({ allowed: true, source: "default" });
+    vi.spyOn(agentGoalGateway, "listHistory").mockResolvedValue([]);
+    const setGoalSpy = vi.spyOn(agentGoalGateway, "set").mockResolvedValue(strandedActiveGoal);
+
+    const { gateway, history, prepare, start } = createGateway();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    close = async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      history.dispose();
+    };
+
+    await act(async () => {
+      root.render(
+        <IndependentAgentSession
+          id={conversationId}
+          title="中断恢复对话"
+          gateway={gateway}
+          open
+          onOpenChange={() => undefined}
+          headerControls={null}
+          onStarted={() => undefined}
+        />,
+      );
+    });
+
+    await vi.waitFor(() => {
+      expect(container.querySelector(".agent-goal")).not.toBeNull();
+    });
+    expect(container.querySelector(".agent-goal-status-dot.running")).toBeNull();
+    expect(container.querySelector('[aria-label="暂停目标"]')).toBeNull();
+    const resumeButton = container.querySelector<HTMLButtonElement>('[aria-label="继续目标"]');
+    expect(resumeButton).not.toBeNull();
+
+    await act(async () => {
+      resumeButton!.click();
+    });
+
+    await vi.waitFor(() => {
+      expect(setGoalSpy).toHaveBeenCalledWith({ conversationId, action: "resume" });
+      expect(prepare).toHaveBeenCalledTimes(1);
+      expect(start).toHaveBeenCalledTimes(1);
+    });
+    expect(setGoalSpy).not.toHaveBeenCalledWith({ conversationId, action: "pause" });
   });
 });

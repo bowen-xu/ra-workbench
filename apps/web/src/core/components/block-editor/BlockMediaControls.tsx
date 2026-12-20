@@ -3,6 +3,7 @@ import {Check, ChevronRight, Ellipsis} from "lucide-react";
 import {PopoverDisclosure, PopoverProvider, usePopoverStore, useStoreState} from "@ariakit/react";
 import {Popover} from "../overlay/OverlayPopup";
 import {ControlHint} from "../ControlHint";
+import {Button} from "../../ui/primitives/button";
 import {useEditorReadOnly} from "./EditorReadOnly";
 import {ImageAlignmentIcon, ImageCaptionIcon, type ImageAlignment} from "./ImageBlockIcons";
 import {NoteActionMenu, NoteActionMenuItem} from "./NoteActionMenu";
@@ -72,26 +73,26 @@ export function BlockMediaControls({label, alignment, onAlignmentChange, onCapti
         </NoteActionMenuItem>}
       </NoteActionMenu> : <>
       {onAlignmentChange && <ControlHint content={`${label}对齐方式`}><PopoverDisclosure store={popover} ref={alignmentButton}
-        type="button" aria-label={`${label}对齐方式`} onMouseDown={event => event.preventDefault()}
+        render={<Button type="button" variant="ghost" size="icon-sm"/>} aria-label={`${label}对齐方式`} onMouseDown={event => event.preventDefault()}
         onClickCapture={event => event.currentTarget.focus({preventScroll: true})}>
         <ImageAlignmentIcon alignment={alignment}/>
       </PopoverDisclosure></ControlHint>}
-      {onCaptionEdit && <ControlHint content={`编辑${label}说明`}><button type="button" ref={captionButtonRef}
+      {onCaptionEdit && <ControlHint content={`编辑${label}说明`}><Button type="button" variant="ghost" size="icon-sm" ref={captionButtonRef}
         aria-label={`编辑${label}说明`} onMouseDown={event => event.preventDefault()}
         onClick={() => {if (!readOnly) {popover.hide(); onCaptionEdit();}}}>
         <ImageCaptionIcon/>
-      </button></ControlHint>}
+      </Button></ControlHint>}
       </>}
     </div>
     {!compact && onAlignmentChange && <Popover store={popover} portal fixed modal={false} unmountOnHide gutter={6}
       fitViewport overflowPadding={12} className="block-media-alignment-popup" aria-label={`选择${label}对齐方式`}
       autoFocusOnHide={false} hideOnEscape={() => {returnFocus(); return true;}}>
       <div role="group" aria-label={`${label}对齐选项`}>
-        {alignments.map(({value, label: alignmentLabel}) => <ControlHint key={value} content={alignmentLabel}><button type="button"
-          aria-label={alignmentLabel} aria-pressed={alignment === value} onClick={() => {
+        {alignments.map(({value, label: alignmentLabel}) => <ControlHint key={value} content={alignmentLabel}><Button type="button"
+          variant="ghost" size="icon-sm" aria-label={alignmentLabel} aria-pressed={alignment === value} onClick={() => {
             if (readOnly) return;
             onAlignmentChange(value); popover.hide(); returnFocus();
-          }}><ImageAlignmentIcon alignment={value}/></button></ControlHint>)}
+          }}><ImageAlignmentIcon alignment={value}/></Button></ControlHint>)}
       </div>
     </Popover>}
   </PopoverProvider>;

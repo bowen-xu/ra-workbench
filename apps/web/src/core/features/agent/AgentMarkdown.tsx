@@ -91,11 +91,11 @@ export const AgentMarkdown = memo(function AgentMarkdown({ streaming = false, va
   const element = useRef<HTMLDivElement>(null);
   useMarkdownSelectionCopy(element);
   const queue = useMarkdownRenderQueue();
-  const [snapshot, setSnapshot] = useState<MarkdownSnapshot | null>(null);
-  const connection = useRef<ReturnType<typeof queue.connect> | null>(null);
   const hasStreamed = useRef(streaming);
   if (streaming)
     hasStreamed.current = true;
+  const [snapshot, setSnapshot] = useState<MarkdownSnapshot | null>(() => queue.peek(value, hasStreamed.current, streaming));
+  const connection = useRef<ReturnType<typeof queue.connect> | null>(null);
   const latest = useRef({
     value,
     streaming,

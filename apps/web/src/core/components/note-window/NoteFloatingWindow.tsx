@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Maximize2, X } from "lucide-react";
 import { ControlHint } from "../ControlHint";
-import { OverlayPortal } from "../overlay/OverlayPortal";
+import { Button } from "../../ui";
+import { OverlayPanelPortal } from "../overlay/OverlayPortal";
 import { OverlayScopeContext, useOverlayPanelScope } from "../overlay/overlayScope";
 import { useNoteWindowGeometry } from "./useNoteWindowGeometry";
 import "./NoteFloatingWindow.css";
@@ -50,7 +51,7 @@ export function NoteFloatingWindow({ open = true, identity, title, label, closeL
     finally { session.endOperation?.(); pending.current = false; if (alive.current) setBusy(false); }
   }
   if (!open) return null;
-  return <OverlayPortal kind="surface"><OverlayScopeContext value={scope}>
+  return <OverlayPanelPortal><OverlayScopeContext value={scope}>
     <section className={`note-floating-window reading-note-floating-panel ${className}`} role="dialog" aria-modal={false}
       aria-label={label} aria-busy={busy} tabIndex={-1} style={geometry.style} ref={attachPanel}
       onKeyDownCapture={event => {
@@ -63,12 +64,12 @@ export function NoteFloatingWindow({ open = true, identity, title, label, closeL
         event.preventDefault(); event.stopPropagation(); void act(false);
       }}>
       <header onPointerDown={geometry.startDrag}><strong>{title}</strong><div className="reading-note-window-actions">
-        <ControlHint content="在笔记标签页中打开"><button type="button" aria-label="在笔记标签页中打开" disabled={busy || !canExpand} onClick={() => void act(true)}><Maximize2 size={16} /></button></ControlHint>
-        <ControlHint content={closeLabel}><button type="button" aria-label={closeLabel} disabled={busy} onClick={() => void act(false)}><X size={16} /></button></ControlHint>
+        <ControlHint wrap content="在笔记标签页中打开"><Button variant="ghost" size="icon-xs" type="button" aria-label="在笔记标签页中打开" disabled={busy || !canExpand} onClick={() => void act(true)}><Maximize2 className="size-3.5" aria-hidden="true" /></Button></ControlHint>
+        <ControlHint wrap content={closeLabel}><Button variant="ghost" size="icon-xs" type="button" aria-label={closeLabel} disabled={busy} onClick={() => void act(false)}><X className="size-3.5" aria-hidden="true" /></Button></ControlHint>
       </div></header>
       <div className="note-floating-window-body" inert={busy}>{typeof children === "function" ? children({busy}) : children}</div>
       {(["nw", "ne", "sw", "se"] as const).map(corner => <div key={corner} className={`reading-note-resize ${corner}`} role="separator"
         aria-label={`调整${resizeLabel} ${corner} 大小`} onPointerDown={event => geometry.startResize(corner, event)} />)}
     </section>
-  </OverlayScopeContext></OverlayPortal>;
+  </OverlayScopeContext></OverlayPanelPortal>;
 }

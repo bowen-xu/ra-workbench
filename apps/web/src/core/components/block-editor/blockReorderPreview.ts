@@ -72,7 +72,7 @@ export function createBlockReorderPreview(editor: HTMLElement, sourceIds: readon
   style.dataset.blockReorderPreview = instance ?? "";
   const scope = surface?.selector ?? "";
   const selector = (id: string): string => `${scope} ${dom.rowSelector(id)}`;
-  const dim = sourceIds.map(id => `${selector(id)} { opacity: var(--reorder-drag-opacity); border-radius:6px; background:#eaf2ed; }`).join("\n");
+  const dim = sourceIds.map(id => `${selector(id)} { opacity: var(--reorder-drag-opacity); border-radius: var(--radius-lg, 10px); background: var(--accent); }`).join("\n");
   let previous: string | undefined;
   let feedback = { shift: 0, growth: 0 };
   return {

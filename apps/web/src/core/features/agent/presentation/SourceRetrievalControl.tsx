@@ -1,5 +1,6 @@
-import { Loader2, Network, X } from "lucide-react";
+import { Network, X } from "lucide-react";
 import type { SourceRetrievalPreview } from "@research-assistant/core/ai";
+import { Skeleton } from "../../../public/ui";
 import "./SourceRetrieval.css";
 
 export interface PendingSourceRetrieval {
@@ -44,7 +45,20 @@ export function SourceRetrievalControl({
       </label>
       {pending !== undefined && <div className="context-retrieval-preview" aria-live="polite">
         {pending.isLoading
-          ? <p><Loader2 className="spin" aria-hidden="true" />正在检索相关条目和来源…</p>
+          ? (
+            <div role="status" aria-busy="true" className="space-y-2 py-0.5">
+              <span className="sr-only">正在检索相关条目和来源…</span>
+              <div className="flex items-center justify-between gap-2" aria-hidden="true">
+                <Skeleton aria-hidden="true" className="h-3.5 w-32 rounded-md" />
+                <Skeleton aria-hidden="true" className="h-3 w-16 rounded-md" />
+              </div>
+              <div className="flex flex-wrap gap-1.5" aria-hidden="true">
+                <Skeleton aria-hidden="true" className="h-6 w-20 rounded-full" />
+                <Skeleton aria-hidden="true" className="h-6 w-24 rounded-full" />
+                <Skeleton aria-hidden="true" className="h-6 w-16 rounded-full" />
+              </div>
+            </div>
+          )
           : pending.preview === undefined
             ? <p>没有可预览的来源上下文。</p>
             : <RetrievalPreview preview={pending.preview} />}

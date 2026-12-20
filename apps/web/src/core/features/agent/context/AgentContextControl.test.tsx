@@ -192,3 +192,53 @@ it("renders and toggles the Goal Mode policy switch inside the context dialog", 
   expect(onGoalModeAllowedChange).toHaveBeenCalledWith(false);
   expect(toggle?.getAttribute("aria-checked")).toBe("false");
 });
+
+it("shows read-only inherited context banner and locks edits for subagent conversations", async () => {
+  vi.useFakeTimers();
+  selectAppStorage(storage);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const onChange = vi.fn();
+  const gateway = { catalog: async () => [group], search: async () => [group] };
+  function Harness() {
+    const [state] = useState(() => selectAgentContext(EMPTY_AGENT_CONTEXT, group, "persistent"));
+    const recommendations = useContextRecommendations("sub-1", state);
+    return (
+      <AgentContextControl
+        state={state}
+        recommendations={recommendations}
+        onChange={onChange}
+        gateway={gateway as never}
+        disabled={false}
+        conversationId="sub-1"
+        inheritedContext={{
+          parentConversationId: "parent-1",
+          agentType: "explorer",
+          maxAccess: "readOnly",
+          focusLabel: "第 3 节方法推导",
+        }}
+      />
+    );
+  }
+  cleanup = async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  };
+  await act(async () => root.render(<Harness />));
+  // Header recommendation chip must be hidden for inherited subagents.
+  expect(host.querySelector(".agent-context-recommendation")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="上下文管理"]')!.click());
+  await act(async () => vi.advanceTimersByTimeAsync(200));
+
+  const banner = document.querySelector('[aria-label="继承上下文只读说明"]');
+  expect(banner).not.toBeNull();
+  expect(banner?.textContent).toContain("继承自主对话上下文");
+  expect(banner?.textContent).toContain("当前子智能体已收紧为只读");
+  expect(banner?.textContent).toContain("聚焦范围：第 3 节方法推导");
+
+  const pdfCheckbox = document.querySelector<HTMLInputElement>('[aria-label="使用 Fixture source · source.pdf"]');
+  expect(pdfCheckbox).not.toBeNull();
+  expect(pdfCheckbox?.disabled).toBe(true);
+  expect(onChange).not.toHaveBeenCalled();
+});

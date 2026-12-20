@@ -43,7 +43,7 @@ export function MarkSelectionAsFormulaButton(): React.JSX.Element | null {
   if (!editor.pmSchema.nodes.inlineFormula) return null;
   return <ControlHint content="标记为公式" shortcut="⌘⇧E"><ToolbarItem
     aria-label="标记为公式" aria-keyshortcuts="Meta+Shift+E Control+Shift+E" disabled={!enabled}
-    className="bn-ak-button bn-ak-secondary bn-button" onMouseDown={event => event.preventDefault()}
+    className="workbench-selection-toolbar__btn bn-ak-button bn-ak-secondary bn-button" onMouseDown={event => event.preventDefault()}
     onClick={() => markSelectionAsFormula(editor)}><Radical aria-hidden="true"><path d="m16 10 5 7m0-7-5 7" /></Radical></ToolbarItem></ControlHint>;
 }
 

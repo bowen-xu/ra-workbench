@@ -41,6 +41,14 @@ import { allowsAppTextSelection } from "../core/uiSelectionPolicy";
 import { installDesktopLifecycle } from "./desktopLifecycle";
 import { getReaderCloseCoordinator } from "../core/public/workbench";
 import { useSourceNavigationHost } from "./navigation/useSourceNavigationHost";
+import {
+  AiProviderSettingsDialogSkeleton,
+  DeferredPluginViewSkeleton,
+  NotesWorkspaceSkeleton,
+  PluginHubWorkspaceSkeleton,
+  PluginSessionOwnerSkeleton,
+  SettingsWorkspaceSkeleton,
+} from "./WorkbenchSkeletons";
 import {captureViewNavigationGuard} from "./navigation/viewNavigationGuard";
 import type {WorkspaceClosePort as NoteWorkspacePort} from "../core/contracts/workbench";
 
@@ -560,7 +568,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
           </section>)}
         {!registeredViews.some(registered => registered.id === "notes" && !presentationBlocked(registered) && !failedViews.has(registered)) && (view === "notes" || hasVisitedNotes) && (
           <div className="notes-workspace-host" hidden={view !== "notes" || textDocuments.activeId !== undefined}>
-          <Suspense fallback={<section className="coming-section"><p>正在载入笔记工作区…</p></section>}>
+          <Suspense fallback={<NotesWorkspaceSkeleton />}>
             <CoreNoteWorkspace embedded={false} active={view === "notes" && textDocuments.activeId === undefined} ref={notesWorkspace} onHome={navigation.visitNotesHome} onNavigatePage={navigation.visitNotePage} onClosePage={navigation.reconcileNotes} {...(navigation.notePageId ? {initialPageId: notePageId(navigation.notePageId)} : {})} openRequestKey={openNoteRequestKey} sourceNavigation={sourceNavigation.note}/>
           </Suspense>
           </div>
@@ -578,21 +586,21 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
           return <div className="registered-workspace-host" key={registered.key}
             data-view-failed={failedViews.has(registered) || undefined}
             hidden={view !== registered.id || textDocuments.activeId !== undefined || presentationBlocked(registered)} inert={presentationBlocked(registered)}>
-            {registered.editor || registered.sessionOwner ? Scope ? <Scope>{content}</Scope> : <p role="status">{registered.editor ? "正在准备写作文件拥有者…" : "正在准备插件运行时…"}</p> : content}
+            {registered.editor || registered.sessionOwner ? Scope ? <Scope>{content}</Scope> : <PluginSessionOwnerSkeleton editor={Boolean(registered.editor)} /> : content}
           </div>;
         })}
         {(() => {
           if (view === "notes" || textDocuments.activeId !== undefined || registeredViews.some(registered => registered.id === view)) return null;
           const pendingDeferred = deferredViews.find(deferred => deferred.id === view);
           if (!pendingDeferred) return null;
-          return <div className="registered-workspace-host" key={pendingDeferred.key} role="status">
-            <section className="coming-section"><p>正在载入「{pendingDeferred.title}」…</p></section>
+          return <div className="registered-workspace-host" key={pendingDeferred.key}>
+            <DeferredPluginViewSkeleton view={pendingDeferred} />
           </div>;
         })()}
 
         {textDocuments.surface}
         {(view === "plugins" || hasVisitedPlugins) && <div className="settings-workspace-host" hidden={view !== "plugins" || textDocuments.activeId !== undefined}>
-          <Suspense fallback={<section className="coming-section"><p>正在载入插件中心…</p></section>}>
+          <Suspense fallback={<PluginHubWorkspaceSkeleton />}>
             <PluginHubWorkspace
               {...(pluginManagement ? {gateway: pluginManagement} : {})}
               active={view === "plugins" && textDocuments.activeId === undefined}
@@ -606,7 +614,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
           </Suspense>
         </div>}
         {(view === "settings" || hasVisitedSettings) && <div className="settings-workspace-host" hidden={view !== "settings" || textDocuments.activeId !== undefined}>
-          <Suspense fallback={<section className="coming-section"><p>正在载入设置…</p></section>}>
+          <Suspense fallback={<SettingsWorkspaceSkeleton />}>
             <SettingsWorkspace
               {...(pluginManagement ? {pluginManagement} : {})}
               {...(pluginSettingsRequest ? {pluginSettingsRequest} : {})}
@@ -625,7 +633,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       <NotesPreviewControl />
       <NoteRecoveryPreviewControl />
       {apiSettingsOpen && (
-        <Suspense fallback={<div className="api-settings-backdrop"><div className="api-settings-dialog api-settings-loading" role="status">正在读取 AI API 设置…</div></div>}>
+        <Suspense fallback={<AiProviderSettingsDialogSkeleton />}>
           <AiProviderSettings onClose={closeApiSettings} />
         </Suspense>
       )}

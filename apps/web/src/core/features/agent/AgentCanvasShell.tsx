@@ -3,6 +3,7 @@ import { useWorkspaceState, workspaceBoolean } from "../../runtime/workspaceStat
 import { createPortal } from "react-dom";
 import { List, Minus, SquarePen } from "lucide-react";
 import { ControlHint } from "../../components/ControlHint";
+import { Button, Skeleton } from "../../public/ui";
 import { TEXT_DOCUMENT_REVEALED } from "../../components/text-editor/textDocumentEvents";
 
 const AgentPanel = lazy(async () => {
@@ -88,7 +89,7 @@ export function useAgentCanvasHostVisible(): boolean {
   return useContext(Context)?.hostVisible ?? true;
 }
 const MessageContext = createContext<ExternalSubmission | null>(null);
-const unavailableMessage: ExternalSubmission = () => Promise.reject(new Error("聊天窗不可用，请打开应用后重试。"));
+const unavailableMessage: ExternalSubmission = () => Promise.reject(Object.assign(new Error("聊天窗不可用，请打开应用后重试。"), { code: "agent_canvas_unavailable" }));
 
 export function useAgentCanvasMessage(): ExternalSubmission {
   return useContext(MessageContext) ?? unavailableMessage;
@@ -275,28 +276,39 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     if (pendingMessageGate.current.hasActive) {
       return Promise.reject(new Error("聊天窗正在处理请求，请稍后重试。"));
     }
-    if (hostVisible && host && !options?.evidence?.length) {
+    const targetConversationId = options?.conversationId?.trim() || undefined;
+    if (hostVisible && host && !options?.evidence?.length && !targetConversationId) {
       host.onOpenChange(true);
       return options ? host.sendMessage(text, resources, options) : host.sendMessage(text, resources);
     }
     if (!independent)
       return Promise.reject(new Error("当前对话暂时不可用，请重试。"));
+    if (targetConversationId) {
+      navigationEpoch.current.advance();
+      if (modeRef.current === "workspace")
+        host?.onOpenChange(false);
+      setRequestedIndependent(targetConversationId);
+      setMode("independent");
+    }
     if (options?.reveal !== false) {
       setEmptyOpen(true);
     } else if (hostVisible)
       setEmptyOpen(open);
     if (options?.evidence?.length) {
       setMode("independent");
-      if (hostVisible)
+      if (hostVisible && !targetConversationId)
         setDraftRequest(value => value + 1);
     } else if (hostVisible && !host) {
       setMode("independent");
     }
+    const normalizedOptions = options
+      ? (targetConversationId ? { ...options, conversationId: targetConversationId } : options)
+      : undefined;
     return pendingMessageGate.current.enqueue(
       {
         text,
         ...(resources ? { resources } : {}),
-        ...(options ? { options } : {}),
+        ...(normalizedOptions ? { options: normalizedOptions } : {}),
       },
       setMessageRequest,
     );
@@ -329,14 +341,51 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
   {children}
   <OverlayScopeContext value={overlayScope}><div className="agent-canvas-layer" ref={setTarget} style={{ top: topInset }}>
     {!open && <ControlHint content={active ? "正在处理消息，打开对话" : "打开对话"} shortcut={formatShortcut(bindings.toggleChat)}><button className="agent-trigger" aria-label="打开对话" aria-expanded="false" aria-busy={active} aria-description={agentLauncherDescription(active, referenceCount)} onClick={() => setOpen(true)} ref={launcher} type="button"><AgentActivityIcon active={active}/><AgentReferenceCountBadge count={referenceCount}/></button></ControlHint>}
-    {independent && <AgentDraftReferenceCountProvider onChange={setIndependentReferenceCount}><Suspense fallback={null}><IndependentAgentWorkspace {...(independentGateway ? { gateway: independentGateway } : {})} messageRequest={messageRequest} draftRequest={draftRequest} open={open} workspaceActive={hostVisible} navigationRevision={navigationRevision} externalId={hostVisible ? host?.selectedId ?? null : requestedIndependent} onSelectionStarted={selectionStarted} onSelectContext={selectContext} onArchiveContext={(id, archived) => host?.onArchive?.(id, archived)} onDeleteContext={id => host?.onDeleted?.(id)} onOpenChange={setEmptyOpen} headerControls={<ConversationListToggle />} drawer={content => <ConversationDrawer open={open && listOpen} onClose={closeList}>{content}</ConversationDrawer>}/></Suspense></AgentDraftReferenceCountProvider>}
+    {independent && <AgentDraftReferenceCountProvider onChange={setIndependentReferenceCount}><Suspense fallback={open ? <AgentPanelShellSkeleton /> : null}><IndependentAgentWorkspace {...(independentGateway ? { gateway: independentGateway } : {})} messageRequest={messageRequest} draftRequest={draftRequest} open={open} workspaceActive={hostVisible} navigationRevision={navigationRevision} externalId={hostVisible ? host?.selectedId ?? null : requestedIndependent} onSelectionStarted={selectionStarted} onSelectContext={selectContext} onArchiveContext={(id, archived) => host?.onArchive?.(id, archived)} onDeleteContext={id => host?.onDeleted?.(id)} onOpenChange={setEmptyOpen} headerControls={<ConversationListToggle />} drawer={content => <ConversationDrawer open={open && listOpen} onClose={closeList}>{content}</ConversationDrawer>}/></Suspense></AgentDraftReferenceCountProvider>}
     {hostVisible && !host && <>
-    <Suspense fallback={null}><AgentPanel open={emptyOpen} onOpenChange={setEmptyOpen} showLauncher={false} headerControls={<ConversationListToggle />} historyReady inputDisabled disabledReason="请先选择稿件上下文" historyHeader={chooseContext}/></Suspense>
+    <Suspense fallback={emptyOpen ? <AgentPanelShellSkeleton /> : null}><AgentPanel open={emptyOpen} onOpenChange={setEmptyOpen} showLauncher={false} headerControls={<ConversationListToggle />} historyReady inputDisabled disabledReason="请先选择稿件上下文" historyHeader={chooseContext}/></Suspense>
     <ConversationDrawer open={emptyOpen && listOpen} onClose={closeList}>{chooseContext}</ConversationDrawer>
     </>}
   </div></OverlayScopeContext>
   </div>
   </AgentActivityProvider></Context.Provider></MessageContext.Provider></AgentCanvasNavigationErrorProvider></AgentCanvasNavigationGuardProvider>;
+}
+
+function AgentPanelShellSkeleton(): React.JSX.Element {
+  return (
+    <section
+      className="agent-panel pointer-events-auto absolute bottom-[18px] left-1/2 flex h-[min(50vh,calc(100%-36px))] min-h-[220px] w-[min(50vw,calc(100%-36px))] -translate-x-1/2 flex-col overflow-hidden rounded-[18px] border border-border bg-card shadow-lg"
+      role="status"
+      aria-busy="true"
+      aria-label="正在载入对话面板"
+    >
+      <span className="sr-only">正在载入对话面板…</span>
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-3.5" aria-hidden="true">
+        <div className="flex items-center gap-2">
+          <Skeleton aria-hidden="true" className="size-5 rounded-full" />
+          <Skeleton aria-hidden="true" className="h-3.5 w-28 rounded-md" />
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Skeleton aria-hidden="true" className="size-5 rounded-full" />
+          <Skeleton aria-hidden="true" className="size-5 rounded-full" />
+        </div>
+      </div>
+      <div className="flex-1 space-y-4 overflow-hidden px-5 py-4" aria-hidden="true">
+        <div className="ml-auto w-3/5 space-y-2 rounded-2xl border border-border bg-muted/45 px-4 py-3">
+          <Skeleton aria-hidden="true" className="h-3.5 w-full rounded-md" />
+          <Skeleton aria-hidden="true" className="h-3.5 w-2/3 rounded-md" />
+        </div>
+        <div className="space-y-2 pr-8">
+          <Skeleton aria-hidden="true" className="h-3.5 w-11/12 rounded-md" />
+          <Skeleton aria-hidden="true" className="h-3.5 w-full rounded-md" />
+          <Skeleton aria-hidden="true" className="h-3.5 w-3/4 rounded-md" />
+        </div>
+      </div>
+      <div className="shrink-0 px-3.5 pb-3" aria-hidden="true">
+        <Skeleton aria-hidden="true" className="h-11 w-full rounded-2xl" />
+      </div>
+    </section>
+  );
 }
 
 function ConversationListToggle(): React.JSX.Element | null {
@@ -366,7 +415,7 @@ function ConversationDrawer({ open, onClose, children }: {
   if (!visited && !open)
     return null;
   return <aside className="agent-canvas-conversations" aria-label="对话列表面板" hidden={!open}>
-  <ConversationDrawerHeader closeButton={<ControlHint content="隐藏对话列表" shortcut={formatShortcut(bindings.toggleConversations)}><button aria-label="隐藏对话列表" type="button" onClick={onClose}><Minus aria-hidden="true" size={18}/></button></ControlHint>}>
+  <ConversationDrawerHeader closeButton={<ControlHint content="隐藏对话列表" shortcut={formatShortcut(bindings.toggleConversations)}><Button variant="ghost" size="icon-sm" className="conversation-drawer-header-button" aria-label="隐藏对话列表" type="button" onClick={onClose}><Minus aria-hidden="true" size={15}/></Button></ControlHint>}>
     {children}
   </ConversationDrawerHeader>
   </aside>;

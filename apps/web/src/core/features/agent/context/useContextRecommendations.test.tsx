@@ -147,12 +147,14 @@ it("only recommends the active document in an established conversation while ret
   expect(view.current.selected).toEqual([backgroundGroup]);
   observations.active = [activeGroup];
   await view.refresh();
-  expect(view.current.items).toEqual([]);
+  expect(view.current.items).toEqual([backgroundGroup]);
+  expect(view.current.selected).toEqual([backgroundGroup]);
   expect(view.current.capture("request").persistent).toEqual([activeGroup, backgroundGroup]);
   expect(readConversationContext("conversation").persistent).toEqual([activeGroup]);
   await dispose?.(); dispose = undefined;
   const restored = await mount();
-  expect(restored.current.items).toEqual([]);
+  expect(restored.current.items).toEqual([backgroundGroup]);
+  expect(restored.current.selected).toEqual([backgroundGroup]);
   observations.active = [backgroundGroup];
   await restored.refresh();
   expect(restored.current.items).toEqual([backgroundGroup]);
@@ -160,4 +162,27 @@ it("only recommends the active document in an established conversation while ret
   await restored.accept();
   expect(restored.current.items).toEqual([]);
   expect(readConversationContext("conversation").persistent).toEqual([activeGroup, backgroundGroup]);
+});
+
+it("keeps unsubmitted checked recommendation visible after switching to another active tab without displacing primary", async () => {
+  const tabA: AgentContextSelection = { resource: { kind: "note", resourceId: "tab-a" }, label: "Tab A" };
+  const tabB: AgentContextSelection = { resource: { kind: "note", resourceId: "tab-b" }, label: "Tab B" };
+  observations.active = [tabA];
+  observations.opened = [tabA, tabB];
+  const view = await mount();
+
+  await act(async () => view.current.choose(tabA, false));
+  expect(view.current.selected).toEqual([tabA]);
+
+  // Switch active tab to tabB before sending: tabB stays primary (items[0]), while staged tabA remains visible & uncheckable.
+  observations.active = [tabB];
+  await view.refresh();
+  expect(view.current.items).toEqual([tabB, tabA]);
+  expect(view.current.selected).toEqual([tabA]);
+
+  // User can uncheck tabA directly without switching back to tabA.
+  await act(async () => view.current.choose(tabA, true));
+  expect(view.current.items).toEqual([tabB]);
+  expect(view.current.selected).toEqual([]);
+  expect(view.current.capture("request").persistent).toEqual([]);
 });

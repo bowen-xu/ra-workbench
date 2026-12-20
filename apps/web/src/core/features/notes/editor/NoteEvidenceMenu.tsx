@@ -8,7 +8,7 @@ import { useAgentCanvasMessage } from "../../agent/AgentCanvasShell";
 import { useNotesClient } from "../NotesClient";
 import { noteEvidenceSelection } from "./noteEvidenceSelection";
 import "./NoteEvidenceMenu.css";
-import { ActionMenu, ActionMenuItem } from "../../../components/ActionMenu";
+import { UiDropdownMenu, UiDropdownMenuItem } from "../../../ui";
 import { captureEvidenceImage } from "../../agent/evidenceImageGateway";
 
 export function NoteEvidenceMenu({editor, pageId}: {readonly editor: NoteEditorInstance; readonly pageId: string}) {
@@ -63,10 +63,9 @@ export function NoteEvidenceMenu({editor, pageId}: {readonly editor: NoteEditorI
     finally {setBusy(false);}
   }
   return target ? <OverlayPortal><div className="note-evidence-menu-anchor" style={{left: target.x, top: target.y}}>
-    <ActionMenu label="引用笔记内容" className="note-evidence-menu-root" contentClassName="note-evidence-menu" trigger={<span/>} triggerClassName="note-evidence-menu-trigger" open setOpen={open=>{if(!open&&!busy){setTarget(null);editor.focus();}}} autoFocusOnHide={false} portal>
-    {target.selected.length > 0 && <ActionMenuItem hideOnClick={false} disabled={busy} onClick={() => void add("selected")}>批注选中文字</ActionMenuItem>}
-    <ActionMenuItem hideOnClick={false} disabled={busy} onClick={() => void add("block")}>{target.block.type === "managedImage" ? "批注这张图片" : "批注这个块"}</ActionMenuItem>
-
-    </ActionMenu>
+    <UiDropdownMenu label="引用笔记内容" className="note-evidence-menu-root" contentClassName="note-evidence-menu" trigger={<span/>} triggerClassName="note-evidence-menu-trigger" open onOpenChange={open=>{if(!open&&!busy){setTarget(null);editor.focus();}}} autoFocusOnHide={false} portal>
+      {target.selected.length > 0 && <UiDropdownMenuItem hideOnClick={false} disabled={busy} onClick={() => void add("selected")}>批注选中文字</UiDropdownMenuItem>}
+      <UiDropdownMenuItem hideOnClick={false} disabled={busy} onClick={() => void add("block")}>{target.block.type === "managedImage" ? "批注这张图片" : "批注这个块"}</UiDropdownMenuItem>
+    </UiDropdownMenu>
   </div></OverlayPortal> : null;
 }

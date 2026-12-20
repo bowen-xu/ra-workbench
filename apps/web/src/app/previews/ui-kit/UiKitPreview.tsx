@@ -32,6 +32,7 @@ import { AppToaster } from "../../../core/components/AppToaster";
 import { ContentTrustIndicator } from "../../../core/components/ContentTrustIndicator";
 import { AiElementsShowcase } from "./AiElementsShowcase";
 import { CustomAgentChatPreview } from "./CustomAgentChatPreview";
+import { EditorDiffPreview } from "./EditorDiffPreview";
 import {
   installThemeController,
   type ResolvedTheme,
@@ -63,6 +64,7 @@ import {
   Label,
   ScrollArea,
   Separator,
+  SidebarMenuSkeleton,
   Skeleton,
   Switch,
   Table,
@@ -651,18 +653,118 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
                   </TabsContent>
 
                   <TabsContent value="loading" className="pt-3">
-                    <div className="flex flex-col gap-3 rounded-xl border border-border bg-muted/30 p-4">
-                      <div className="flex items-center gap-3">
-                        <Skeleton className="size-10 rounded-full" />
-                        <div className="flex flex-1 flex-col gap-2">
-                          <Skeleton className="h-4 w-2/3" />
-                          <Skeleton className="h-3 w-1/3" />
+                    <div className="flex flex-col gap-4">
+                      {/* Row 1: Official shadcn/ui Avatar + Text & Card patterns */}
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+                          <span className="text-[length:var(--ui-font-caption)] font-medium text-muted-foreground">
+                            Avatar + Text
+                          </span>
+                          <div className="flex items-center gap-3" role="status" aria-busy="true">
+                            <span className="sr-only">正在载入条目摘要…</span>
+                            <Skeleton aria-hidden="true" className="size-10 shrink-0 rounded-full" />
+                            <div aria-hidden="true" className="flex flex-1 flex-col gap-2">
+                              <Skeleton aria-hidden="true" className="h-4 w-3/4 rounded-md" />
+                              <Skeleton aria-hidden="true" className="h-3.5 w-1/2 rounded-md" />
+                            </div>
+                          </div>
+                          <div aria-hidden="true" className="flex flex-col gap-2 pt-1">
+                            <Skeleton aria-hidden="true" className="h-3.5 w-full rounded-md" />
+                            <Skeleton aria-hidden="true" className="h-3.5 w-5/6 rounded-md" />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+                          <span className="text-[length:var(--ui-font-caption)] font-medium text-muted-foreground">
+                            Card
+                          </span>
+                          <div aria-hidden="true" className="flex flex-col gap-2">
+                            <Skeleton aria-hidden="true" className="h-4 w-2/3 rounded-md" />
+                            <Skeleton aria-hidden="true" className="h-3 w-1/2 rounded-md" />
+                          </div>
+                          <Skeleton aria-hidden="true" className="aspect-video w-full rounded-xl" />
+                          <div aria-hidden="true" className="flex gap-2">
+                            <Skeleton aria-hidden="true" className="h-5 w-16 rounded-full" />
+                            <Skeleton aria-hidden="true" className="h-5 w-20 rounded-full" />
+                          </div>
                         </div>
                       </div>
-                      <Skeleton className="h-20 w-full rounded-lg" />
-                      <div className="flex gap-2">
-                        <Skeleton className="h-6 w-20 rounded-full" />
-                        <Skeleton className="h-6 w-24 rounded-full" />
+
+                      {/* Row 2: Official shadcn/ui Form & Table patterns */}
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+                          <span className="text-[length:var(--ui-font-caption)] font-medium text-muted-foreground">
+                            Form
+                          </span>
+                          <div aria-hidden="true" className="flex flex-col gap-3">
+                            <div className="flex flex-col gap-1.5">
+                              <Skeleton aria-hidden="true" className="h-3.5 w-20 rounded-md" />
+                              <Skeleton aria-hidden="true" className="h-9 w-full rounded-xl" />
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                              <Skeleton aria-hidden="true" className="h-3.5 w-24 rounded-md" />
+                              <Skeleton aria-hidden="true" className="h-9 w-full rounded-xl" />
+                            </div>
+                            <Skeleton aria-hidden="true" className="mt-1 h-8 w-24 rounded-full" />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+                          <span className="text-[length:var(--ui-font-caption)] font-medium text-muted-foreground">
+                            Table
+                          </span>
+                          <div aria-hidden="true" className="flex flex-col gap-2">
+                            <div className="grid grid-cols-[2fr_1fr_56px] gap-2 border-b border-border pb-2">
+                              <Skeleton aria-hidden="true" className="h-3 w-16 rounded-md" />
+                              <Skeleton aria-hidden="true" className="h-3 w-14 rounded-md" />
+                              <Skeleton aria-hidden="true" className="h-3 w-10 justify-self-end rounded-md" />
+                            </div>
+                            {Array.from({ length: 4 }, (_, index) => (
+                              <div key={index} className="grid grid-cols-[2fr_1fr_56px] items-center gap-2 py-1">
+                                <Skeleton aria-hidden="true" className="h-3.5 w-11/12 rounded-md" />
+                                <Skeleton aria-hidden="true" className="h-3.5 w-4/5 rounded-md" />
+                                <Skeleton aria-hidden="true" className="h-4 w-12 justify-self-end rounded-full" />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Row 3: Workbench Page Skeleton preview */}
+                      <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-background p-3">
+                        <span className="px-1 text-[length:var(--ui-font-caption)] font-medium text-muted-foreground">
+                          Workbench Page Skeleton
+                        </span>
+                        <div
+                          aria-hidden="true"
+                          className="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
+                        >
+                          <div className="flex h-8 items-center justify-between border-b border-border px-3">
+                            <div className="flex items-center gap-1.5">
+                              <Skeleton aria-hidden="true" className="h-4 w-14 rounded-full" />
+                              <Skeleton aria-hidden="true" className="h-4 w-20 rounded-full" />
+                            </div>
+                            <Skeleton aria-hidden="true" className="size-4 rounded-full" />
+                          </div>
+                          <div className="grid grid-cols-[40px_148px_minmax(0,1fr)]">
+                            <div className="flex flex-col items-center gap-2 border-r border-border bg-sidebar py-2.5">
+                              <Skeleton aria-hidden="true" className="size-5 rounded-md" />
+                              <Skeleton aria-hidden="true" className="size-5 rounded-md" />
+                              <Skeleton aria-hidden="true" className="size-5 rounded-md" />
+                            </div>
+                            <div className="flex flex-col gap-1 border-r border-border bg-sidebar p-2">
+                              <SidebarMenuSkeleton showIcon aria-hidden="true" />
+                              <SidebarMenuSkeleton showIcon aria-hidden="true" />
+                              <SidebarMenuSkeleton showIcon aria-hidden="true" />
+                            </div>
+                            <div className="flex flex-col gap-2.5 p-3.5">
+                              <Skeleton aria-hidden="true" className="h-5 w-2/5 rounded-md" />
+                              <Skeleton aria-hidden="true" className="h-3 w-full rounded-md" />
+                              <Skeleton aria-hidden="true" className="h-3 w-5/6 rounded-md" />
+                              <Skeleton aria-hidden="true" className="mt-1 h-14 w-full rounded-lg border border-border" />
+                            </div>
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </TabsContent>
@@ -1014,13 +1116,13 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
 
         <Separator />
 
-        {/* Section 5: Dual Agent Chat Preview (Native AI Elements vs. Existing Production AgentPanel) */}
+        {/* Section 5: Dual Agent Chat Preview (Native AI Elements vs. Real Production Chat Window) */}
         <section className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <SectionHeader
               eyebrow="Phase 4 Preview · Agent Chat"
-              title="聊天窗双预览：原生 AI Elements vs. 当前项目定制聊天窗"
-              description="左侧/标签 1 为官方 shadcn/ui AI Elements 规范实现；右侧/标签 2 直接渲染未改动的现有生产 AgentPanel，后续可在此对照调优整合。"
+              title="聊天窗双预览：原生 AI Elements vs. 实际生产聊天窗"
+              description="左侧/标签 1 为官方 shadcn/ui AI Elements 规范示例；右侧/标签 2 直接挂载真实生产聊天窗（AgentCanvasShell + AgentPanel + BoundConversationList），仅使用内存 Mock 数据驱动。"
             />
             <Tabs
               value={agentPreviewTab}
@@ -1033,7 +1135,7 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
               <TabsList>
                 <TabsTrigger value="compare">双栏并排对照</TabsTrigger>
                 <TabsTrigger value="native">1. 原生 AI Elements</TabsTrigger>
-                <TabsTrigger value="custom">2. 当前项目定制 UI</TabsTrigger>
+                <TabsTrigger value="custom">2. 实际生产聊天窗</TabsTrigger>
               </TabsList>
             </Tabs>
           </div>
@@ -1052,9 +1154,9 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between px-1">
                   <span className="text-[length:var(--ui-font-label)] font-semibold text-foreground">
-                    2. 当前项目定制聊天窗（原生产 UI）
+                    2. 实际生产聊天窗（AgentCanvasShell + AgentPanel）
                   </span>
-                  <Badge variant="secondary">未改动原有设计</Badge>
+                  <Badge variant="secondary">真实生产组件 · 仅 Mock 数据</Badge>
                 </div>
                 <CustomAgentChatPreview />
               </div>
@@ -1072,9 +1174,11 @@ export function UiKitPreview({ controller }: { readonly controller: ThemeControl
         <section className="flex flex-col gap-4 pb-8">
           <SectionHeader
             eyebrow="Layer 2 · Preserved Semantics & Canvas"
-            title="原三色灯 ContentTrust · 工作台表面 · 点阵画布"
-            description="保留原有 HBS Diff 与三色灯 ContentTrust 交互视觉不改动，仅在背景与画布容器层对齐主题变量。"
+            title="原三色灯 ContentTrust · 编辑器 Diff 与标签页 · 点阵画布"
+            description="保留原有 HBS Diff 与三色灯 ContentTrust 交互视觉，直接挂载真实生产编辑器 Diff、待审标签栏与点阵画布容器。"
           />
+
+          <EditorDiffPreview />
 
           <Card>
             <CardHeader>

@@ -145,7 +145,7 @@ export function BlockHighlight({ instanceId, editor, readOnly, children, canDrop
     {highlightedIds.length > 0 && <style data-note-block-highlight={JSON.stringify(highlightedIds)}>{
       // Keep presentation outside ProseMirror-owned DOM: its mutation observer
       // can redraw blocks when temporary attributes are written onto wrappers.
-      `${highlightedIds.map((id) => `.block-editor[data-editor-instance="${CSS.escape(instanceId)}"] .bn-block-outer[data-id="${CSS.escape(id)}"]`).join(",")} { --block-selected-content-overlay: rgb(45 125 75 / 10%); --block-selected-image-surface: var(--surface, #fff); border-radius: 6px; background: #eaf2ed; }`
+      `${highlightedIds.map((id) => `.block-editor[data-editor-instance="${CSS.escape(instanceId)}"] .bn-block-outer[data-id="${CSS.escape(id)}"]`).join(",")} { --block-selected-content-overlay: color-mix(in oklch, var(--primary) 8%, transparent); --block-selected-image-surface: var(--note-page-surface, var(--card)); border-radius: var(--radius-lg, 10px); background: var(--accent); }`
     }</style>}
     <span className="note-block-selection-status" aria-live="polite" aria-atomic="true">{selectedIds.length > 1 ? `已选中 ${selectedIds.length} 个块，可拖动任一已选块的手柄整体移动，Escape 清除选择` : ""}</span>
     {children}

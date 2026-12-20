@@ -55,20 +55,21 @@ export function AgentTurn({ children, finalMessage, footer, timeline, running, a
       || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       return;
     }
+    // Animate compositor-only properties (opacity + transform) instead of height.
+    // Animating height forces per-frame layout reflows and ResizeObserver storms
+    // on the outer transcript window.
     const animations = [...(section.current?.querySelectorAll<HTMLElement>(".agent-turn-content") ?? [])]
       .filter(content => !content.hidden && typeof content.animate === "function")
       .map(content => content.animate([
       {
-        height: "0px",
         opacity: 0,
-        overflow: "hidden",
+        transform: "translateY(-4px)",
       },
       {
-        height: `${content.scrollHeight}px`,
         opacity: 1,
-        overflow: "hidden",
+        transform: "translateY(0px)",
       },
-    ], { duration: 160, easing: "ease-out" }));
+    ], { duration: 140, easing: "ease-out" }));
     return () => {
       for (const animation of animations)
         animation.cancel();

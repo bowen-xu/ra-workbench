@@ -7,6 +7,7 @@ export {
   agentWebAccessGateway,
   agentPluginToolApprovalGateway,
   type AgentConversationGoalAction,
+  type AgentConversationGoalHistoryRecord,
   type AgentConversationGoalPolicy,
   type AgentConversationGoalRecord,
   type AgentConversationGoalStatus,

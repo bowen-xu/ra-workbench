@@ -65,7 +65,8 @@ it("keeps one context home and renders PDF, code and pending state without a dia
   expect(host.querySelector('[data-home="true"] button')?.getAttribute("aria-label")).toBe("返回笔记首页");
   expect(host.querySelector(".workspace-tab-pdf")?.textContent).toBe("PDF");
   expect(host.querySelector('[data-tab-id="code"] .lucide-file-code-corner')).not.toBeNull();
-  expect(host.querySelector('[aria-label="待审变更"]')?.textContent).toBe("");
+  expect(host.querySelector('[data-tab-id="code"]')?.getAttribute("data-pending")).toBe("true");
+  expect(host.querySelector('[data-tab-id="code"] span.workspace-tab-pending--standalone[aria-label="待审变更"]')).not.toBeNull();
   await act(async()=>root!.render(<Shell owner="writing"/>));
   expect(host.querySelector('[data-home="true"] button')?.getAttribute("aria-label")).toBe("返回写作项目列表");
 });
@@ -162,4 +163,22 @@ it("renders the unsaved dot inside the fixed close-button slot without altering 
   const pinnedTab = host.querySelector<HTMLElement>('[data-tab-id="notes:pinned"]')!;
   expect(pinnedTab.querySelector('button[role="tab"] [aria-label="未保存"]')).toBeNull();
   expect(pinnedTab.querySelector('span.workspace-tab-dirty--standalone[aria-label="未保存"]')).not.toBeNull();
+});
+
+it("shares the close-button indicator slot between dirty and pending, with dirty taking precedence", async () => {
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  const select = vi.fn(), close = vi.fn();
+  await act(async () => root!.render(<WorkspaceTabsProvider>
+    <Group id="writing" tabs={[
+      { id: "pending-only", owner: "writing", title: "main.tex", active: true, pending: true, select, close },
+      { id: "both", owner: "writing", title: "draft.tex", active: false, dirty: true, pending: true, select, close },
+    ]} />
+    <WorkspaceTabBar owner="writing" textActive={false} navigate={(_o, _d, ready) => { ready(); return true; }} />
+  </WorkspaceTabsProvider>));
+  const pendingOnly = host.querySelector('[data-tab-id="pending-only"]')!;
+  expect(pendingOnly.querySelector('button.workspace-tab-close > span.workspace-tab-pending[aria-label="待审变更"]')).not.toBeNull();
+  expect(pendingOnly.querySelector(".workspace-tab-dirty")).toBeNull();
+  const both = host.querySelector('[data-tab-id="both"]')!;
+  expect(both.querySelector('button.workspace-tab-close > span.workspace-tab-dirty[aria-label="未保存"]')).not.toBeNull();
+  expect(both.querySelector(".workspace-tab-pending")).toBeNull();
 });

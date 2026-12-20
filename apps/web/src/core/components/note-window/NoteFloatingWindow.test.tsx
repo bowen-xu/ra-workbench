@@ -83,3 +83,13 @@ it("does not deliver a late save/acceptance to a replaced or unmounted document"
   await act(async () => root!.unmount()); root = undefined; await act(async () => saved(true));
   expect(f.session.dismiss).not.toHaveBeenCalled();
 });
+
+it("mounts at the panel overlay tier so page-level selection popups never paint above the floating window", async () => {
+  await setup("文献笔记");
+  const panel = document.querySelector<HTMLElement>('.note-floating-window[data-overlay-scope="panel"]');
+  expect(panel).not.toBeNull();
+  const portalHost = panel?.closest<HTMLElement>("[data-overlay-portal]");
+  expect(portalHost).not.toBeNull();
+  expect(portalHost?.dataset.overlayPortal).toBe("panel");
+  expect(portalHost?.style.zIndex).toBe("var(--overlay-panel-base, 500)");
+});

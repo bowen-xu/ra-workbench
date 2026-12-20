@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText } from "lucide-react";
+import { ChevronRight, FileText } from "lucide-react";
 import { COLORS_DEFAULT } from "@blocknote/core";
 import { InlineReference } from "../../../components/InlineReference";
+import { Button } from "../../../ui/primitives/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../../../ui/primitives/collapsible";
 import { createReactBlockSpec, createReactInlineContentSpec } from "@blocknote/react";
 import { baseBlockEditorSchema } from "../../../components/block-editor/baseSchema";
 
@@ -106,7 +108,17 @@ const unsupportedBlock = createReactBlockSpec(
     render: ({ block }) => (
       <article className="unsupported-note-block" contentEditable={false}>
         <strong>暂不支持的笔记块：{block.props.originalType}</strong>
-        <details><summary>查看保留的原始数据</summary><pre>{block.props.rawJson}</pre></details>
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" size="xs" type="button" className="mt-1">
+              <ChevronRight className="size-3.5" aria-hidden="true" />
+              <span>查看保留的原始数据</span>
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+            <pre>{block.props.rawJson}</pre>
+          </CollapsibleContent>
+        </Collapsible>
       </article>
     ),
   },

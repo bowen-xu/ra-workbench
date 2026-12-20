@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { FilePlus2, X } from "lucide-react";
+import { FilePlus2 } from "lucide-react";
 import type { NoteEmbedItem } from "@research-assistant/workbench-sdk/domain-capabilities";
-import { Dialog } from "../overlay/OverlayDialog";
+import { UiDialog, UiDialogHeader, UiDialogTitle } from "../../ui/overlay/UiDialog";
+import { Button } from "../../ui/primitives/button";
+import { Input } from "../../ui/primitives/input";
+import { Skeleton } from "../../ui/primitives/skeleton";
 import type { NoteEmbedSource } from "./noteEmbeds";
 import "./EmbedPickerDialog.css";
 
@@ -71,20 +74,39 @@ export function EmbedPickerDialog({ source, onSelect, onClose }: {
     });
   };
 
-  return <Dialog open onClose={onClose} aria-label={`插入${source.title}`} className="note-embed-picker">
-    <header><h2>插入{source.title}</h2><button aria-label="关闭选择" type="button" onClick={onClose}><X size={17}/></button></header>
-    <input aria-label={`搜索${source.title}`} placeholder={`搜索${source.title}标题`} value={query} onChange={(event) => setQuery(event.target.value)}/>
+  return <UiDialog open onOpenChange={(next) => { if (!next) onClose(); }} closeLabel="关闭选择" aria-label={`插入${source.title}`} className="note-embed-picker">
+    <UiDialogHeader><UiDialogTitle>插入{source.title}</UiDialogTitle></UiDialogHeader>
+    <Input className="note-embed-picker-search" aria-label={`搜索${source.title}`} placeholder={`搜索${source.title}标题`} value={query} onChange={(event) => setQuery(event.target.value)}/>
     <ul className="note-embed-picker-list">
       {items.map((item) => <li key={item.targetId}><button type="button" className="note-embed-picker-item" onClick={() => onSelect(item)}>
         <span className="note-embed-picker-picture">{item.thumbnail ? <img src={pictureUrl(item.thumbnail)} alt="" draggable={false}/> : null}</span>
         <span className="note-embed-picker-text"><strong>{item.title}</strong>{item.detail && <small>{item.detail}</small>}</span>
       </button></li>)}
     </ul>
-    {loading && <p role="status">正在读取{source.title}…</p>}
-    {error && <p role="alert">{error}<button type="button" onClick={() => setRetry((value) => value + 1)}>重试</button></p>}
-    {!loading && !error && !items.length && <p>没有找到可插入的{source.title}</p>}
-    {cursor !== null && !loading && <button type="button" onClick={() => { void run(query, cursor, ++generation.current); }}>加载更多</button>}
-    {provider.create && <button type="button" className="note-embed-picker-create" disabled={creating} onClick={create}>
-      <FilePlus2 size={16}/>新建{source.title}</button>}
-  </Dialog>;
+    {loading && (
+      <div className="flex flex-col gap-1" role="status" aria-busy="true">
+        <span className="sr-only">正在读取{source.title}…</span>
+        {Array.from({ length: items.length > 0 ? 2 : 4 }, (_, index) => (
+          <div
+            key={index}
+            aria-hidden="true"
+            className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-2.5 py-1.5"
+          >
+            <Skeleton aria-hidden="true" className="h-[30px] w-12 shrink-0 rounded-md" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <Skeleton aria-hidden="true" className="h-3.5 w-2/3 rounded-md" />
+              <Skeleton aria-hidden="true" className="h-3 w-2/5 rounded-md" />
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
+    {error && <p className="note-embed-picker-status" role="alert"><span>{error}</span><Button type="button" variant="outline" size="xs" onClick={() => setRetry((value) => value + 1)}>重试</Button></p>}
+    {!loading && !error && !items.length && <p className="note-embed-picker-status">没有找到可插入的{source.title}</p>}
+    {(cursor !== null && !loading || provider.create) && <div className="note-embed-picker-actions">
+      {cursor !== null && !loading && <Button type="button" variant="outline" size="sm" onClick={() => { void run(query, cursor, ++generation.current); }}>加载更多</Button>}
+      {provider.create && <Button type="button" variant="outline" size="sm" className="note-embed-picker-create" disabled={creating} onClick={create}>
+        <FilePlus2 className="size-4" aria-hidden="true"/>新建{source.title}</Button>}
+    </div>}
+  </UiDialog>;
 }

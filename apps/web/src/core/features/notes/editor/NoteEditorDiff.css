@@ -15,7 +15,7 @@
 .note-editor .note-diff-embedded-block code:has(.note-diff-deleted-codeBlock) {
   display: block;
   padding-left: 2px;
-  background-image: linear-gradient(var(--editor-diff-added-marker, #2b2), var(--editor-diff-added-marker, #2b2));
+  background-image: linear-gradient(var(--editor-diff-added-marker, var(--diff-add-fg)), var(--editor-diff-added-marker, var(--diff-add-fg)));
   background-position: 0 0;
   background-size: 2px 100%;
   background-repeat: no-repeat;
@@ -24,7 +24,7 @@
    separate column inside its content, including when the text wraps. */
 .note-editor .note-diff-embedded-block blockquote:has(.note-diff-deleted-quote) {
   padding-left: calc(1em + 2px);
-  background-image: linear-gradient(var(--editor-diff-added-marker, #2b2), var(--editor-diff-added-marker, #2b2));
+  background-image: linear-gradient(var(--editor-diff-added-marker, var(--diff-add-fg)), var(--editor-diff-added-marker, var(--diff-add-fg)));
   background-position: 1em 0;
   background-size: 2px 100%;
   background-repeat: no-repeat;
@@ -33,4 +33,4 @@
 .note-editor .note-diff-chunk-actions button:disabled { opacity: .4; cursor: default; }
 .note-editor-associated-change { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: var(--ui-font-caption); }
 .note-editor-associated-change span { flex: 1; }
-.note-editor-review-error { font-size: var(--ui-font-caption); color: #a0473e; }
+.note-editor-review-error { font-size: var(--ui-font-caption); color: var(--destructive); }

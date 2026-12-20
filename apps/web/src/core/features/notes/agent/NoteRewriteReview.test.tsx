@@ -37,7 +37,7 @@ it("reads only after explicit expansion and shows both original and proposed con
   await click("审阅改写提案");expect(f.review).toHaveBeenCalledExactlyOnceWith(scope);
   expect(container.textContent).toContain("未应用");
   expect(container.textContent).toContain("Original evidence");expect(container.textContent).toContain("Reworded suggestion");
-  expect(container.querySelectorAll("button")).toHaveLength(3);
+  expect(container.querySelectorAll("button")).toHaveLength(4);
   await render({saved:false});expect(container.textContent).toContain("不能直接应用");
   await render({revision:4});expect(container.textContent).toContain("不能直接应用");
   expect(f.review).toHaveBeenCalledTimes(1);

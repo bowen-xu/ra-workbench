@@ -1,29 +1,124 @@
-/* Shared command-row language for the slash menu, type selector and note
-   menus, including their portaled surfaces. Filled activity is also the
-   keyboard focus cue; do not add a second outlined selection treatment. */
-:root {
-  --note-menu-active-background: #315f45;
-  --note-menu-active-text: #fff;
-  --note-menu-border: #dbe3dc;
-  --note-menu-shadow: 0 12px 32px rgb(31 46 35 / 16%);
-}
-.bn-ak-suggestion-menu,
-.bn-ak-select-popover,
-.note-action-menu {
-  border: 1px solid var(--note-menu-border);
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: var(--note-menu-shadow);
-  color: #302e29;
-  font-size: var(--ui-font-body);
-}
-.bn-ak-select-item,
-.note-action-menu-item { min-height: 32px; box-sizing: border-box; border-radius: 6px; }
-.bn-ak-select-item { font-size: var(--ui-font-body); }
-.bn-suggestion-menu .bn-suggestion-menu-item[aria-selected="true"],
-.bn-ak-select-item[data-active-item],
-.note-action-menu .note-action-menu-item:is(:hover, [data-active-item]) {
-  background: var(--note-menu-active-background);
-  color: var(--note-menu-active-text);
+/* Shared Rhea + Olive command-row language for the slash menu, type selector
+   and note menus, including their portaled Ariakit surfaces. Filled accent
+   activity is also the keyboard focus cue; do not add an outlined focus ring.
+   Double-class Ariakit selectors guarantee precedence over @blocknote/ariakit
+   regardless of CSS bundle import order. */
+.bn-ak-suggestion-menu.bn-ak-suggestion-menu,
+.bn-ak-select-popover.bn-ak-select-popover,
+.bn-ak-menu.bn-ak-menu,
+.bn-ak-popover.bn-ak-popover,
+.note-action-menu,
+.note-block-action-menu {
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl, 18px);
+  background: var(--popover);
+  box-shadow: var(--ui-shadow-floating-toolbar, var(--canvas-dock-shadow));
+  color: var(--popover-foreground);
+  font-size: var(--ui-font-label);
   outline: none;
+}
+
+.bn-ak-popover.bn-ak-popover:is(:focus-visible, [data-focus-visible]),
+.bn-ak-menu.bn-ak-menu:is(:focus-visible, [data-focus-visible]),
+.bn-ak-input.bn-ak-input:is(:focus-visible, [data-focus-visible]) {
+  outline: none;
+}
+
+.bn-ak-group-label.bn-ak-group-label,
+.bn-suggestion-menu .bn-suggestion-menu-label {
+  padding: 6px 10px 4px;
+  color: var(--muted-foreground);
+  opacity: 1;
+  font-size: var(--ui-font-caption);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.bn-suggestion-menu .bn-suggestion-menu-item,
+.bn-ak-menu-item.bn-ak-menu-item,
+.bn-ak-select-item.bn-ak-select-item,
+.note-action-menu-item,
+.note-block-action-item {
+  min-height: 30px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: var(--radius-xl, 14px);
+  background: transparent;
+  color: var(--popover-foreground);
+  font-size: var(--ui-font-label);
+  line-height: 1.4;
+  outline: none;
+}
+
+.bn-suggestion-menu .bn-suggestion-menu-item {
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.bn-suggestion-menu .bn-suggestion-menu-item[aria-selected="true"],
+.bn-ak-menu-item.bn-ak-menu-item:is(:hover, [aria-selected="true"], [data-active-item], :active, [data-active]),
+.bn-ak-select-item.bn-ak-select-item:is(:hover, [data-active-item], [aria-selected="true"], :active, [data-active]),
+.note-action-menu .note-action-menu-item:is(:hover, [data-active-item]):not(:disabled),
+.note-block-action-menu .note-block-action-item:is(:hover, [data-active-item]):not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  padding-top: 6px;
+  padding-bottom: 6px;
+  outline: none;
+}
+
+.bn-ak-menu.bn-ak-menu:not(:focus) .bn-ak-menu-item:not(:focus)[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.bn-ak-menu-item.bn-ak-menu-item[aria-disabled="true"],
+.bn-ak-select-item.bn-ak-select-item[aria-disabled="true"],
+.note-action-menu-item:disabled,
+.note-block-action-item:disabled {
+  background: transparent;
+  opacity: 0.45;
+  cursor: default;
+}
+
+.note-action-menu-item[data-destructive="true"],
+.note-block-action-item[data-destructive="true"] {
+  color: var(--destructive);
+}
+
+.note-action-menu .note-action-menu-item[data-destructive="true"]:is(:hover, [data-active-item]):not(:disabled),
+.note-block-action-menu .note-block-action-item[data-destructive="true"]:is(:hover, [data-active-item]):not(:disabled) {
+  background: color-mix(in oklch, var(--destructive) 10%, transparent);
+  color: var(--destructive);
+}
+
+.bn-ariakit .bn-combobox .bn-ak-input-wrapper {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl, 18px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--ui-shadow-floating-toolbar, var(--canvas-dock-shadow));
+}
+
+.bn-ariakit .bn-combobox .bn-ak-input {
+  color: var(--popover-foreground);
+}
+
+.bn-ariakit .bn-grid-suggestion-menu {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl, 18px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--ui-shadow-floating-toolbar, var(--canvas-dock-shadow));
+}
+
+.bn-ariakit .bn-grid-suggestion-menu-item {
+  border-radius: var(--radius-xl, 14px);
+}
+
+.bn-ariakit .bn-grid-suggestion-menu-item:is([aria-selected="true"], :hover) {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
 }

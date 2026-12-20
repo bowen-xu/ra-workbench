@@ -14,6 +14,30 @@ export {
   type EditorSearchBarProps,
   type EditorSearchOptionProps,
 } from "../components/editor-search/EditorSearchBar";
+export {
+  PRESERVED_SELECTION_HIGHLIGHT_NAME,
+  PreservedSelectionHighlightLayer,
+  SelectionFloatingToolbar,
+  SelectionToolbarAction,
+  SelectionToolbarDivider,
+  computeFloatingToolbarPosition,
+  isSelectionRectVisibleInContainer,
+  usePreservedSelectionHighlight,
+  useTextSelectionAnchor,
+  type FloatingToolbarPosition,
+  type FloatingToolbarPositionOptions,
+  type FloatingToolbarRect,
+  type PreservedSelectionHighlightLayerProps,
+  type SelectionFloatingToolbarProps,
+  type SelectionFloatingToolbarRenderProps,
+  type SelectionToolbarActionProps,
+  type SelectionToolbarDividerProps,
+  type TextSelectionAnchor,
+  type TextSelectionAnchorRect,
+  type UsePreservedSelectionHighlightOptions,
+  type UseTextSelectionAnchorOptions,
+  type UseTextSelectionAnchorResult,
+} from "@research-assistant/common-components/selection-toolbar";
 
 export { cn } from "../ui/utils";
 export {

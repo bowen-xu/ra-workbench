@@ -10,16 +10,18 @@ import { requestLinkedNoteTrash } from "../../core/features/notes/reading-notes/
 import { requestNotePageTrash } from "../../core/public/noteResources";
 import {getReaderCloseCoordinator} from "../../core/workspace/DocumentCloseCoordinator";
 import { requestReadingNotePanelTransfer } from "../../core/features/notes/reading-notes/readingNotePanelTransfer";
+import { openFloatingNote } from "../../core/features/notes/workspace/openFloatingNote";
 import { OPEN_NOTE_DOCUMENT_TAB, type OpenNoteDocumentTabRequest } from "../../core/features/notes/workspace/openNoteDocumentTab";
 import {notify} from "../../core/services/notifications";
 
-const state = vi.hoisted(() => ({ setStatus: vi.fn(), load: vi.fn(), get: vi.fn(), prepare: vi.fn(), migrate: vi.fn(), mounts: [] as string[], unmounts: [] as string[] }));
+const state = vi.hoisted(() => ({ setStatus: vi.fn(), load: vi.fn(), get: vi.fn(), prepare: vi.fn(), migrate: vi.fn(), mounts: [] as string[], unmounts: [] as string[], compactHeader: undefined as boolean | undefined }));
 vi.mock("../../core/services/notifications", () => ({notify:{error:vi.fn()}}));
 vi.mock("../../core/features/notes/NotesClient", () => { const gateway = { getReadingNote: state.get, loadDocument: state.load, setPageStatus: state.setStatus }; const client = { gateway, mutate: (operation: (adapter: typeof gateway) => Promise<unknown>) => operation(gateway) }; return { useNotesClient: () => client, useNotesVersion: () => 0 }; });
 vi.mock("../../core/features/notes/workspace/noteRecovery", () => ({ migrateReadingNoteRecoveryDraft: state.migrate, hasLegacyReadingRecoveryDraft: () => false }));
 vi.mock("../../core/features/notes/workspace/CoreNoteWorkspace", async () => {
   const { useEffect } = await import("react");
-  return { CoreNoteWorkspace: ({ initialPageId, ref }: { initialPageId: NotePageId; ref: Ref<NoteWorkspacePort> }) => {
+  return { CoreNoteWorkspace: ({ initialPageId, compactHeader, ref }: { initialPageId: NotePageId; compactHeader?: boolean; ref: Ref<NoteWorkspacePort> }) => {
+    state.compactHeader = compactHeader;
     useImperativeHandle(ref, () => ({ prepareClose: state.prepare }));
     useEffect(() => { state.mounts.push(initialPageId); return () => { state.unmounts.push(initialPageId); }; }, [initialPageId]);
     return <textarea aria-label="共同文档编辑器" defaultValue={initialPageId} />;
@@ -33,7 +35,7 @@ function reading(id: string): ReadingNoteBlock {
 }
 async function open(id: string) { await act(async () => { window.dispatchEvent(new CustomEvent("research-assistant:open-reading-note", { detail: id })); }); }
 beforeEach(async () => {
-  vi.resetAllMocks(); state.mounts.length = state.unmounts.length = 0;
+  vi.resetAllMocks(); state.mounts.length = state.unmounts.length = 0; state.compactHeader = undefined;
   state.get.mockImplementation(async (id: string) => reading(id)); state.prepare.mockResolvedValue(true);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
@@ -264,4 +266,35 @@ it("reserves enough handle gutter in embedded floating note panels for BlockNote
   const match = css.match(/\.notes-workspace\.embedded\s*\{[^}]*--note-handle-gutter:\s*(\d+)px/);
   expect(match).not.toBeNull();
   expect(Number(match![1])).toBeGreaterThanOrEqual(52);
+});
+
+it("opens floating notes via openFloatingNote with custom title and compactHeader while keeping default title compatibility", async () => {
+  state.load.mockImplementation(async (id: NotePageId) => ({ page: { id, title: "Note" } }));
+
+  await act(async () => openFloatingNote("floating-custom", { title: "自定义笔记", compactHeader: true }));
+  expect(document.querySelector('[aria-label="自定义笔记编辑面板"]')).not.toBeNull();
+  expect(state.compactHeader).toBe(true);
+  const editor = document.querySelector("textarea")!;
+  editor.value = "保留未保存草稿";
+
+  // Re-opening the same page updates title/compactHeader without unmounting or losing the active draft.
+  await act(async () => openFloatingNote("floating-custom", { title: "  批注浮窗  ", compactHeader: false }));
+  expect(document.querySelector('[aria-label="批注浮窗编辑面板"]')).not.toBeNull();
+  expect(state.compactHeader).toBe(false);
+  expect(document.querySelector("textarea")).toBe(editor);
+  expect(editor.value).toBe("保留未保存草稿");
+  expect(state.mounts).toEqual(["floating-custom"]);
+
+  // Blank title falls back to the legacy default title.
+  await act(async () => openFloatingNote("floating-default", { title: "   " }));
+  expect(document.querySelector('[aria-label="文献笔记编辑面板"]')).not.toBeNull();
+  expect(state.compactHeader).toBe(false);
+
+  // Legacy string event detail stays 100% compatible and clears previous custom options.
+  await act(async () => openFloatingNote("floating-custom", { title: "临时标题", compactHeader: true }));
+  expect(document.querySelector('[aria-label="临时标题编辑面板"]')).not.toBeNull();
+  expect(state.compactHeader).toBe(true);
+  await act(async () => window.dispatchEvent(new CustomEvent("research-assistant:open-linked-note", { detail: "floating-legacy" })));
+  expect(document.querySelector('[aria-label="文献笔记编辑面板"]')).not.toBeNull();
+  expect(state.compactHeader).toBe(false);
 });

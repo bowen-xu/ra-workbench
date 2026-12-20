@@ -10,6 +10,7 @@ import {SearchablePickerPanel} from "@research-assistant/common-components/picke
 import {ActionMenu} from "../../components/ActionMenu";
 import {ControlHint} from "../../components/ControlHint";
 import {Dialog} from "../../components/overlay/OverlayDialog";
+import {Skeleton} from "../../public/ui";
 import {notify} from "../../services/notifications";
 import type {ManagedPluginView, PluginChangeView, PluginManagementViewGateway, PluginResourceLinkKind} from "./PluginManagementSettings";
 import type {PluginMarketItemView, PluginMarketVersionView, PluginMarketView} from "./PluginMarketSettings";
@@ -593,7 +594,32 @@ export function PluginHubWorkspace({
             {!gateway ? (
               <p className="plugin-hub-empty">本地插件管理需要在桌面应用或交互预览中运行。</p>
             ) : loading && entries.length === 0 ? (
-              <p className="plugin-hub-empty" role="status">正在读取插件…</p>
+              <div role="status" aria-busy="true" className="space-y-1">
+                <span className="sr-only">正在读取插件…</span>
+                {[
+                  {name: "w-28", desc: "w-44", id: "w-24"},
+                  {name: "w-32", desc: "w-40", id: "w-28"},
+                  {name: "w-24", desc: "w-48", id: "w-20"},
+                  {name: "w-36", desc: "w-36", id: "w-28"},
+                  {name: "w-28", desc: "w-44", id: "w-24"},
+                  {name: "w-32", desc: "w-40", id: "w-24"},
+                ].map((row, index) => (
+                  <div key={index} className="plugin-hub-row cursor-default" aria-hidden="true">
+                    <Skeleton aria-hidden="true" className="size-[38px] rounded-[9px] bg-foreground/[0.07] dark:bg-muted" />
+                    <div className="plugin-hub-row-main">
+                      <div className="plugin-hub-row-top">
+                        <Skeleton aria-hidden="true" className={`h-3.5 rounded-md bg-foreground/[0.07] dark:bg-muted ${row.name}`} />
+                        <Skeleton aria-hidden="true" className="h-3 w-10 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                      </div>
+                      <Skeleton aria-hidden="true" className={`h-3 max-w-full rounded-md bg-foreground/[0.07] dark:bg-muted ${row.desc}`} />
+                      <div className="plugin-hub-row-bottom">
+                        <Skeleton aria-hidden="true" className={`h-2.5 rounded-md bg-foreground/[0.07] dark:bg-muted ${row.id}`} />
+                        <Skeleton aria-hidden="true" className="size-[22px] rounded-full bg-foreground/[0.07] dark:bg-muted" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : isSearching ? (
               searchResults.length === 0 ? (
                 <p className="plugin-hub-empty">没有匹配的插件</p>
@@ -616,7 +642,66 @@ export function PluginHubWorkspace({
 
         {/* Right open editorial detail canvas */}
         <div className="plugin-hub-detail" aria-label="插件详情">
-          {!selected ? (
+          {!selected && loading && entries.length === 0 ? (
+            <div aria-busy="true" aria-hidden="true" className="flex flex-1 flex-col">
+              <header className="plugin-hub-hero">
+                <Skeleton aria-hidden="true" className="size-14 shrink-0 rounded-[13px] bg-foreground/[0.07] dark:bg-muted" />
+                <div className="plugin-hub-hero-main space-y-3">
+                  <div className="plugin-hub-hero-title-row">
+                    <Skeleton aria-hidden="true" className="h-6 w-44 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-4 w-14 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-4 w-36 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                  </div>
+                  <Skeleton aria-hidden="true" className="h-4 w-3/4 max-w-xl rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                  <div className="plugin-hub-actions">
+                    <Skeleton aria-hidden="true" className="h-7 w-20 rounded-full bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-7 w-16 rounded-full bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-7 w-24 rounded-full bg-foreground/[0.07] dark:bg-muted" />
+                  </div>
+                </div>
+              </header>
+              <div className="plugin-hub-tabs">
+                <div className="flex h-9 items-center"><Skeleton aria-hidden="true" className="h-3.5 w-12 rounded-md bg-foreground/[0.07] dark:bg-muted" /></div>
+                <div className="flex h-9 items-center"><Skeleton aria-hidden="true" className="h-3.5 w-14 rounded-md bg-foreground/[0.07] dark:bg-muted" /></div>
+                <div className="flex h-9 items-center"><Skeleton aria-hidden="true" className="h-3.5 w-16 rounded-md bg-foreground/[0.07] dark:bg-muted" /></div>
+              </div>
+              <div className="plugin-hub-detail-grid">
+                <div className="plugin-hub-editorial space-y-6">
+                  <div className="space-y-3">
+                    <Skeleton aria-hidden="true" className="h-5 w-36 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-3.5 w-full rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-3.5 w-11/12 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-3.5 w-4/5 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                  </div>
+                  <div className="space-y-3">
+                    <Skeleton aria-hidden="true" className="h-4 w-28 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    <div className="plugin-hub-capability-list">
+                      {[0, 1, 2, 3].map(index => (
+                        <div key={index} className="plugin-hub-capability-item">
+                          <Skeleton aria-hidden="true" className="size-4 rounded-full bg-foreground/[0.07] dark:bg-muted" />
+                          <Skeleton aria-hidden="true" className="h-3.5 w-32 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-2.5">
+                    <Skeleton aria-hidden="true" className="h-4 w-32 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-3.5 w-full rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-3.5 w-5/6 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                  </div>
+                </div>
+                <aside className="space-y-4">
+                  <Skeleton aria-hidden="true" className="h-4 w-20 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                  {[0, 1, 2, 3, 4].map(index => (
+                    <div key={index} className="flex items-center justify-between gap-3">
+                      <Skeleton aria-hidden="true" className="h-3.5 w-16 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                      <Skeleton aria-hidden="true" className="h-3.5 w-20 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    </div>
+                  ))}
+                </aside>
+              </div>
+            </div>
+          ) : !selected ? (
             <div className="plugin-hub-empty">选择左侧插件查看详情、依赖关系与运行状态。</div>
           ) : (
             <>

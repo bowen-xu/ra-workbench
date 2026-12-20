@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {RefreshCw, Search} from "lucide-react";
 import {PluginListDetail} from "./PluginListDetail";
+import {PluginListDetailSkeleton} from "./SettingsSkeletons";
 import type {ManagedPluginView, PluginChangeView} from "./PluginManagementSettings";
 
 /** How a market version relates to the installed content. `rebuilt` is other
@@ -136,7 +137,7 @@ export function PluginMarketSettings({gateway, active, onInstalled}: {
       </button>
     </div>
     {market?.issues.map(issue => <p key={issue.file} className="plugin-settings-error" role="note">{issue.file}：{issue.message}（{issue.code}）</p>)}
-    {loading && !market ? <p role="status" className="settings-empty">正在读取插件市场…</p> : market &&
+    {loading && !market ? <PluginListDetailSkeleton statusText="正在读取插件市场…" /> : market &&
       <PluginListDetail label="插件市场" busy={busy || loading} selected={selected} onSelect={select}
         items={visible.map(plugin => ({id: plugin.id, name: plugin.name,
           note: installing?.id === plugin.id ? `正在安装 ${installing.version}…` : note(plugin)}))}

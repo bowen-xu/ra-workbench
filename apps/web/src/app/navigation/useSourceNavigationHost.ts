@@ -203,11 +203,28 @@ export function useSourceNavigationHost(options: Options) {
         } else if (object.kind === "pdf" || object.kind === "highlight") {
           if (locator && locator.kind !== "line") throw new Error("PDF 定位需要带实际页码的 line 定位符");
           if (locator?.kind === "line" && locator.pageNumber === undefined) throw new Error("PDF 行列定位缺少实际页码（从 1 开始）");
+          const requestedPdfPage = object.kind === "pdf" && !locator ? request.options?.pdfPage : undefined;
+          if (requestedPdfPage !== undefined && (!Number.isInteger(requestedPdfPage) || requestedPdfPage < 1)) {
+            throw new Error("PDF 页码必须是大于等于 1 的整数");
+          }
+          const trimmedQuote = object.kind === "pdf" && !locator ? (request.options?.quote?.trim() || "") : "";
           await visitWorkspace(readerView());
           const source: ReaderSourceNavigation = object.kind === "highlight" ? object.note.source : {
-            sourceId: object.item.id, sourceTitle: object.item.title, attachmentId: object.attachment.id,
-            contentSha256: object.attachment.contentSha256, pageIndex: (locator?.kind === "line" ? locator.pageNumber! : 1) - 1,
-            rects: [], quoteExact: "", quotePrefix: "", quoteSuffix: "", state: "page_only",
+            sourceId: object.item.id,
+            sourceTitle: object.item.title,
+            attachmentId: object.attachment.id,
+            contentSha256: object.attachment.contentSha256,
+            pageIndex: locator?.kind === "line"
+              ? locator.pageNumber! - 1
+              : requestedPdfPage !== undefined
+                ? requestedPdfPage - 1
+                : 0,
+            rects: [],
+            quoteExact: trimmedQuote,
+            quotePrefix: "",
+            quoteSuffix: "",
+            state: requestedPdfPage !== undefined && trimmedQuote.length > 0 ? "exact" : "page_only",
+            ...(requestedPdfPage === undefined && trimmedQuote.length > 0 ? { searchAcrossDocument: true } : {}),
           };
           // Geometry-only PDF annotations retain their page/region in captured metadata.
           let region: {pageIndex: number; rects: typeof source.rects} | undefined;

@@ -1,6 +1,8 @@
 import { ControlHint } from "../../components/ControlHint";
+import { Skeleton } from "../../public/ui";
 import { UiSelect, type UiSelectOption } from "../../ui/overlay/UiSelect";
 import { SettingGroup, SettingRow, SettingsHint } from "./SettingsLayout";
+import { SettingRowSkeleton } from "./SettingsSkeletons";
 import "./AiProviderSettings.css";
 import { hasPlatformCapabilities } from "../../runtime/appRuntime";
 import { openUrl } from "../../runtime/platformOpener";
@@ -740,7 +742,70 @@ export function AiProviderSettings({
 
         <div className="api-settings-body">
           {!desktopAvailable && <div className="api-settings-banner">浏览器预览不会保存 API key，也不会调用真实 Provider。请在桌面应用中配置。</div>}
-          {loading && configuration === undefined && <div className="api-settings-empty" role="status">正在读取 LLM 配置…</div>}
+          {loading && configuration === undefined && (
+            <div role="status" aria-busy="true" className="space-y-9">
+              <span className="sr-only">正在读取 LLM 配置…</span>
+              {[0, 1].map((index) => (
+                <section key={index} className="api-provider-panel" aria-hidden="true">
+                  <div className="api-provider-panel-heading flex items-center justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2.5">
+                        <Skeleton aria-hidden="true" className="h-4 w-32 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                        <Skeleton aria-hidden="true" className="h-5 w-16 rounded-full bg-foreground/[0.07] dark:bg-muted" />
+                      </div>
+                      <Skeleton aria-hidden="true" className="h-3.5 w-64 max-w-full rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    </div>
+                    <Skeleton aria-hidden="true" className="h-[22px] w-9 rounded-full bg-foreground/[0.07] dark:bg-muted" />
+                  </div>
+                  <div className="setting-group api-provider-fields">
+                    <SettingRowSkeleton titleWidth="w-24" descriptionWidth="w-56" control="input" />
+                    <SettingRowSkeleton titleWidth="w-20" descriptionWidth="w-48" control="input" />
+                    <SettingRowSkeleton titleWidth="w-28" descriptionWidth="w-52" control="select" />
+                  </div>
+                  <div className="api-key-field rounded-[17px] border border-border">
+                    <div className="api-key-label">
+                      <Skeleton aria-hidden="true" className="h-4 w-20 rounded-md" />
+                      <Skeleton aria-hidden="true" className="h-3.5 w-44 rounded-md" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Skeleton aria-hidden="true" className="h-9 flex-1 rounded-[9px]" />
+                      <Skeleton aria-hidden="true" className="h-9 w-20 rounded-[9px]" />
+                    </div>
+                  </div>
+                  <div className="api-provider-actions flex">
+                    <Skeleton aria-hidden="true" className="h-9 w-28 rounded-[10px] bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-9 w-20 rounded-[10px] bg-foreground/[0.07] dark:bg-muted" />
+                  </div>
+                </section>
+              ))}
+              <section className="api-routing-panel space-y-4" aria-hidden="true">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-2">
+                    <Skeleton aria-hidden="true" className="h-4 w-24 rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                    <Skeleton aria-hidden="true" className="h-3.5 w-72 max-w-full rounded-md bg-foreground/[0.07] dark:bg-muted" />
+                  </div>
+                  <Skeleton aria-hidden="true" className="h-9 w-24 rounded-[10px] bg-foreground/[0.07] dark:bg-muted" />
+                </div>
+                <div className="api-route-group">
+                  <div className="py-4">
+                    <Skeleton aria-hidden="true" className="h-4 w-28 rounded-md" />
+                  </div>
+                  {[0, 1, 2].map((routeIndex) => (
+                    <div key={routeIndex} className="api-route-row flex items-center justify-between gap-4">
+                      <div className="space-y-1.5">
+                        <Skeleton aria-hidden="true" className="h-4 w-28 rounded-md" />
+                        <Skeleton aria-hidden="true" className="h-3.5 w-48 rounded-md" />
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <Skeleton aria-hidden="true" className="h-9 w-36 rounded-[9px]" />
+                        <Skeleton aria-hidden="true" className="h-9 w-44 rounded-[9px]" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            </div>
+          )}
           {loadFailed && configuration === undefined && <div className="api-settings-empty">配置尚未载入。<button onClick={() => void refresh()} type="button">重试</button></div>}
           {configuration?.providers.map((provider) => {
             const props = { desktopAvailable, gateway, ...(models[provider.providerId] === undefined ? {} : { models: models[provider.providerId] }), onChanged: acceptConfiguration, onModels: acceptModels, provider };

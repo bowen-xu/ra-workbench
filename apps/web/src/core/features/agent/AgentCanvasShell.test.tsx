@@ -199,7 +199,9 @@ it("contains the chat, history and hidden launcher in an embedded presentation f
   await act(async () => panel?.querySelector<HTMLButtonElement>('[aria-label="新建会话"]')?.click());
   expect(newConversation).toHaveBeenCalledOnce();
   await act(async () => (panel?.querySelector('[aria-label="对话列表"]') as HTMLButtonElement).click());
-  expect(layer?.querySelector('[aria-label="对话列表面板"]')?.textContent).toContain("保留历史");
+  const drawer = layer?.querySelector('[aria-label="对话列表面板"]');
+  expect(drawer?.textContent).toContain("保留历史");
+  expect(drawer?.querySelector('[aria-label="隐藏对话列表"]')?.getAttribute("data-slot")).toBe("button");
   await act(async () => (panel?.querySelector('button:not([aria-label])') as HTMLButtonElement).click());
   const launcher = layer?.querySelector<HTMLButtonElement>('[aria-label="打开对话"]');
   expect(launcher).not.toBeNull();
@@ -354,5 +356,32 @@ it("preserves goalMode: true in draft messageRequest and switches to independent
   let receipt!:Promise<void>;
   await act(async()=>{receipt=send("生成完整学习体系",undefined,{mode:"draft",goalMode:true});});
   await receipt;
+  expect(host.querySelector<HTMLElement>(".independent-test-panel")?.hidden).toBe(false);
+});
+
+it("routes a conversationId-targeted message out of an active workspace host into the requested independent conversation", async () => {
+  const {useAgentCanvasMessage,useAgentCanvasExternalSubmission}=await import("./AgentCanvasShell");
+  const workspaceReceive=vi.fn(async()=>undefined);
+  const workspaceOpenChange=vi.fn();
+  let send!:ReturnType<typeof useAgentCanvasMessage>;
+  function Sender(){send=useAgentCanvasMessage();return null;}
+  function Runtime(){useAgentCanvasExternalSubmission(workspaceReceive);return <input aria-label="workspace draft"/>;}
+  const host=document.createElement("div");document.body.append(host);const root=createRoot(host);
+  unmount=async()=>{await act(async()=>root.unmount());host.remove();};
+  await act(async()=>root.render(
+    <AgentCanvasShell independent initialMode="workspace">
+      <Sender/>
+      <AgentCanvasHost selectedId="workspace-conv" open onOpenChange={workspaceOpenChange} onNewConversation={()=>undefined} conversations={null}>
+        {()=><Runtime/>}
+      </AgentCanvasHost>
+    </AgentCanvasShell>,
+  ));
+  let receipt!:Promise<void>;
+  await act(async()=>{
+    receipt=send("开始整理知识体系",undefined,{mode:"draft",goalMode:true,conversationId:"target-project-conv"});
+  });
+  await receipt;
+  expect(workspaceReceive).not.toHaveBeenCalled();
+  expect(workspaceOpenChange).toHaveBeenCalledWith(false);
   expect(host.querySelector<HTMLElement>(".independent-test-panel")?.hidden).toBe(false);
 });

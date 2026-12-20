@@ -1,4 +1,6 @@
 /** @vitest-environment happy-dom */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import {act} from "react";
 import {createRoot} from "react-dom/client";
 import {afterEach,expect,it,vi} from "vitest";
@@ -33,4 +35,30 @@ it("failed save can restore canonical diff; explicit editing preserves draft cal
   await act(async()=>view.root.render(<TextDiffEditor content="new" baseline="old" syncVersion={2} onReview={review}/>));
   expect(cm.state.doc.toString()).toBe("new");
  }finally{await view.close();}
+});
+it("renders vertically centered zero-margin Undo/Keep pill buttons under EditorDiffControls.css",async()=>{
+ const view=await mount();
+ const style=document.createElement("style");
+ style.textContent=readFileSync(resolve(__dirname,"EditorDiffControls.css"),"utf8");
+ document.head.append(style);
+ try{
+  await act(async()=>view.root.render(<TextDiffEditor content={"new text\n"} baseline={"old text\n"} onReview={vi.fn()}/>));
+  const group=view.host.querySelector<HTMLElement>(".editor-diff-chunk-actions > div");
+  const undo=view.host.querySelector<HTMLButtonElement>(".editor-diff-chunk-undo");
+  const keep=view.host.querySelector<HTMLButtonElement>(".editor-diff-chunk-keep");
+  expect(group).not.toBeNull();
+  expect(undo).not.toBeNull();
+  expect(keep).not.toBeNull();
+  expect(getComputedStyle(group!).alignItems).toBe("center");
+  for(const button of [undo!,keep!]){
+   const computed=getComputedStyle(button);
+   expect(computed.display).toBe("inline-flex");
+   expect(computed.alignItems).toBe("center");
+   expect(computed.justifyContent).toBe("center");
+   expect(computed.marginTop).toBe("0px");
+   expect(computed.marginRight).toBe("0px");
+   expect(computed.marginBottom).toBe("0px");
+   expect(computed.marginLeft).toBe("0px");
+  }
+ }finally{style.remove();await view.close();}
 });

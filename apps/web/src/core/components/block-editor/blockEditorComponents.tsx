@@ -1,15 +1,43 @@
-import { ToolbarItem } from "@ariakit/react";
+import { Toolbar as AriakitToolbar, ToolbarItem } from "@ariakit/react";
 import { components } from "@blocknote/ariakit";
 import { isSafari } from "@blocknote/core";
 import type { ComponentProps } from "@blocknote/react";
+import { SelectionFloatingToolbar } from "@research-assistant/common-components/selection-toolbar";
 import { forwardRef, type ComponentType, type RefAttributes } from "react";
 import { ControlHint } from "../ControlHint";
+
+/** Unifies BlockNote floating toolbars with the shared SelectionFloatingToolbar Rhea shell
+ * while preserving Ariakit's roving keyboard navigation and BlockNote class contracts. */
+const SharedToolbarRoot = forwardRef<HTMLDivElement, ComponentProps["Generic"]["Toolbar"]["Root"]>(
+  function SharedToolbarRoot({ className, children, onMouseEnter, onMouseLeave, variant: _variant, ...rest }, ref) {
+    const mergedClassName = ["bn-ak-toolbar", className].filter(Boolean).join(" ");
+    return <SelectionFloatingToolbar
+      ref={ref}
+      preserveSelection={false}
+      ariaLabel="文本格式工具栏"
+      className={mergedClassName}
+      render={toolbarProps => <AriakitToolbar
+        {...rest}
+        ref={toolbarProps.ref}
+        className={toolbarProps.className}
+        style={toolbarProps.style}
+        aria-label={toolbarProps["aria-label"]}
+        onMouseEnter={onMouseEnter}
+        onMouseLeave={onMouseLeave}
+      >
+        {toolbarProps.children}
+      </AriakitToolbar>}
+    >
+      {children}
+    </SelectionFloatingToolbar>;
+  },
+);
 
 /** Keep Ariakit's toolbar focus/trigger contracts, with the application's hint. */
 const HintToolbarButton = forwardRef<HTMLButtonElement, ComponentProps["Generic"]["Toolbar"]["Button"]>(
   function HintToolbarButton({ className, children, mainTooltip, secondaryTooltip, icon, isSelected,
     isDisabled, onClick, label, variant: _variant, ...rest }, ref) {
-    const button = <ToolbarItem ref={ref} className={`bn-ak-button bn-ak-secondary${className ? ` ${className}` : ""}`}
+    const button = <ToolbarItem ref={ref} className={`workbench-selection-toolbar__btn bn-ak-button bn-ak-secondary${className ? ` ${className}` : ""}`}
       aria-label={label} aria-pressed={isSelected} data-selected={isSelected ? "true" : undefined}
       disabled={isDisabled ?? false} onClick={onClick}
       onMouseDown={event => { if (isSafari()) event.currentTarget.focus(); }} {...rest}>
@@ -39,8 +67,8 @@ const TableGripRoot = forwardRef<HTMLButtonElement, ComponentProps["TableHandle"
 // replacing editor commands. Other Ariakit components remain upstream.
 export const blockEditorComponents = {
   ...components,
-  FormattingToolbar: { ...components.FormattingToolbar, Button: HintToolbarButton },
-  LinkToolbar: { ...components.LinkToolbar, Button: HintToolbarButton },
+  FormattingToolbar: { ...components.FormattingToolbar, Root: SharedToolbarRoot, Button: HintToolbarButton },
+  LinkToolbar: { ...components.LinkToolbar, Root: SharedToolbarRoot, Button: HintToolbarButton },
   TableHandle: { ...components.TableHandle, Root: TableGripRoot },
-  Generic: { ...components.Generic, Toolbar: { ...components.Generic.Toolbar, Button: HintToolbarButton } },
+  Generic: { ...components.Generic, Toolbar: { ...components.Generic.Toolbar, Root: SharedToolbarRoot, Button: HintToolbarButton } },
 };

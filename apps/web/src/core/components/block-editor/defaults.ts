@@ -21,7 +21,7 @@ export const blockEditorDefaults = {
     ...zh,
     side_menu: { ...zh.side_menu, drag_handle_label: "拖动块；点击打开块菜单" },
   },
-  dropCursor: { color: "#3f6d50", width: 3 },
+  dropCursor: { color: "var(--primary)", width: 3 },
   // Browser HTML is authoritative when both representations are available.
   pasteHandler: ({defaultPasteHandler, editor, event}: PasteContext) => {
     const html = event.clipboardData?.getData("text/html") ?? "";

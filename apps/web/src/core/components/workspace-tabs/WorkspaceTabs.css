@@ -16,20 +16,31 @@
 .workspace-tab[data-home="true"] > [role="tab"] > svg { width: 15px; height: 15px; }
 .workspace-tab[data-preview="true"] .workspace-tab-title { font-style: italic; font-synthesis: style; padding-right: 2px; margin-right: -2px; }
 .workspace-tab .workspace-tab-pdf { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; height: var(--workspace-tab-icon-size); border-radius: var(--radius-sm, 4px); padding: 0 4px; background: var(--destructive, #a64c39); color: #fff; font-size: var(--ui-font-caption); font-weight: 600; line-height: 1; }
-.workspace-tab-pending { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--trust-trusted, #3c8a55); }
-.workspace-tab-dirty { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; pointer-events: none; transition: opacity 120ms ease; }
+.workspace-tab-dirty,
+.workspace-tab-pending { flex: none; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; transition: opacity 120ms ease; }
+.workspace-tab-dirty { background: currentColor; }
 .workspace-tab[data-active="true"] .workspace-tab-dirty { background: var(--foreground, #222a25); }
-.workspace-tab-dirty--standalone { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); }
-.workspace-tab[data-pending="true"][data-active="false"] { background: color-mix(in srgb, var(--trust-trusted, #3c8a55) 14%, var(--background, #f0f7f1)); }
+.workspace-tab-pending { background: var(--tab-pending-dot, oklch(0.56 0.095 122)); }
+.workspace-tab-dirty--standalone,
+.workspace-tab-pending--standalone { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); }
+.workspace-tab[data-pending="true"][data-active="false"] {
+  background: var(--tab-pending-bg, oklch(0.936 0.024 114));
+  color: color-mix(in oklch, var(--foreground) 84%, transparent);
+}
+:where(.workspace-tabs:not([data-reordering="true"])) .workspace-tab[data-pending="true"][data-active="false"]:hover {
+  background: var(--tab-pending-bg-hover, oklch(0.912 0.032 114));
+  color: var(--foreground);
+}
 .workspace-tab[data-owner="writing"][data-active="true"] { color: var(--foreground, #35503e); }
 .workspace-tab .workspace-tab-close { position: relative; flex: none; justify-content: center; width: 20px; height: 20px; margin-right: 4px; border-radius: 999px; padding: 0; color: var(--muted-foreground, #737a74); }
 .workspace-tab-close-icon,
-.workspace-tab-close .workspace-tab-dirty { position: absolute; inset: 0; margin: auto; transition: opacity 120ms ease; }
-.workspace-tab[data-dirty="true"] .workspace-tab-close-icon { opacity: 0; }
-.workspace-tab[data-dirty="true"]:hover .workspace-tab-close-icon,
-.workspace-tab[data-dirty="true"] .workspace-tab-close:is(:hover, :focus-visible) .workspace-tab-close-icon { opacity: 1; }
-.workspace-tab[data-dirty="true"]:hover .workspace-tab-dirty,
-.workspace-tab[data-dirty="true"] .workspace-tab-close:is(:hover, :focus-visible) .workspace-tab-dirty { opacity: 0; }
+.workspace-tab-close .workspace-tab-dirty,
+.workspace-tab-close .workspace-tab-pending { position: absolute; inset: 0; margin: auto; transition: opacity 120ms ease; }
+.workspace-tab:is([data-dirty="true"], [data-pending="true"]) .workspace-tab-close-icon { opacity: 0; }
+.workspace-tab:is([data-dirty="true"], [data-pending="true"]):hover .workspace-tab-close-icon,
+.workspace-tab:is([data-dirty="true"], [data-pending="true"]) .workspace-tab-close:is(:hover, :focus-visible) .workspace-tab-close-icon { opacity: 1; }
+.workspace-tab:is([data-dirty="true"], [data-pending="true"]):hover :is(.workspace-tab-dirty, .workspace-tab-pending),
+.workspace-tab:is([data-dirty="true"], [data-pending="true"]) .workspace-tab-close:is(:hover, :focus-visible) :is(.workspace-tab-dirty, .workspace-tab-pending) { opacity: 0; }
 .workspace-tab-close:hover { background: var(--muted, #dce4da); color: var(--foreground, #222a25); }
 .workspace-tab button:focus-visible { outline: none; }
 .notes-workspace-host { display: flex; flex: 1 1 0; flex-direction: column; height: 100%; min-height: 0; }

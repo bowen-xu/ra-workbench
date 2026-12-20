@@ -3,6 +3,7 @@ import {Download, Search, RefreshCw} from "lucide-react";
 import {DialogHeading} from "@ariakit/react";
 import {Dialog} from "../../components/overlay/OverlayDialog";
 import {PluginListDetail} from "./PluginListDetail";
+import {PluginListDetailSkeleton} from "./SettingsSkeletons";
 import {PluginMarketSettings, type PluginMarketViewGateway} from "./PluginMarketSettings";
 import "./PluginManagementSettings.css";
 
@@ -198,7 +199,7 @@ export function PluginManagementSettings({gateway, active = true, preview = fals
         <RefreshCw size={15} aria-hidden="true"/>
       </button>
     </div>
-    {loading ? <p role="status" className="settings-empty">正在读取插件…</p> :
+    {loading ? <PluginListDetailSkeleton statusText="正在读取插件…" /> :
       <PluginListDetail label="已安装插件" busy={busy} selected={selected} onSelect={select}
         items={visible.map(plugin => ({id: plugin.id, name: plugin.name,
           note: pending?.id === plugin.id ? pending.label : `${plugin.version} · ${statuses[plugin.runtime]}`}))}

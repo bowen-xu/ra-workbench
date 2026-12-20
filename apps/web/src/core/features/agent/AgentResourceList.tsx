@@ -2,6 +2,7 @@ import { FileText, Sparkles, Wrench } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import type { AgentPickerResource, AgentReferenceInput, AgentResourceScope } from "@research-assistant/core/agent";
 import { ActionMenuItem } from "../../components/ActionMenu";
+import { Skeleton } from "../../public/ui";
 import { agentHostResourceGateway } from "../../services/agentGateway";
 import { useAgentExtensions } from "../../extensions/AgentExtensionProvider";
 import type { AgentResourceGateways } from "./agentResourceGateways";
@@ -110,7 +111,34 @@ export function AgentResourceList({ resources, status, query = "", onSelect, onA
   readonly onActivate?: (input: AgentReferenceInput) => void;
 }): React.JSX.Element {
   const filtered = filterAgentResources(resources, query);
+  const loading = status === "正在读取资源…" && resources.length === 0;
   let index = 0;
+  if (loading) {
+    return (
+      <div role="status" aria-busy="true" className="space-y-1.5">
+        <span className="sr-only">{status}</span>
+        {groups.map(group => (
+          <section className={`agent-resource-group agent-resource-group-${group}`} key={group} aria-hidden="true">
+            <div className="agent-composer-add-section-title">{group === "files" ? "文件" : group === "tools" ? "工具" : "技能"}</div>
+            <div className="space-y-1 px-2.5 py-1">
+              {[
+                { label: "w-28", caption: "w-20" },
+                { label: "w-24", caption: "w-16" },
+              ].map((row, rowIndex) => (
+                <div key={rowIndex} className="flex items-center gap-2.5 py-1.5">
+                  <Skeleton aria-hidden="true" className="size-4 shrink-0 rounded-md" />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <Skeleton aria-hidden="true" className={`h-3.5 rounded-md ${row.label}`} />
+                    <Skeleton aria-hidden="true" className={`h-2.5 rounded-md ${row.caption}`} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    );
+  }
   return <>{status && <p className="agent-resource-status" role="status">{status}</p>}
   {groups.map(group => {
       const items = filtered.filter(resource => resource.group === group);

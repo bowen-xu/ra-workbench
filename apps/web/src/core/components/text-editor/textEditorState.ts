@@ -62,7 +62,7 @@ export function createTextEditorState(options: {
     }),
     EditorView.contentAttributes.of({ "aria-label": options.path, ...(options.readOnly ? {"aria-readonly":"true"} : {}), spellcheck: "false" }),
     EditorView.theme({ "&": { height: options.presentation === "prose" ? "auto" : "100%" }, ".cm-scroller": { overflow: "auto", fontFamily: options.presentation === "prose" ? "inherit" : '"SFMono-Regular", Consolas, monospace', fontSize: options.presentation === "prose" ? "inherit" : "var(--ui-font-body)", lineHeight: options.presentation === "prose" ? "inherit" : "1.65" },
-      ".cm-content": { padding: options.presentation === "prose" ? "0" : "18px 0" }, ".cm-gutters": { background: "#f1f0ea", color: "#7c897e", borderRight: "1px solid #dce1d7" },
+      ".cm-content": { padding: options.presentation === "prose" ? "0" : "18px 0" }, ".cm-gutters": { background: "var(--muted, #f1f0ea)", color: "var(--muted-foreground, #7c897e)", borderRight: "1px solid var(--border, #dce1d7)" },
       "&.cm-focused": { outline: "none" }, ".cm-deletedChunk:empty": { display: "none" } }),
   ] });
 }

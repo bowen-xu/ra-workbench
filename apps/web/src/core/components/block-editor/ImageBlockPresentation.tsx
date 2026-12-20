@@ -1,4 +1,5 @@
 import {useRef, useState} from "react";
+import {Skeleton} from "../../ui";
 import {BlockCaption} from "./BlockCaption";
 import {useEditorReadOnly} from "./EditorReadOnly";
 import type {ImageAlignment} from "./ImageBlockIcons";
@@ -39,7 +40,13 @@ export function ImageBlockPresentation({src, alt, caption, alignment = "left", e
   const canResize = !readOnly && resize && src;
   const media = <div className="note-image-block-media block-media-surface" style={!canResize && width ? {width} : undefined}>
         {src ? <img src={src} alt={alt} onError={onError} />
-          : <span className="note-image-block-placeholder" role="status">{error ? "图片无法显示" : "正在加载图片…"}</span>}
+          : error ? <span className="note-image-block-placeholder" role="status">图片无法显示</span>
+          : (
+            <div className="note-image-block-placeholder w-full min-w-[260px]" role="status" aria-busy="true">
+              <Skeleton aria-hidden="true" className="min-h-40 w-full rounded-xl border border-border" />
+              <span className="sr-only">正在加载图片…</span>
+            </div>
+          )}
         {canEdit && <BlockMediaControls label="图片" alignment={alignment} onAlignmentChange={onAlignmentChange}
           onCaptionEdit={captionSource ? () => focusBlockCaption(captionSource.editor, captionSource.blockId) : undefined} captionButtonRef={captionButton}
           onReturnFocus={captionSource ? () => {focusMediaBlock(captionSource.editor, captionSource.blockId);} : undefined}/>}

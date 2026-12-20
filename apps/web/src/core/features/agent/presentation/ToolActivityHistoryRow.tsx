@@ -1,7 +1,7 @@
 import { ControlHint } from "../../../public/overlay";
 import { ScrollArea, Shimmer } from "../../../public/ui";
 import { ChevronRight, LoaderCircle } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { memo, useMemo, useRef } from "react";
 import { useNestedScrollRegion } from "../../../public/layout";
 import { useScrollEdges } from "../../../public/layout";
 import { useAgentInlineData } from "../../../public/agentPresentation/useAgentInlineData";
@@ -38,7 +38,7 @@ function mapSubagentStatusToToolStatus(status: SubagentStatus | undefined): Tool
   }
 }
 
-export function ToolActivityHistoryRow({ row, disclosureId }: {
+export const ToolActivityHistoryRow = memo(function ToolActivityHistoryRow({ row, disclosureId }: {
   readonly row: ToolActivityRow;
   readonly disclosureId?: string | undefined;
 }): React.JSX.Element {
@@ -68,8 +68,9 @@ export function ToolActivityHistoryRow({ row, disclosureId }: {
   const preparedFiles = useMemo(() => toolPatchDiffFiles(row), [row.call, row.result, row.status]);
   const files = useStructuredPatchDiffs(row, preparedFiles);
   const contentViewport = useRef<HTMLDivElement>(null);
-  useNestedScrollRegion(contentViewport, !!shell || expandableSubagent || files.length > 0);
-  const edges = useScrollEdges(contentViewport, files, !!shell || expandableSubagent || files.length > 0);
+  const hasScrollableBody = !!shell || expandableSubagent || files.length > 0;
+  useNestedScrollRegion(contentViewport, hasScrollableBody);
+  const edges = useScrollEdges(contentViewport, files, open && hasScrollableBody);
   const outputText = output?.text ?? row.result?.content ?? "";
   const exitSeparator = outputText.endsWith("\n\n") ? "" : outputText.endsWith("\n") ? "\n" : "\n\n";
   const shellText = `$ ${shell ?? ""}` + (row.result ? `\n\n${outputText}${output?.exitCode !== undefined ? `${exitSeparator}exit code: ${output.exitCode}` : ""}` : "");
@@ -134,4 +135,4 @@ export function ToolActivityHistoryRow({ row, disclosureId }: {
    {files.map((file, index) => <ToolPatchDiff key={`${file.path}:${index}`} file={file}/>)}
   </ScrollArea>
  </details>{raw.content && <div className="tool-history-content tool-history-raw-content">{raw.content}</div>}</div>;
-}
+});

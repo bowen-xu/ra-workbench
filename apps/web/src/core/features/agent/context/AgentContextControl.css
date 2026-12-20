@@ -72,6 +72,9 @@
 .agent-context-dialog h3 {font-size:var(--ui-font-label);margin:16px 0 8px;}
 .agent-context-dialog .agent-context-picker {margin-top:12px;}
 .agent-context-policy-row {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:calc(var(--radius) + 2px);background:var(--card);}
+.agent-context-inherited-banner {display:flex;flex-direction:column;gap:4px;margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:calc(var(--radius) + 2px);background:var(--muted);}
+.agent-context-inherited-head {display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--ui-font-label);color:var(--foreground);}
+.agent-context-inherited-banner small {font-size:var(--ui-font-meta);color:var(--muted-foreground);line-height:1.45;}
 .agent-context-policy-copy {display:flex;flex-direction:column;gap:2px;min-width:0;}
 .agent-context-policy-copy label {font-size:var(--ui-font-label);font-weight:500;color:var(--foreground);cursor:pointer;}
 .agent-context-policy-copy small {font-size:var(--ui-font-meta);color:var(--muted-foreground);line-height:1.4;}

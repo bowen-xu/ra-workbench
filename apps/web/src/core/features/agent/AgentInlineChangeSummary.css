@@ -1,8 +1,12 @@
 .agent-inline-diff { min-width: 0; color: var(--muted-foreground); font-size: var(--ui-font-label); }
-.agent-inline-diff-card { margin-top: 16px; overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) + 6px); background: var(--card); box-shadow: 0 4px 16px color-mix(in oklch, var(--foreground) 6%, transparent); }
+.agent-inline-diff-card { margin: var(--agent-block-gap, 12px) 0; overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) + 6px); background: var(--card); box-shadow: 0 4px 16px color-mix(in oklch, var(--foreground) 6%, transparent); }
 .agent-message-bubble > section:has(> .agent-inline-diff-card) { display: flow-root; }
 .agent-message-bubble > .agent-inline-diff-card,
-.agent-message-bubble > section > .agent-inline-diff-card { margin: var(--agent-block-gap, 12px) 0; }
+.agent-message-bubble > section > .agent-inline-diff-card { margin: var(--agent-block-gap, 12px) 0 0; }
+.agent-message:has(> .agent-message-meta) > .agent-message-bubble > .agent-inline-diff-card,
+.agent-message:has(> .agent-message-meta) > .agent-message-bubble > section > .agent-inline-diff-card,
+[data-transcript-row] > .agent-inline-diff-card:has(+ [data-deferred-response-footer="true"]),
+[data-transcript-row] > section:has(+ [data-deferred-response-footer="true"]) > .agent-inline-diff-card { margin-bottom: var(--agent-meta-offset, 3px); }
 .agent-inline-diff-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .agent-inline-diff-summary { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .agent-inline-diff-undo { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; border: 0; border-radius: 9999px; padding: 6px 8px; color: var(--muted-foreground); background: transparent; font-size: var(--ui-font-label); cursor: pointer; }

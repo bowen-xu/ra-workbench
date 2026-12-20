@@ -34,7 +34,6 @@ function wrapper(node: RevealNode, start: number, end: number, atomic = false): 
       className: ["stream-reveal-glyph", ...(atomic ? [block ? "is-block" : "is-atomic"] : [])],
       "data-reveal-start": start,
       "data-reveal-end": Math.max(start + 1, end),
-      style: "--stream-reveal-progress:0",
     },
     children: [node],
   };

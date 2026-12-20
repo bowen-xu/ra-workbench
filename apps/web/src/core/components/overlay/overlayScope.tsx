@@ -55,6 +55,31 @@ export function mountOverlayFeedback(anchor: HTMLElement, ...elements: HTMLEleme
   return () => host.remove();
 }
 
+function attachPanelPortal(host: HTMLElement, element: HTMLElement, scope?: OverlayScope): void {
+  const doc = element.ownerDocument;
+  const scopeRoot = scope?.root ?? element.closest<HTMLElement>("[data-overlay-scope]");
+  const native = element.closest("dialog");
+  const owner = native && !native.contains(scopeRoot ?? null) ? native : scopeRoot ?? native;
+  host.dataset.overlayPortal = "panel";
+  host.style.cssText = "position:relative;isolation:isolate;pointer-events:none";
+  host.style.zIndex = owner ? "var(--overlay-surface-level)" : "var(--overlay-panel-base, 500)";
+  (owner ?? doc.fullscreenElement ?? doc.body).appendChild(host);
+}
+
+/** Portals a nonmodal floating panel (e.g. NoteFloatingWindow) at `--overlay-panel-base`
+ * so page-level popups (`--overlay-page-base + popup`) never paint above it. */
+export function useOverlayPanelPortal() {
+  const scope = useContext(OverlayScopeContext);
+  const portal = useRef<HTMLElement | undefined>(undefined);
+  useLayoutEffect(() => () => { portal.current?.remove(); portal.current = undefined; }, []);
+  return useCallback((element: HTMLElement): HTMLElement => {
+    const doc = element.ownerDocument;
+    const host = portal.current ?? doc.createElement("div"); portal.current = host;
+    attachPanelPortal(host, element, scope);
+    return host;
+  }, [scope]);
+}
+
 /** Ariakit still owns positioning, nested dismissal and focus. Its portal
  * function receives the original DOM element before moving it. */
 export function useOverlayPortal(kind: OverlayKind, custom?: HTMLElement | null | ((element: HTMLElement) => HTMLElement | null)) {

@@ -66,4 +66,6 @@ export { NOTE_METADATA_CHANGED, NOTE_PAGES_DELETED } from "../features/notes/not
 export type { NoteMetadataChanged } from "../features/notes/noteResourceEvents";
 export { prepareNavigationSessions } from "../features/notes/workspace/noteNavigationSessions";
 export { useResearchObjectTargets } from "../features/notes/links/useResearchObjectTargets";
+export { openFloatingNote } from "../features/notes/workspace/openFloatingNote";
+export type { OpenFloatingNoteOptions } from "../features/notes/workspace/openFloatingNote";
 export { openNoteDocumentTab } from "../features/notes/workspace/openNoteDocumentTab";

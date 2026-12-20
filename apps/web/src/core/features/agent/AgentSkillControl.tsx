@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ActionMenu, ActionMenuItem } from "../../components/ActionMenu";
+import { Skeleton } from "../../public/ui";
 import { agentSkillCatalogGateway } from "../../services/agentGateway";
 import { notify } from "../../services/notifications";
 import type { AgentSkillCatalog, AgentSkillSummary } from "@research-assistant/core/agent";
@@ -88,7 +89,24 @@ export function AgentSkillMenuItems({ active: menuActive, disabled = false, onSe
     }
   }
   return <>
-  {loading ? <span className="agent-skill-state">正在读取…</span> : loadFailed ? <span className="agent-skill-state">无法读取技能，请重新打开菜单重试。</span> : catalog === null || (catalog.skills.length === 0 && catalog.errors.length === 0) ? <span className="agent-skill-state">当前没有可用技能。</span> : <>
+  {loading ? (
+    <div className="space-y-1 px-2.5 py-1.5" role="status" aria-busy="true">
+      <span className="sr-only">正在读取…</span>
+      {[
+        { name: "w-28", meta: "w-24" },
+        { name: "w-24", meta: "w-20" },
+        { name: "w-32", meta: "w-24" },
+      ].map((row, index) => (
+        <div key={index} className="flex items-center gap-2.5 py-1.5" aria-hidden="true">
+          <Skeleton aria-hidden="true" className="size-4 shrink-0 rounded-md" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton aria-hidden="true" className={`h-3.5 rounded-md ${row.name}`} />
+            <Skeleton aria-hidden="true" className={`h-2.5 rounded-md ${row.meta}`} />
+          </div>
+        </div>
+      ))}
+    </div>
+  ) : loadFailed ? <span className="agent-skill-state">无法读取技能，请重新打开菜单重试。</span> : catalog === null || (catalog.skills.length === 0 && catalog.errors.length === 0) ? <span className="agent-skill-state">当前没有可用技能。</span> : <>
     {catalog.skills.map((skill) => <ActionMenuItem className={`agent-skill-item ${itemClassName}`} disabled={disabled || saving !== null} key={skill.sourceId} onClick={() => void toggle(skill)}>
     <Sparkles aria-hidden="true" size={16}/>
     <span><strong>{skill.name}</strong><small>{skill.enabled ? "已启用 · 点击停用" : "已停用 · 点击启用"}</small></span>

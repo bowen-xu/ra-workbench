@@ -13,8 +13,8 @@ export function ContextCatalogRow({ item, selected, disabled, onChange }: {
   const resource = item.resource;
   const box = useRef<HTMLInputElement>(null);
   if (!isAgentContextGroup(resource)) {
-    const managed = resource.kind === "structuredObject" || resource.kind === "templateCatalog";
-    const writable = selected && !isAgentContextGroup(selected.resource) && (selected.resource.kind === "structuredObject" || selected.resource.kind === "templateCatalog") && selected.resource.access === "readWrite";
+    const managed = resource.kind === "structuredObject" || resource.kind === "templateCatalog" || resource.access !== undefined;
+    const writable = selected && !isAgentContextGroup(selected.resource) && (selected.resource.kind === "structuredObject" || selected.resource.kind === "templateCatalog" || selected.resource.access !== undefined) && selected.resource.access === "readWrite";
     return <li className="context-catalog-item"><div className="context-catalog-part-row"><label><input type="checkbox" checked={!!selected} disabled={disabled} onChange={e => onChange(e.target.checked ? item : null)}/><CatalogLabel value={item.label}/></label>{managed && <label className="context-access-control"><span>{writable ? resource.kind === "templateCatalog" ? "可新建" : "读写" : "只读"}</span><Switch aria-label={`${item.label} 权限`} checked={!!writable} disabled={disabled || !selected} onChange={e => onChange({
       ...item,
       resource: { ...resource, access: e.target.checked ? "readWrite" : "readOnly" },

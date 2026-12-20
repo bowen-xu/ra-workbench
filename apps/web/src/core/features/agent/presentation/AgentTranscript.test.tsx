@@ -223,6 +223,38 @@ it("does not introduce a working disclosure for a single reply", async () => {
   expect(container.querySelector('[data-test-branch="turn/final"]')).not.toBeNull();
 });
 
+it("clears thinking on the first untagged streaming chunk and preserves the same DOM article and markdown node through turn completion", async () => {
+  await render([prompt, { ...reply, content: "", streaming: true }]);
+  expect(container.querySelector('[data-agent-activity="thinking"]')?.textContent).toBe("思考中");
+
+  await render([prompt, { ...reply, content: "正在流式输出", streaming: true }]);
+  expect(container.querySelector('[data-agent-activity="thinking"]')).toBeNull();
+  const streamingArticle = container.querySelector('[data-agent-message-id="turn/final"]')!;
+  const streamingMarkdown = streamingArticle.querySelector(".agent-markdown")!;
+  expect(streamingArticle.closest(".agent-turn-process")).toBeNull();
+
+  await render(completed([prompt, { ...reply, content: "正在流式输出完整内容" }]), false);
+  expect(container.querySelector('[data-agent-message-id="turn/final"]')).toBe(streamingArticle);
+  expect(streamingArticle.querySelector(".agent-markdown")).toBe(streamingMarkdown);
+  expect(container.querySelector('[data-agent-activity="thinking"]')).toBeNull();
+});
+
+it("keeps a trailing untagged streaming reply in the same final slot after tool activity without remounting on turn completion", async () => {
+  const call: AgentMessageView = { ...tool, toolCallId: "call-1", streaming: false };
+  const result: AgentMessageView = { ...call, id: "turn/tool-result", kind: "tool-result", content: "{}" };
+  await render([prompt, call, result, { ...reply, content: "整理结论中", streaming: true }]);
+  expect(container.querySelector('[data-agent-activity="thinking"]')).toBeNull();
+  const streamingArticle = container.querySelector('[data-agent-message-id="turn/final"]')!;
+  const streamingMarkdown = streamingArticle.querySelector(".agent-markdown")!;
+  expect(streamingArticle.closest(".agent-turn-process")).toBeNull();
+  expect(process()?.open).toBe(true);
+
+  await render(completed([prompt, call, result, { ...reply, content: "整理结论完成" }]), false);
+  expect(process()?.open).toBe(false);
+  expect(container.querySelector('[data-agent-message-id="turn/final"]')).toBe(streamingArticle);
+  expect(streamingArticle.querySelector(".agent-markdown")).toBe(streamingMarkdown);
+});
+
 it("keeps every final-answer item outside the process and never promotes terminal commentary", async () => {
   await render(completed([prompt, { ...reply, phase: "finalAnswer" },
     { ...reply, id: "turn/final-2", phase: "finalAnswer", content: "第二段结论。" }, progress]), false);

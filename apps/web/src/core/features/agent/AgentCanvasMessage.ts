@@ -13,4 +13,6 @@ export interface AgentCanvasMessageOptions {
   readonly reveal?: false;
   /** Enable Goal Mode in chat when drafting or submitting this message. */
   readonly goalMode?: boolean;
+  /** Route this message to a specific independent conversation instead of reusing the last selected one. */
+  readonly conversationId?: string;
 }

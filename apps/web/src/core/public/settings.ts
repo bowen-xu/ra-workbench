@@ -4,4 +4,5 @@ export { SystemDocumentDialog } from "../features/system-documents/SystemDocumen
 export { SettingRow, SettingGroup } from "../features/settings/SettingsLayout";
 export { formatShortcut, isShortcutMac } from "../features/settings/keyboardShortcuts";
 export { SystemDocumentApprovalPanel } from "../features/system-documents/SystemDocumentApprovalPanel";
+export { systemDocumentGateway, type BubbledSystemDocumentApproval } from "../services/systemDocumentGateway";
 export { useShortcutBindings } from "../features/settings/ShortcutPreferences";

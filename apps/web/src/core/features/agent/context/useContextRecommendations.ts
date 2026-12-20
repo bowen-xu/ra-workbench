@@ -27,9 +27,15 @@ export function useContextRecommendations(id: string | null, context: AgentConte
   // Drafts can preview other open materials. Established conversations only
   // recommend the active page; switching pages never clears saved choices.
   const candidates = pending ? [...active, ...suggestions] : active;
-  const items = [...new Map(candidates
-      .filter(item => pending || !selectedCatalogItem(item, context))
-      .map(item => [agentContextKey(item.resource), item])).values()];
+  const pendingSelectedChoices = choices
+    .filter(row => row.selected && !selectedCatalogItem(row.item, context))
+    .map(row => row.item);
+  const items = [...new Map(
+    [
+      ...candidates.filter(item => pending || !selectedCatalogItem(item, context)),
+      ...pendingSelectedChoices,
+    ].map(item => [agentContextKey(item.resource), item]),
+  ).values()];
   const effective = applyRecommendationChoices(context, choices);
   const selected = items.flatMap(item => {
     const selected = selectedCatalogItem(item, effective);

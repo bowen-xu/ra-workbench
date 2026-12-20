@@ -16,6 +16,13 @@ export function contextAutoStorageKey(conversationId: string): string {
   return `research-assistant:context-auto:${conversationId}`;
 }
 
+export function contextAutoSignature(candidates: readonly AgentContextSelection[]): string {
+  if (candidates.length === 1) {
+    return agentContextKey(candidates[0]!.resource);
+  }
+  return JSON.stringify(candidates.map(item => agentContextKey(item.resource)));
+}
+
 /** Monotonic epoch/generation tracker used to invalidate stale async navigation & metadata reads. */
 export class NavigationEpochController {
   #epoch = 0;
@@ -130,21 +137,24 @@ export const independentSessionStorage = {
 
   preparePendingDraft(
     storage: Pick<Storage, "getItem" | "setItem">,
-    defaultCandidate: AgentContextSelection | undefined,
+    defaultCandidates: AgentContextSelection | readonly AgentContextSelection[] | undefined,
     generateId: () => string = () => crypto.randomUUID(),
   ): string {
     const existing = storage.getItem(CONVERSATION_PENDING_STORAGE_KEY);
     const nextId = existing ?? generateId();
     if (!existing) {
-      writeConversationContext(
-        nextId,
-        defaultCandidate
-          ? selectAgentContext(EMPTY_AGENT_CONTEXT, defaultCandidate, "persistent")
-          : EMPTY_AGENT_CONTEXT,
-        storage,
-      );
-      if (defaultCandidate) {
-        storage.setItem(contextAutoStorageKey(nextId), agentContextKey(defaultCandidate.resource));
+      const list = Array.isArray(defaultCandidates)
+        ? defaultCandidates.slice(0, 32)
+        : defaultCandidates
+          ? [defaultCandidates]
+          : [];
+      let initialContext = EMPTY_AGENT_CONTEXT;
+      for (const item of list) {
+        initialContext = selectAgentContext(initialContext, item, "persistent");
+      }
+      writeConversationContext(nextId, initialContext, storage);
+      if (list.length > 0) {
+        storage.setItem(contextAutoStorageKey(nextId), contextAutoSignature(list));
       }
       storage.setItem(CONVERSATION_PENDING_STORAGE_KEY, nextId);
     }

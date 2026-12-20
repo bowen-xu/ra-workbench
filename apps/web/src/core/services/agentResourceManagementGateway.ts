@@ -29,10 +29,13 @@ export interface AgentWebAccessPolicy {
   readonly conversationOverride: ConversationWebAccessMode;
   readonly effectiveEnabled: boolean;
 }
-export type PluginToolApprovalDecision = "allow_once" | "allow_session" | "deny";
+export type PluginToolApprovalDecision = "allow_once" | "allow_session" | "allow_subagent_session" | "deny";
 export interface PluginToolApprovalRequest {
   readonly id: string;
   readonly conversationId: string;
+  readonly rootConversationId?: string;
+  readonly sourceSubagentTitle?: string | null;
+  readonly createdAtMs?: number;
   readonly callId: string;
   readonly pluginId: string;
   readonly toolName: string;
@@ -108,9 +111,18 @@ export function decodePluginToolApprovalRequests(
   return value.map(item => {
     const row = object(item);
     const conversationId = text(row.conversationId);
-    if (conversationId !== expectedConversationId) {
+    const rootConversationId = typeof row.rootConversationId === "string" && row.rootConversationId.length > 0
+      ? text(row.rootConversationId)
+      : conversationId;
+    if (conversationId !== expectedConversationId && rootConversationId !== expectedConversationId) {
       throw new Error("插件工具审批身份不匹配");
     }
+    const sourceSubagentTitle = typeof row.sourceSubagentTitle === "string" && row.sourceSubagentTitle.length > 0
+      ? text(row.sourceSubagentTitle)
+      : null;
+    const createdAtMs = typeof row.createdAtMs === "number" && Number.isFinite(row.createdAtMs)
+      ? row.createdAtMs
+      : 0;
     const riskLevel = row.riskLevel;
     if (riskLevel !== "safe" && riskLevel !== "risky") {
       throw new Error("插件工具风险等级无效");
@@ -118,6 +130,9 @@ export function decodePluginToolApprovalRequests(
     return {
       id: text(row.id),
       conversationId,
+      rootConversationId,
+      sourceSubagentTitle,
+      createdAtMs,
       callId: text(row.callId),
       pluginId: text(row.pluginId),
       toolName: text(row.toolName),
@@ -153,6 +168,17 @@ export interface AgentSetConversationGoalRequest {
 export interface AgentConversationGoalPolicy {
   readonly allowed: boolean;
   readonly source: "conversation" | "default";
+}
+export interface AgentConversationGoalHistoryRecord {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly objective: string;
+  readonly summary: string | null;
+  readonly tokensUsed: number;
+  readonly timeUsedSeconds: number;
+  readonly continuationCount: number;
+  readonly createdAtMs: number;
+  readonly completedAtMs: number;
 }
 
 export function decodeConversationGoal(value: unknown): AgentConversationGoalRecord | null {
@@ -201,6 +227,27 @@ export function decodeConversationGoalPolicy(value: unknown): AgentConversationG
     allowed: row.allowed,
     source,
   };
+}
+
+export function decodeConversationGoalHistory(value: unknown): readonly AgentConversationGoalHistoryRecord[] {
+  if (value === null || value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new Error("目标历史响应无效");
+  }
+  return value.map(item => {
+    const row = object(item);
+    return {
+      id: text(row.id),
+      conversationId: text(row.conversationId),
+      objective: typeof row.objective === "string" ? row.objective : "",
+      summary: row.summary === null || row.summary === undefined ? null : String(row.summary),
+      tokensUsed: typeof row.tokensUsed === "number" && Number.isFinite(row.tokensUsed) ? row.tokensUsed : 0,
+      timeUsedSeconds: typeof row.timeUsedSeconds === "number" && Number.isFinite(row.timeUsedSeconds) ? row.timeUsedSeconds : 0,
+      continuationCount: typeof row.continuationCount === "number" && Number.isFinite(row.continuationCount) ? row.continuationCount : 0,
+      createdAtMs: typeof row.createdAtMs === "number" && Number.isFinite(row.createdAtMs) ? row.createdAtMs : 0,
+      completedAtMs: typeof row.completedAtMs === "number" && Number.isFinite(row.completedAtMs) ? row.completedAtMs : 0,
+    };
+  });
 }
 
 async function call(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
@@ -253,6 +300,10 @@ export const agentResourceManagementGateway = {
     if (!hasPlatformCapabilities()) return {allowed, source: "conversation"};
     return decodeConversationGoalPolicy(await call("agent_set_conversation_goal_policy", {conversationId, allowed}));
   },
+  listConversationGoalHistory: async (conversationId?: string | null): Promise<readonly AgentConversationGoalHistoryRecord[]> => {
+    if (!hasPlatformCapabilities() || !conversationId) return [];
+    return decodeConversationGoalHistory(await call("agent_list_conversation_goal_history", {conversationId}));
+  },
 };
 export const agentWebAccessGateway = {
   getPolicy: agentResourceManagementGateway.getWebAccessPolicy,
@@ -268,4 +319,5 @@ export const agentGoalGateway = {
   set: agentResourceManagementGateway.setConversationGoal,
   getPolicy: agentResourceManagementGateway.getConversationGoalPolicy,
   setPolicy: agentResourceManagementGateway.setConversationGoalPolicy,
+  listHistory: agentResourceManagementGateway.listConversationGoalHistory,
 };

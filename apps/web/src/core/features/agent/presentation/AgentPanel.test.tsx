@@ -798,20 +798,28 @@ describe("AgentPanel", () => {
     expect(activity!.compareDocumentPosition(composer!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("keeps thinking at the transcript tail and hides message actions until it completes", async () => {
+  it("hides thinking while assistant text streams, keeps it after settled commentary, and hides message actions until completion", async () => {
+    await act(async () => root.render(<AgentPanel open isRunning messages={[{
+      id: "c1", role: "assistant", phase: "commentary", content: "先检查稿件。", streaming: false,
+    }]} />));
+    const commentary = container.querySelector<HTMLElement>('[data-agent-message-id="c1"]');
+    expect(commentary?.querySelector('[data-agent-activity="thinking"]')).toBeNull();
+    expect(container.querySelector('[data-agent-activity="thinking"]')!.compareDocumentPosition(commentary!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(commentary?.querySelector(".agent-message-meta")).toBeNull();
+    expect(container.querySelectorAll('[data-agent-activity="thinking"]')).toHaveLength(1);
+
     await act(async () => root.render(<AgentPanel open isRunning messages={[{
       id: "a1", role: "assistant", content: "正在检查稿件。", streaming: true,
     }]} />));
     const message = container.querySelector<HTMLElement>('[data-agent-message-id="a1"]');
-    expect(message?.querySelector('[data-agent-activity="thinking"]')).toBeNull();
-    expect(container.querySelector('[data-agent-activity="thinking"]')!.compareDocumentPosition(message!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(container.querySelector('[data-agent-activity="thinking"]')).toBeNull();
     expect(message?.querySelector(".agent-message-meta")).toBeNull();
-    expect(container.querySelectorAll('[data-agent-activity="thinking"]')).toHaveLength(1);
 
     await act(async () => root.render(<AgentPanel open messages={[{
       id: "a1", role: "assistant", content: "稿件检查完成。", streaming: false,
     }]} />));
     const completed = container.querySelector<HTMLElement>('[data-agent-message-id="a1"]');
+    expect(completed).toBe(message);
     expect(completed?.querySelector(".agent-message-meta")).not.toBeNull();
     expect(completed?.querySelector('[data-agent-activity="thinking"]')).toBeNull();
   });
@@ -909,12 +917,12 @@ describe("AgentPanel", () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
     expect(document.body.querySelector('.agent-subagents-popover[aria-label="运行中的子智能体"]')).toBeNull();
 
-    // Clicking the top-right header button opens an overview popover of all subagents with count pill.
-    const headerTrigger = container.querySelector<HTMLButtonElement>('button[aria-label="会话概览"]')!;
+    // Clicking the top-right header button opens the overview popover ("概览面板") of all subagents with count pill.
+    const headerTrigger = container.querySelector<HTMLButtonElement>('button[aria-label="概览面板"]')!;
     expect(headerTrigger).not.toBeNull();
     await act(async () => headerTrigger.click());
     await settleMenu();
-    const allPopover = document.body.querySelector<HTMLElement>('.agent-subagents-popover[aria-label="会话概览"]')!;
+    const allPopover = document.body.querySelector<HTMLElement>('.agent-subagents-popover[aria-label="概览面板"]')!;
     expect(allPopover).not.toBeNull();
     expect(allPopover.querySelector(".agent-subagents-popover-count")?.textContent).toBe("3");
     const allItems = [...allPopover.querySelectorAll<HTMLButtonElement>(".agent-subagents-popover-item")];
@@ -927,6 +935,74 @@ describe("AgentPanel", () => {
     await settleMenu();
     expect(onOpenChildTask).toHaveBeenLastCalledWith(completedId);
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("shows 概览面板 with completed goals even without subagents and expands details on click", async () => {
+    const completedGoals = [
+      {
+        id: "gh-2",
+        conversationId: "conv-1",
+        objective: "完成扩散模型消融实验分析并整理结论",
+        summary: "已对比 4 组采样步数并汇总表格",
+        tokensUsed: 15_400,
+        timeUsedSeconds: 185,
+        continuationCount: 3,
+        createdAtMs: 1_700_000_000_000,
+        completedAtMs: 1_700_000_185_000,
+      },
+      {
+        id: "gh-1",
+        conversationId: "conv-1",
+        objective: "核对相关工作章节引用",
+        summary: null,
+        tokensUsed: 820,
+        timeUsedSeconds: 42,
+        continuationCount: 0,
+        createdAtMs: 1_699_999_000_000,
+        completedAtMs: 1_699_999_042_000,
+      },
+    ] as const;
+
+    await act(async () => root.render(<AgentPanel open completedGoals={completedGoals} />));
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-label="概览面板"]')!;
+    expect(trigger).not.toBeNull();
+
+    await act(async () => trigger.click());
+    await settleMenu();
+    const popover = document.body.querySelector<HTMLElement>('.agent-subagents-popover[aria-label="概览面板"]')!;
+    expect(popover).not.toBeNull();
+    expect(popover.textContent).not.toContain("子智能体");
+    expect(popover.querySelector(".agent-subagents-popover-title")?.textContent).toBe("已完成目标");
+    expect(popover.querySelector(".agent-subagents-popover-count")?.textContent).toBe("2");
+
+    const goalItems = [...popover.querySelectorAll<HTMLButtonElement>(".agent-overview-goal-item")];
+    expect(goalItems).toHaveLength(2);
+    expect(goalItems[0]?.textContent).toContain("完成扩散模型消融实验分析并整理结论");
+    expect(goalItems[0]?.textContent).not.toContain("已对比 4 组采样步数并汇总表格");
+    expect(goalItems[0]?.textContent).not.toContain("3分5秒");
+    expect(goalItems[0]?.textContent).not.toContain("15.4k tokens");
+    expect(goalItems[0]?.getAttribute("aria-expanded")).toBe("false");
+
+    await act(async () => {
+      goalItems[0]!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      goalItems[0]!.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    });
+    await settleMenu();
+    const tooltipText = document.body.querySelector('[role="tooltip"]')?.textContent ?? "";
+    expect(tooltipText).toContain("3分5秒");
+    expect(tooltipText).toContain("15.4k tokens");
+    expect(tooltipText).toContain("续跑 3 次");
+
+    await act(async () => goalItems[0]!.click());
+    expect(goalItems[0]?.getAttribute("aria-expanded")).toBe("true");
+    expect(goalItems[0]?.classList.contains("expanded")).toBe(true);
+
+    // Re-rendering with completedGoals still present (and childTasks empty) must keep the popover open;
+    // clearing completedGoals closes it.
+    await act(async () => root.render(<AgentPanel open completedGoals={[...completedGoals]} />));
+    expect(document.body.querySelector('.agent-subagents-popover[aria-label="概览面板"]')).not.toBeNull();
+    await act(async () => root.render(<AgentPanel open completedGoals={[]} />));
+    expect(document.body.querySelector('.agent-subagents-popover[aria-label="概览面板"]')).toBeNull();
   });
 
   it.each([false, true])("leaves Escape to an open modal without hiding or cancelling (running=%s)", async (isRunning) => {

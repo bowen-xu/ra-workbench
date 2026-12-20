@@ -3,6 +3,8 @@ import { StreamRevealTimeline } from "./StreamRevealTimeline";
 
 import "./StreamReveal.css";
 
+const PENDING_GLYPH_SELECTOR = ".stream-reveal-glyph:not([data-stream-reveal-done='true'])";
+
 /** Paint only pending glyphs, without reparsing Markdown on animation frames. */
 export function useStreamReveal(host: RefObject<HTMLDivElement | null>, value: string, streaming: boolean, durationMs: number): boolean {
   const timeline = useRef<StreamRevealTimeline | undefined>(undefined);
@@ -29,28 +31,39 @@ export function useStreamReveal(host: RefObject<HTMLDivElement | null>, value: s
       const cursor = state.position(win.performance.now());
       pending.current = pending.current.filter(node => {
         const start = Number(node.dataset.revealStart), end = Number(node.dataset.revealEnd);
-        const progress = Math.min(1, Math.max(0, (cursor - start) / (end - start)));
+        const span = end - start;
+        const progress = !Number.isFinite(start) || !Number.isFinite(end) || span <= 0
+          ? 1
+          : Math.min(1, Math.max(0, (cursor - start) / span));
         node.style.setProperty("--stream-reveal-progress", String(progress));
-        return progress < 1;
+        if (progress >= 1) {
+          node.dataset.streamRevealDone = "true";
+          return false;
+        }
+        return true;
       });
       element.dataset.streamRevealing = cursor < state.end ? "true" : "false";
       frame.current = cursor < state.end ? win.requestAnimationFrame(paint) : undefined;
     };
-    pending.current = [...element.querySelectorAll<HTMLElement>(".stream-reveal-glyph")];
-    paint();
     const restore = (replacement = false) => {
       if (frame.current !== undefined) win.cancelAnimationFrame(frame.current);
       frame.current = undefined;
       timeline.current?.settle();
-      pending.current = [...element.querySelectorAll<HTMLElement>(".stream-reveal-glyph")];
+      pending.current = [...element.querySelectorAll<HTMLElement>(PENDING_GLYPH_SELECTOR)];
       paint();
       restoration.current?.cancel();
       if (replacement && hasStreamed.current && value && !motion.matches && element.animate) {
         restoration.current = element.animate([{opacity:0},{opacity:1}], {duration:300,easing:"ease-out"});
       }
     };
-    if (previousValue.current !== undefined && !value.startsWith(previousValue.current)) restore(true);
+    const replaced = previousValue.current !== undefined && !value.startsWith(previousValue.current);
     previousValue.current = value;
+    if (replaced) {
+      restore(true);
+    } else {
+      pending.current = [...element.querySelectorAll<HTMLElement>(PENDING_GLYPH_SELECTOR)];
+      paint();
+    }
     const onVisibility = () => { if (element.ownerDocument.visibilityState === "visible") restore(); };
     const onFocus = () => restore();
     win.addEventListener("focus", onFocus);

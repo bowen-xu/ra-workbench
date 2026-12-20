@@ -129,7 +129,7 @@ it("preserves the reading draft and mounted input while hidden, with model and s
   await render();await click("打开 AI 阅读笔记助手");await click("选择测试对话");await type("Reading draft");
   const input=container.querySelector("textarea");
   expect(container.textContent).toContain("模型选择");expect(container.textContent).toContain("语音输入");
-  expect(container.textContent).toContain("当前阅读笔记");expect(container.querySelector('select[aria-label="笔记来源范围"]')).toBeNull();
+  expect(container.textContent).toContain("当前阅读笔记");expect(container.querySelector('[aria-label="笔记来源范围"]')).toBeNull();
   await click("隐藏 AI 阅读笔记助手");expect(document.activeElement).toBe(button("打开 AI 阅读笔记助手"));
   await click("打开 AI 阅读笔记助手");expect(container.querySelector("textarea")).toBe(input);expect(input?.value).toBe("Reading draft");
   expect(f.prepare).not.toHaveBeenCalled();expect(f.interrupt).not.toHaveBeenCalled();

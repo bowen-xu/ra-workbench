@@ -1,6 +1,7 @@
 import { getAppStorage } from "../../runtime/appStorage";
 import { flushStorage } from "../../runtime/storagePersistence";
-import { ControlHint } from "../../components/ControlHint";
+import { ControlHint } from "../../public/overlay";
+import { Button, ScrollArea, Skeleton, cn } from "../../public/ui";
 import { useAgentSteeringOwners } from "./AgentSteeringProvider";
 import { useAgentQueueOwners } from "./AgentQueueProvider";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -97,6 +98,7 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
   const clearTrigger = useRef<HTMLButtonElement>(null);
   const restoreClearFocus = useRef(false);
   const section = useRef<HTMLElement>(null);
+  const scrollViewport = useRef<HTMLDivElement>(null);
   const running = useConversationActivity(catalog, binding, section);
   const internalRunning = running.some(row => row.internal);
   const restoreDeleteFocus = useRef<string | null>(null);
@@ -547,7 +549,7 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
   const operationHint = (id: string, label: string) => deletionPending(id) ? "原删除请求尚待核对，请从原入口继续。" : label;
   const changeArchive = (conversation: AgentConversationSummary) => archiveOperations.change(conversation);
   const conversations = useMemo(() => (page?.conversations ?? []).slice().sort((left, right) => Number(pinnedIds.includes(right.id)) - Number(pinnedIds.includes(left.id))), [page?.conversations, pinnedIds]);
-  const rowWindow = useConversationListWindow(conversations, section, contextConversation?.id ?? deleting?.id);
+  const rowWindow = useConversationListWindow(conversations, scrollViewport, contextConversation?.id ?? deleting?.id);
   const sentinel = useRef<HTMLButtonElement>(null);
   const requested = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -562,19 +564,19 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
       }
       requested.current = identity;
       void load(true);
-    }, { root: section.current, rootMargin: "160px" });
+    }, { root: scrollViewport.current ?? section.current, rootMargin: "160px" });
     observer.observe(sentinel.current);
     return () => observer.disconnect();
   }, [page, loading, failed]);
   const contextTarget = contextConversation ?? conversations[0] ?? null;
   return <section ref={section} aria-label="对话列表" className="bound-conversation-list" aria-busy={loading}>
   <ConversationListToolbar>
-    {archived && <ControlHint content="返回当前对话"><button type="button" ref={currentFilter} aria-label="返回当前对话" onClick={() => changeView(false)}><ArrowLeft aria-hidden="true" size={18}/></button></ControlHint>}
-    {!archived && <ControlHint content={internal ? "返回普通对话" : internalRunning ? "内部对话正在运行" : "内部对话"}><button type="button" ref={internalFilter} aria-label={internal ? "返回普通对话" : "内部对话"} aria-busy={internalRunning} aria-description={internalRunning ? "内部对话正在运行" : undefined} aria-pressed={internal} onClick={() => changeCatalog(!internal)}>{internal ? <ArrowLeft aria-hidden="true" size={18}/> : <InternalConversationIcon active={internalRunning}/>}</button></ControlHint>}
+    {archived && <ControlHint content="返回当前对话"><Button type="button" variant="ghost" size="icon-sm" className="conversation-list-toolbar-button" ref={currentFilter} aria-label="返回当前对话" onClick={() => changeView(false)}><ArrowLeft aria-hidden="true" size={15}/></Button></ControlHint>}
+    {!archived && <ControlHint content={internal ? "返回普通对话" : internalRunning ? "内部对话正在运行" : "内部对话"}><Button type="button" variant="ghost" size="icon-sm" className="conversation-list-toolbar-button" ref={internalFilter} aria-label={internal ? "返回普通对话" : "内部对话"} aria-busy={internalRunning} aria-description={internalRunning ? "内部对话正在运行" : undefined} aria-pressed={internal} onClick={() => changeCatalog(!internal)}>{internal ? <ArrowLeft aria-hidden="true" size={15}/> : <InternalConversationIcon active={internalRunning}/>}</Button></ControlHint>}
     <span className="conversation-list-toolbar-spacer"/>
-    {!archived && <ControlHint content="查看归档对话"><button type="button" ref={archivedFilter} aria-label="查看归档对话" onClick={() => changeView(true)}><Archive aria-hidden="true" size={18}/></button></ControlHint>}
-    {archived && <ControlHint content="清空归档"><button type="button" ref={clearTrigger} aria-label="清空归档" disabled={!deletionRecovery.legacyReady || loading || Boolean(deleting) || Boolean(clearing) || archiveOperations.pending.size > 0 || deletionRecords.length > 0 || (!term && !failed && conversations.length === 0)} onClick={() => setClearing({ binding, internal })}><BrushCleaning aria-hidden="true" size={18}/></button></ControlHint>}
-    <ControlHint content="搜索对话"><button type="button" ref={searchTrigger} aria-label="搜索对话" aria-expanded={searchOpen} onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}><Search aria-hidden="true" size={18}/></button></ControlHint>
+    {!archived && <ControlHint content="查看归档对话"><Button type="button" variant="ghost" size="icon-sm" className="conversation-list-toolbar-button" ref={archivedFilter} aria-label="查看归档对话" onClick={() => changeView(true)}><Archive aria-hidden="true" size={15}/></Button></ControlHint>}
+    {archived && <ControlHint content="清空归档" wrap><Button type="button" variant="ghost" size="icon-sm" className="conversation-list-toolbar-button" ref={clearTrigger} aria-label="清空归档" disabled={!deletionRecovery.legacyReady || loading || Boolean(deleting) || Boolean(clearing) || archiveOperations.pending.size > 0 || deletionRecords.length > 0 || (!term && !failed && conversations.length === 0)} onClick={() => setClearing({ binding, internal })}><BrushCleaning aria-hidden="true" size={15}/></Button></ControlHint>}
+    <ControlHint content="搜索对话"><Button type="button" variant="ghost" size="icon-sm" className="conversation-list-toolbar-button" ref={searchTrigger} aria-label="搜索对话" aria-expanded={searchOpen} onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}><Search aria-hidden="true" size={15}/></Button></ControlHint>
   </ConversationListToolbar>
   <ConversationDeletionRecoveries records={deletionRecords.filter(record => !deletionRecovery.storage || !conversationDeletionInProgress(record.intent.conversationId, deletions, deletionRecovery.storage))} issue={deletionRecovery.issue} activeId={deleting?.id ?? null} showOrigin={binding === null} onOpen={record => setDeleting({
       id: record.intent.conversationId,
@@ -587,24 +589,36 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
     })}/>
   {searchOpen && <ConversationSearchForm autoFocus showSubmit={false} onClose={closeSearch} value={searchDraft} onChange={setSearchDraft} onSearch={searchFor} label={binding ? (binding.kind === "note" ? "搜索当前笔记的对话" : binding.kind === "readingNote" ? "搜索当前阅读笔记的对话" : "搜索当前对象的对话") : "搜索对话"}/>}
   {internal && <p className="conversation-catalog-label">内部对话</p>}
-  {!archived && !internal && <button type="button" aria-label="新对话" onClick={create}><SquarePen aria-hidden="true" size={18}/><span>新对话</span></button>}
-  <div ref={rowWindow.body}>{rowWindow.rows.map(({ item: conversation, gap }) => <Fragment key={conversation.id}>{gap > 0 && <div aria-hidden="true" style={{ height: gap }}/>}<div className={`conversation-list-row${selectedId === conversation.id ? " active" : ""}`} data-conversation-id={conversation.id} onContextMenu={(event) => {
-      event.preventDefault();
-      setContextPosition({ x: event.clientX, y: event.clientY });
-      setContextConversation(conversation);
-    }}>
-    <button type="button" aria-current={selectedId === conversation.id ? "true" : undefined} className={selectedId === conversation.id ? "active" : ""} onClick={() => hits[conversation.id] ? onSelect(conversation.id, conversation.archived, hits[conversation.id]) : onSelect(conversation.id, conversation.archived)}><MessageCircle aria-hidden="true" size={17}/><span><strong>{conversation.title}</strong>{hits[conversation.id]?.itemId && <small className="conversation-search-excerpt">{hits[conversation.id]?.excerpt}</small>}</span></button>
-    {running.some(row => row.id === conversation.id) && <span className="conversation-row-activity" role="status" aria-label="对话正在运行"><AgentActivitySpinner size={16}/></span>}
-    <div className="conversation-row-actions">
-    {archived ? <><ControlHint content={operationHint(conversation.id, "恢复对话")}><button type="button" aria-label="恢复对话" disabled={archivePending(conversation.id)} onClick={() => void changeArchive(conversation)}><ArchiveRestore aria-hidden="true" size={15}/></button></ControlHint><ControlHint content={operationHint(conversation.id, "永久删除")}><button type="button" aria-label="永久删除对话" disabled={archivePending(conversation.id)} onClick={() => setDeleting(conversation)}><Trash aria-hidden="true" size={15}/></button></ControlHint></> : <><ControlHint content={pinnedIds.includes(conversation.id) ? "取消置顶" : "置顶"}><button type="button" aria-label={pinnedIds.includes(conversation.id) ? "取消置顶对话" : "置顶对话"} aria-pressed={pinnedIds.includes(conversation.id)} onClick={() => togglePin(conversation.id)}><Pin aria-hidden="true" fill={pinnedIds.includes(conversation.id) ? "currentColor" : "none"} size={15}/></button></ControlHint>
-      <ControlHint content={operationHint(conversation.id, "归档")}><button type="button" aria-label="归档对话" disabled={archivePending(conversation.id)} onClick={() => void changeArchive(conversation)}><Archive aria-hidden="true" size={15}/></button></ControlHint></>}
-    </div>
-  </div></Fragment>)}{rowWindow.bottom > 0 && <div aria-hidden="true" style={{ height: rowWindow.bottom }}/>}</div>
-  {loading && <p role="status">正在加载对话…</p>}
-  {!loading && !failed && conversations.length === 0 && (term || archived) && <p>{term ? `未找到包含“${term}”的${archived ? "已归档" : "当前"}对话。` : "没有已归档的对话。"}</p>}
-  {!loading && !failed && internal && !term && !archived && conversations.length === 0 && <p>暂无内部对话。</p>}
-  {failed && <button type="button" onClick={() => void load()}><RefreshCw aria-hidden="true" size={17}/><span>重新加载对话</span></button>}
-  {page?.next && !failed && <button ref={sentinel} type="button" disabled={loading} onClick={() => void load(true)}><ChevronDown aria-hidden="true" size={17}/><span>加载更多</span></button>}
+  {!archived && !internal && <Button type="button" variant="ghost" aria-label="新对话" className="conversation-create-button" onClick={create}><SquarePen aria-hidden="true" size={15} className="conversation-create-icon"/><span>新对话</span></Button>}
+  <ScrollArea className="conversation-list-scroll" viewportRef={scrollViewport} viewportClassName="conversation-list-scroll-viewport">
+    <div ref={rowWindow.body} className="conversation-list-rows">{rowWindow.rows.map(({ item: conversation, gap }) => <Fragment key={conversation.id}>{gap > 0 && <div aria-hidden="true" style={{ height: gap }}/>}<div className={cn("conversation-list-row", selectedId === conversation.id && "active")} data-conversation-id={conversation.id} onContextMenu={(event) => {
+        event.preventDefault();
+        setContextPosition({ x: event.clientX, y: event.clientY });
+        setContextConversation(conversation);
+      }}>
+      <Button type="button" variant="ghost" aria-current={selectedId === conversation.id ? "true" : undefined} className={cn("conversation-row-select", selectedId === conversation.id && "active")} onClick={() => hits[conversation.id] ? onSelect(conversation.id, conversation.archived, hits[conversation.id]) : onSelect(conversation.id, conversation.archived)}><MessageCircle aria-hidden="true" size={15} className="conversation-row-icon"/><span><strong>{conversation.title}</strong>{hits[conversation.id]?.itemId && <small className="conversation-search-excerpt">{hits[conversation.id]?.excerpt}</small>}</span></Button>
+      {running.some(row => row.id === conversation.id) && <span className="conversation-row-activity" role="status" aria-label="对话正在运行"><AgentActivitySpinner size={15}/></span>}
+      <div className="conversation-row-actions">
+      {archived ? <><ControlHint content={operationHint(conversation.id, "恢复对话")} wrap><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button" aria-label="恢复对话" disabled={archivePending(conversation.id)} onClick={() => void changeArchive(conversation)}><ArchiveRestore aria-hidden="true" className="size-3.5" size={14}/></Button></ControlHint><ControlHint content={operationHint(conversation.id, "永久删除")} wrap><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button is-destructive" aria-label="永久删除对话" disabled={archivePending(conversation.id)} onClick={() => setDeleting(conversation)}><Trash aria-hidden="true" className="size-3.5" size={14}/></Button></ControlHint></> : <><ControlHint content={pinnedIds.includes(conversation.id) ? "取消置顶" : "置顶"}><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button" aria-label={pinnedIds.includes(conversation.id) ? "取消置顶对话" : "置顶对话"} aria-pressed={pinnedIds.includes(conversation.id)} onClick={() => togglePin(conversation.id)}><Pin aria-hidden="true" className="size-3.5" fill={pinnedIds.includes(conversation.id) ? "currentColor" : "none"} size={14}/></Button></ControlHint>
+        <ControlHint content={operationHint(conversation.id, "归档")} wrap><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button" aria-label="归档对话" disabled={archivePending(conversation.id)} onClick={() => void changeArchive(conversation)}><Archive aria-hidden="true" className="size-3.5" size={14}/></Button></ControlHint></>}
+      </div>
+    </div></Fragment>)}{rowWindow.bottom > 0 && <div aria-hidden="true" style={{ height: rowWindow.bottom }}/>}</div>
+    {loading && (
+      <div className={cn("conversation-list-rows", conversations.length > 0 && "mt-0.5")} role="status" aria-busy="true">
+        <span className="sr-only">正在加载对话…</span>
+        {(conversations.length === 0 ? ["w-3/4", "w-2/3", "w-4/5", "w-1/2", "w-3/5", "w-2/3"] : ["w-2/3", "w-1/2"]).map((width, index) => (
+          <div key={index} className="flex min-h-8 items-center gap-2 rounded-2xl px-2.5 py-1.5" aria-hidden="true">
+            <Skeleton aria-hidden="true" className="size-4 shrink-0 rounded-full" />
+            <Skeleton aria-hidden="true" className={`h-3.5 rounded-md ${width}`} />
+          </div>
+        ))}
+      </div>
+    )}
+    {!loading && !failed && conversations.length === 0 && (term || archived) && <p className="conversation-list-status">{term ? `未找到包含“${term}”的${archived ? "已归档" : "当前"}对话。` : "没有已归档的对话。"}</p>}
+    {!loading && !failed && internal && !term && !archived && conversations.length === 0 && <p className="conversation-list-status">暂无内部对话。</p>}
+    {failed && <Button type="button" variant="ghost" className="conversation-list-footer-button" onClick={() => void load()}><RefreshCw aria-hidden="true" size={15}/><span>重新加载对话</span></Button>}
+    {page?.next && !failed && <Button ref={sentinel} type="button" variant="ghost" className="conversation-list-footer-button" disabled={loading} onClick={() => void load(true)}><ChevronDown aria-hidden="true" size={15}/><span>加载更多</span></Button>}
+  </ScrollArea>
   {contextTarget && <div className="conversation-context-menu-anchor" style={{
       left: contextPosition.x,
       top: contextPosition.y,

@@ -22,7 +22,7 @@
   line-height: var(--note-document-title-line-height);
   letter-spacing: var(--note-document-title-letter-spacing);
   font-weight: 700;
-  color: #2c2925;
+  color: var(--foreground);
 }
 .note-editor-surface .bn-editor [data-content-type="heading"] { --level: var(--note-font-heading-1); }
 .note-editor-surface .bn-editor [data-content-type="heading"][data-level="2"] { --level: var(--note-font-heading-2); }
@@ -40,13 +40,13 @@
   -webkit-user-select: text;
   user-select: text;
   cursor: pointer;
-  color: #545049;
-  text-decoration: underline dashed color-mix(in srgb, currentColor 30%, transparent);
+  color: var(--foreground);
+  text-decoration: underline dashed color-mix(in oklch, currentColor 35%, transparent);
   text-underline-offset: 3px;
   text-decoration-thickness: 1px;
 }
 .note-editor-surface .bn-editor[data-link-text-selecting] [data-inline-content-type="link"] { cursor: text; }
-.note-editor-surface .bn-block-content[data-content-type="documentTitle"] { color: #2c2925; background: transparent; }
+.note-editor-surface .bn-block-content[data-content-type="documentTitle"] { color: var(--foreground); background: transparent; }
 .note-editor-surface .document-title { margin: 0; padding: 0; }
 /* Outrank BlockNote's dynamically inserted focused slash placeholder: the
    native title block keeps its own placeholder and typography when empty. */

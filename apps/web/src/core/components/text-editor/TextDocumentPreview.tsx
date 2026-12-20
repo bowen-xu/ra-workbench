@@ -11,6 +11,7 @@ import type { MarkdownBlock } from "../../features/agent/markdown/markdownProtoc
 import { openSourceLink } from "../../features/agent/sourceNavigation";
 import type { SourceNavigationLocation } from "../../contracts/sourceNavigation";
 import { notify } from "../../services/notifications";
+import { Skeleton } from "../../ui";
 import { DocumentSelectionAskAi, type TextSelectionHost } from "./TextSelectionAskAi";
 import { blockSourceBounds, generatedRoom, lineRangeOffsets, rawLineRange, rawSelection, renderedRange, withSourcePositions, type RawTextRange, type SourceRoom } from "./textDocumentSourceMap";
 import "./TextDocumentPreview.css";
@@ -186,7 +187,24 @@ export function TextDocumentPreview({ value, label, documentSource, active, focu
     <div className="text-document-preview-body">
       {snapshot?.failed
         ? <pre className="text-document-preview-raw">{snapshot.value}</pre>
-        : snapshot?.blocks.map((block, index) => <PreviewBlock key={index} block={block} raw={value} {...(rooms[index] ? { room: rooms[index] } : {})} />)}
+        : snapshot === null && value.trim().length > 0
+          ? (
+            <div className="flex flex-col gap-4 py-1" role="status" aria-busy="true">
+              <span className="sr-only">正在排版文档预览…</span>
+              <Skeleton aria-hidden="true" className="h-6 w-2/5 rounded-md" />
+              <div aria-hidden="true" className="flex flex-col gap-2">
+                <Skeleton aria-hidden="true" className="h-3.5 w-full rounded-md" />
+                <Skeleton aria-hidden="true" className="h-3.5 w-11/12 rounded-md" />
+                <Skeleton aria-hidden="true" className="h-3.5 w-4/5 rounded-md" />
+              </div>
+              <div aria-hidden="true" className="flex flex-col gap-2">
+                <Skeleton aria-hidden="true" className="h-3.5 w-full rounded-md" />
+                <Skeleton aria-hidden="true" className="h-3.5 w-5/6 rounded-md" />
+                <Skeleton aria-hidden="true" className="h-3.5 w-2/3 rounded-md" />
+              </div>
+            </div>
+          )
+          : snapshot?.blocks.map((block, index) => <PreviewBlock key={index} block={block} raw={value} {...(rooms[index] ? { room: rooms[index] } : {})} />)}
     </div>
     <DocumentSelectionAskAi host={host} documentPath={label} {...(documentSource !== undefined ? {documentSource} : {})} />
   </div>;

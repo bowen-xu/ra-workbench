@@ -31,6 +31,11 @@
   --chart-4: oklch(0.394 0.023 107.4);
   --chart-5: oklch(0.286 0.016 107.4);
   --radius: 0.625rem;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
   --sidebar: oklch(0.988 0.003 106.5);
   --sidebar-foreground: oklch(0.153 0.006 107.1);
   --sidebar-primary: oklch(0.228 0.013 107.4);
@@ -43,7 +48,7 @@
   /* Layer 2: Research workbench semantic tokens (Light) */
   --surface-editor: oklch(0.996 0.003 106.5);
   --surface-pdf-stage: oklch(0.946 0.007 106.5);
-  --editor-selection: oklch(0.89 0.032 145 / 45%);
+  --editor-selection: oklch(0.81 0.036 107 / 52%);
   --diff-add-bg: oklch(0.945 0.028 152);
   --diff-add-fg: oklch(0.35 0.075 152);
   --diff-del-bg: oklch(0.948 0.026 24);
@@ -53,6 +58,9 @@
   --trust-untrusted: oklch(0.54 0.16 25);
   --trust-reviewable: oklch(0.64 0.13 78);
   --trust-trusted: oklch(0.49 0.095 152);
+  --tab-pending-bg: oklch(0.936 0.024 114);
+  --tab-pending-bg-hover: oklch(0.912 0.032 114);
+  --tab-pending-dot: oklch(0.56 0.095 122);
   --canvas-surface: var(--background);
   --canvas-grid-dot: oklch(0.62 0.015 106.8 / 28%);
   --canvas-dock-bg: var(--popover);
@@ -98,7 +106,7 @@
   /* Layer 2: Research workbench semantic tokens (Dark) */
   --surface-editor: oklch(0.185 0.009 107.2);
   --surface-pdf-stage: oklch(0.13 0.005 107.1);
-  --editor-selection: oklch(0.45 0.05 145 / 45%);
+  --editor-selection: oklch(0.56 0.045 107 / 44%);
   --diff-add-bg: oklch(0.25 0.036 152);
   --diff-add-fg: oklch(0.82 0.08 152);
   --diff-del-bg: oklch(0.26 0.04 24);
@@ -108,6 +116,9 @@
   --trust-untrusted: oklch(0.72 0.14 25);
   --trust-reviewable: oklch(0.78 0.12 80);
   --trust-trusted: oklch(0.72 0.10 152);
+  --tab-pending-bg: oklch(0.265 0.028 114);
+  --tab-pending-bg-hover: oklch(0.305 0.034 114);
+  --tab-pending-dot: oklch(0.75 0.095 122);
   --canvas-surface: var(--background);
   --canvas-grid-dot: oklch(0.78 0.015 106.8 / 18%);
   --canvas-dock-bg: var(--popover);

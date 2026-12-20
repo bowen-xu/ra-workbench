@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AgentTurn } from "./AgentTurn";
 
 let host: HTMLDivElement, root: Root;
@@ -62,4 +62,31 @@ it("keeps a numeric zero child visible without exposing a process disclosure", a
   expect(host.querySelector(".agent-turn-content")?.textContent).toBe("0");
   expect(host.querySelector<HTMLDetailsElement>("details")?.open).toBe(true);
   expect(host.querySelector("summary")?.hidden).toBe(true);
+});
+
+it("uses compositor-only animation keyframes without animating layout height when expanding", async () => {
+  const animateCalls: Array<Keyframe[] | PropertyIndexedKeyframes | null> = [];
+  const originalAnimate = HTMLElement.prototype.animate;
+  HTMLElement.prototype.animate = vi.fn(function (keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
+    animateCalls.push(keyframes);
+    return { cancel: vi.fn() } as unknown as Animation;
+  });
+  try {
+    await act(async () => root.render(<AgentTurn turnId="turn" running={false} aborted={false}
+      hasProcess thinking={false} startedAtMs={1_000} finishedAtMs={369_000}
+      finalMessage={<p>Final answer</p>}><p>Process body</p></AgentTurn>));
+    const summary = host.querySelector<HTMLElement>(".agent-turn-process > summary")!;
+    await act(async () => summary.click());
+    expect(animateCalls).toHaveLength(1);
+    const frames = animateCalls[0] as Keyframe[];
+    expect(frames).toEqual([
+      { opacity: 0, transform: "translateY(-4px)" },
+      { opacity: 1, transform: "translateY(0px)" },
+    ]);
+    for (const frame of frames) {
+      expect("height" in frame).toBe(false);
+    }
+  } finally {
+    HTMLElement.prototype.animate = originalAnimate;
+  }
 });

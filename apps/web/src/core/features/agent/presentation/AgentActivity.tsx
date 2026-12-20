@@ -1,9 +1,9 @@
 import { AlertCircle, Check, ChevronRight, LoaderCircle, Terminal } from "lucide-react";
-import { Fragment, memo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { agentFailureHint } from "../../../public/agentPresentation/agentFailureHint";
 import { useNestedScrollRegion } from "../../../public/layout";
 import { Shimmer } from "../../../public/ui";
-import { useVisibleLayoutMeasurement, visibleLayoutRect } from "../../../public/layout";
+import { visibleLayoutRect } from "../../../public/layout";
 import { mergeToolReadRows } from "./toolReadActivity";
 import { ToolActivityHistoryRow } from "./ToolActivityHistoryRow";
 import { ToolActivityGroupIcon } from "./ToolActivityIcon";
@@ -123,30 +123,21 @@ export function AgentActivity({ content, error = false, name, streaming = false,
   {content.trim() && <pre>{formatActivityContent(content)}</pre>}
   </details>;
 }
-/** One row per call, with completed history separate from the live headline. */
-export function AgentActivityGroup(props: AgentActivityGroupProps): React.JSX.Element {
-  const body = useRef<HTMLDivElement>(null);
-  const [layout, setLayout] = useState("");
-  useVisibleLayoutMeasurement(() => body.current?.closest<HTMLElement>(".agent-messages") ?? null, (_element, bounds) => setLayout(`${bounds.width}:${bounds.height}`));
-  return <MemoActivityGroup {...props} bodyRef={body} layout={layout}/>;
-}
-const MemoActivityGroup = memo(function AgentActivityGroup({ items, headerActions, disclosureId, bodyRef }: AgentActivityGroupProps & {
-  readonly bodyRef: RefObject<HTMLDivElement | null>;
-  readonly layout: string;
-}): React.JSX.Element {
+/** One row per call; expanding a multi-call group shows every call, including in-flight ones. */
+export const AgentActivityGroup = memo(function AgentActivityGroup({ items, headerActions, disclosureId }: AgentActivityGroupProps): React.JSX.Element {
   const [open, setOpen] = useTranscriptDisclosure(disclosureId ? `group:${disclosureId}` : undefined);
-  const rows = mergeToolReadRows(toolActivityRows(items));
-  const running = rows.filter(row => row.status === "running");
-  const history = rows.filter(row => row.status !== "running");
-  const historyWindow = useTranscriptWindow(history.map(row => ({
+  const rows = useMemo(() => mergeToolReadRows(toolActivityRows(items)), [items]);
+  const historyItems = useMemo(() => rows.map(row => ({
     id: row.key,
     messages: [],
     row,
-  })), undefined, {
+  })), [rows]);
+  const running = useMemo(() => rows.filter(row => row.status === "running"), [rows]);
+  const historyWindow = useTranscriptWindow(historyItems, undefined, {
     selector: ".agent-activity-group-body",
     estimate: 24,
     fromEnd: false,
-    enabled: rows.length > 1,
+    enabled: open && rows.length > 1,
   });
   const active = running.length > 0;
   const error = rows.some(row => row.status === "error");
@@ -155,12 +146,12 @@ const MemoActivityGroup = memo(function AgentActivityGroup({ items, headerAction
   const discovery = current && toolDiscoveryText(current);
   const title = current ? (discovery ?? [current.label, current.detail].filter(Boolean).join(" · ")) + parallel : toolActivitySummary(rows);
   const visibleTitle = discovery && current ? <><ToolDiscoveryTitle row={current}/>{parallel}</> : title;
-  const body = bodyRef;
+  const body = useRef<HTMLDivElement>(null);
   const [fade, setFade] = useState(false);
   const [fadeTop, setFadeTop] = useState(false);
   const [historyHeight, setHistoryHeight] = useState(280);
-  useNestedScrollRegion(body, rows.length > 1);
-  function measure() {
+  useNestedScrollRegion(body, open && rows.length > 1);
+  const measure = useCallback(() => {
     const node = body.current;
     const viewport = node?.closest<HTMLElement>(".agent-messages");
     if (!visibleLayoutRect(viewport ?? null) || !visibleLayoutRect(node))
@@ -170,9 +161,10 @@ const MemoActivityGroup = memo(function AgentActivityGroup({ items, headerAction
     }
     setFadeTop(!!node && node.scrollTop > 1);
     setFade(!!node && node.scrollHeight - node.clientHeight - node.scrollTop > 1);
-  }
-  useVisibleLayoutMeasurement(() => body.current?.closest<HTMLElement>(".agent-messages") ?? null, measure);
+  }, []);
   useLayoutEffect(() => {
+    if (!open || rows.length <= 1)
+      return;
     measure();
     const node = body.current;
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
@@ -184,8 +176,12 @@ const MemoActivityGroup = memo(function AgentActivityGroup({ items, headerAction
       if (viewport)
         observer?.observe(viewport);
     }
-    return () => observer?.disconnect();
-  }, [open, items]);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [open, rows, measure]);
   if (rows.length === 1) {
     return <div className="agent-activity-single" data-agent-activity-single><ToolActivityHistoryRow row={rows[0]!} disclosureId={disclosureId}/></div>;
   }
@@ -207,7 +203,7 @@ const MemoActivityGroup = memo(function AgentActivityGroup({ items, headerAction
     </div>
   </div>
   </details>{headerActions && <div className="agent-activity-header-actions">{headerActions}</div>}</div>;
-}, (before, after) => before.layout === after.layout && before.disclosureId === after.disclosureId && before.headerActions === after.headerActions
+}, (before, after) => before.disclosureId === after.disclosureId && before.headerActions === after.headerActions
   && before.items.length === after.items.length && before.items.every((item, index) => {
   const next = after.items[index]!;
   return item.callId === next.callId && item.content === next.content && item.name === next.name && item.type === next.type

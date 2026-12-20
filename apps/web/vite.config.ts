@@ -61,9 +61,16 @@ export default defineConfig(({command, mode}) => {
     // and reloads the page with a second React dispatcher.
     optimizeDeps: {
       include: [
-        "@research-assistant/core/pdf-view", "pdfjs-dist/legacy/build/pdf.mjs",
+        "@research-assistant/core/pdf-view", "@research-assistant/core/dictionary", "pdfjs-dist/legacy/build/pdf.mjs",
         "pdfjs-dist/legacy/web/pdf_viewer.mjs", "react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime",
         "react-dom/client",
+        // Pre-bundle Markdown/math/code-highlight chat leaves so the first
+        // Agent reply never triggers a mid-turn Vite dependency re-optimization
+        // reload while a live workspace file delivery event is in flight.
+        "react-markdown", "rehype-katex", "katex", "remark-gfm", "remark-math",
+        "remark-parse", "remark-rehype", "remark-cjk-friendly", "remark-cjk-friendly-gfm-strikethrough",
+        "shiki/core", "shiki/engine/javascript", "shiki/langs/diff.mjs",
+        "shiki/themes/github-light.mjs", "shiki/themes/github-dark.mjs",
       ],
     },
     server: {

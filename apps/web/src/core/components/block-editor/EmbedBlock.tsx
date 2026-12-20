@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FileBox } from "lucide-react";
+import { Skeleton } from "../../ui";
 import { notify } from "../../services/notifications";
 import { noteEmbedDisplayOf, useNoteEmbedSources } from "./noteEmbeds";
 import { registerNoteEmbedRefresh } from "./noteEmbedRefresh";
@@ -164,18 +165,28 @@ export function EmbedBlock({ kind, targetId, labelSnapshot, previewScale, resize
     {available && available.summary !== "" && <span className="note-embed-summary">{available.summary}</span>}
     <small className="note-embed-meta" role={shown.status === "failed" ? "alert" : undefined}>{meta}</small>
   </>;
-  const body = preview
-    // The content itself, as wide as the block and in the proportions the
-    // provider gave. It is the whole block: no name or status beside it.
-    ? <span className="note-embed-figure" style={{ aspectRatio: `${preview.width} / ${preview.height}` }}>
-        <img src={preview.url} alt="" draggable={false} />
-      </span>
-    : <>
-        <span className="note-embed-picture" aria-hidden="true">
-          {available?.thumbnail !== undefined ? <img src={available.thumbnail} alt="" draggable={false} /> : <FileBox size={22} />}
+  const loading = targetId !== "" && (sources === undefined || (source !== undefined && shown.status === "loading"));
+  const body = loading
+    ? <>
+        <Skeleton aria-hidden="true" className="size-11 shrink-0 rounded-lg" />
+        <span className="note-embed-text flex-1 gap-1.5" role="status" aria-busy="true">
+          <span className="sr-only">{`正在读取${typeLabel}…`}</span>
+          <Skeleton aria-hidden="true" className="h-4 w-40 max-w-full rounded-md" />
+          <Skeleton aria-hidden="true" className="h-3 w-28 max-w-full rounded-md" />
         </span>
-        <span className="note-embed-text">{text}</span>
-      </>;
+      </>
+    : preview
+      // The content itself, as wide as the block and in the proportions the
+      // provider gave. It is the whole block: no name or status beside it.
+      ? <span className="note-embed-figure" style={{ aspectRatio: `${preview.width} / ${preview.height}` }}>
+          <img src={preview.url} alt="" draggable={false} />
+        </span>
+      : <>
+          <span className="note-embed-picture" aria-hidden="true">
+            {available?.thumbnail !== undefined ? <img src={available.thumbnail} alt="" draggable={false} /> : <FileBox size={22} />}
+          </span>
+          <span className="note-embed-text">{text}</span>
+        </>;
   const className = `note-embed${source === undefined ? " note-embed--unavailable" : ""}${canOpen ? "" : " note-embed--static"}${preview ? " note-embed--preview" : ""}`;
   // A picture is never shown wider than its own pixels: the block follows it.
   const size = preview ? { maxWidth: `min(var(--note-embed-width), ${preview.width}px)` } : undefined;

@@ -1,6 +1,6 @@
 import { Portal } from "@ariakit/react";
 import { useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
-import { useOverlayPortal, type OverlayKind } from "./overlayScope";
+import { useOverlayPanelPortal, useOverlayPortal, type OverlayKind } from "./overlayScope";
 import "./overlay.css";
 
 /** For third-party or coordinate-positioned content. New interactive popups
@@ -11,6 +11,17 @@ export function OverlayPortal({ children, kind = "popup" }: {
 }): React.JSX.Element {
   const portalElement = useOverlayPortal(kind);
   return <Portal portalElement={portalElement} style={{ display: "contents", pointerEvents: kind === "hint" ? "none" : "auto" }}>
+    {children}
+  </Portal>;
+}
+
+/** Portal host for floating nonmodal panels so their stacking context lives at
+ * `--overlay-panel-base` (above page-level popups, below modals & notifications). */
+export function OverlayPanelPortal({ children }: {
+  readonly children: ReactNode;
+}): React.JSX.Element {
+  const portalElement = useOverlayPanelPortal();
+  return <Portal portalElement={portalElement} style={{ display: "contents", pointerEvents: "auto" }}>
     {children}
   </Portal>;
 }

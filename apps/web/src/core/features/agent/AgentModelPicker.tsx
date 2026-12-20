@@ -16,6 +16,7 @@ import {
   InputGroupInput,
   ScrollArea,
   Separator,
+  Skeleton,
   cn,
 } from "../../public/ui";
 import "./AgentModelPicker.css";
@@ -400,7 +401,16 @@ export function AgentModelPicker(props: AgentModelPickerProps): React.JSX.Elemen
                   {group.displayName}
                 </div>
                 {group.models.length === 0
-                  ? <div className="px-2.5 py-1.5 text-[length:var(--ui-font-caption)] text-muted-foreground">{group.loading ? "正在加载模型…" : "暂无可用模型"}</div>
+                  ? group.loading
+                    ? (
+                      <div className="flex flex-col gap-1 px-2 py-1" role="status" aria-busy="true">
+                        <span className="sr-only">正在加载模型…</span>
+                        <Skeleton aria-hidden="true" className="h-7 w-full rounded-lg" />
+                        <Skeleton aria-hidden="true" className="h-7 w-11/12 rounded-lg" />
+                        <Skeleton aria-hidden="true" className="h-7 w-4/5 rounded-lg" />
+                      </div>
+                    )
+                    : <div className="px-2.5 py-1.5 text-[length:var(--ui-font-caption)] text-muted-foreground">暂无可用模型</div>
                   : group.models.map((model) => {
                     const isChecked = group.providerId === props.providerId && model.id === props.modelId;
                     return (
