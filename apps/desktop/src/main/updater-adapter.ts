@@ -86,7 +86,7 @@ async function findApplication(root: string): Promise<string> {
   throw failure('UPDATER_APP_NOT_FOUND', '更新磁盘映像中没有应用程序');
 }
 
-function currentApplicationBundle(executablePath: string): string {
+export function currentApplicationBundle(executablePath: string): string {
   let candidate = path.resolve(executablePath);
   for (let index = 0; index < 5; index += 1) {
     if (candidate.endsWith('.app')) return candidate;

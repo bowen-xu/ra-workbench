@@ -1,8 +1,40 @@
 import {app} from 'electron';
+import {spawn} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {MainProcessUpdaterAdapter, type UpdaterAdapterOptions} from './updater-adapter.js';
+import {currentApplicationBundle, MainProcessUpdaterAdapter, type UpdaterAdapterOptions} from './updater-adapter.js';
+
+/** Build `/bin/sh` arguments that wait for the old PID to exit (capped at 3s) before launching the replaced `.app` bundle. */
+export function buildMacRelaunchShellArgs(pid: number, bundlePath: string): readonly string[] {
+  return [
+    '-c',
+    'i=0; while [ "$i" -lt 60 ] && kill -0 "$1" 2>/dev/null; do sleep 0.05; i=$((i + 1)); done; exec /usr/bin/open "$2"',
+    '--',
+    String(pid),
+    bundlePath,
+  ];
+}
+
+function relaunchCurrentApplication(): void {
+  app.releaseSingleInstanceLock();
+  if (process.platform === 'darwin') {
+    try {
+      const bundlePath = currentApplicationBundle(app.getPath('exe'));
+      const child = spawn('/bin/sh', [...buildMacRelaunchShellArgs(process.pid, bundlePath)], {
+        detached: true,
+        stdio: 'ignore',
+      });
+      child.unref();
+      app.exit(0);
+      return;
+    } catch {
+      // Fall back to Electron's built-in relaunch when not running inside a `.app` bundle.
+    }
+  }
+  app.relaunch();
+  app.exit(0);
+}
 
 interface BundledUpdaterConfig {readonly manifestUrl?: string; readonly publicKey?: string}
 
@@ -47,9 +79,7 @@ export class ElectronUpdaterAdapter extends MainProcessUpdaterAdapter {
       ...(options.beforeRelaunch === undefined ? {} : {beforeRelaunch: options.beforeRelaunch}),
       ...(options.onDownloadProgress === undefined ? {} : {onDownloadProgress: options.onDownloadProgress}),
       onRelaunch: () => {
-        app.releaseSingleInstanceLock();
-        app.relaunch();
-        app.exit(0);
+        relaunchCurrentApplication();
       },
     });
   }

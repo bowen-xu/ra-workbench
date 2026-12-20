@@ -81,6 +81,9 @@ export async function startNativeDesktop(applicationRoot: string, initialization
 
   const prepareUpdateRelaunch = async (): Promise<void> => {
     relaunching = true;
+    // Hide the window before stopping Core so in-flight renderer reads never
+    // flash transient disconnect errors (e.g. agent_history_read_failed) right before exit.
+    if (!window.isDestroyed()) window.hide();
     const activeCore = core;
     if (activeCore !== undefined) {
       await Promise.race([

@@ -2,6 +2,8 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import type {BrowserWindow, IpcMainInvokeEvent} from 'electron';
 import {ElectronDesktopOperations} from '../src/main/desktop-operations.js';
+import {buildMacRelaunchShellArgs} from '../src/main/electron-updater.js';
+import {currentApplicationBundle} from '../src/main/updater-adapter.js';
 
 const effects = vi.hoisted(() => ({handle: vi.fn(), removeHandler: vi.fn(), open: vi.fn(), save: vi.fn(), confirm: vi.fn(),
   clipboard: vi.fn(), getPath: vi.fn(() => '/synthetic-downloads'), openWeb: vi.fn(), openPath: vi.fn(), reveal: vi.fn(),
@@ -96,4 +98,12 @@ it('withholds an old document dialog result after navigation', async () => {
   effects.open.mockReturnValue(new Promise(resolve => {settle = resolve;}));
   const pending = call('desktop:dialog-open'); navigate(); settle?.({canceled: false, filePaths: ['/synthetic-old-document']});
   await expect(pending).resolves.toMatchObject({ok: false, error: {code: 'DESKTOP_FRAME_REPLACED'}});
+});
+it('builds safe macOS relaunch arguments for replaced .app bundles', () => {
+  const bundle = currentApplicationBundle('/Applications/Research Assistant.app/Contents/MacOS/Research Assistant');
+  expect(bundle).toBe('/Applications/Research Assistant.app');
+  const args = buildMacRelaunchShellArgs(4242, bundle);
+  expect(args[0]).toBe('-c');
+  expect(args[1]).toContain('open "$2"');
+  expect(args.slice(2)).toEqual(['--', '4242', '/Applications/Research Assistant.app']);
 });
