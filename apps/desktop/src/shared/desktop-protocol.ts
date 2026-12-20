@@ -41,7 +41,13 @@ export interface DesktopDialogOptions {
 }
 export const DESKTOP_WEB_PROTOCOLS = ['http:', 'https:'] as const;
 export const DESKTOP_PLATFORM_CHANNELS = ['desktop:dialog-open', 'desktop:dialog-save', 'desktop:dialog-confirm', 'desktop:clipboard-text',
-  'desktop:downloads', 'desktop:path-join', 'desktop:open-web', 'desktop:open-path', 'desktop:reveal', 'desktop:relaunch'] as const;
+  'desktop:downloads', 'desktop:path-join', 'desktop:open-web', 'desktop:open-path', 'desktop:reveal', 'desktop:relaunch', 'desktop:export-svg-pdf'] as const;
+export interface DesktopSvgToPdfRequest {
+  readonly svg: string;
+  readonly widthPx: number;
+  readonly heightPx: number;
+  readonly background?: string;
+}
 export interface DesktopOpenOptions extends DesktopDialogOptions {
   readonly multiple?: boolean; readonly directory?: boolean; readonly recursive?: boolean;
   readonly pickerMode?: string; readonly fileAccessMode?: string;
@@ -61,6 +67,9 @@ export interface DesktopPlatform {
   };
   readonly process?: {
     relaunch(): Promise<void>;
+  };
+  readonly pdf?: {
+    svgToPdf(input: DesktopSvgToPdfRequest): Promise<Uint8Array>;
   };
 }
 /** Finite operations, never a channel name, Electron event or Node object. */

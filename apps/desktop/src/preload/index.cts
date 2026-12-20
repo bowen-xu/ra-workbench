@@ -22,7 +22,8 @@ for (const name of ['dragenter', 'dragover', 'dragleave', 'drop']) window.addEve
 
 type OperationChannel = 'desktop:window-hide' | 'desktop:window-show' | 'desktop:window-visible' | 'desktop:window-zoom' | 'desktop:window-traffic-light-geometry'
   | 'desktop:dialog-open' | 'desktop:dialog-save' | 'desktop:dialog-confirm' | 'desktop:clipboard-text'
-  | 'desktop:downloads' | 'desktop:path-join' | 'desktop:open-web' | 'desktop:open-path' | 'desktop:reveal' | 'desktop:relaunch';
+  | 'desktop:downloads' | 'desktop:path-join' | 'desktop:open-web' | 'desktop:open-path' | 'desktop:reveal' | 'desktop:relaunch'
+  | 'desktop:export-svg-pdf';
 async function operation(channel: OperationChannel, ...args: readonly unknown[]): Promise<unknown> {
   const reply: unknown = await electron.ipcRenderer.invoke(channel, ...args);
   if (reply !== null && typeof reply === 'object' && 'ok' in reply) {
@@ -113,6 +114,14 @@ const bridge: DesktopBridge = {
     },
     process: {
       async relaunch() {await operation('desktop:relaunch');},
+    },
+    pdf: {
+      async svgToPdf(input) {
+        const value = await operation('desktop:export-svg-pdf', input);
+        if (value instanceof Uint8Array) return value;
+        if (value instanceof ArrayBuffer) return new Uint8Array(value);
+        throw {code: 'DESKTOP_OPERATION_REPLY_INVALID', message: 'Desktop PDF export reply is invalid'};
+      },
     },
   },
 };

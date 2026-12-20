@@ -1,4 +1,4 @@
-import {app, clipboard, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent, type OpenDialogOptions, type SaveDialogOptions} from 'electron';
+import {app, BrowserWindow, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent, type OpenDialogOptions, type SaveDialogOptions} from 'electron';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -111,6 +111,42 @@ export class ElectronDesktopOperations {
         app.relaunch();
         app.exit(0);
       });
+    });
+    register('desktop:export-svg-pdf', async args => {
+      count(args, 1);
+      const raw = args[0];
+      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) invalid();
+      const input = raw as Record<string, unknown>;
+      const svg = text(input.svg);
+      if (svg.length === 0 || Buffer.byteLength(svg, 'utf8') > 16 * 1024 * 1024) invalid();
+      const widthPx = typeof input.widthPx === 'number' && Number.isFinite(input.widthPx) ? Math.ceil(input.widthPx) : NaN;
+      const heightPx = typeof input.heightPx === 'number' && Number.isFinite(input.heightPx) ? Math.ceil(input.heightPx) : NaN;
+      if (!(widthPx >= 16 && widthPx <= 16000 && heightPx >= 16 && heightPx <= 16000)) invalid();
+      const bg = input.background === undefined ? '#ffffff' : text(input.background);
+      if (!/^(?:#[0-9a-fA-F]{3,8}|transparent|rgba?\([0-9.,\s%]+\))$/u.test(bg.trim())) invalid();
+
+      const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${widthPx}px ${heightPx}px;margin:0;}html,body{margin:0;padding:0;width:${widthPx}px;height:${heightPx}px;overflow:hidden;background:${bg.trim()};}svg{display:block;width:${widthPx}px;height:${heightPx}px;}</style></head><body>${svg}</body></html>`;
+      const offscreen = new BrowserWindow({
+        show: false,
+        width: Math.min(widthPx, 4096),
+        height: Math.min(heightPx, 4096),
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+          javascript: false,
+        },
+      });
+      try {
+        await offscreen.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+        const buffer = await offscreen.webContents.printToPDF({
+          printBackground: true,
+          preferCSSPageSize: true,
+          margins: {top: 0, bottom: 0, left: 0, right: 0},
+        });
+        return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+      } finally {
+        if (!offscreen.isDestroyed()) offscreen.destroy();
+      }
     });
   }
   dispose(): void {for (const channel of channels) ipcMain.removeHandler(channel);}
