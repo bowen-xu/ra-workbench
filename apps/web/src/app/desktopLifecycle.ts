@@ -42,13 +42,15 @@ export async function installDesktopLifecycle(options: DesktopLifecycleOptions =
     }
   };
   const requestWindowClose = async (): Promise<void> => withCloseLock("关闭窗口", async () => {
-    if (!(await coordinator.prepareAll())) return;
+    if (!(await coordinator.prepareScope({kind: "all"}))) return;
     await flushStorage(getAppStorage());
     await appWindow.hide();
     if (await appWindow.isVisible()) throw new Error("窗口仍然可见，请重试");
   });
   const requestAppQuit = async (): Promise<void> => withCloseLock("退出应用", async () => {
-    if (!(await coordinator.prepareAll())) {
+    // Quitting destroys every surface, floating windows included. The
+    // coordinator already reported each boundary's own reason.
+    if (!(await coordinator.prepareScope({kind: "all"}))) {
       await revealWindowIfHidden();
       options.onError?.("存在未完成的保存或文档冲突，请处理后再退出。");
       return;

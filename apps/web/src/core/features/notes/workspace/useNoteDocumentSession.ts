@@ -377,6 +377,12 @@ export function useNoteDocumentSession(options: {
     for (const id of sessions.current.keys()) if (!await ensureDurable(requireSaved, id)) return false;
     return true;
   }, [ensureDurable]);
+  /** Start the ordinary autosave path (S′ preservation, then commit) for every
+   * retained session without waiting. Sessions stay mounted and report their
+   * own status; this never Keeps a candidate. */
+  const flushInBackground = useCallback(() => {
+    for (const session of sessions.current.values()) void session.controller.flush().catch(() => undefined);
+  }, []);
   const retain = useCallback((ids: readonly string[]) => {
     for (const id of sessions.current.keys()) if (id !== snapshotRef.current?.page.id && id !== loadRequest.current?.id && !ids.includes(id)) disposeSession(id);
   }, [disposeSession]);
@@ -405,5 +411,5 @@ export function useNoteDocumentSession(options: {
     saveMessage: showReview ? reviewSave.message : saveMessage, retrySave, saveExplicitly,
     editorSessionId, setEditorSessionId, saveControllerRef, installSaveController, disposeSession, discardDeleted,
     ensureDurable, loadPage, onDocumentChange, getSnapshot, getSelectedPageId, refreshAfterStructure, deactivate,
-    retainedSessions: [...sessions.current.values()], retain, onRetainedDocumentChange, ensureAllDurable, updateMetadata, observePages, rememberLinks };
+    retainedSessions: [...sessions.current.values()], retain, onRetainedDocumentChange, ensureAllDurable, flushInBackground, updateMetadata, observePages, rememberLinks };
 }

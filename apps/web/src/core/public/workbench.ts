@@ -5,6 +5,6 @@ export { WorkspacePresentationProvider, useWorkspacePresentation } from "../comp
 export { AppWindowToolbar } from "../components/AppWindowToolbar";
 export { ControlHint } from "../components/ControlHint";
 export { getReaderCloseCoordinator, ReaderCloseCoordinator } from "../workspace/DocumentCloseCoordinator";
-export type { ReaderCloseBoundary } from "../workspace/DocumentCloseCoordinator";
+export type { ReaderCloseBoundary, CloseBoundarySurface, ClosePrepareOutcome, ClosePrepareScope, CloseBoundaryOperationOptions } from "../workspace/DocumentCloseCoordinator";
 export { WorkbenchLayout } from "../components/workbench/WorkbenchLayout";
 export type { WorkbenchLayoutProps } from "../components/workbench/WorkbenchLayout";

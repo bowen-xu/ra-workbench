@@ -300,3 +300,27 @@ it("rejects a reveal whose workspace refuses to switch or whose position the doc
   expect(located).not.toHaveBeenCalled();
   expect(beyond).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: "来源行号超出当前文件，文件可能已变化" }));
 });
+
+it("lets view switches pass with a recovery checkpoint while saving, and reports destructive close refusal", async () => {
+  vi.mocked(notify.error).mockClear();
+  const memory = new Map<string, string>(), h = await harness(memory);
+  let releaseSave!: () => void;
+  const save = vi.fn(() => new Promise<void>(resolve => { releaseSave = resolve; }));
+  await h.open({ id: "saving-doc", path: "saving.md", title: "保存中草稿", owner: "notes", content: "v1", save });
+  await act(async () => editor().dispatch({ changes: { from: 2, insert: " edit" }, userEvent: "input.type" }));
+  await act(async () => {
+    host.querySelector<HTMLElement>(".text-editor")!.dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }));
+  });
+  expect(save).toHaveBeenCalledTimes(1);
+  // Non-destructive leaveView writes recovery and does not block switching.
+  expect(await getReaderCloseCoordinator().leaveView("notes")).toBe(true);
+  expect(memory.get("research-assistant:text-draft:saving-doc")).toContain("v1 edit");
+  expect(notify.error).not.toHaveBeenCalled();
+  // Destructive close refuses with a clear diagnostic message instead of failing silently.
+  expect(await getReaderCloseCoordinator().prepareScope({ kind: "all" })).toBe(false);
+  expect(notify.error).toHaveBeenLastCalledWith(expect.stringContaining("保存中草稿"));
+  expect(await getReaderCloseCoordinator().close("text:saving-doc")).toBe(false);
+  expect(notify.error).toHaveBeenLastCalledWith(expect.stringContaining("正在保存"));
+  await act(async () => { releaseSave(); });
+  expect(await getReaderCloseCoordinator().prepareScope({ kind: "all" })).toBe(true);
+});

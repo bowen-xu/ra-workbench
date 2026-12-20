@@ -52,6 +52,9 @@ export function WorkspaceTabBar({ owner, homeOwner = owner, textActive, navigate
   const selected = tabs.find(tab => tab.active && (textActive ? textGroups.includes(tab) : !textGroups.includes(tab) && tab.owner === owner));
   const selectedRef = useRef(selected); selectedRef.current = selected;
   useEffect(() => getReaderCloseCoordinator().register("workspace:active-tab", {
+    // Cmd+W reaches the selected tab's own close only when no more specific
+    // floating/tab/view owner is active.
+    surface: {kind: "shortcut-fallback"},
     isActive: () => Boolean(selectedRef.current?.close),
     // Each workspace callback retains its existing save/conflict close boundary.
     prepare: async () => true,

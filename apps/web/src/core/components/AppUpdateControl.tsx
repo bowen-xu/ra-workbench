@@ -9,7 +9,7 @@ import "./AppUpdateControl.css";
 
 export function AppUpdateControl({ gateway }: { readonly gateway?: UpdateGateway }): React.JSX.Element {
   const [controller] = useState(() => new UpdateController(gateway ?? createUpdateGateway(),
-    () => getReaderCloseCoordinator().prepareAll(), (message, error) => { if (error) notify.error(message); else notify.info(message); }));
+    () => getReaderCloseCoordinator().prepareScope({kind: "all"}), (message, error) => { if (error) notify.error(message); else notify.info(message); }));
   const status = useSyncExternalStore(controller.subscribe, controller.snapshot);
   useEffect(() => {
     let disposed = false, cleanup: (() => void) | undefined;

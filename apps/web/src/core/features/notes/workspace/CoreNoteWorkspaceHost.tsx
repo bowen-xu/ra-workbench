@@ -130,10 +130,18 @@ export function OwnedCoreNoteWorkspaceHost({children, ...props}: CoreNoteWorkspa
     return () => { bridge.alive = false; bridge.container.remove(); };
   }, [bridge]);
   useImperativeHandle(props.ref, () => ({prepareClose: (saved = false) => liveSession.current.ensureAllDurable(saved)}), []);
+  const embedded = props.embedded === true;
   useEffect(() => getReaderCloseCoordinator().register(`notes-workspace:${hostId}`, {
-    isActive: () => false, prepare: () => liveSession.current.ensureAllDurable(),
+    // The main host owns the Notes view; an embedded host (reading-note window,
+    // drawers) is a route-independent floating surface that no view switch owns.
+    surface: embedded ? {kind: "floating"} : {kind: "view", viewId: "notes"},
+    isActive: () => false,
+    // Leaving Notes keeps every session mounted: start the ordinary S′-then-commit
+    // flush in the background instead of waiting for Core on the switch path.
+    onLeaveView: () => { liveSession.current.flushInBackground(); return true; },
+    prepare: () => liveSession.current.ensureAllDurable(),
     preparePage: pageId => liveSession.current.ensureDurable(true, pageId), commit: () => undefined,
-  }), [hostId]);
+  }), [hostId, embedded]);
   const context: NoteWorkspaceHostContextValue = {props, session, tabs, ...methods};
   const mountedEditor = [...bridge.editorProjections.values()].filter(value => value.ref.current.activeId !== undefined).at(-1)
     ?? [...bridge.editorProjections.values()].at(-1);

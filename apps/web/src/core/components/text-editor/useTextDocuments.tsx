@@ -163,18 +163,29 @@ export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (
   useEffect(() => {
     recovery.retain(documents.map(document => recoveryKey(document.id)));
     const unsubs = documents.map(document => getReaderCloseCoordinator().register(`text:${document.id}`, {
+      surface: {kind: "tab", viewId: document.owner ?? "settings", tabId: `text:${document.id}`},
       isActive: () => active.current === document.id,
+      // Leaving the owner view keeps this tab mounted: write the recovery draft
+      // synchronously and let an in-flight save finish on its own.
+      onLeaveView: async () => {
+        const current = live.current.find(candidate => candidate.id === document.id);
+        if (!current) return true;
+        try { checkpoint(current); await flushStorage(getAppStorage()); return true; }
+        catch (reason) { return {ok: false, message: checkpointError(current.id, reason)}; }
+      },
       prepare: async () => {
         const current = live.current.find(candidate => candidate.id === document.id);
-        if (!current || current.saving) return !current;
+        if (!current) return true;
+        if (current.saving) return {ok: false, message: `文本“${current.title ?? current.path}”正在保存，请等待保存完成后重试；内容已保留。`};
         try { checkpoint(current); await flushStorage(getAppStorage()); return true; }
-        catch (reason) { notify.error(checkpointError(current.id, reason)); return false; }
+        catch (reason) { return {ok: false, message: checkpointError(current.id, reason)}; }
       },
       prepareClose: async () => {
         const current = live.current.find(candidate => candidate.id === document.id);
         if (!current) return true;
-        if (current.saving) return false;
+        if (current.saving) return {ok: false, message: `文本“${current.title ?? current.path}”正在保存，请等待保存完成后再关闭；内容已保留。`};
         if (current.content === current.saved && current.baseline === current.savedBaseline) return true;
+        // The save prompt for this tab is already open; it owns the decision.
         if (closeDecision.current) return false;
         return new Promise<boolean>(resolve => { closeDecision.current = resolve; setClosingId(document.id); });
       },
