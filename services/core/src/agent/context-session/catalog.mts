@@ -163,6 +163,9 @@ export async function searchWithReaders(db: Connection, query: string, workspace
       });
     }
   }
+  if (answered?.standaloneItems !== undefined) {
+    rows.push(...answered.standaloneItems);
+  }
   if (answered?.primaryGroups !== undefined) {
     const label = '全局阅读模板（新建草稿）';
     if (query === '' || label.includes(query)) {

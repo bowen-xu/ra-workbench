@@ -1,14 +1,16 @@
 import {createHash, randomUUID} from 'node:crypto';
-import {lstat, mkdir, readFile, rename, stat, unlink, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {StoredObjectRead, StoredObjectReadError} from '../../content/stored-read.mts';
+import {checkSafeHttpUrl, MetadataHttp} from '../../runtime-plugins/metadata-http.mts';
 import {
   CORE_BINARY_RESULT_TOKEN_KEY,
   ParticipantError,
   optionalPayloadString,
   requirePayloadObject,
   requirePayloadString,
+  type ParticipantContext,
   type PluginParticipantRegistry,
 } from './index.mts';
 import {assertUnmanagedDestination, pickAvailableDestination, writeExternalAtomically} from './core-destination.mts';
@@ -17,9 +19,77 @@ import {countDocumentPages, projectPageRange, projectStrippedFullDocument, strip
 
 const SHA256_RE = /^[0-9a-f]{64}$/u;
 const MAX_INLINE_OBJECT_BYTES = 12 * 1024 * 1024;
+const MAX_URL_IMPORT_BYTES = 128 * 1024 * 1024;
 const MAX_WORKSPACE_IMPORT_BYTES = 256 * 1024 * 1024;
 const MAX_HBS_TEXT_BYTES = 8 * 1024 * 1024;
 const HBS_PLUGIN_KIND_RE = /^[a-z][a-z0-9_-]{0,63}$/u;
+const PDF_MAGIC_BYTES = Buffer.from('%PDF-', 'ascii');
+
+function sanitizeImportedFileName(raw: string): string | null {
+  const cleaned = raw.replace(/[\x00-\x1f\x7f]/gu, '').replace(/[\\/]+/gu, '_').trim();
+  if (cleaned.length === 0 || cleaned === '.' || cleaned === '..') return null;
+  return cleaned.length > 200 ? cleaned.slice(0, 200) : cleaned;
+}
+
+function deriveImportedFileName(fileNameHint: string | null, finalUrl: string, mimeType: string): string {
+  if (fileNameHint !== null) {
+    const hinted = sanitizeImportedFileName(fileNameHint);
+    if (hinted !== null) return hinted;
+  }
+  const isPdf = mimeType.toLowerCase() === 'application/pdf';
+  try {
+    const parsed = new URL(finalUrl);
+    const segments = parsed.pathname.split('/').filter(seg => seg.length > 0);
+    const last = segments.at(-1);
+    if (last !== undefined) {
+      let decoded = last;
+      try {decoded = decodeURIComponent(last);} catch {decoded = last;}
+      const candidate = sanitizeImportedFileName(decoded);
+      if (candidate !== null) {
+        if (isPdf && !candidate.toLowerCase().endsWith('.pdf')) return `${candidate}.pdf`;
+        return candidate;
+      }
+    }
+  } catch {
+    // Fall back to default generic filename below.
+  }
+  return isPdf ? 'download.pdf' : 'download';
+}
+
+async function persistContentObject(
+  context: ParticipantContext,
+  bytes: Uint8Array,
+  mimeType: string,
+  checkCapacity: boolean,
+): Promise<{readonly sha256: string; readonly mimeType: string; readonly byteSize: number}> {
+  if (checkCapacity) {
+    try {
+      await context.store.ensureContentImportCapacity(BigInt(bytes.byteLength));
+    } catch (cause) {
+      throw new ParticipantError('storage_error', `存储容量校验失败：${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  }
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const relativePath = `${sha256.slice(0, 2)}/${sha256}`;
+  const target = path.join(context.store.contentDirectory(), relativePath);
+  await mkdir(path.dirname(target), {recursive: true});
+  if (!await stat(target).then(entry => entry.isFile(), () => false)) {
+    const temp = `${target}.tmp-${randomUUID()}`;
+    try {
+      await writeFile(temp, bytes, {mode: 0o600});
+      await rename(temp, target);
+    } catch (cause) {
+      await unlink(temp).catch(() => undefined);
+      throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  }
+  await context.db.run(
+    "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+    [sha256, relativePath, mimeType, bytes.byteLength],
+  );
+  await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
+  return {sha256, mimeType, byteSize: bytes.byteLength};
+}
 
 function requirePluginHbsKind(record: {readonly [key: string]: unknown}): string {
   const kind = requirePayloadString(record as never, 'kind', 'HBS 文档种类无效。').trim();
@@ -310,42 +380,127 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
           throw new ParticipantError('invalid_input', '媒体类型无效。');
         }
         const rawMax = record.maxBytes;
-        const maxBytes = rawMax === undefined ? 128 * 1024 * 1024
+        const maxBytes = rawMax === undefined ? MAX_URL_IMPORT_BYTES
           : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax > 0 && rawMax <= MAX_WORKSPACE_IMPORT_BYTES
             ? rawMax : (() => {throw new ParticipantError('invalid_input', '文件大小上限无效。');})();
         const requirePrefixBase64 = optionalPayloadString(record, 'requirePrefixBase64', '魔数前缀无效。');
-        const info = await lstat(sourcePath).catch(() => undefined);
+        let resolvedPath: string;
+        try {
+          resolvedPath = await realpath(sourcePath);
+        } catch (cause) {
+          const errCode = (cause as NodeJS.ErrnoException | undefined)?.code;
+          if (errCode === 'ENOENT' || errCode === 'ENOTDIR') {
+            throw new ParticipantError('not_found', '找不到源文件。');
+          }
+          if (errCode === 'ELOOP') {
+            throw new ParticipantError('unsafe_path', '符号链接存在循环引用。');
+          }
+          throw new ParticipantError('storage_error', `无法解析源文件路径：${cause instanceof Error ? cause.message : String(cause)}`);
+        }
+        const info = await lstat(resolvedPath).catch(() => undefined);
         if (info === undefined) throw new ParticipantError('not_found', '找不到源文件。');
-        if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '不允许导入符号链接文件。');
         if (!info.isFile()) throw new ParticipantError('invalid_input', '源路径不是普通文件。');
         if (info.size > maxBytes) throw new ParticipantError('file_too_large', '源文件超过大小限制。');
-        const bytes = await readFile(sourcePath);
+        const bytes = await readFile(resolvedPath);
+        if (bytes.byteLength > maxBytes) throw new ParticipantError('file_too_large', '源文件超过大小限制。');
         if (requirePrefixBase64 !== null) {
           const prefix = Buffer.from(requirePrefixBase64, 'base64');
           if (!bytes.subarray(0, prefix.byteLength).equals(prefix)) {
             throw new ParticipantError('invalid_file_format', '源文件格式头与要求不匹配。');
           }
         }
-        const sha256 = createHash('sha256').update(bytes).digest('hex');
-        const objectRelativePath = `${sha256.slice(0, 2)}/${sha256}`;
-        const target = path.join(context.store.contentDirectory(), objectRelativePath);
-        await mkdir(path.dirname(target), {recursive: true});
-        if (!await stat(target).then(entry => entry.isFile(), () => false)) {
-          const temp = `${target}.tmp-${randomUUID()}`;
-          try {
-            await writeFile(temp, bytes, {mode: 0o600});
-            await rename(temp, target);
-          } catch (cause) {
-            await unlink(temp).catch(() => undefined);
-            throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
+        const stored = await persistContentObject(context, bytes, mimeType, true);
+        return {...stored, fileName: path.basename(sourcePath)};
+      },
+    },
+    importFromUrl: {
+      access: 'write',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '远程内容导入请求无效。');
+        const rawUrl = requirePayloadString(record, 'url', '请求地址无效。').trim();
+        let parsedUrl: URL;
+        try {parsedUrl = new URL(rawUrl);} catch {throw new ParticipantError('invalid_input', '远程内容请求地址无效。');}
+        if (parsedUrl.username !== '' || parsedUrl.password !== '') {
+          throw new ParticipantError('invalid_input', '远程内容请求地址不允许携带凭据。');
+        }
+        if (checkSafeHttpUrl(parsedUrl) !== null) {
+          throw new ParticipantError('invalid_input', '远程内容请求只允许 HTTPS 或无认证回环 HTTP 地址。');
+        }
+        const mimeType = requirePayloadString(record, 'mimeType', '媒体类型无效。').trim();
+        if (mimeType.length === 0 || mimeType.length > 128 || !/^[\x21-\x7e]+$/u.test(mimeType)) {
+          throw new ParticipantError('invalid_input', '媒体类型无效。');
+        }
+        const rawMax = record.maxBytes;
+        const maxBytes = rawMax === undefined ? MAX_URL_IMPORT_BYTES
+          : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax >= 1 && rawMax <= MAX_URL_IMPORT_BYTES
+            ? rawMax : (() => {throw new ParticipantError('invalid_input', '远程内容大小上限无效。');})();
+        const rawAccept = optionalPayloadString(record, 'accept', 'Accept 请求头无效。');
+        const isPdfTarget = mimeType.toLowerCase() === 'application/pdf';
+        const accept = rawAccept ?? (isPdfTarget ? 'application/pdf, application/octet-stream;q=0.9, */*;q=0.1' : `${mimeType}, */*;q=0.1`);
+        if (accept.length === 0 || accept.length > 256 || !/^[\t\x20-\x7e]+$/u.test(accept)) {
+          throw new ParticipantError('invalid_input', 'Accept 请求头格式无效。');
+        }
+        const requirePrefixBase64 = optionalPayloadString(record, 'requirePrefixBase64', '魔数前缀无效。');
+        const fileNameHint = optionalPayloadString(record, 'fileNameHint', '文件名提示无效。');
+        const userAgentSuffix = optionalPayloadString(record, 'userAgentSuffix', 'User-Agent 附加信息无效。');
+        if (userAgentSuffix !== null && (userAgentSuffix.length === 0 || userAgentSuffix.length > 128 || !/^[\x20-\x7e]+$/u.test(userAgentSuffix))) {
+          throw new ParticipantError('invalid_input', 'User-Agent 附加信息格式无效。');
+        }
+
+        await using client = MetadataHttp.new();
+        const downloaded = await client.getBinary(parsedUrl, accept, maxBytes, context.signal, {
+          ...(userAgentSuffix !== null ? {userAgentSuffix} : {}),
+        });
+        if ('Err' in downloaded) {
+          return {ok: false, error: downloaded.Err as unknown as JsonValue};
+        }
+
+        const bytes = Buffer.from(downloaded.Ok.bytes.buffer, downloaded.Ok.bytes.byteOffset, downloaded.Ok.bytes.byteLength);
+        const responseMediaType = downloaded.Ok.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+        if (isPdfTarget && (responseMediaType === 'text/html' || responseMediaType === 'application/xhtml+xml')) {
+          return {
+            ok: false,
+            error: {
+              kind: 'invalidFileFormat',
+              cause: '远程响应为 HTML 页面，非目标 PDF 文件。',
+              contentType: downloaded.Ok.contentType,
+            },
+          };
+        }
+        if (requirePrefixBase64 !== null) {
+          const prefix = Buffer.from(requirePrefixBase64, 'base64');
+          if (!bytes.subarray(0, prefix.byteLength).equals(prefix)) {
+            return {
+              ok: false,
+              error: {
+                kind: 'invalidFileFormat',
+                cause: '远程文件内容头与要求不匹配。',
+                contentType: downloaded.Ok.contentType,
+              },
+            };
           }
         }
-        await context.db.run(
-          "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-          [sha256, objectRelativePath, mimeType, bytes.byteLength],
-        );
-        await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
-        return {sha256, mimeType, byteSize: bytes.byteLength, fileName: path.basename(sourcePath)};
+        if (isPdfTarget && !bytes.subarray(0, PDF_MAGIC_BYTES.byteLength).equals(PDF_MAGIC_BYTES)) {
+          return {
+            ok: false,
+            error: {
+              kind: 'invalidFileFormat',
+              cause: '远程响应缺少 PDF 文件头标记。',
+              contentType: downloaded.Ok.contentType,
+            },
+          };
+        }
+
+        const stored = await persistContentObject(context, bytes, mimeType, true);
+        const fileName = deriveImportedFileName(fileNameHint, downloaded.Ok.finalUrl, mimeType);
+        return {
+          ok: true,
+          sha256: stored.sha256,
+          byteSize: stored.byteSize,
+          mimeType: stored.mimeType,
+          fileName,
+          finalUrl: downloaded.Ok.finalUrl,
+        };
       },
     },
     exportExternalFile: {

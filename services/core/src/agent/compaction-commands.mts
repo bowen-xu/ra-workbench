@@ -172,20 +172,26 @@ export async function executeRetaining(store: AppStore, models: AgentModelResolv
     } catch {
       throw new CompactionCommandError('ModelUnavailable');
     }
+    let resolvedProfile;
+    try {
+      resolvedProfile = profile.withPreparedModelLimits(prepared);
+    } catch {
+      throw new CompactionCommandError('UnsupportedModel');
+    }
     let transport;
     try {
-      transport = await profile.transportWithModelHistory(store, record, prepared, models, host);
+      transport = await resolvedProfile.transportWithModelHistory(store, record, prepared, models, host);
     } catch {
       throw new CompactionCommandError('ModelUnavailable');
     }
-    const registered = await catalog.prepare(store, sessions, structuredClone(record), models, catalogHost, profile, transport.supportsNamespaceTools());
+    const registered = await catalog.prepare(store, sessions, structuredClone(record), models, catalogHost, resolvedProfile, transport.supportsNamespaceTools());
     let hooks;
     try {
-      hooks = await models.prepareCompactionHooksForProfile(host, record, profile, registered.workspace);
+      hooks = await models.prepareCompactionHooksForProfile(host, record, resolvedProfile, registered.workspace);
     } catch {
       throw new CompactionCommandError('ModelUnavailable');
     }
-    return [transport, hooks, registered.tools];
+    return [transport, hooks, registered.tools, resolvedProfile];
   });
   return StartResponse.fromAdmission(conversationId, requestId, admitted);
 }
@@ -219,7 +225,8 @@ export async function restore(store: AppStore, request: StartRequest): Promise<S
 export type PreparedCompaction = readonly [
   ModelTransport,
   PreparedCompactionHooks,
-  OwnedToolRegistration
+  OwnedToolRegistration,
+  AgentExecutionProfile?
 ];
 
 export async function startPreparedRetaining(store: AppStore, sessions: AgentSessionService, request: StartRequest, retention: WorkerRetention, factory: (record: SubmissionRecord, profile: AgentExecutionProfile) => Promise<PreparedCompaction>): Promise<SubmissionAdmission> {
@@ -265,7 +272,10 @@ export async function startPreparedRetaining(store: AppStore, sessions: AgentSes
     } catch {
       throw new CompactionCommandError('UnsupportedModel');
     }
-    const [inner, compactionHooks, hostTools] = await factory(structuredClone(record), profile.clone());
+    const [inner, compactionHooks, hostTools, resolvedProfile] = await factory(structuredClone(record), profile.clone());
+    if (resolvedProfile !== undefined) {
+      profile = resolvedProfile;
+    }
     if (!ownedValueEqual(await restore(store, request), record)) {
       throw new CompactionCommandError('ConfirmationMismatch');
     }

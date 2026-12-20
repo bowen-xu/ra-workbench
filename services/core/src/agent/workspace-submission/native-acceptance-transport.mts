@@ -159,7 +159,7 @@ async function readScript(root: string, workspaceResource: string) {
       throw new ModelError('InvalidRequest');
     }
     const script = ScriptSerde.decode(await read('native-acceptance-model.json'));
-    if (script.schemaVersion !== 1 || script.resourceId !== workspaceResource || script.requiredInput.length === 0 || script.steps.length === 0 || script.steps.length > 8 || script.pauseBeforeCall !== null && script.pauseBeforeCall >= BigInt(script.steps.length) || script.steps.at(-1)?.kind !== 'text' || script.steps.some(step => step.kind === 'tool' ? !['research_apply_patch', 'research_review_workspace_changes'].includes(step.name) || step.arguments === null || typeof step.arguments !== 'object' || Array.isArray(step.arguments) : step.text.length === 0)) {
+    if (script.schemaVersion !== 1 || script.resourceId !== workspaceResource || script.requiredInput.length === 0 || script.steps.length === 0 || script.steps.length > 16 || script.pauseBeforeCall !== null && script.pauseBeforeCall >= BigInt(script.steps.length) || script.steps.at(-1)?.kind !== 'text' || script.steps.some(step => step.kind === 'tool' ? step.name.length === 0 || step.name.length > 128 || step.arguments === null || typeof step.arguments !== 'object' || Array.isArray(step.arguments) : step.text.length === 0)) {
       throw new ModelError('InvalidRequest');
     }
     return script;

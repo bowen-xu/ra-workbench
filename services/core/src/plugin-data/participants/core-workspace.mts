@@ -1,9 +1,10 @@
 import {createHash, randomUUID} from 'node:crypto';
-import {lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, utimes, writeFile} from 'node:fs/promises';
+import {lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink, utimes} from 'node:fs/promises';
 import type {BigIntStats} from 'node:fs';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {
+  CORE_BINARY_RESULT_TOKEN_KEY,
   ParticipantError,
   optionalPayloadString,
   requirePayloadObject,
@@ -101,10 +102,15 @@ async function assertTreeNoSymlinks(dir: string): Promise<void> {
 }
 
 async function atomicWriteBytes(full: string, bytes: Buffer): Promise<void> {
-  await mkdir(path.dirname(full), {recursive: true});
-  const temp = `${full}.tmp-${randomUUID()}`;
+  const parent = path.dirname(full);
+  await mkdir(parent, {recursive: true});
+  const temp = path.join(parent, `.ra-tmp-${randomUUID()}`);
   try {
-    await writeFile(temp, bytes, {mode: 0o600});
+    {
+      await using handle = await open(temp, 'wx', 0o600);
+      await handle.writeFile(bytes);
+      await handle.sync();
+    }
     await rename(temp, full);
   } catch (cause) {
     await unlink(temp).catch(() => undefined);
@@ -246,6 +252,62 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         };
       },
     },
+    openBinaryResult: {
+      access: 'read',
+      async handle(context, payload) {
+        if (context.stageBinaryResult === undefined) {
+          throw new ParticipantError('invalid_input', '当前操作不支持二进制直传返回。');
+        }
+        const record = requirePayloadObject(payload, '工作区二进制直传请求无效。');
+        const relativePath = validateRelative(requirePayloadString(record, 'relativePath', '文件路径无效。'));
+        const rawMax = record.maxBytes;
+        const maxBytes = rawMax === undefined ? MAX_READ_BINARY_BYTES
+          : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax > 0 && rawMax <= MAX_READ_BINARY_BYTES
+            ? rawMax : (() => {throw new ParticipantError('invalid_input', '读取大小上限无效。');})();
+        const requirePrefixBase64 = optionalPayloadString(record, 'requirePrefixBase64', '魔数前缀无效。');
+        const root = await resolveWorkspaceScope(context, record, false);
+        const full = await assertNoSymlinks(root, relativePath);
+        const info = await lstat(full).catch(() => undefined);
+        if (info === undefined) throw new ParticipantError('not_found', '工作区文件不存在。');
+        if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
+        if (!info.isFile()) throw new ParticipantError('not_found', '工作区文件不存在。');
+        if (info.size > maxBytes) throw new ParticipantError('file_too_large', '工作区文件超过读取大小上限。');
+        if (requirePrefixBase64 !== null) {
+          const prefix = Buffer.from(requirePrefixBase64, 'base64');
+          const actual = Buffer.alloc(prefix.byteLength);
+          if (prefix.byteLength > 0) {
+            await using handle = await open(full, 'r');
+            const {bytesRead} = await handle.read(actual, 0, prefix.byteLength, 0);
+            if (bytesRead < prefix.byteLength || !actual.equals(prefix)) {
+              throw new ParticipantError('invalid_file_format', '工作区文件格式头与要求不匹配。');
+            }
+          }
+        }
+        const token = context.stageBinaryResult(async () => {
+          const verifiedFull = await assertNoSymlinks(root, relativePath);
+          const verifiedInfo = await lstat(verifiedFull).catch(() => undefined);
+          if (verifiedInfo === undefined || !verifiedInfo.isFile()) {
+            throw new ParticipantError('not_found', '工作区文件不存在。');
+          }
+          if (verifiedInfo.isSymbolicLink()) {
+            throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
+          }
+          if (verifiedInfo.size > maxBytes) {
+            throw new ParticipantError('file_too_large', '工作区文件超过读取大小上限。');
+          }
+          const bytes = await readFile(verifiedFull);
+          if (bytes.byteLength > maxBytes) {
+            throw new ParticipantError('file_too_large', '工作区文件超过读取大小上限。');
+          }
+          return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        });
+        return {
+          [CORE_BINARY_RESULT_TOKEN_KEY]: token,
+          relativePath,
+          byteSize: info.size,
+        };
+      },
+    },
     writeBytes: {
       access: 'write',
       async handle(context, payload) {
@@ -334,7 +396,7 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         const rawExt = record.excludeExtensions;
         const excludeExt = Array.isArray(rawExt) ? rawExt.filter((x): x is string => typeof x === 'string').map(x => x.toLowerCase()) : [];
         const rawDir = record.excludeDirectories;
-        const excludeDir = new Set(Array.isArray(rawDir) ? rawDir.filter((x): x is string => typeof x === 'string') : []);
+        const excludeDir = new Set(Array.isArray(rawDir) ? rawDir.filter((x): x is string => typeof x === 'string').map(x => x.toLowerCase()) : []);
         const sourceScopeRoot = await resolveWorkspaceScope(context, record, false, 'scope', 'adoptedRoot');
         const targetScopeRoot = await resolveWorkspaceScope(context, record, true, 'targetScope', 'targetAdoptedRoot');
         const sourceRoot = await assertNoSymlinks(sourceScopeRoot, subpath);
@@ -348,15 +410,17 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
           await mkdir(dstDir, {recursive: true});
           for (const item of await readdir(srcDir, {withFileTypes: true})) {
             if (item.name.startsWith('.ra-tmp-') || item.name.endsWith('.ra-tmp')) continue;
+            const lowerName = item.name.toLowerCase();
             const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
             const src = path.join(srcDir, item.name);
             const dst = path.join(dstDir, item.name);
             const info = await lstat(src);
             if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
             if (info.isDirectory()) {
-              if (excludeDir.has(item.name)) continue;
+              if (excludeDir.has(lowerName)) continue;
               await collect(src, dst, rel);
             } else if (info.isFile()) {
+              if (lowerName === '.git' && excludeDir.has('.git')) continue;
               const lowerRel = rel.toLowerCase();
               if (excludeExt.some(ext => lowerRel.endsWith(ext))) continue;
               files.push({rel, src, dst});
@@ -384,21 +448,23 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         const rawExt = record.excludeExtensions;
         const excludeExt = Array.isArray(rawExt) ? rawExt.filter((x): x is string => typeof x === 'string').map(x => x.toLowerCase()) : [];
         const rawDir = record.excludeDirectories;
-        const excludeDir = new Set(Array.isArray(rawDir) ? rawDir.filter((x): x is string => typeof x === 'string') : []);
+        const excludeDir = new Set(Array.isArray(rawDir) ? rawDir.filter((x): x is string => typeof x === 'string').map(x => x.toLowerCase()) : []);
         const exists = await stat(base).then(info => info.isDirectory(), () => false);
         if (!exists) throw new ParticipantError('not_found', '工作区不存在。');
         const files: {readonly rel: string; readonly full: string}[] = [];
         const collect = async (dir: string, prefix: string): Promise<void> => {
           for (const item of await readdir(dir, {withFileTypes: true})) {
             if (item.name.startsWith('.ra-tmp-') || item.name.endsWith('.ra-tmp')) continue;
+            const lowerName = item.name.toLowerCase();
             const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
             const full = path.join(dir, item.name);
             const info = await lstat(full);
             if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
             if (info.isDirectory()) {
-              if (excludeDir.has(item.name)) continue;
+              if (excludeDir.has(lowerName)) continue;
               await collect(full, rel);
             } else if (info.isFile()) {
+              if (lowerName === '.git' && excludeDir.has('.git')) continue;
               const lowerRel = rel.toLowerCase();
               if (excludeExt.some(ext => lowerRel.endsWith(ext))) continue;
               files.push({rel, full});

@@ -10,6 +10,7 @@ import {SaveStatusSerde, ConfigurationEnvironmentSerde, StartStatusSerde, Handof
 import {CatalogMutationProofDto} from '../../src/agent/catalog-commands.mts';
 import {startStatusResponseSerde} from '../../src/agent/workspace-start/status.mts';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
+import {decodeAgentContextConfigurationEnvironment} from '@research-assistant/core/agent';
 
 const id = '20000000-0000-4000-8000-000000000001';
 const text = (value: Uint8Array): string => Buffer.from(value).toString();
@@ -64,6 +65,30 @@ test('configuration states retain tagged variants, nullable observations and BTr
   const value = ConfigurationEnvironmentSerde.encode({schemaVersion: 1, operationId: id, conversationId: id, epoch: id, sqlFence: '0',
     configuration: {revision: 9007199254740993n, state: {'2': 2n, '10': 10n}}});
   assert.match(text(value), /"configuration":\{"revision":9007199254740993,"state":\{"10":10,"2":2}}}$/);
+
+  // Regression: agent_read_context_configuration_environment must omit `inherited` so the frozen
+  // `@research-assistant/core/agent` decoder accepts saved configurations without AgentCatalogDecodeError,
+  // while `agent_read_context_configuration` continues to encode `inherited` metadata for subagents.
+  const envBytes = encodeCoreCommandResult('agent_read_context_configuration_environment', {
+    schemaVersion: 1,
+    operationId: id,
+    conversationId: id,
+    epoch: id,
+    sqlFence: '7',
+    configuration: {revision: 1n, state: {schemaVersion: 1, persistent: [], temporary: []}},
+  }).bytes;
+  const envWire = JSON.parse(text(envBytes));
+  assert.equal('inherited' in envWire.configuration, false);
+  const decodedEnv = decodeAgentContextConfigurationEnvironment(envWire);
+  assert.deepEqual(decodedEnv.configuration, {revision: 1, state: {schemaVersion: 1, persistent: [], temporary: []}});
+
+  const subagentConfigBytes = encodeCoreCommandResult('agent_read_context_configuration', {
+    revision: 0n,
+    state: {schemaVersion: 1, persistent: [], temporary: []},
+    inherited: {parentConversationId: id, agentType: 'explorer', maxAccess: 'readOnly', focusLabel: 'Method'},
+  }).bytes;
+  const subagentWire = JSON.parse(text(subagentConfigBytes));
+  assert.deepEqual(subagentWire.inherited, {parentConversationId: id, agentType: 'explorer', maxAccess: 'readOnly', focusLabel: 'Method'});
 });
 
 test('existing finite output codecs are selected for optional unions and inline runtime types', () => {

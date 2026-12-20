@@ -154,6 +154,11 @@ async function startWithCallLimits(store: AppStore, models: AgentModelResolver, 
   } catch {
     throw new Error('ModelUnavailable');
   }
+  try {
+    profile = profile.withPreparedModelLimits(prepared);
+  } catch {
+    throw new Error('UnsupportedModel');
+  }
   let transport;
   try {
     transport = await profile.transportWithModelHistory(store, record, prepared, models, 'Reading');

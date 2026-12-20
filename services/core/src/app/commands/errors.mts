@@ -434,4 +434,5 @@ export const commandErrorEncoders = {
   "agent_set_conversation_goal": 'string',
   "agent_get_conversation_goal_policy": 'string',
   "agent_set_conversation_goal_policy": 'string',
+  "agent_list_conversation_goal_history": 'string',
 } as const;

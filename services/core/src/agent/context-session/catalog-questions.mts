@@ -26,10 +26,21 @@ function isDirectoryGroupKind(providers: ContextSourceProviders, kind: ResourceK
   return provider.descriptor === undefined && provider.structuredView === undefined && provider.operation === undefined;
 }
 
+function isStandaloneContextKind(providers: ContextSourceProviders, kind: ResourceKind): boolean {
+  const provider = providers.provider(kind);
+  if (provider?.search === undefined) return false;
+  if (isSourceGroupKind(kind) || isDirectoryGroupKind(providers, kind)) return false;
+  if (kind === 'noteGroup' || kind === 'note' || kind === 'templateCatalog') return false;
+  if (kind.endsWith('File') || kind.endsWith('Metadata') || kind.endsWith('Notes') || kind.endsWith('Portrait')) return false;
+  if (providers.kinds().includes(`${kind}Group`)) return false;
+  return true;
+}
+
 export interface CatalogSearchAnswers {
   readonly primaryKind?: ResourceKind;
   readonly primaryGroups?: readonly Selection[];
   readonly directoryGroups?: readonly Selection[];
+  readonly standaloneItems?: readonly Selection[];
   readonly ownership?: OwnershipAnswers;
   readonly independentNotes?: readonly (readonly [string, string])[];
 }
@@ -111,14 +122,17 @@ export async function askCatalogSearch(store: AppStore, query: string): Promise<
   const kinds = providers.kinds();
   const primaryKinds = kinds.filter(kind => isSourceGroupKind(kind) && providers.provider(kind)?.search !== undefined);
   const directoryKinds = kinds.filter(kind => isDirectoryGroupKind(providers, kind));
+  const standaloneKinds = kinds.filter(kind => isStandaloneContextKind(providers, kind));
   const primaryKind = primaryKinds[0];
   const hasPrimary = primaryKinds.length > 0;
   const hasDirectory = directoryKinds.length > 0;
-  if (!hasPrimary && !hasDirectory) return undefined;
+  const hasStandalone = standaloneKinds.length > 0;
+  if (!hasPrimary && !hasDirectory && !hasStandalone) return undefined;
   if (Buffer.byteLength(query) > 512) throw new Error('InvalidInput');
 
   let primaryGroups: Selection[] | undefined;
   let directoryGroups: Selection[] | undefined;
+  let standaloneItems: Selection[] | undefined;
   const ownerNotes = new Map<string, readonly string[] | Error>();
 
   if (hasPrimary) {
@@ -189,10 +203,25 @@ export async function askCatalogSearch(store: AppStore, query: string): Promise<
     }
   }
 
+  if (hasStandalone) {
+    standaloneItems = [];
+    for (const kind of standaloneKinds) {
+      try {
+        standaloneItems.push(...decodeCandidates(
+          await providers.question(kind, 'search', {question: 'search', kind, query}),
+          kind,
+        ));
+      } catch {
+        throw new Error('Unavailable');
+      }
+    }
+  }
+
   return {
     ...(primaryKind === undefined ? {} : {primaryKind}),
     ...(primaryGroups === undefined ? {} : {primaryGroups}),
     ...(directoryGroups === undefined ? {} : {directoryGroups}),
+    ...(standaloneItems === undefined ? {} : {standaloneItems}),
     ...(ownerNotes.size === 0 ? {} : {ownership: {ownerNotes}}),
     ...(independentNotes === undefined ? {} : {independentNotes}),
   };

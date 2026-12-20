@@ -11,16 +11,54 @@ import { ContextConfigurationFailure, type ContextConfigurationIntent, type Cont
 import { CatalogMutationProofDto } from '../catalog-commands.mts';
 import { WorkspaceScope, type WorkspaceResourceSource } from '../workspace-resources.mts';
 import { Error } from './error.mts';
-import { ResourceSerde, type Resource } from './sources.mts';
+import { isManagedResource, ResourceSerde, type Resource } from './sources.mts';
 import { grantsWithScope, label } from './resource-grants.mts';
-import { observePreparationLabels, type LabelAnswers } from './label-questions.mts';
+import { labelIdentity, observePreparationLabels, type LabelAnswers } from './label-questions.mts';
 import { observeInventory, type InventoryAnswers } from './inventory-questions.mts';
 import { observeOwnership, type OwnershipAnswers } from './ownership-questions.mts';
 import { supportsNoteAccess } from './group-scope.mts';
+import { getSubagentBinding } from '../subagents/repository.mts';
+import { applyContextRestriction, parseContextRestriction } from '../subagents/context-restriction.mts';
+
+export interface InheritedContextMetadata {
+  readonly parentConversationId: string;
+  readonly agentType: 'explorer' | 'worker' | 'default';
+  readonly maxAccess: 'readOnly' | null;
+  readonly focusLabel: string | null;
+}
+
+export const InheritedContextMetadataSerde = defineSerde<InheritedContextMetadata>({
+  kind: 'struct',
+  denyUnknown: false,
+  fields: {
+    parentConversationId: { shape: { kind: 'uuid' } },
+    agentType: {
+      shape: {
+        kind: 'enum',
+        variants: [
+          { name: 'explorer', unit: true, shape: { kind: 'unit' } },
+          { name: 'worker', unit: true, shape: { kind: 'unit' } },
+          { name: 'default', unit: true, shape: { kind: 'unit' } },
+        ],
+      },
+    },
+    maxAccess: {
+      shape: {
+        kind: 'option',
+        item: {
+          kind: 'enum',
+          variants: [{ name: 'readOnly', unit: true, shape: { kind: 'unit' } }],
+        },
+      },
+    },
+    focusLabel: { shape: { kind: 'option', item: { kind: 'string' } } },
+  },
+});
 
 export interface Configuration {
   revision: bigint;
   state: JsonValue;
+  inherited?: InheritedContextMetadata | null;
 }
 
 export interface SaveRequest {
@@ -47,10 +85,27 @@ export interface ConfigurationEnvironment {
   sqlFence: string;
   configuration: Configuration | null;
 }
+/** Strict `{ revision, state }` codec for the schemaVersion 1
+ * `agent_read_context_configuration_environment` wire contract. */
+export const StoredConfigurationSerde = defineSerde<Configuration>({
+  kind: 'struct',
+  denyUnknown: false,
+  fields: {
+    revision: { shape: { kind: 'i64' } },
+    state: { shape: { kind: 'json' } },
+  },
+});
 export const ConfigurationSerde = defineSerde<Configuration>({
   kind: 'struct',
   denyUnknown: false,
-  fields: { revision: { shape: { kind: 'i64' } }, state: { shape: { kind: 'json' } } },
+  fields: {
+    revision: { shape: { kind: 'i64' } },
+    state: { shape: { kind: 'json' } },
+    inherited: {
+      shape: { kind: 'option', item: { kind: 'ref', resolve: () => InheritedContextMetadataSerde.shape } },
+      default: null,
+    },
+  },
 });
 export const SaveRequestSerde = defineSerde<SaveRequest>({
   kind: 'struct',
@@ -211,6 +266,17 @@ export async function check(db: Connection, conversation: string, write: boolean
   if (isNilUuid(conversation) || !Boolean(row?.present)) {
     throw new Error('ConversationUnavailable');
   }
+  if (write) {
+    let binding;
+    try {
+      binding = await getSubagentBinding(db, conversation);
+    } catch {
+      throw new Error('Unavailable');
+    }
+    if (binding !== null) {
+      throw new Error('InvalidInput');
+    }
+  }
 }
 
 export function validate(db: Connection, state: JsonValue, source: WorkspaceResourceSource | null, answers?: LabelAnswers, inventories?: InventoryAnswers, ownership?: OwnershipAnswers): Promise<void> {
@@ -245,7 +311,7 @@ function decodeResources(state: JsonValue): Resource[] {
       if (!isJsonObject(decodedIdentity))
         throw new Error('InvalidInput');
       const identity = { ...decodedIdentity };
-      if (resource.kind === 'structuredObject' || resource.kind === 'templateCatalog') {
+      if (isManagedResource(resource)) {
         delete identity.access;
       }
       const encoded = json(identity);
@@ -297,17 +363,71 @@ export async function observeConfigurationOwnership(store: AppStore, state: Json
   return observeOwnership(store, resources);
 }
 
+export function decodeConfigurationResources(state: JsonValue): Resource[] {
+  return decodeResources(state);
+}
+
+const EMPTY_CONFIGURATION_STATE: JsonValue = {
+  schemaVersion: 1n,
+  persistent: [],
+  temporary: [],
+};
+
+const MAX_INHERITANCE_HOPS = 8;
+
+async function readOwnConfigurationRow(db: Connection, conversation: string): Promise<{ revision: bigint; state: JsonValue } | null> {
+  const row = await db.get('select revision,state_json from agent_context_configurations where conversation_id=?1', [conversation]);
+  if (row === undefined) {
+    return null;
+  }
+  const revision = row.revision;
+  if (typeof revision !== 'bigint' && typeof revision !== 'number' || typeof row.state_json !== 'string') {
+    throw new Error('Unavailable');
+  }
+  return { revision: toI64(revision), state: decodeJsonValue(Buffer.from(row.state_json)) };
+}
+
 export async function readIn(db: Connection, conversation: string): Promise<Configuration | null> {
   await check(db, conversation, false);
   try {
-    const row = await db.get('select revision,state_json from agent_context_configurations where conversation_id=?1', [conversation]);
-    if (row === undefined)
-      return null;
-    const revision = row.revision;
-    if (typeof revision !== 'bigint' && typeof revision !== 'number' || typeof row.state_json !== 'string') {
-      throw new Error('Unavailable');
+    const binding = await getSubagentBinding(db, conversation);
+    if (binding === null) {
+      return await readOwnConfigurationRow(db, conversation);
     }
-    return { revision: toI64(revision), state: decodeJsonValue(Buffer.from(row.state_json)) };
+    // Walk up ancestor bindings (bounded to prevent cycles) and apply restrictions top-down.
+    const chain = [binding];
+    const visited = new Set<string>([conversation]);
+    let cursor = binding.parentConversationId;
+    while (chain.length < MAX_INHERITANCE_HOPS && !visited.has(cursor)) {
+      visited.add(cursor);
+      const parentBinding = await getSubagentBinding(db, cursor);
+      if (parentBinding === null) {
+        break;
+      }
+      chain.push(parentBinding);
+      cursor = parentBinding.parentConversationId;
+    }
+    const rootConfig = await readOwnConfigurationRow(db, cursor);
+    let state: JsonValue = rootConfig?.state ?? structuredClone(EMPTY_CONFIGURATION_STATE);
+    let effectiveMaxAccess: 'readOnly' | null = null;
+    for (let index = chain.length - 1; index >= 0; index--) {
+      const link = chain[index]!;
+      const restriction = parseContextRestriction(link.contextRestrictionJson, link.agentType);
+      if (restriction.maxAccess === 'readOnly') {
+        effectiveMaxAccess = 'readOnly';
+      }
+      state = applyContextRestriction(state, restriction);
+    }
+    return {
+      revision: rootConfig?.revision ?? 0n,
+      state,
+      inherited: {
+        parentConversationId: binding.parentConversationId,
+        agentType: binding.agentType,
+        maxAccess: effectiveMaxAccess,
+        focusLabel: binding.focusLabel,
+      },
+    };
   } catch {
     throw new Error('Unavailable');
   }
@@ -439,7 +559,7 @@ export function configurationInventories(saved: Configuration | null, observed?:
   return configurationState(saved, observed)?.inventories;
 }
 
-export async function addCreatedIn(db: Connection, conversation: string, resource: Resource, writing: WorkspaceResourceSource | null, observed?: ConfigurationObservation): Promise<void> {
+export async function addCreatedIn(db: Connection, conversation: string, resource: Resource, writing: WorkspaceResourceSource | null, observed?: ConfigurationObservation, createdLabel?: string): Promise<void> {
   await check(db, conversation, true);
   const saved = await readIn(db, conversation);
   if (saved === null) {
@@ -459,12 +579,16 @@ export async function addCreatedIn(db: Connection, conversation: string, resourc
   const persistent = state === null ? null : jsonArray(state.persistent);
   if (state === null || persistent === null)
     throw new Error('Unavailable');
+  const observedState = configurationState(saved, observed);
+  const mergedLabels = createdLabel !== undefined
+    ? new Map([...(observedState?.labels ?? []), [labelIdentity(resource), createdLabel]])
+    : observedState?.labels;
+  const resolvedLabel = createdLabel ?? await label(db, resource, writing, mergedLabels);
   const ownedState = {
     ...state,
-    persistent: [...persistent, { resource: id, label: await label(db, resource, writing) }],
+    persistent: [...persistent, { resource: id, label: resolvedLabel }],
   };
-  const observedState = configurationState(saved, observed);
-  await validate(db, ownedState, writing, observedState?.labels, observedState?.inventories, observedState?.ownership);
+  await validate(db, ownedState, writing, mergedLabels, observedState?.inventories, observedState?.ownership);
   let changed;
   try {
     changed = await db.run("update agent_context_configurations set state_json=?2,revision=revision+1,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') where conversation_id=?1 and revision=?3", [conversation, json(ownedState), saved.revision]);

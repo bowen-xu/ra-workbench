@@ -38,6 +38,14 @@ const agentGoalBudgetAndPolicySql = await readFile(
   new URL('./migration-definitions/7_agent_goal_budget_and_policy.sql', import.meta.url),
   'utf8',
 );
+const agentGoalHistorySql = await readFile(
+  new URL('./migration-definitions/8_agent_goal_history.sql', import.meta.url),
+  'utf8',
+);
+const subagentContextRestrictionSql = await readFile(
+  new URL('./migration-definitions/9_subagent_context_restriction.sql', import.meta.url),
+  'utf8',
+);
 
 export const MIGRATIONS: readonly Migration[] = [
   {
@@ -87,6 +95,18 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: agentGoalBudgetAndPolicySql,
     sha256: createHash('sha256').update(agentGoalBudgetAndPolicySql).digest('hex'),
     foreignKeysDisabled: true,
+  },
+  {
+    version: 8,
+    sql: agentGoalHistorySql,
+    sha256: createHash('sha256').update(agentGoalHistorySql).digest('hex'),
+    foreignKeysDisabled: false,
+  },
+  {
+    version: 9,
+    sql: subagentContextRestrictionSql,
+    sha256: createHash('sha256').update(subagentContextRestrictionSql).digest('hex'),
+    foreignKeysDisabled: false,
   },
 ];
 

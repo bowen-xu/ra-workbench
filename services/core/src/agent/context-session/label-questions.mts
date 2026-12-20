@@ -91,7 +91,8 @@ export async function observePreparationLabels(store: AppStore, resources: reado
         return answers;
       }
       selected.push(...chosen.map(part => part.resource));
-    } else if ('attachmentId' in resource || 'path' in resource || eligibleGroup(resource)) {
+    } else if ('attachmentId' in resource || 'path' in resource || eligibleGroup(resource)
+      || (!('parts' in resource) && resource.kind !== 'note' && providers?.provider(resource.kind)?.label !== undefined)) {
       selected.push(resource);
     } else if (hasGroups && resource.kind !== 'note' && resource.kind !== 'noteGroup' && !('access' in resource && providers?.provider(resource.kind) === null)) {
       return answers;

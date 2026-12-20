@@ -86,10 +86,11 @@ async function runPrepared(self: WorkspaceSubmissionService, sessions: AgentSess
   const existing = await sessions.existingSubmission(submissions, prepared.record);
   if (existing !== null)
     return existing;
-  let transport = await profile.transportWithModelHistory(self.store, prepared.record, prepared.model, self.modelResolver, AgentHost.Writing);
+  const resolvedProfile = profile.withPreparedModelLimits(prepared.model);
+  let transport = await resolvedProfile.transportWithModelHistory(self.store, prepared.record, prepared.model, self.modelResolver, AgentHost.Writing);
   if (isDevelopmentDataBuild()) {
     try {
-      transport = await nativeAcceptance.replace(self.store, workspaceResource, profile.capabilities, transport);
+      transport = await nativeAcceptance.replace(self.store, workspaceResource, resolvedProfile.capabilities, transport);
     } catch (cause) {
       if (cause instanceof ModelError) {
         throw new AgentModelPreparationError('Transport', cause);
@@ -130,7 +131,7 @@ async function runPrepared(self: WorkspaceSubmissionService, sessions: AgentSess
   }
   if ('Err' in result)
     throw result.Err;
-  return result.Ok ? startTransportWithImages(self, sessions, prepared.record, profile, transport, workspaceResource) : startTransportWithWorkspace(self, sessions, prepared.record, profile, transport, workspaceResource);
+  return result.Ok ? startTransportWithImages(self, sessions, prepared.record, resolvedProfile, transport, workspaceResource) : startTransportWithWorkspace(self, sessions, prepared.record, resolvedProfile, transport, workspaceResource);
 }
 
 export async function validateStart(self: WorkspaceSubmissionService, prepared: PreparedWorkspaceSubmission, confirmation: WorkspaceExecutionConfirmation, profile: AgentExecutionProfile) {

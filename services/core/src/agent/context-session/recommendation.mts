@@ -6,7 +6,7 @@ import { Error } from './error.mts';
 import { isDirectoryGroup, isFileResource, isGroupResource, isManagedResource, isMetadataResource, isNoteCollectionResource, isPortraitResource, type Selection, type Resource } from './sources.mts';
 import { label } from './resource-grants.mts';
 import { askLabels, labelIdentity, type LabelAnswers } from './label-questions.mts';
-import { observeNoteSourced } from './ownership-questions.mts';
+import { observeNoteSourced, observeOwnership, type OwnershipAnswers } from './ownership-questions.mts';
 import { recommendNote } from './catalog.mts';
 
 function validate(candidate: Selection): void {
@@ -16,6 +16,7 @@ function validate(candidate: Selection): void {
   const recommendable = selected.kind === 'note'
     || isDirectoryGroup(selected)
     || isFileResource(selected)
+    || (isManagedResource(selected) && selected.kind !== 'structuredObject' && selected.kind !== 'templateCatalog')
     || (!isGroupResource(selected) && !isManagedResource(selected) && !isNoteCollectionResource(selected) && !isMetadataResource(selected) && !isPortraitResource(selected));
   if (!recommendable)
     throw new Error('InvalidInput');
@@ -39,14 +40,17 @@ function owner(selected: Resource): Resource {
   };
 }
 
-export async function resolve(db: Connection, candidate: Selection, writing: WorkspaceResourceSource | null, answers?: LabelAnswers, reading?: boolean): Promise<Selection> {
+export async function resolve(db: Connection, candidate: Selection, writing: WorkspaceResourceSource | null, answers?: LabelAnswers, reading?: boolean, ownership?: OwnershipAnswers): Promise<Selection> {
   validate(candidate);
   const selected = candidate.resource;
-  await label(db, selected, writing, answers);
+  const resolvedLabel = await label(db, selected, writing, answers, ownership);
   if (selected.kind === 'note')
     return recommendNote(db, candidate, reading);
+  if (isManagedResource(selected) && selected.kind !== 'structuredObject' && selected.kind !== 'templateCatalog') {
+    return { label: resolvedLabel, resource: selected };
+  }
   const resource = owner(selected);
-  return { label: await label(db, resource, writing, answers), resource };
+  return { label: await label(db, resource, writing, answers, ownership), resource };
 }
 
 export async function recommend(store: AppStore, candidate: Selection): Promise<Selection> {
@@ -59,6 +63,21 @@ export async function recommend(store: AppStore, candidate: Selection): Promise<
     const guard = await store.connection();
     try {
       return await resolve(guard.raw, candidate, source, undefined, reading);
+    } finally {
+      await guard.close();
+    }
+  }
+  if (isManagedResource(selected) && selected.kind !== 'structuredObject' && selected.kind !== 'templateCatalog') {
+    if (providers?.provider(selected.kind)?.label === undefined) {
+      throw new Error('SourceUnavailable');
+    }
+    const answers = new Map(await askLabels(store, [selected]));
+    if (answers.get(labelIdentity(selected)) === null) {
+      throw new Error('SourceUnavailable');
+    }
+    const guard = await store.connection();
+    try {
+      return await resolve(guard.raw, candidate, source, answers);
     } finally {
       await guard.close();
     }
@@ -77,12 +96,14 @@ export async function recommend(store: AppStore, candidate: Selection): Promise<
   if (answers.get(labelIdentity(selected)) === null) {
     throw new Error('SourceUnavailable');
   }
-  for (const [key, value] of await askLabels(store, [owner(selected)])) {
+  const ownerResource = owner(selected);
+  for (const [key, value] of await askLabels(store, [ownerResource])) {
     answers.set(key, value);
   }
+  const ownership = await observeOwnership(store, [selected, ownerResource]);
   const guard = await store.connection();
   try {
-    return await resolve(guard.raw, candidate, source, answers);
+    return await resolve(guard.raw, candidate, source, answers, undefined, ownership);
   } finally {
     await guard.close();
   }

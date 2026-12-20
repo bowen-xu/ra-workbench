@@ -151,7 +151,7 @@ import {NoteTagSerde as codec225} from "../../notes/command-results.mts";
 type CommandResult<C extends keyof typeof commandExecutors> = Awaited<ReturnType<(typeof commandExecutors)[C]>>;
 import {WebAccessPolicySerde as codec226} from "../../agent/web-access-policy.mts";
 import {PluginToolApprovalRequestSerde as codec227} from "../../agent/plugin-tool-approvals.mts";
-import {ConversationGoalRecordSerde as codec228, ConversationGoalPolicySerde as codec229} from "../../agent/goal-state.mts";
+import {ConversationGoalRecordSerde as codec228, ConversationGoalPolicySerde as codec229, ConversationGoalHistoryRecordSerde as codec230} from "../../agent/goal-state.mts";
 export const commandResultCodecs = {
   "list_runtime_plugin_packages": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_plugin_packages">>({kind: 'ref', resolve: () => codec0.shape})},
   "list_managed_plugins": {kind: 'json', codec: defineSerde<CommandResult<"list_managed_plugins">>({kind: 'ref', resolve: () => codec1.shape})},
@@ -457,4 +457,5 @@ export const commandResultCodecs = {
   "agent_set_conversation_goal": {kind: 'json', codec: defineSerde<CommandResult<"agent_set_conversation_goal">>({kind: 'option', item: {kind: 'ref', resolve: () => codec228.shape}})},
   "agent_get_conversation_goal_policy": {kind: 'json', codec: defineSerde<CommandResult<"agent_get_conversation_goal_policy">>({kind: 'ref', resolve: () => codec229.shape})},
   "agent_set_conversation_goal_policy": {kind: 'json', codec: defineSerde<CommandResult<"agent_set_conversation_goal_policy">>({kind: 'ref', resolve: () => codec229.shape})},
+  "agent_list_conversation_goal_history": {kind: 'json', codec: defineSerde<CommandResult<"agent_list_conversation_goal_history">>({kind: 'array', item: {kind: 'ref', resolve: () => codec230.shape}})},
 } as const;

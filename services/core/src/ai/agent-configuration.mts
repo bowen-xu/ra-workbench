@@ -27,7 +27,7 @@ import {
   resolveProviderTransportSpec,
   validateBaseUrl,
 } from './llm-configuration.mts';
-import { cachedExactContextWindow, type ResolvedContextWindow } from './model-metadata.mts';
+import { cachedExactModelLimits, type ResolvedContextWindow } from './model-metadata.mts';
 import type { CodexModelCatalog, TruncationPolicy } from './codex-model-catalog/index.mts';
 import * as catalog from './agent-configuration/catalog.mts';
 import * as preview from './agent-configuration/preview.mts';
@@ -171,7 +171,9 @@ export class AgentModelResolver {
         await using guard = connection;
         const result = await prepare(guard.raw, credentials, host, selection, chatgpt);
         if (metadata !== null && !result.isChatgpt()) {
-          result.contextWindow = await cachedExactContextWindow(metadata, result.model);
+          const limits = await cachedExactModelLimits(metadata, result.model);
+          result.contextWindow = limits.contextWindow;
+          result.outputLimit = limits.outputTokenLimit;
         }
         return result;
       }, signal);
@@ -236,6 +238,7 @@ function platformCredentialScopeId(providerId: string, baseUrl: string, apiKey: 
 
 export class PreparedAgentModel {
   contextWindow: ResolvedContextWindow | null = null;
+  outputLimit: bigint | null = null;
   catalogBudgetValue: readonly [number, bigint | null] | null = null;
   catalogTruncationPolicyValue: TruncationPolicy | null = null;
   catalogCapabilities: ModelCapabilities | null = null;
@@ -278,6 +281,9 @@ export class PreparedAgentModel {
   }
   contextWindowTokens(): bigint | null {
     return this.contextWindow && this.contextWindow.tokens >= 0n ? this.contextWindow.tokens : null;
+  }
+  outputTokenLimit(): bigint | null {
+    return this.outputLimit !== null && this.outputLimit > 0n ? this.outputLimit : null;
   }
   intoResponsesTransport(capabilities: ModelCapabilities, receipts: ResponsesReceiptSink): ResponsesTransport {
     if (this.isChatgpt()) {

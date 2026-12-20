@@ -225,15 +225,15 @@ export async function attachmentOverride(_db: Connection, id: string, attachment
   return false;
 }
 
-export async function pathAccess(resource: Resource, path: string, write: boolean, source: WorkspaceResourceSource | null): Promise<boolean> {
+export async function pathAccess(resource: Resource, path: string, write: boolean, source: WorkspaceResourceSource | null, ownership?: OwnershipAnswers): Promise<boolean> {
   try {
-    return await pathAccessWithScope(resource, path, write, source === null ? null : WorkspaceScope.Static(source));
+    return await pathAccessWithScope(resource, path, write, source === null ? null : WorkspaceScope.Static(source), ownership);
   } catch {
     return false;
   }
 }
 
-export async function pathAccessWithScope(resource: Resource, path: string, write: boolean, source: WorkspaceScope | null): Promise<boolean> {
+export async function pathAccessWithScope(resource: Resource, path: string, write: boolean, source: WorkspaceScope | null, ownership?: OwnershipAnswers): Promise<boolean> {
   if (write && groupAccess(resource) === 'readOnly' || !isGroupResource(resource) || !isDirectoryGroup(resource)) {
     return false;
   }
@@ -245,7 +245,15 @@ export async function pathAccessWithScope(resource: Resource, path: string, writ
   const part = resource.parts.find(part => isFileResource(part.resource) && part.resource.path === path);
   if (part)
     return part.selected && (!write || part.access === 'readWrite');
-  const supported = source === null ? false : await source.isTextPath(path);
+  let supported: boolean;
+  if (source !== null) {
+    supported = await source.isTextPath(path);
+  } else {
+    const observed = ownership?.memberOwners?.get(memberOwnerKey(resource.kind, resource.resourceId, path));
+    if (observed instanceof Error)
+      throw observed;
+    supported = observed === true;
+  }
   return supported && resource.newMemberAccess !== null && (!write || resource.newMemberAccess === 'readWrite');
 }
 // Same Core bindings used by the original in-module regression tests.

@@ -20,6 +20,7 @@ await serveBackend({
   async long_process({callParticipant}) {
     return callParticipant('core.process', 'run', {program: 'node', args: ['-e', 'setTimeout(() => {}, 2500)'], scope: 'provider', offline: true});
   },
+  async slow_read() {await new Promise(resolve => setTimeout(resolve, 2500)); return 'late';},
   async crash() {process.exit(3);},
   async json_each_read({payload, read}) {
     try {return {labels: (await read('json_each_labels', [text(payload.ids)])).map(([label]) => label.value)};}
@@ -40,7 +41,7 @@ const PROVIDER_STATEMENTS = {
   pragma_columns: ['read', "select name from pragma_table_info('sample_provider__items')", [], [['text', false]]],
 } as const;
 const PROVIDER_OPERATIONS = [['put_item', 'write'], ['list_items', 'read'], ['read_label', 'read'], ['peek_reader', 'read'],
-  ['call_back', 'read'], ['long_process', 'read'], ['crash', 'write'], ['json_each_read', 'read'], ['pragma_read', 'read']] as const;
+  ['call_back', 'read'], ['long_process', 'read'], ['slow_read', 'read'], ['crash', 'write'], ['json_each_read', 'read'], ['pragma_read', 'read']] as const;
 
 /** A plugin that consumes the provider only through declared read operations. */
 const READER = `#!/usr/bin/env node
@@ -80,6 +81,7 @@ await serveBackend({
     await callParticipant('core.process', 'run', {program: 'node', args: ['-e', 'setTimeout(() => {}, 400)'], scope: 'reader', offline: true});
     return nested(callParticipant, 'read_label', {id: 'i-1'});
   },
+  async cross_slow({callParticipant}) {return nested(callParticipant, 'slow_read');},
   async cross_stat({payload, callParticipant}) {
     await callParticipant('core.workspace-files', 'writeText', {scope: payload.scope, relativePath: 'a.txt', content: payload.content});
     return callParticipant('core.workspace-files', 'stat', {
@@ -96,7 +98,7 @@ const READER_STATEMENTS = {
 const READER_OPERATIONS = [
   ['cross_read', 'read'], ['cross_list', 'read'], ['cross_probe', 'read'], ['cross_self', 'read'], ['cross_write', 'read'],
   ['cross_chain', 'read'], ['cross_direct', 'read'], ['provider_denied', 'read'], ['provider_crashed', 'read'], ['own_rows', 'read'],
-  ['cross_after', 'write'], ['cross_stat', 'write'], ['cross_busy', 'read'],
+  ['cross_after', 'write'], ['cross_stat', 'write'], ['cross_busy', 'read'], ['cross_slow', 'read'],
 ] as const;
 
 async function writePair(f: {readonly packages: string}): Promise<void> {
@@ -201,22 +203,32 @@ test('a refused nested read rolls back the caller write and receipt through cold
   assert.equal(await receiptCount(replayed), 1);
 });
 
-test('a provider queued behind the caller times out the nested read instead of deadlocking', async t => {
+test('a provider queued behind the caller completes the nested read without AB-BA deadlocking', async t => {
   const f = await fixture(t);
   await writePair(f);
   const app = await start(t, f, 1_200);
+  await providerRun(app, 'put_item', {id: 'i-1', label: 'ready'}, 'provider-seeded');
   // The caller holds the only connection. A provider operation that starts meanwhile
-  // takes the provider's slot and then waits for that connection, so a nested read
-  // from the caller could never be answered.
+  // must wait on the connection before acquiring the provider's slot, so a nested read
+  // from the caller succeeds immediately instead of deadlocking until deadline.
   const started = Date.now();
   const reader = app.run('cross_busy');
   await new Promise(resolve => setTimeout(resolve, 150));
   const queued = providerRun(app, 'long_process');
-  // Without the deadline the caller would wait forever: 400 ms of process, two
-  // backend starts and one 1200 ms nested-read deadline are all that may elapse.
-  await assert.rejects(reader, code('plugin_call_timeout'));
-  assert.ok(Date.now() - started < 4_000, 'the nested read must stop at its own deadline');
+  assert.equal(json(await reader), 'ready');
+  assert.ok(Date.now() - started < 1_200, 'nested read must complete without waiting for the nested deadline');
   // The queued provider operation proceeds once the caller has released the connection.
   assert.equal(json(await queued).timedOut, false);
-  assert.equal(json(await app.run('cross_read', {id: 'i-1'})), null);
+  assert.equal(json(await app.run('cross_read', {id: 'i-1'})), 'ready');
+});
+
+test('a genuinely slow nested read still bounds wait at its deadline without poisoning later calls', async t => {
+  const f = await fixture(t);
+  await writePair(f);
+  const app = await start(t, f, 800);
+  await providerRun(app, 'put_item', {id: 'i-1', label: 'still-ok'}, 'provider-seeded');
+  const started = Date.now();
+  await assert.rejects(() => app.run('cross_slow'), code('plugin_backend_timeout'));
+  assert.ok(Date.now() - started < 2_500, 'slow nested read must stop at its deadline');
+  assert.equal(json(await app.run('cross_read', {id: 'i-1'})), 'still-ok');
 });

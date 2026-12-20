@@ -11,6 +11,7 @@ import type { ChangeContent, ReviewContent } from '../../workspace.mts';
 import { WorkspaceSubmissionService, WorkspaceSubmissionError, type WorkspaceSubmissionReceipt } from '../../workspace-submission.mts';
 import * as permissions from '../../context-session/permissions.mts';
 import * as groupScope from '../../context-session/group-scope.mts';
+import { observeDirectoryMemberOwners } from '../../context-session/ownership-questions.mts';
 import * as workspaceResources from '../../workspace-resources.mts';
 import type { Resource } from '../../context-session/sources.mts';
 import { decodeObject } from '../../tool-arguments.mts';
@@ -187,9 +188,12 @@ export class WorkspaceTools extends ToolExecutor {
   async read(request: ReadRequest): Promise<ToolOutput> {
     const stored = this.store.workspaceResourceSource();
     const source = stored === null ? null : workspaceResources.WorkspaceScope.Static(stored);
+    const ownership = this.scope !== null && source === null
+      ? await observeDirectoryMemberOwners(this.store, this.scope, [request.path])
+      : undefined;
     let allowed;
     try {
-      allowed = this.scope === null ? this.selectedPaths === null || this.selectedPaths.has(request.path) : await groupScope.pathAccessWithScope(this.scope, request.path, false, source);
+      allowed = this.scope === null ? this.selectedPaths === null || this.selectedPaths.has(request.path) : await groupScope.pathAccessWithScope(this.scope, request.path, false, source, ownership);
     } catch (cause) {
       return {
         content: jsonText({

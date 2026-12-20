@@ -1,5 +1,6 @@
 import { realpath, stat } from 'node:fs/promises';
-import path, { dirname, isAbsolute, relative, sep } from 'node:path';
+import { homedir } from 'node:os';
+import path, { basename, dirname, isAbsolute, relative, sep } from 'node:path';
 import { ProcessError, validateProcessSpec, type ProcessSpec } from '../process.mts';
 import { Directory } from '../instructions/directory.mts';
 import { BASE } from './seatbelt-profile.mts';
@@ -35,6 +36,9 @@ export interface OfflineBoundedProcessInput {
   readonly args: readonly string[];
   readonly cwd: string;
   readonly isolatedTempDir?: string | undefined;
+  readonly writePaths?: readonly string[] | undefined;
+  readonly readPaths?: readonly string[] | undefined;
+  readonly allowCwdWrite?: boolean | undefined;
 }
 
 export interface OfflineBoundedProcessCommand {
@@ -51,11 +55,92 @@ export interface OfflineSandboxAdapter {
 
 export type ExecutableProbe = (candidates: readonly string[]) => Promise<string | null>;
 
-const ALLOWED_ENV_KEYS = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'NO_COLOR'];
+const ALLOWED_ENV_KEYS = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'NO_COLOR', 'openin_any', 'openout_any', 'shell_escape'];
 const MACOS_RUNTIME_ROOTS = ['/bin', '/sbin', '/usr/bin', '/usr/sbin', '/usr/lib', '/usr/libexec', '/System/Library'];
 const MACOS_RUNTIME_FILES = ['/private/var/select/sh', '/private/etc/ssl/openssl.cnf'];
+const MACOS_BOUNDED_READ_ROOTS = [
+  '/bin',
+  '/sbin',
+  '/usr',
+  '/System',
+  '/Library',
+  '/opt',
+  '/Applications',
+  '/private/etc',
+  '/private/var/select',
+  '/private/var/db',
+  '/dev',
+] as const;
 const LINUX_RUNTIME_ROOTS = ['/bin', '/sbin', '/usr', '/lib', '/lib64'];
 const LINUX_RUNTIME_FILES = ['/etc/alternatives', '/etc/ld.so.cache', '/etc/ssl/openssl.cnf'];
+
+async function canonicalizePathOrAncestor(targetPath: string): Promise<string> {
+  if (!isAbsolute(targetPath) || targetPath.includes('\0')) {
+    throw new ProcessError('Invalid');
+  }
+  const normalized = path.normalize(targetPath);
+  if (normalized.split('/').some(part => part === '..')) {
+    throw new ProcessError('Invalid');
+  }
+  const suffix: string[] = [];
+  for (let current = normalized; ; current = dirname(current)) {
+    try {
+      const resolved = await realpath(current);
+      return suffix.length === 0 ? resolved : path.join(resolved, ...suffix.reverse());
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        throw ProcessError.fromIo(cause);
+      }
+      const parent = dirname(current);
+      if (parent === current) {
+        throw new ProcessError('Invalid');
+      }
+      suffix.push(basename(current));
+    }
+  }
+}
+
+async function resolveExternalProgramReadRoot(program: string): Promise<string | null> {
+  if (!isAbsolute(program)) {
+    return null;
+  }
+  const resolved = await realpath(program).catch(() => null);
+  if (resolved === null) {
+    return null;
+  }
+  if (MACOS_BOUNDED_READ_ROOTS.some(root => starts(resolved, root))) {
+    return null;
+  }
+  const binDir = dirname(resolved);
+  const candidate = basename(binDir) === 'bin' ? dirname(binDir) : binDir;
+  const userHome = await realpath(homedir()).catch(() => homedir());
+  if (candidate === '/' || candidate === userHome) {
+    return binDir === '/' || binDir === userHome ? null : binDir;
+  }
+  return candidate;
+}
+
+const MACOS_BOUNDED_BASE_PROFILE = [
+  '(version 1)',
+  '(deny default)',
+  '(deny network*)',
+  '(allow process-exec)',
+  '(allow process-fork)',
+  '(allow signal (target same-sandbox))',
+  '(allow process-info* (target same-sandbox))',
+  '(allow sysctl-read)',
+  '(allow mach-lookup)',
+  '(allow ipc-posix-shm-read-data)',
+  '(allow system-mac-syscall (mac-policy-name "vnguard"))',
+  '(allow system-mac-syscall (require-all (mac-policy-name "Sandbox") (mac-syscall-number 67)))',
+  '(allow file-read-metadata)',
+  '(allow file-read* (literal "/"))',
+  '(allow file-read* file-map-executable',
+  ...MACOS_BOUNDED_READ_ROOTS.map(root => `  (subpath "${root}")`),
+  ')',
+  '(allow file-write-data (literal "/dev/null"))',
+  '(allow file-ioctl (regex #"^/dev/ttys[0-9]+$"))',
+].join('\n');
 
 async function defaultExecutableProbe(candidates: readonly string[]): Promise<string | null> {
   for (const candidate of candidates) {
@@ -217,9 +302,68 @@ export class SeatbeltSandboxAdapter implements OfflineSandboxAdapter {
     if (!capability.available) {
       throw Object.assign(new Error(capability.message), { reasonCode: capability.reasonCode });
     }
+    const work = await canonicalizePathOrAncestor(input.cwd);
+    const allowCwdWrite = input.allowCwdWrite !== false;
+    const args: string[] = ['-D', `WORK=${work}`];
+    const profileLines: string[] = [MACOS_BOUNDED_BASE_PROFILE];
+
+    if (allowCwdWrite) {
+      profileLines.push('(allow file-read* file-write* file-map-executable (subpath (param "WORK")))');
+      profileLines.push('(deny file-write-unlink (literal (param "WORK")))');
+    } else {
+      profileLines.push('(allow file-read* (subpath (param "WORK")))');
+    }
+
+    const programReadRoot = await resolveExternalProgramReadRoot(input.program);
+    if (programReadRoot !== null && !starts(programReadRoot, work)) {
+      args.push('-D', `PROGRAM_ROOT=${programReadRoot}`);
+      profileLines.push('(allow file-read* file-map-executable (subpath (param "PROGRAM_ROOT")))');
+    }
+
+    const grantedWriteRoots: string[] = allowCwdWrite ? [work] : [];
+    if (input.isolatedTempDir !== undefined) {
+      const tempDir = await canonicalizePathOrAncestor(input.isolatedTempDir);
+      if (!grantedWriteRoots.some(root => starts(tempDir, root))) {
+        args.push('-D', `TEMP=${tempDir}`);
+        profileLines.push('(allow file-read* file-write* file-map-executable (subpath (param "TEMP")))');
+        profileLines.push('(deny file-write-unlink (literal (param "TEMP")))');
+        grantedWriteRoots.push(tempDir);
+      }
+    }
+
+    if (input.writePaths !== undefined) {
+      let writeIndex = 0;
+      for (const rawWritePath of input.writePaths) {
+        const canonicalWrite = await canonicalizePathOrAncestor(rawWritePath);
+        if (grantedWriteRoots.some(root => starts(canonicalWrite, root))) {
+          continue;
+        }
+        const paramName = `WRITE_${writeIndex}`;
+        writeIndex += 1;
+        args.push('-D', `${paramName}=${canonicalWrite}`);
+        profileLines.push(`(allow file-read* file-write* file-map-executable (subpath (param "${paramName}")))`);
+        grantedWriteRoots.push(canonicalWrite);
+      }
+    }
+
+    if (input.readPaths !== undefined) {
+      let readIndex = 0;
+      for (const rawReadPath of input.readPaths) {
+        const canonicalRead = await canonicalizePathOrAncestor(rawReadPath);
+        if (grantedWriteRoots.some(root => starts(canonicalRead, root)) || starts(canonicalRead, work)) {
+          continue;
+        }
+        const paramName = `READ_${readIndex}`;
+        readIndex += 1;
+        args.push('-D', `${paramName}=${canonicalRead}`);
+        profileLines.push(`(allow file-read* (subpath (param "${paramName}")))`);
+      }
+    }
+
+    args.push('-p', profileLines.join('\n'), '--', input.program, ...input.args);
     return {
       program: capability.binaryPath,
-      args: ['-p', '(version 1)(allow default)(deny network*)', input.program, ...input.args],
+      args,
     };
   }
 }
@@ -312,12 +456,23 @@ export class BubblewrapSandboxAdapter implements OfflineSandboxAdapter {
       '/dev',
       '--proc',
       '/proc',
-      '--bind',
-      input.cwd,
-      input.cwd,
     ];
-    if (input.isolatedTempDir !== undefined && input.isolatedTempDir !== input.cwd) {
+    const bound = new Set<string>();
+    if (input.allowCwdWrite !== false) {
+      args.push('--bind', input.cwd, input.cwd);
+      bound.add(input.cwd);
+    }
+    if (input.isolatedTempDir !== undefined && !bound.has(input.isolatedTempDir)) {
       args.push('--bind', input.isolatedTempDir, input.isolatedTempDir);
+      bound.add(input.isolatedTempDir);
+    }
+    if (input.writePaths !== undefined) {
+      for (const writePath of input.writePaths) {
+        if (!bound.has(writePath)) {
+          args.push('--bind-try', writePath, writePath);
+          bound.add(writePath);
+        }
+      }
     }
     args.push('--chdir', input.cwd, '--', input.program, ...input.args);
     return {

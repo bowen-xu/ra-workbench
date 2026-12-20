@@ -9,12 +9,15 @@
 import { createHash } from 'node:crypto';
 import { checkModelSignal, type ToolCall, type ToolDefinition } from '@research-assistant/agent-core/model';
 import { RunError, ToolExecutor, ToolNameResolution, type ToolOutput } from '@research-assistant/agent-core/runner';
+import type { SubmissionRecord } from '@research-assistant/agent-core/submission';
 import { OwnedToolRegistration } from '@research-assistant/agent-core/tool-registry';
 import { encodeCanonicalJsonValue, isJsonObject, type JsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
-import { resolvePluginAgentToolSemantics, type PluginAgentTool } from '../plugin-data/agent-tools.mts';
+import { resolvePluginAgentToolSemantics, type PluginAgentTool, type PluginAgentToolRiskLevel } from '../plugin-data/agent-tools.mts';
 import { PluginDataError, PluginDeclaredError } from '../plugin-data/errors.mts';
 import type { AppStore } from '../storage/index.mts';
 import { ComposedToolExecutor } from './composed-tools.mts';
+import { resolveContextResourceAccess, turnCreatedKey } from './context-resource-access.mts';
+import * as configuration from './context-session/configuration.mts';
 import {
   grantPluginToolForSession,
   isPluginToolGranted,
@@ -56,7 +59,10 @@ export interface PluginToolSessionContext {
 export interface PluginToolExecutionContext {
   readonly store?: AppStore;
   readonly conversationId?: string;
+  readonly rootConversationId?: string;
+  readonly sourceSubagentTitle?: string | null;
   readonly submissionRequestId?: string;
+  readonly submissionRecord?: SubmissionRecord;
   readonly grantedTools?: ReadonlySet<string>;
   readonly readonlyOnly?: boolean;
   readonly approvalTimeoutMs?: number;
@@ -89,6 +95,7 @@ function deriveOperationRequestId(
 
 export class PluginTools extends ToolExecutor {
   private readonly uncommittedReceipts = new Map<string, PendingPluginToolReceipt>();
+  private readonly turnCreatedResources = new Set<string>();
 
   private constructor(
     readonly pluginId: string,
@@ -188,15 +195,12 @@ export class PluginTools extends ToolExecutor {
     }
   }
 
-  private async ensureAuthorized(
+  private async requestInteractiveApproval(
     tool: PluginAgentTool,
     call: ToolCall,
+    riskLevel: PluginAgentToolRiskLevel,
     signal?: AbortSignal,
   ): Promise<ToolOutput | null> {
-    const semantics = resolvePluginAgentToolSemantics(tool);
-    if (!semantics.requiresApproval) {
-      return null;
-    }
     const qualifiedName = PluginTools.qualified(this.pluginId, tool.name);
     if (this.executionContext?.grantedTools?.has(qualifiedName)) {
       return null;
@@ -206,7 +210,7 @@ export class PluginTools extends ToolExecutor {
     if (store === undefined || conversationId === undefined) {
       return error(
         'tool_approval_required',
-        '该高风险插件工具需要会话授权与用户审批，当前上下文未绑定可审批会话。',
+        '该写入/高风险插件工具需要会话授权与用户审批，当前上下文未绑定可审批会话。',
         { toolName: qualifiedName },
       );
     }
@@ -215,18 +219,23 @@ export class PluginTools extends ToolExecutor {
     }
 
     await this.executionContext?.onPhaseChange?.('awaitingApproval');
+    const rootConversationId = this.executionContext?.rootConversationId ?? conversationId;
+    const sourceSubagentTitle = this.executionContext?.sourceSubagentTitle ?? null;
     let decision: PluginToolApprovalDecision | 'timeout';
     try {
       decision = await store.pluginToolApprovals().ask(
         {
           conversationId,
+          rootConversationId,
+          sourceSubagentTitle,
+          createdAtMs: Date.now(),
           callId: call.callId,
           pluginId: this.pluginId,
           toolName: qualifiedName,
           displayToolName: tool.name,
           description: tool.description,
           argumentsJson: new TextDecoder().decode(encodeCanonicalJsonValue(call.arguments)),
-          riskLevel: semantics.riskLevel,
+          riskLevel,
         },
         {
           ...(signal === undefined ? {} : { signal }),
@@ -243,6 +252,10 @@ export class PluginTools extends ToolExecutor {
     }
 
     if (decision === 'allow_session') {
+      await grantPluginToolForSession(store, rootConversationId, qualifiedName);
+      return null;
+    }
+    if (decision === 'allow_subagent_session') {
       await grantPluginToolForSession(store, conversationId, qualifiedName);
       return null;
     }
@@ -250,9 +263,88 @@ export class PluginTools extends ToolExecutor {
       return null;
     }
     if (decision === 'deny') {
-      return error('tool_approval_denied', '用户拒绝了本次高风险插件工具调用。', { toolName: qualifiedName });
+      return error('tool_approval_denied', '用户拒绝了本次插件工具调用。', { toolName: qualifiedName });
     }
     return error('tool_approval_timeout', '等待用户审批超时，本次插件工具调用未执行。', { toolName: qualifiedName });
+  }
+
+  private async ensureAuthorized(
+    tool: PluginAgentTool,
+    call: ToolCall,
+    signal?: AbortSignal,
+  ): Promise<ToolOutput | null> {
+    const semantics = resolvePluginAgentToolSemantics(tool);
+    let approvalHandled = false;
+
+    if (tool.resourceAccess !== undefined) {
+      const ra = tool.resourceAccess;
+      const args = isJsonObject(call.arguments) ? call.arguments : {};
+      const rawId = args[ra.idArg];
+      const targetId = typeof rawId === 'string' && rawId.trim().length > 0 ? rawId.trim() : null;
+      const isDryRun = ra.dryRunArg !== undefined && args[ra.dryRunArg] === true;
+
+      if (targetId !== null) {
+        const requiresWrite = ra.mode === 'write' && !isDryRun;
+        const createdKey = turnCreatedKey(ra.kind, targetId);
+        let access: 'none' | 'readOnly' | 'readWrite';
+        if (this.turnCreatedResources.has(createdKey)) {
+          access = 'readWrite';
+        } else if (this.executionContext?.submissionRecord === undefined) {
+          return error(
+            'resource_context_unavailable',
+            '当前调用未绑定会话上下文，无法核验目标对象的访问权限。',
+            { resourceKind: ra.kind, resourceId: targetId },
+          );
+        } else {
+          access = resolveContextResourceAccess(this.executionContext.submissionRecord, {
+            kind: ra.kind,
+            resourceId: targetId,
+            turnCreatedKeys: this.turnCreatedResources,
+          });
+        }
+        if (requiresWrite) {
+          if (access === 'none') {
+            return error(
+              'resource_write_unauthorized',
+              '目标对象尚未加入当前会话上下文，禁止修改；请先在上下文管理器中添加该对象并开启「读写」权限。',
+              { resourceKind: ra.kind, resourceId: targetId },
+            );
+          }
+          if (access !== 'readWrite') {
+            return error(
+              'resource_write_readonly',
+              '目标对象在当前会话上下文中仅为「只读」权限，禁止修改；请先在上下文管理器中将其切换为「读写」权限。',
+              { resourceKind: ra.kind, resourceId: targetId },
+            );
+          }
+        } else if (access === 'none') {
+          return error(
+            'resource_context_unauthorized',
+            '目标对象尚未加入当前会话上下文，无法读取；请先在上下文管理器中添加该对象。',
+            { resourceKind: ra.kind, resourceId: targetId },
+          );
+        }
+      } else if (!isDryRun) {
+        if (ra.mode === 'write' && ra.whenMissing === 'approval') {
+          const denied = await this.requestInteractiveApproval(tool, call, 'risky', signal);
+          if (denied !== null) {
+            return denied;
+          }
+          approvalHandled = true;
+        } else {
+          return error(
+            'resource_target_required',
+            '请先指定已在当前会话上下文中授权的目标对象 ID（可通过 research_list_sources 查看当前会话已授权的对象）。',
+            { resourceKind: ra.kind, idArg: ra.idArg },
+          );
+        }
+      }
+    }
+
+    if (!approvalHandled && semantics.requiresApproval) {
+      return this.requestInteractiveApproval(tool, call, semantics.riskLevel, signal);
+    }
+    return null;
   }
 
   override async authorizeAndExecute(call: ToolCall, signal?: AbortSignal): Promise<ToolOutput> {
@@ -291,6 +383,7 @@ export class PluginTools extends ToolExecutor {
         ...(operationRequestId === undefined ? {} : { requestId: operationRequestId }),
         ...(signal === undefined ? {} : { signal }),
       });
+      await this.recordCreatedResourceIfApplicable(tool, call, result);
       content = new TextDecoder().decode(encodeCanonicalJsonValue(result));
     } catch (cause) {
       if (cause instanceof PluginDeclaredError) {
@@ -309,6 +402,59 @@ export class PluginTools extends ToolExecutor {
     return Buffer.byteLength(content) > MAX_RESULT_BYTES
       ? error('result_too_large', RESULT_TOO_LARGE)
       : { content, is_error: false };
+  }
+
+  private async recordCreatedResourceIfApplicable(
+    tool: PluginAgentTool,
+    call: ToolCall,
+    result: JsonValue,
+  ): Promise<void> {
+    const ra = tool.resourceAccess;
+    if (ra === undefined || ra.mode !== 'write' || ra.createdIdResultField === undefined) {
+      return;
+    }
+    const args = isJsonObject(call.arguments) ? call.arguments : {};
+    if (ra.dryRunArg !== undefined && args[ra.dryRunArg] === true) {
+      return;
+    }
+    const rawTarget = args[ra.idArg];
+    const hadTargetId = typeof rawTarget === 'string' && rawTarget.trim().length > 0;
+    if (!isJsonObject(result)) {
+      return;
+    }
+    const rawCreated = result[ra.createdIdResultField];
+    const createdId = typeof rawCreated === 'string' && rawCreated.trim().length > 0 ? rawCreated.trim() : null;
+    if (createdId === null) {
+      return;
+    }
+    this.turnCreatedResources.add(turnCreatedKey(ra.kind, createdId));
+    if (hadTargetId) {
+      return;
+    }
+    const store = this.executionContext?.store;
+    const conversationId = this.executionContext?.conversationId ?? this.sessionContext?.conversationId;
+    if (store === undefined || conversationId === undefined) {
+      return;
+    }
+    const title = typeof result.title === 'string' && result.title.trim().length > 0 ? result.title.trim() : createdId;
+    try {
+      const observed = await configuration.observeStoredConfiguration(store, conversationId);
+      const db = await store.connection();
+      try {
+        await configuration.addCreatedIn(
+          db.raw,
+          conversationId,
+          { kind: ra.kind, resourceId: createdId, access: 'readWrite' },
+          store.workspaceResourceSource(),
+          observed,
+          title,
+        );
+      } finally {
+        await db.close();
+      }
+    } catch {
+      // Turn-local authorization already recorded; best-effort persistence never fails a committed creation.
+    }
   }
 }
 

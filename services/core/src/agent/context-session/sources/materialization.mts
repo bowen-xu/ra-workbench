@@ -18,6 +18,7 @@ import * as docling from '../docling-source.mts';
 import * as group from '../group-scope.mts';
 import { TEMPLATE_CATALOG_ID } from '../structured.mts';
 import type { DescriptorAnswers } from '../descriptor-questions.mts';
+import type { InventoryAnswers } from '../inventory-questions.mts';
 import type { OwnershipAnswers } from '../ownership-questions.mts';
 
 export class MaterializationError extends globalThis.Error {
@@ -42,9 +43,9 @@ export function workspaceMaterializationError(cause: unknown): MaterializationEr
   return new MaterializationError('Workspace', cause);
 }
 
-export async function materialize(db: Connection, store: AppStore, resources: readonly Resource[], descriptors?: DescriptorAnswers, ownership?: OwnershipAnswers): Promise<ContextText[]> {
+export async function materialize(db: Connection, store: AppStore, resources: readonly Resource[], descriptors?: DescriptorAnswers, ownership?: OwnershipAnswers, inventories?: InventoryAnswers): Promise<ContextText[]> {
   try {
-    return await materializeWithContext(db, store, resources, null, descriptors, ownership);
+    return await materializeWithContext(db, store, resources, null, descriptors, ownership, inventories);
   } catch (cause) {
     if (cause instanceof MaterializationError) {
       throw cause.kind === 'Source' ? cause.original : new Error('SourceUnavailable');
@@ -53,7 +54,7 @@ export async function materialize(db: Connection, store: AppStore, resources: re
   }
 }
 
-export async function materializeWithContext(db: Connection, store: AppStore, resources: readonly Resource[], workspaceReader: WorkspaceContextReader | null, descriptors?: DescriptorAnswers, ownership?: OwnershipAnswers): Promise<ContextText[]> {
+export async function materializeWithContext(db: Connection, store: AppStore, resources: readonly Resource[], workspaceReader: WorkspaceContextReader | null, descriptors?: DescriptorAnswers, ownership?: OwnershipAnswers, inventories?: InventoryAnswers): Promise<ContextText[]> {
   try {
     if (resources.length > 32)
       throw new Error('InvalidInput');
@@ -71,11 +72,11 @@ export async function materializeWithContext(db: Connection, store: AppStore, re
       selected.add(key);
       if (isGroupResource(resource)) {
         const scope = contextScope(store.workspaceResourceSource(), workspaceReader);
-        await catalog.validatePartsWithScope(db, resource, resource.resourceId, resource.parts, scope);
-        const current = await group.partsWithScope(db, resource, scope);
+        await catalog.validatePartsWithScope(db, resource, resource.resourceId, resource.parts, scope, ownership);
+        const current = await group.partsWithScope(db, resource, scope, inventories, undefined, ownership);
         const ownerKind = isSourceGroup(resource) ? resource.kind.slice(0, -5) : isDirectoryGroup(resource) ? resource.kind : 'note';
         for (const part of current.filter(part => part.selected)) {
-          const pieces = await materializeWithContext(db, store, [part.resource], workspaceReader, descriptors, ownership);
+          const pieces = await materializeWithContext(db, store, [part.resource], workspaceReader, descriptors, ownership, inventories);
           for (const source of pieces) {
             let value: JsonValue;
             try {

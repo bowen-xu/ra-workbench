@@ -32,7 +32,7 @@ export interface AttachmentResource {
 }
 
 export interface ManagedResource {
-  kind: 'structuredObject' | 'templateCatalog';
+  kind: string;
   resourceId: string;
   access: Access | null;
 }
@@ -99,7 +99,9 @@ export function isPortraitResource(resource: Resource): boolean {
 }
 
 export function isManagedResource(resource: Resource): resource is ManagedResource {
-  return resource.kind === 'structuredObject' || resource.kind === 'templateCatalog';
+  return resource.kind === 'structuredObject'
+    || resource.kind === 'templateCatalog'
+    || ('access' in resource && !isGroupResource(resource));
 }
 
 export function isPrimarySourceLeaf(resource: Resource): resource is AttachmentResource {
@@ -198,7 +200,7 @@ function readResource(value: unknown): Resource {
     checkKeys(value, ['kind', 'resourceId']);
     return { kind: 'note', resourceId: readUuid(value.resourceId) };
   }
-  if (kind === 'structuredObject' || kind === 'templateCatalog') {
+  if (kind === 'structuredObject' || kind === 'templateCatalog' || has('access')) {
     checkKeys(value, ['kind', 'resourceId', 'access']);
     return {
       kind,
@@ -273,6 +275,8 @@ function writeResource(value: unknown): JsonValue {
     const out: Record<string, JsonValue> = { kind: resource.kind, resourceId: resource.resourceId };
     if (resource.access !== null)
       out.access = resource.access;
+    else if (resource.kind !== 'structuredObject' && resource.kind !== 'templateCatalog')
+      out.access = 'readOnly';
     return out;
   }
   if (isNoteCollectionResource(resource)) {

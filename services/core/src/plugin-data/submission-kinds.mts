@@ -9,8 +9,22 @@
  * `agent/session-kinds.mts` is what it receives), and its read operation tells whether
  * one is prepared. */
 
-import type {PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
+import type {PluginDataOperation, PluginDataStatement, PluginDataType} from '@research-assistant/workbench-backend-sdk/plugin-data';
 import {decodeSinglePluginAgentTool, type PluginAgentTool} from './agent-tools.mts';
+
+/** Plugin-declared execution workspace file index and checkpoint SQL statements
+ * attached to a submission kind. Core runs these fixed statements inside its own
+ * connection/transaction under the plugin's SQLite authorizer policy. */
+export interface PluginExecutionWorkspaceSpec {
+  readonly listFilesStatement: string;
+  readonly upsertFileStatement: string;
+  readonly deleteFileStatement: string;
+  readonly readCheckpointStatement: string;
+  readonly touchResourceStatement?: string;
+  readonly fileKindByExtension?: Readonly<Record<string, string>>;
+  readonly fallbackFileKind: string;
+  readonly checkpointResourceKey: string;
+}
 
 /** Plugin-declared sandboxed workspace build tool attached to a submission kind.
  * Core owns the sandboxed process execution on the active workspace lease and
@@ -44,12 +58,17 @@ export interface PluginSubmissionKind {
   readonly tools?: readonly PluginAgentTool[];
   /** Optional sandboxed workspace build tool for sessions of this kind. */
   readonly workspaceBuild?: PluginWorkspaceBuildSpec;
+  /** Optional execution workspace file index and checkpoint statements for this kind. */
+  readonly executionWorkspace?: PluginExecutionWorkspaceSpec;
 }
 
 const KIND = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/u;
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 const PATH_SEGMENT = /^[a-z0-9][a-z0-9_-]{0,63}$/u;
 const IDENTITY_KEY = /^[A-Za-z][A-Za-z0-9_]{0,63}$/u;
+const FILE_EXTENSION = /^[a-z0-9][a-z0-9_-]{0,31}$/u;
+const FILE_KIND = /^[a-z][a-z0-9_-]{0,31}$/u;
+const MAX_FILE_KINDS = 128;
 const MAX_PREAMBLE_BYTES = 8192;
 const MAX_TOOLS = 32;
 const MAX_DESCRIPTION_BYTES = 8192;
@@ -103,17 +122,119 @@ function decodeWorkspaceBuild(
   };
 }
 
+function matchWorkspaceStatement(
+  rawId: unknown,
+  statements: readonly PluginDataStatement[],
+  access: 'read' | 'write',
+  expectedParameters: readonly PluginDataType[],
+  expectedColumns: readonly PluginDataType[],
+  field: string,
+  fail: (field: string) => never,
+): string {
+  const statement = typeof rawId === 'string' ? statements.find(candidate => candidate.id === rawId) : undefined;
+  if (statement === undefined
+    || statement.access !== access
+    || statement.parameters.length !== expectedParameters.length
+    || statement.parameters.some((param, index) => param.dataType !== expectedParameters[index] || param.nullable)
+    || statement.columns.length !== expectedColumns.length
+    || statement.columns.some((col, index) => col.dataType !== expectedColumns[index] || col.nullable)) {
+    return fail(field);
+  }
+  return statement.id;
+}
+
+function decodeExecutionWorkspace(
+  raw: unknown,
+  statements: readonly PluginDataStatement[],
+  prefix: string,
+  fail: (field: string) => never,
+): PluginExecutionWorkspaceSpec | undefined {
+  if (raw === undefined) return undefined;
+  if (!object(raw) || !exact(raw, [
+    'listFilesStatement',
+    'upsertFileStatement',
+    'deleteFileStatement',
+    'readCheckpointStatement',
+    'touchResourceStatement',
+    'fileKindByExtension',
+    'fallbackFileKind',
+    'checkpointResourceKey',
+  ])) return fail(prefix);
+  const listFilesStatement = matchWorkspaceStatement(
+    raw.listFilesStatement, statements, 'read',
+    ['text'], ['text', 'text', 'text', 'integer', 'text', 'text'],
+    `${prefix}.listFilesStatement`, fail,
+  );
+  const upsertFileStatement = matchWorkspaceStatement(
+    raw.upsertFileStatement, statements, 'write',
+    ['text', 'text', 'text', 'integer', 'text'], [],
+    `${prefix}.upsertFileStatement`, fail,
+  );
+  const deleteFileStatement = matchWorkspaceStatement(
+    raw.deleteFileStatement, statements, 'write',
+    ['text', 'text'], [],
+    `${prefix}.deleteFileStatement`, fail,
+  );
+  const readCheckpointStatement = matchWorkspaceStatement(
+    raw.readCheckpointStatement, statements, 'read',
+    ['text', 'text'], ['integer', 'text'],
+    `${prefix}.readCheckpointStatement`, fail,
+  );
+  const touchResourceStatement = raw.touchResourceStatement === undefined ? undefined : matchWorkspaceStatement(
+    raw.touchResourceStatement, statements, 'write',
+    ['text'], [],
+    `${prefix}.touchResourceStatement`, fail,
+  );
+  let fileKindByExtension: Record<string, string> | undefined;
+  if (raw.fileKindByExtension !== undefined) {
+    if (!object(raw.fileKindByExtension)) return fail(`${prefix}.fileKindByExtension`);
+    const entries = Object.entries(raw.fileKindByExtension);
+    if (entries.length > MAX_FILE_KINDS) return fail(`${prefix}.fileKindByExtension`);
+    fileKindByExtension = {};
+    for (const [ext, kind] of entries) {
+      if (!FILE_EXTENSION.test(ext) || typeof kind !== 'string' || !FILE_KIND.test(kind)) {
+        return fail(`${prefix}.fileKindByExtension`);
+      }
+      fileKindByExtension[ext] = kind;
+    }
+  }
+  const fallbackFileKind = raw.fallbackFileKind === undefined ? 'other' : raw.fallbackFileKind;
+  if (typeof fallbackFileKind !== 'string' || !FILE_KIND.test(fallbackFileKind)) {
+    return fail(`${prefix}.fallbackFileKind`);
+  }
+  const checkpointResourceKey = raw.checkpointResourceKey === undefined ? 'resourceId' : raw.checkpointResourceKey;
+  if (typeof checkpointResourceKey !== 'string' || !IDENTITY_KEY.test(checkpointResourceKey)) {
+    return fail(`${prefix}.checkpointResourceKey`);
+  }
+  return {
+    listFilesStatement,
+    upsertFileStatement,
+    deleteFileStatement,
+    readCheckpointStatement,
+    ...(touchResourceStatement === undefined ? {} : {touchResourceStatement}),
+    ...(fileKindByExtension === undefined ? {} : {fileKindByExtension}),
+    fallbackFileKind,
+    checkpointResourceKey,
+  };
+}
+
 /** The `submissionKinds` of the manifest's `agent` section; `fail` reports the first
  * invalid field. A kind appears once in the section; each names a read operation of
  * the package's backend that confirms its scope, so a package without a backend
  * provides none. */
-export function decodeSubmissionKinds(value: unknown, operations: readonly PluginDataOperation[], hasBackend: boolean, fail: (field: string) => never): readonly PluginSubmissionKind[] {
+export function decodeSubmissionKinds(
+  value: unknown,
+  operations: readonly PluginDataOperation[],
+  hasBackend: boolean,
+  fail: (field: string) => never,
+  statements: readonly PluginDataStatement[] = [],
+): readonly PluginSubmissionKind[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length === 0 || value.length > 16 || !hasBackend) return fail('agent.submissionKinds');
   const kinds = new Set<string>();
   return value.map((item, index) => {
     const field = `agent.submissionKinds[${index}]`;
-    if (!object(item) || !exact(item, ['kind', 'instructions', 'check', 'prepare', 'lookup', 'tools', 'workspaceBuild'])) return fail(field);
+    if (!object(item) || !exact(item, ['kind', 'instructions', 'check', 'prepare', 'lookup', 'tools', 'workspaceBuild', 'executionWorkspace'])) return fail(field);
     if (typeof item.kind !== 'string' || !KIND.test(item.kind) || kinds.has(item.kind)) return fail(`${field}.kind`);
     kinds.add(item.kind);
     // The preamble is text: not blank, within the budget, and free of control characters but tabs and newlines.
@@ -128,9 +249,11 @@ export function decodeSubmissionKinds(value: unknown, operations: readonly Plugi
     if (item.lookup !== undefined && (lookup === undefined || lookup.access !== 'read')) return fail(`${field}.lookup`);
     const tools = decodeKindTools(item.tools, operations, `${field}.tools`, fail);
     const workspaceBuild = decodeWorkspaceBuild(item.workspaceBuild, operations, `${field}.workspaceBuild`, fail);
+    const executionWorkspace = decodeExecutionWorkspace(item.executionWorkspace, statements, `${field}.executionWorkspace`, fail);
     return {kind: item.kind, instructions: item.instructions, check: {operation: operation.name, capability: operation.capability},
       ...(prepare === undefined || lookup === undefined ? {} : {prepare: {operation: {name: prepare.name, capability: prepare.capability}, lookup: {name: lookup.name, capability: lookup.capability}}}),
       ...(tools === undefined ? {} : {tools}),
-      ...(workspaceBuild === undefined ? {} : {workspaceBuild})};
+      ...(workspaceBuild === undefined ? {} : {workspaceBuild}),
+      ...(executionWorkspace === undefined ? {} : {executionWorkspace})};
   });
 }

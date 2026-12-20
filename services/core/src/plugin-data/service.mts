@@ -190,106 +190,93 @@ export class PluginDataService implements AsyncDisposable {
       throw new PluginDataError('plugin_file_operation_unavailable', '文件结果不属于本次启动中唯一确认的插件包。', 'notStarted', {packageKey: data.packageKey});
     if (operation.access === 'write' && (typeof request.requestId !== 'string' || request.requestId.length === 0 || request.requestId.length > 128))
       throw new PluginDataError('plugin_operation_request_id_required', '写入操作需要请求标识。', 'notStarted', {operation: request.operation});
-    return this.slot(request.packageKey).run(async slot => {
-      if (fileResult !== undefined && slot.fileLease !== undefined)
-        throw new PluginDataError('plugin_file_cleanup_unconfirmed', '旧请求文件尚未确认清理。', 'notStarted');
-      let backend = slot.backend;
-      if (backend === undefined || !backend.usable) {
-        await backend?.[Symbol.asyncDispose]();
-        slot.backend = undefined;
-        backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId), undefined,
-          owner => {slot.backend = owner;});
-      }
-      if (fileResult !== undefined) {
+    if (fileResult !== undefined) {
+      return this.slot(request.packageKey).run(async slot => {
+        if (slot.fileLease !== undefined)
+          throw new PluginDataError('plugin_file_cleanup_unconfirmed', '旧请求文件尚未确认清理。', 'notStarted');
+        let backend = slot.backend;
+        if (backend === undefined || !backend.usable) {
+          await backend?.[Symbol.asyncDispose]();
+          slot.backend = undefined;
+          backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId), undefined,
+            owner => {slot.backend = owner;});
+        }
         await data.ensureStatements?.();
         return {kind: 'json', value: await exchangeFileResult(this.catalog, slot, store, data, schema, fileResult, request, FILE_RESULT_LIMITS)};
-      }
-      await data.ensureStatements?.();
-      if (operation.access === 'write') await store.ensureNoteProjectionReady();
-      const stagedBinaryResults = allowBinaryResult && !background && operation.access === 'read' && request.valueFormat === undefined
-        ? new Map<string, () => Promise<Uint8Array>>()
-        : undefined;
-      const stageBinaryResult = stagedBinaryResults === undefined ? undefined : (reader: () => Promise<Uint8Array>): string => {
-        const token = randomUUID();
-        stagedBinaryResults.set(token, reader);
-        return token;
+      }, request.signal === undefined ? undefined : {signal: request.signal,
+        cancelled: () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted')});
+    }
+    await data.ensureStatements?.();
+    if (operation.access === 'write') await store.ensureNoteProjectionReady();
+    const stagedBinaryResults = allowBinaryResult && !background && operation.access === 'read' && request.valueFormat === undefined
+      ? new Map<string, () => Promise<Uint8Array>>()
+      : undefined;
+    const stageBinaryResult = stagedBinaryResults === undefined ? undefined : (reader: () => Promise<Uint8Array>): string => {
+      const token = randomUUID();
+      stagedBinaryResults.set(token, reader);
+      return token;
+    };
+    const result = await this.withConnectionAndSlot(store, data, request.signal, async (guard, backend) => {
+      const host = this.host, chain = [data.pluginId];
+      const invokePluginRead: NonNullable<ParticipantContext['invokePluginRead']> = (capability, opName, nestedPayload, valueFormat) => {
+        if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
+        return invokeNestedRead(host, chain, guard.raw, store, capability, opName, nestedPayload, request.signal, 1, valueFormat,
+          () => transactionLost(guard,backend));
       };
-      let result: JsonValue;
-      const guard = await store.connection();
-      try {
-        const host = this.host, chain = [data.pluginId];
-        const invokePluginRead: NonNullable<ParticipantContext['invokePluginRead']> = (capability, opName, nestedPayload, valueFormat) => {
-          if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
-          return invokeNestedRead(host, chain, guard.raw, store, capability, opName, nestedPayload, request.signal, 1, valueFormat,
-            () => transactionLost(guard,backend));
-        };
-        const probePluginRead: NonNullable<ParticipantContext['probePluginRead']> = (capability, opName, valueFormat) => {
-          if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
-          return findReadProvider(host, chain, capability, opName, valueFormat).then(target => target !== undefined);
-        };
-        result = await transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead, this.embeddingAccess, stageBinaryResult);
-      }
-      finally {await guard.close();}
-      if (stagedBinaryResults !== undefined && stagedBinaryResults.size > 0 && isJsonObject(result)) {
-        const token = result[CORE_BINARY_RESULT_TOKEN_KEY];
-        const reader = typeof token === 'string' ? stagedBinaryResults.get(token) : undefined;
-        stagedBinaryResults.clear();
-        if (reader !== undefined) {
-          if (request.signal?.aborted) {
-            throw new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted');
+      const probePluginRead: NonNullable<ParticipantContext['probePluginRead']> = (capability, opName, valueFormat) => {
+        if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
+        return findReadProvider(host, chain, capability, opName, valueFormat).then(target => target !== undefined);
+      };
+      return transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead, this.embeddingAccess, stageBinaryResult);
+    });
+    if (stagedBinaryResults !== undefined && stagedBinaryResults.size > 0 && isJsonObject(result)) {
+      const token = result[CORE_BINARY_RESULT_TOKEN_KEY];
+      const reader = typeof token === 'string' ? stagedBinaryResults.get(token) : undefined;
+      stagedBinaryResults.clear();
+      if (reader !== undefined) {
+        if (request.signal?.aborted) {
+          throw new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted');
+        }
+        try {
+          const bytes = await reader();
+          return {kind: 'bytes', bytes};
+        } catch (cause) {
+          if (cause instanceof ParticipantError) {
+            const details = cause.details !== undefined && isJsonObject(cause.details)
+              ? Object.fromEntries(Object.entries(cause.details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
+              : cause.details === undefined ? {} : {details: cause.details};
+            throw new PluginDeclaredError(cause.code, cause.message, details);
           }
-          try {
-            const bytes = await reader();
-            return {kind: 'bytes', bytes};
-          } catch (cause) {
-            if (cause instanceof ParticipantError) {
-              const details = cause.details !== undefined && isJsonObject(cause.details)
-                ? Object.fromEntries(Object.entries(cause.details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
-                : cause.details === undefined ? {} : {details: cause.details};
-              throw new PluginDeclaredError(cause.code, cause.message, details);
-            }
-            throw cause;
-          }
+          throw cause;
         }
       }
-      stagedBinaryResults?.clear();
-      return {kind: 'json', value: result};
-    }, request.signal === undefined ? undefined : {signal: request.signal,
-      cancelled: () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted')});
+    }
+    stagedBinaryResults?.clear();
+    return {kind: 'json', value: result};
   }
 
-  /** Reserve the exact selected provider before taking SQL. A Core caller may
-   * perform a standalone read, then read again inside its own transaction. */
+  /** Reserve SQL before the selected provider slot to prevent AB-BA deadlocks
+   * with cross-plugin nested reads. A Core caller may perform a standalone read,
+   * then read again inside its own transaction. */
   async withReadScope<Value>(selection: PluginReadSelection, use: (scope: PluginReadScope) => Promise<Value>): Promise<Value> {
     if (this.stopped || this.stopping) throw new PluginDataError('plugin_data_stopping', '应用正在关闭，插件操作未执行。', 'notStarted');
     const store = this.store;
     if (store === undefined) throw new PluginDataError('plugin_data_unavailable', '数据库尚未就绪。', 'notStarted');
-    return this.slot(selection.packageKey).run(async slot => {
-      const data = await this.declaration(selection.packageKey, undefined, {lazyResources: true}), operation = data?.operations.get(selection.operation);
-      if (data === undefined || operation === undefined || operation.access !== 'read' || operation.capability !== selection.capability)
-        throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此只读操作。', 'notStarted');
-      if (data.backgroundWork?.some(item => [item.start,item.advance,item.inspect].includes(selection.operation)))
-        throw new PluginDataError('plugin_operation_unavailable', '后台工作阶段不能作为普通只读操作调用。', 'notStarted');
-      if (data.modelTransforms?.some(item => [item.prepare,item.parse].includes(selection.operation)))
-        throw new PluginDataError('plugin_operation_unavailable', '模型变换阶段不能作为普通只读操作调用。', 'notStarted');
-      if (data.fileResults?.some(item => item.operation === selection.operation))
-        throw new PluginDataError('plugin_operation_unavailable', '文件结果操作不能用于普通只读作用域。', 'notStarted');
-      if (operation.encoding !== selection.valueFormat)
-        throw new PluginDataError('plugin_transport_encoding_mismatch', '操作声明的编码与请求不匹配。', 'notStarted');
-      const schema = store.pluginSchema(data.pluginId);
-      if (schema === undefined) throw new PluginDataError('plugin_data_not_migrated', '插件数据未在本次启动时准备，请重启应用。', 'notStarted');
-      if (schema.kind === 'refused') throw schema.error;
-      let backend = slot.backend;
-      if (backend === undefined || !backend.usable) {
-        await backend?.[Symbol.asyncDispose]();
-        slot.backend = undefined;
-        backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId), undefined,
-          owner => {slot.backend = owner;});
-      }
-      // Environment resolution may itself borrow SQL. Keep the original
-      // slot -> backend preparation -> SQL order, and one backend per scope.
-      const scopedBackend = backend;
-      const guard = await store.connection();
+    const data = await this.declaration(selection.packageKey, undefined, {lazyResources: true}), operation = data?.operations.get(selection.operation);
+    if (data === undefined || operation === undefined || operation.access !== 'read' || operation.capability !== selection.capability)
+      throw new PluginDataError('plugin_operation_unavailable', '插件包没有声明此只读操作。', 'notStarted');
+    if (data.backgroundWork?.some(item => [item.start,item.advance,item.inspect].includes(selection.operation)))
+      throw new PluginDataError('plugin_operation_unavailable', '后台工作阶段不能作为普通只读操作调用。', 'notStarted');
+    if (data.modelTransforms?.some(item => [item.prepare,item.parse].includes(selection.operation)))
+      throw new PluginDataError('plugin_operation_unavailable', '模型变换阶段不能作为普通只读操作调用。', 'notStarted');
+    if (data.fileResults?.some(item => item.operation === selection.operation))
+      throw new PluginDataError('plugin_operation_unavailable', '文件结果操作不能用于普通只读作用域。', 'notStarted');
+    if (operation.encoding !== selection.valueFormat)
+      throw new PluginDataError('plugin_transport_encoding_mismatch', '操作声明的编码与请求不匹配。', 'notStarted');
+    const schema = store.pluginSchema(data.pluginId);
+    if (schema === undefined) throw new PluginDataError('plugin_data_not_migrated', '插件数据未在本次启动时准备，请重启应用。', 'notStarted');
+    if (schema.kind === 'refused') throw schema.error;
+    return this.withConnectionAndSlot(store, data, selection.signal, async (guard, scopedBackend) => {
       let active = true, pending: Promise<JsonValue> | undefined;
       try {
         const exchange = (payload: JsonValue, inside: boolean): Promise<JsonValue> => {
@@ -345,10 +332,78 @@ export class PluginDataService implements AsyncDisposable {
         await pending?.catch(() => undefined);
         try {if (guard.raw.inTransaction) await guard.raw.exec('rollback');}
         catch (cause) {guard.requireRecovery(); throw storageFailure('plugin_data_storage_error', 'rollback', cause, 'unknown');}
-        finally {await guard.close();}
       }
-    }, selection.signal === undefined ? undefined : {signal: selection.signal,
-      cancelled: () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted')});
+    });
+  }
+
+  /** Acquires `store.connection()` with cancellation support before entering any
+   * plugin `BackendSlot`. Keeping `store.connection()` strictly outer to every
+   * `BackendSlot` eliminates AB-BA deadlocks when one plugin performs a nested
+   * read into another plugin that also has concurrent top-level requests. */
+  private async acquireConnection(store: AppStore, signal: AbortSignal | undefined): Promise<DatabaseGuard> {
+    if (signal === undefined) return store.connection();
+    const cancelled = () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted');
+    if (signal.aborted) throw cancelled();
+    let aborted = false;
+    let rejectWaiting!: (cause: Error) => void;
+    const interrupted = new Promise<never>((_resolve, reject) => {rejectWaiting = reject;});
+    const onAbort = (): void => {aborted = true; rejectWaiting(cancelled());};
+    signal.addEventListener('abort', onAbort, {once: true});
+    const pending = store.connection();
+    void pending.then(guard => {
+      if (aborted) void guard.close().catch(() => undefined);
+    }, () => undefined);
+    try {
+      const guard = await Promise.race([pending, interrupted]);
+      if (aborted || signal.aborted) {
+        await guard.close().catch(() => undefined);
+        throw cancelled();
+      }
+      return guard;
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  }
+
+  private async withConnectionAndSlot<Value>(
+    store: AppStore,
+    data: PluginData,
+    signal: AbortSignal | undefined,
+    action: (guard: DatabaseGuard, backend: PluginBackend) => Promise<Value>,
+  ): Promise<Value> {
+    const cancelled = () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted');
+    const waiting = signal === undefined ? undefined : {signal, cancelled};
+    let environment: ReadonlyMap<string, string> | undefined;
+    for (;;) {
+      if (signal?.aborted) throw cancelled();
+      if (environment === undefined && !this.backends.get(data.packageKey)?.backend?.usable) {
+        // Environment resolution may itself borrow SQL, so it runs before
+        // acquiring the connection guard.
+        environment = await this.backendEnvironment(data.pluginId);
+        if (signal?.aborted) throw cancelled();
+      }
+      const guard = await this.acquireConnection(store, signal);
+      let needEnvironment = false;
+      try {
+        const result = await this.slot(data.packageKey).run(async slot => {
+          let backend = slot.backend;
+          if (backend === undefined || !backend.usable) {
+            if (environment === undefined) {
+              needEnvironment = true;
+              return undefined as unknown as Value;
+            }
+            await backend?.[Symbol.asyncDispose]();
+            slot.backend = undefined;
+            backend = slot.backend = await PluginBackend.start(this.catalog, data, environment, undefined,
+              owner => {slot.backend = owner;});
+          }
+          return await action(guard, backend);
+        }, waiting);
+        if (!needEnvironment) return result;
+      } finally {
+        await guard.close();
+      }
+    }
   }
 
   private slot(packageKey: string): BackendSlot {

@@ -105,7 +105,7 @@ export const startBounded = (store: AppStore, models: AgentModelResolver, sessio
 export const startSelected = (store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: SelectedStartRequest): Promise<SubmissionAdmission> => startSelectedInQueue(store, models, sessions, request, null);
 
 export function startSelectedInQueue(store: AppStore, models: AgentModelResolver, sessions: AgentSessionService, request: SelectedStartRequest, queue: Confirmation | null): Promise<SubmissionAdmission> {
-  return startSelectedChecked(store, sessions, request, queue, models, async (record, profile) => {
+  return startSelectedWithResolvedProfile(store, sessions, request, queue, models, async (record, profile) => {
     let prepared;
     try {
       prepared = await models.prepare('Notes', {
@@ -117,16 +117,29 @@ export function startSelectedInQueue(store: AppStore, models: AgentModelResolver
     } catch {
       throw new Error('ModelUnavailable');
     }
+    const resolvedProfile = profile.withPreparedModelLimits(prepared);
     try {
-      return await profile.transportWithModelHistory(store, record, prepared, models, 'Notes');
+      const transport = await resolvedProfile.transportWithModelHistory(store, record, prepared, models, 'Notes');
+      return { transport, profile: resolvedProfile };
     } catch {
       throw new Error('ModelUnavailable');
     }
   });
 }
 export type TransportFactory = (record: SubmissionRecord, profile: AgentExecutionProfile) => Promise<ModelTransport>;
+type ResolvedTransportFactory = (record: SubmissionRecord, profile: AgentExecutionProfile) => Promise<{
+  readonly transport: ModelTransport;
+  readonly profile: AgentExecutionProfile;
+}>;
 /** Only native callers supply the original factory. Credentials are not refreshed on a replayed turn. */
-export async function startSelectedChecked(store: AppStore, sessions: AgentSessionService, request: SelectedStartRequest, queue: Confirmation | null, models: AgentModelResolver | null, factory: TransportFactory): Promise<SubmissionAdmission> {
+export function startSelectedChecked(store: AppStore, sessions: AgentSessionService, request: SelectedStartRequest, queue: Confirmation | null, models: AgentModelResolver | null, factory: TransportFactory): Promise<SubmissionAdmission> {
+  return startSelectedWithResolvedProfile(store, sessions, request, queue, models, async (record, profile) => ({
+    transport: await factory(record, profile.clone()),
+    profile,
+  }));
+}
+
+async function startSelectedWithResolvedProfile(store: AppStore, sessions: AgentSessionService, request: SelectedStartRequest, queue: Confirmation | null, models: AgentModelResolver | null, factory: ResolvedTransportFactory): Promise<SubmissionAdmission> {
   const receipt = request.receipt;
   let record;
   try {
@@ -179,7 +192,8 @@ export async function startSelectedChecked(store: AppStore, sessions: AgentSessi
       outcome: turn.outcome,
     };
   }
-  const transport = await factory(structuredClone(record), profile.clone());
+  const { transport, profile: resolvedProfile } = await factory(structuredClone(record), profile.clone());
+  profile = resolvedProfile;
   let repeated;
   try {
     repeated = await submission.restoreSelected(store, receipt);

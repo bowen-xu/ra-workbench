@@ -9,10 +9,29 @@
  *   `riskLevel: 'risky'` (or `requiresApproval: true`) pause for interactive user
  *   approval unless already granted for the session. */
 import type {PluginDataOperation} from '@research-assistant/workbench-backend-sdk/plugin-data';
+import {isValidResourceKind} from '../agent/context-session/sources/contracts.mts';
 
 export type PluginAgentToolSideEffect = 'readonly' | 'mutating';
 export type PluginAgentToolConcurrency = 'parallel' | 'serial';
 export type PluginAgentToolRiskLevel = 'safe' | 'risky';
+export type PluginAgentToolResourceAccessMode = 'read' | 'write';
+export type PluginAgentToolMissingResourcePolicy = 'deny' | 'approval';
+
+/** Core-enforced object-level context authorization declaration for a plugin tool. */
+export interface PluginAgentToolResourceAccess {
+  /** Context resource kind owned/checked by this tool (e.g. 'diagram'). */
+  readonly kind: string;
+  /** Tool argument property carrying the target resourceId (e.g. 'diagramId'). */
+  readonly idArg: string;
+  /** Required context access level on the target object. */
+  readonly mode: PluginAgentToolResourceAccessMode;
+  /** Behavior when `idArg` is omitted/empty: 'deny' (default) or 'approval' (write creation only). */
+  readonly whenMissing?: PluginAgentToolMissingResourcePolicy;
+  /** Optional boolean argument that disables persistence when true (e.g. 'dryRun'). */
+  readonly dryRunArg?: string;
+  /** Optional result field holding a newly created resourceId to auto-attach as readWrite in context. */
+  readonly createdIdResultField?: string;
+}
 
 export interface PluginAgentTool {
   readonly name: string;
@@ -26,6 +45,7 @@ export interface PluginAgentTool {
   readonly riskLevel?: PluginAgentToolRiskLevel;
   readonly requiresApproval?: boolean;
   readonly requiresResultReceipt?: boolean;
+  readonly resourceAccess?: PluginAgentToolResourceAccess;
 }
 
 export interface PluginAgentToolSemantics {
@@ -50,6 +70,8 @@ const MAX_DESCRIPTION_BYTES = 8192;
 const MAX_PARAMETERS_BYTES = 32768;
 const NAME = /^[a-z][a-z0-9_]{0,63}$/u;
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
+const ARG_NAME = /^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/u;
+const RESOURCE_ACCESS_FIELDS = ['kind', 'idArg', 'mode', 'whenMissing', 'dryRunArg', 'createdIdResultField'];
 const FIELDS = [
   'name',
   'description',
@@ -60,6 +82,7 @@ const FIELDS = [
   'riskLevel',
   'requiresApproval',
   'requiresResultReceipt',
+  'resourceAccess',
 ];
 
 const object = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -122,6 +145,50 @@ export function decodeSinglePluginAgentTool(
     requiresResultReceipt = item.requiresResultReceipt;
   }
 
+  let resourceAccess: PluginAgentToolResourceAccess | undefined;
+  if (item.resourceAccess !== undefined) {
+    const ra = item.resourceAccess;
+    const raField = `${field}.resourceAccess`;
+    if (!object(ra) || !exact(ra, RESOURCE_ACCESS_FIELDS)) return fail(raField);
+    if (!isValidResourceKind(ra.kind)) return fail(`${raField}.kind`);
+    if (typeof ra.idArg !== 'string' || !ARG_NAME.test(ra.idArg)) return fail(`${raField}.idArg`);
+    if (ra.mode !== 'read' && ra.mode !== 'write') return fail(`${raField}.mode`);
+    if (effectiveSideEffect === 'readonly' && ra.mode === 'write') return fail(`${raField}.mode`);
+    let whenMissing: PluginAgentToolMissingResourcePolicy | undefined;
+    if (ra.whenMissing !== undefined) {
+      if (ra.whenMissing !== 'deny' && ra.whenMissing !== 'approval') return fail(`${raField}.whenMissing`);
+      if (ra.whenMissing === 'approval' && ra.mode !== 'write') return fail(`${raField}.whenMissing`);
+      whenMissing = ra.whenMissing;
+    }
+    let dryRunArg: string | undefined;
+    if (ra.dryRunArg !== undefined) {
+      if (typeof ra.dryRunArg !== 'string' || !ARG_NAME.test(ra.dryRunArg)) return fail(`${raField}.dryRunArg`);
+      dryRunArg = ra.dryRunArg;
+    }
+    let createdIdResultField: string | undefined;
+    if (ra.createdIdResultField !== undefined) {
+      if (typeof ra.createdIdResultField !== 'string' || !ARG_NAME.test(ra.createdIdResultField) || ra.mode !== 'write') {
+        return fail(`${raField}.createdIdResultField`);
+      }
+      createdIdResultField = ra.createdIdResultField;
+    }
+    resourceAccess = {
+      kind: ra.kind,
+      idArg: ra.idArg,
+      mode: ra.mode,
+      ...(whenMissing !== undefined ? {whenMissing} : {}),
+      ...(dryRunArg !== undefined ? {dryRunArg} : {}),
+      ...(createdIdResultField !== undefined ? {createdIdResultField} : {}),
+    };
+  }
+
+  // Fail-closed invariant: every mutating plugin tool must declare either Core-enforced
+  // object-level write authorization (`resourceAccess.mode === 'write'`) or interactive approval.
+  const effectiveRequiresApproval = requiresApproval ?? (effectiveSideEffect === 'mutating' && effectiveRiskLevel === 'risky');
+  if (effectiveSideEffect === 'mutating' && resourceAccess?.mode !== 'write' && !effectiveRequiresApproval) {
+    return fail(`${field}.requiresApproval`);
+  }
+
   return {
     name: item.name,
     description: item.description,
@@ -133,6 +200,7 @@ export function decodeSinglePluginAgentTool(
     ...(riskLevel !== undefined ? {riskLevel} : {}),
     ...(requiresApproval !== undefined ? {requiresApproval} : {}),
     ...(requiresResultReceipt !== undefined ? {requiresResultReceipt} : {}),
+    ...(resourceAccess !== undefined ? {resourceAccess} : {}),
   };
 }
 

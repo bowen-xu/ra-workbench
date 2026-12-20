@@ -1,15 +1,14 @@
 import {spawn} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {createReadStream, createWriteStream} from 'node:fs';
-import {lstat, mkdir, readdir, readFile, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
-import {isIP} from 'node:net';
+import {lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import path from 'node:path';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {StoredObjectRead, StoredObjectReadError} from '../../content/stored-read.mts';
 import {APPLICATION_VERSION} from '../../build-metadata.mts';
-import {MetadataHttp} from '../../runtime-plugins/metadata-http.mts';
+import {checkSafeHttpUrl, MetadataHttp} from '../../runtime-plugins/metadata-http.mts';
 import {
   ParticipantError,
   optionalPayloadString,
@@ -18,7 +17,7 @@ import {
   type PluginParticipantRegistry,
 } from './index.mts';
 import {assertNoSymlinks, resolveWorkspaceScope, validateRelative} from './core-workspace.mts';
-import {readBoundedZip} from './core-zip.mts';
+import {readBoundedZip, writeBoundedZipAtomically, type ZipSourceEntry} from './core-zip.mts';
 import {assertUnmanagedDestination, MAX_SINGLE_FILE_BYTES, pickAvailableDestination, writeExternalAtomically} from './core-destination.mts';
 import {publishGeneratedDirectory} from './core-publish.mts';
 
@@ -28,6 +27,62 @@ const MAX_REVEAL_ITEMS = 50;
 const MAX_IMPORT_FILES = 10_000;
 const MAX_IMPORT_BYTES = 512 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 128 * 1024 * 1024;
+const DEFAULT_TEXT_MATCH_MAX_BYTES = 256 * 1024;
+const MAX_TEXT_MATCH_BYTES = 1024 * 1024;
+
+interface InspectTextMatchSpec {
+  readonly extensions: readonly string[] | null;
+  readonly contains: string;
+  readonly maxBytes: number;
+}
+
+function parseInspectTextMatch(raw: JsonValue | undefined): InspectTextMatchSpec | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new ParticipantError('invalid_input', '文本匹配选项无效。');
+  }
+  const obj = raw as {readonly [key: string]: JsonValue};
+  const contains = requirePayloadString(obj, 'contains', '文本匹配内容无效。');
+  if (contains.length === 0 || contains.length > 256 || contains.includes('\0')) {
+    throw new ParticipantError('invalid_input', '文本匹配内容无效。');
+  }
+  let extensions: readonly string[] | null = null;
+  if (obj.extensions !== undefined && obj.extensions !== null) {
+    if (
+      !Array.isArray(obj.extensions)
+      || obj.extensions.length > 32
+      || obj.extensions.some(ext => typeof ext !== 'string' || ext.length === 0 || ext.length > 32 || ext.includes('\0'))
+    ) {
+      throw new ParticipantError('invalid_input', '文本匹配扩展名列表无效。');
+    }
+    extensions = (obj.extensions as readonly string[]).map(ext => ext.toLowerCase());
+  }
+  const rawMax = obj.maxBytes;
+  const maxBytes = rawMax === undefined ? DEFAULT_TEXT_MATCH_MAX_BYTES
+    : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax >= 1 && rawMax <= MAX_TEXT_MATCH_BYTES
+      ? rawMax : (() => {throw new ParticipantError('invalid_input', '文本匹配字节上限无效。');})();
+  return {extensions, contains, maxBytes};
+}
+
+function matchesExtension(relativePath: string, extensions: readonly string[] | null): boolean {
+  if (extensions === null) return true;
+  const lower = relativePath.toLowerCase();
+  return extensions.some(ext => lower.endsWith(ext));
+}
+
+function bytesContainText(bytes: Uint8Array, spec: InspectTextMatchSpec): boolean {
+  const slice = bytes.byteLength > spec.maxBytes ? bytes.subarray(0, spec.maxBytes) : bytes;
+  return new TextDecoder('utf-8', {fatal: false}).decode(slice).includes(spec.contains);
+}
+
+async function fileContainsText(fullPath: string, byteSize: number, spec: InspectTextMatchSpec): Promise<boolean> {
+  const len = Math.min(byteSize, spec.maxBytes);
+  if (len <= 0) return false;
+  await using handle = await open(fullPath, 'r');
+  const buf = Buffer.alloc(len);
+  const {bytesRead} = await handle.read(buf, 0, len, 0);
+  return bytesContainText(buf.subarray(0, bytesRead), spec);
+}
 
 /** A boolean option; any other value is a malformed request. */
 function payloadFlag(record: {readonly [key: string]: JsonValue}, field: string): boolean {
@@ -45,6 +100,7 @@ async function listExternalFiles(root: string, includeHidden: boolean): Promise<
   let byteSize = 0;
   const collect = async (dir: string, prefix: string): Promise<void> => {
     for (const item of (await readdir(dir, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (item.name.toLowerCase() === '.git') continue;
       if (!includeHidden && (item.name.startsWith('.') || item.name === '__MACOSX')) continue;
       const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
       const full = path.join(dir, item.name);
@@ -80,7 +136,7 @@ async function copyExternalFile(source: string, destination: string, maxBytes: n
       callback(null, chunk);
     },
   });
-  const temp = `${destination}.tmp-${randomUUID()}`;
+  const temp = path.join(path.dirname(destination), `.ra-tmp-${randomUUID()}`);
   try {
     await pipeline(createReadStream(source), bounded, createWriteStream(temp, {mode: 0o600, flags: 'wx'}));
     await rename(temp, destination);
@@ -116,13 +172,7 @@ function validateMetadataUrl(rawUrl: string): URL {
   if (parsed.username !== '' || parsed.password !== '') {
     throw new ParticipantError('invalid_input', '元数据请求地址不允许携带凭据。');
   }
-  if (parsed.protocol === 'https:') return parsed;
-  if (parsed.protocol === 'http:') {
-    const host = parsed.hostname.replace(/^\[|\]$/gu, '');
-    const family = isIP(host);
-    const loopback = family === 4 ? host.split('.')[0] === '127' : family === 6 && host === '::1';
-    if (loopback) return parsed;
-  }
+  if (checkSafeHttpUrl(parsed) === null) return parsed;
   throw new ParticipantError('invalid_input', '元数据请求只允许 HTTPS 或无认证回环 HTTP 地址。');
 }
 
@@ -137,8 +187,19 @@ export async function getMetadata(payload: JsonValue, signal?: AbortSignal): Pro
   const maxBytes = rawMax === undefined ? 2 * 1024 * 1024
     : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax >= 1 && rawMax <= MAX_HTTP_BYTES
       ? rawMax : (() => {throw new ParticipantError('invalid_input', 'HTTP 响应大小上限无效。');})();
+  const rawLenient = record.lenientEncoding;
+  if (rawLenient !== undefined && typeof rawLenient !== 'boolean') {
+    throw new ParticipantError('invalid_input', '字符编码宽松选项无效。');
+  }
+  const userAgentSuffix = optionalPayloadString(record, 'userAgentSuffix', 'User-Agent 附加信息无效。');
+  if (userAgentSuffix !== null && (userAgentSuffix.length === 0 || userAgentSuffix.length > 128 || !/^[\x20-\x7e]+$/u.test(userAgentSuffix))) {
+    throw new ParticipantError('invalid_input', 'User-Agent 附加信息格式无效。');
+  }
   await using client = MetadataHttp.new();
-  const res = await client.get(url, accept, maxBytes, signal);
+  const res = await client.get(url, accept, maxBytes, signal, {
+    ...(rawLenient === true ? {lenientEncoding: true} : {}),
+    ...(userAgentSuffix !== null ? {userAgentSuffix} : {}),
+  });
   return 'Ok' in res ? {ok: true, ...res.Ok} : {ok: false, error: res.Err as unknown as JsonValue};
 }
 
@@ -261,6 +322,81 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         return {destinationPath, fileCount, byteSize};
       },
     },
+    exportWorkspaceZip: {
+      access: 'read',
+      async handle(context, payload) {
+        const record = requirePayloadObject(payload, '工作区 ZIP 导出请求无效。');
+        const subpath = validateRelative(optionalPayloadString(record, 'subpath', '源子路径无效。') ?? '', true);
+        const destBase = assertUnmanagedDestination(
+          context.store.dataDirectory(),
+          requirePayloadString(record, 'destinationPath', '目标导出路径无效。'),
+        );
+        const renameOnConflict = record.renameOnConflict !== false;
+        const rootDirectoryName = optionalPayloadString(record, 'rootDirectoryName', '归档根目录名无效。');
+        let archivePrefix = '';
+        if (rootDirectoryName !== null) {
+          const trimmedRoot = rootDirectoryName.trim();
+          if (trimmedRoot !== '') {
+            if (trimmedRoot.includes('/') || trimmedRoot.includes('\\') || trimmedRoot.includes('\0') || trimmedRoot === '.' || trimmedRoot === '..') {
+              throw new ParticipantError('invalid_input', '归档根目录名无效。');
+            }
+            archivePrefix = `${trimmedRoot}/`;
+          }
+        }
+        const rawExcludeDirs = record.excludeDirectories;
+        if (rawExcludeDirs !== undefined && (!Array.isArray(rawExcludeDirs) || rawExcludeDirs.some(x => typeof x !== 'string'))) {
+          throw new ParticipantError('invalid_input', '排除目录列表无效。');
+        }
+        const rawExcludeExts = record.excludeExtensions;
+        if (rawExcludeExts !== undefined && (!Array.isArray(rawExcludeExts) || rawExcludeExts.some(x => typeof x !== 'string'))) {
+          throw new ParticipantError('invalid_input', '排除扩展名列表无效。');
+        }
+        const excludeDirsLower = new Set<string>([
+          '.git',
+          '.ranote-assets',
+          ...((rawExcludeDirs as readonly string[] | undefined) ?? []).map(x => x.toLowerCase()),
+        ]);
+        const excludeExtsLower = [
+          '.ranote',
+          ...((rawExcludeExts as readonly string[] | undefined) ?? []).map(x => x.toLowerCase()),
+        ];
+        const root = await resolveWorkspaceScope(context, record, false);
+        const sourceRoot = await assertNoSymlinks(root, subpath);
+        const exists = await stat(sourceRoot).then(info => info.isDirectory(), () => false);
+        if (!exists) throw new ParticipantError('not_found', '工作区目录不存在。');
+        const resolvedSource = await realpath(sourceRoot);
+        const entries: ZipSourceEntry[] = [];
+        let totalSourceBytes = 0;
+        const collect = async (dir: string, prefix: string): Promise<void> => {
+          const items = (await readdir(dir, {withFileTypes: true})).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)));
+          for (const item of items) {
+            if (item.name.startsWith('.ra-tmp-') || item.name.endsWith('.ra-tmp')) continue;
+            const lowerName = item.name.toLowerCase();
+            if (lowerName === '.git') continue;
+            const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
+            const full = path.join(dir, item.name);
+            const info = await lstat(full);
+            if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
+            if (info.isDirectory()) {
+              if (excludeDirsLower.has(lowerName)) continue;
+              await collect(full, rel);
+            } else if (info.isFile()) {
+              const lowerRel = rel.toLowerCase();
+              if (excludeExtsLower.some(ext => ext !== '' && lowerRel.endsWith(ext))) continue;
+              totalSourceBytes += info.size;
+              if (entries.length + 1 > MAX_IMPORT_FILES || totalSourceBytes > MAX_IMPORT_BYTES) {
+                throw new ParticipantError('file_too_large', '工作区超过 ZIP 导出大小或文件数上限。');
+              }
+              entries.push({sourcePath: full, archivePath: `${archivePrefix}${validateRelative(rel)}`});
+            }
+          }
+        };
+        await collect(resolvedSource, '');
+        const destinationPath = await pickAvailableDestination(destBase, renameOnConflict);
+        const written = await writeBoundedZipAtomically(destinationPath, entries);
+        return {destinationPath, fileCount: written.fileCount, byteSize: written.byteSize};
+      },
+    },
     publishGeneratedDirectory: {
       access: 'read',
       handle: (context, payload) => publishGeneratedDirectory(context.store.dataDirectory(), payload, context.signal),
@@ -271,6 +407,7 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         const record = requirePayloadObject(payload, '外部路径检查请求无效。');
         const sourcePath = requirePayloadString(record, 'sourcePath', '源路径无效。').trim();
         const includeHidden = payloadFlag(record, 'includeHidden');
+        const textMatch = parseInspectTextMatch(record.textMatch);
         if (!path.isAbsolute(sourcePath) || sourcePath.includes('\0')) {
           throw new ParticipantError('invalid_input', '源路径必须是绝对路径。');
         }
@@ -278,15 +415,48 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         if (info === undefined) throw new ParticipantError('not_found', '找不到源路径。');
         if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '不允许读取符号链接路径。');
         if (info.isFile()) {
-          if (record.archives === false) return {kind: 'file', fileCount: 1, byteSize: info.size, name: path.basename(sourcePath), files: [path.basename(sourcePath)]};
+          if (record.archives === false) {
+            const name = path.basename(sourcePath);
+            let matchedFiles: string[] | undefined;
+            if (textMatch !== null) {
+              matchedFiles = matchesExtension(name, textMatch.extensions) && await fileContainsText(sourcePath, info.size, textMatch)
+                ? [name] : [];
+            }
+            return {
+              kind: 'file', fileCount: 1, byteSize: info.size, name, files: [name],
+              ...(matchedFiles === undefined ? {} : {matchedFiles}),
+            };
+          }
           if (info.size > MAX_ARCHIVE_BYTES) throw new ParticipantError('file_too_large', '归档文件超过大小限制。');
           const entries = readBoundedZip(await readFile(sourcePath));
           const byteSize = entries.reduce((sum, e) => sum + e.bytes.byteLength, 0);
-          return {kind: 'zip', fileCount: entries.length, byteSize, files: entries.map(e => e.relativePath)};
+          const matchedFiles = textMatch === null ? undefined
+            : entries
+              .filter(e => matchesExtension(e.relativePath, textMatch.extensions) && bytesContainText(e.bytes, textMatch))
+              .map(e => e.relativePath);
+          return {
+            kind: 'zip', fileCount: entries.length, byteSize, files: entries.map(e => e.relativePath),
+            ...(matchedFiles === undefined ? {} : {matchedFiles}),
+          };
         }
         if (!info.isDirectory()) throw new ParticipantError('invalid_input', '源路径既不是目录也不是归档文件。');
-        const files = await listExternalFiles(await realpath(sourcePath), includeHidden);
-        return {kind: 'directory', fileCount: files.length, byteSize: files.reduce((sum, file) => sum + file.byteSize, 0), files: files.map(file => file.relativePath)};
+        const resolved = await realpath(sourcePath);
+        const files = await listExternalFiles(resolved, includeHidden);
+        let matchedFiles: string[] | undefined;
+        if (textMatch !== null) {
+          matchedFiles = [];
+          for (const file of files) {
+            if (!matchesExtension(file.relativePath, textMatch.extensions)) continue;
+            if (await fileContainsText(path.join(resolved, file.relativePath), file.byteSize, textMatch)) {
+              matchedFiles.push(file.relativePath);
+            }
+          }
+        }
+        return {
+          kind: 'directory', fileCount: files.length, byteSize: files.reduce((sum, file) => sum + file.byteSize, 0),
+          files: files.map(file => file.relativePath),
+          ...(matchedFiles === undefined ? {} : {matchedFiles}),
+        };
       },
     },
     importPathToWorkspace: {
@@ -313,7 +483,7 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
             for (const entry of readBoundedZip(await readFile(sourcePath))) {
               const full = await assertNoSymlinks(targetBase, entry.relativePath);
               await mkdir(path.dirname(full), {recursive: true});
-              const temp = `${full}.tmp-${randomUUID()}`;
+              const temp = path.join(path.dirname(full), `.ra-tmp-${randomUUID()}`);
               try {await writeFile(temp, entry.bytes, {mode: 0o600}); await rename(temp, full);}
               catch (cause) {await unlink(temp).catch(() => undefined); throw cause;}
               written.push(full);
@@ -350,6 +520,12 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         }
         const subpath = validateRelative(optionalPayloadString(record, 'subpath', '目标子路径无效。') ?? '', true);
         const destDir = validateRelative(optionalPayloadString(record, 'destinationDirectory', '目标目录无效。') ?? '', true);
+        if (
+          (subpath !== '' && subpath.split('/').some(seg => seg.toLowerCase() === '.git'))
+          || (destDir !== '' && destDir.split('/').some(seg => seg.toLowerCase() === '.git'))
+        ) {
+          throw new ParticipantError('unsafe_path', '不允许导入到 .git 路径。');
+        }
         const rawMax = record.maxFileBytes;
         const maxFileBytes = rawMax === undefined ? MAX_SINGLE_FILE_BYTES
           : typeof rawMax === 'number' && Number.isSafeInteger(rawMax) && rawMax >= 1 && rawMax <= MAX_IMPORT_BYTES
@@ -377,6 +553,9 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
             if (maxTotalBytes !== null && total > maxTotalBytes) throw new ParticipantError('file_too_large', '待导入文件总大小超过上限。');
             const name = path.basename(src);
             const rel = validateRelative(destDir === '' ? name : `${destDir}/${name}`);
+            if (rel.split('/').some(seg => seg.toLowerCase() === '.git')) {
+              throw new ParticipantError('unsafe_path', '不允许导入 .git 路径。');
+            }
             const full = await assertNoSymlinks(targetBase, rel);
             if (await lstat(full).then(() => true, () => false)) throw new ParticipantError('file_conflict', `目标工作区文件已存在：${rel}`);
             await mkdir(path.dirname(full), {recursive: true});

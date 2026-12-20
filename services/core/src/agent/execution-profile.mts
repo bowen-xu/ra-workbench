@@ -21,9 +21,11 @@ import { NativeCompactionPolicy, NativeReadStrategy, resetStrategy, textStrategy
 import { ResolvedTokenBudgetSettings } from './execution-profile/token-budget.mts';
 import { ModelHistory } from './execution-profile/model-transition.mts';
 import { AccountingTransport } from './execution-profile/accounting-transport.mts';
+import { resolveMaxOutputTokens, scaledResponseLimits } from './execution-profile/output-limits.mts';
 
 export { NativeContextBudgetPolicy, NativeCompactionPolicy };
 export { executionProfile, executionProfileWithCompaction, executionProfileForHost } from './execution-profile/model-policy.mts';
+export { resolveMaxOutputTokens, scaledResponseLimits };
 export * as model_transition from './execution-profile/model-transition.mts';
 export * as token_budget_settings from './execution-profile/token-budget.mts';
 export * as compaction from './execution-profile/compaction.mts';
@@ -119,6 +121,23 @@ export class AgentExecutionProfile implements AgentExecutionProfileOptions {
         throw new UnsupportedExecutionProfile();
       next.compaction_policy = input.remoteCompactionV2 ? NativeCompactionPolicy.ChatGptResponsesV2 : NativeCompactionPolicy.ChatGptResponsesFullWindow;
     }
+    return next;
+  }
+  withPreparedModelLimits(prepared: PreparedAgentModel): AgentExecutionProfile {
+    if (!ownedValueEqual(this.model, prepared.identity())) {
+      throw new UnsupportedExecutionProfile();
+    }
+    const next = this.clone();
+    const resolvedMaxOutputTokens = resolveMaxOutputTokens(
+      next.max_output_tokens,
+      prepared.outputTokenLimit(),
+      prepared.contextWindowTokens(),
+    );
+    next.max_output_tokens = resolvedMaxOutputTokens;
+    next.limits = {
+      ...next.limits,
+      response: scaledResponseLimits(next.limits.response, resolvedMaxOutputTokens),
+    };
     return next;
   }
   withTokenBudgetReset(model: ModelIdentity): AgentExecutionProfile {

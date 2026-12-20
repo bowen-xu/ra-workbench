@@ -167,3 +167,51 @@ export async function observeOwnership(
     ...(providedKinds.size > 0 ? {providedKinds} : {}),
   };
 }
+
+/** Checks whether candidate relative paths belong to directory group `scope`
+ * via the declared `memberOwner` context source question. Callers MUST invoke
+ * this before acquiring any SQLite connection/transaction guard. */
+export async function observeDirectoryMemberOwners(
+  store: AppStore,
+  scope: Resource,
+  paths: readonly string[],
+  signal?: AbortSignal,
+): Promise<OwnershipAnswers | undefined> {
+  if (!('parts' in scope) || scope.kind === 'noteGroup' || scope.kind.endsWith('Group')) {
+    return undefined;
+  }
+  const providers = store.contextSourceProviders();
+  if (providers === null || providers.provider(scope.kind)?.memberOwner === undefined) {
+    return undefined;
+  }
+  const memberOwners = new Map<string, boolean | Error>();
+  const seen = new Set<string>();
+  for (const memberId of paths) {
+    if (memberId === '' || seen.has(memberId)) continue;
+    seen.add(memberId);
+    if (scope.parts.some(part => 'path' in part.resource && part.resource.path === memberId)) continue;
+    const key = memberOwnerKey(scope.kind, scope.resourceId, memberId);
+    try {
+      signal?.throwIfAborted();
+      const answer = await providers.question(scope.kind, 'memberOwner', {
+        question: 'memberOwner',
+        kind: scope.kind,
+        resourceId: scope.resourceId,
+        memberId,
+      }, signal);
+      if (typeof answer !== 'object' || answer === null || Array.isArray(answer)) throw new Error('Unavailable');
+      const row = answer as Record<string, unknown>;
+      if (row.kind !== scope.kind || row.resourceId !== scope.resourceId || row.memberId !== memberId || typeof row.allowed !== 'boolean') {
+        throw new Error('Unavailable');
+      }
+      memberOwners.set(key, row.allowed);
+    } catch (cause) {
+      signal?.throwIfAborted();
+      memberOwners.set(key, cause instanceof Error ? cause : new Error('Unavailable', {cause}));
+    }
+  }
+  return {
+    ...(memberOwners.size > 0 ? {memberOwners} : {}),
+    providedKinds: new Set([scope.kind]),
+  };
+}

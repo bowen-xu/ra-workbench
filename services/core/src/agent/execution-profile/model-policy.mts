@@ -5,6 +5,14 @@ import { AgentExecutionProfile, AgentExecutionMode, UnsupportedExecutionProfile 
 import { NativeContextBudgetPolicy } from './context-budget.mts';
 import { NativeCompactionPolicy } from './compaction.mts';
 import { ChatRequestPolicy, OutputTokenParameter, type AgentHost } from '../model.mts';
+import {
+  DEFAULT_MAX_OUTPUT_TOKENS,
+  GEMINI_DEFAULT_MAX_OUTPUT_TOKENS,
+  resolveMaxOutputTokens,
+  scaledResponseLimits,
+} from './output-limits.mts';
+
+export { resolveMaxOutputTokens, scaledResponseLimits };
 
 export function executionProfile(model: ModelIdentity, mode: AgentExecutionMode): AgentExecutionProfile {
   const defaultPolicy =
@@ -26,6 +34,9 @@ export function executionProfileWithCompaction(model: ModelIdentity, mode: Agent
   } else {
     throw new UnsupportedExecutionProfile();
   }
+  const defaultMaxOutputTokens = model.providerId === 'gemini'
+    ? GEMINI_DEFAULT_MAX_OUTPUT_TOKENS
+    : DEFAULT_MAX_OUTPUT_TOKENS;
   return new AgentExecutionProfile({
     hook_context_bytes: 10000n,
     reasoning_summary: null,
@@ -44,18 +55,18 @@ export function executionProfileWithCompaction(model: ModelIdentity, mode: Agent
       reasoningEfforts: mode === AgentExecutionMode.ChatGptDefault ? ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] : [],
     },
     token_parameter: OutputTokenParameter.MaxTokens,
-    max_output_tokens: model.providerId === 'gemini' ? 16384 : 4096,
+    max_output_tokens: defaultMaxOutputTokens,
     max_input_bytes: (1n << 64n) - 1n,
     limits: {
       model_calls: null,
       tool_calls: null,
       output_bytes: null,
       tool_output_bytes: 131072n,
-      response: {
-        textBytes: model.providerId === 'gemini' ? 262144n : 131072n,
-        argumentBytes: model.providerId === 'gemini' ? 262144n : 65536n,
+      response: scaledResponseLimits({
+        textBytes: 131072n,
+        argumentBytes: 65536n,
         toolCalls: 16n,
-      },
+      }, defaultMaxOutputTokens),
     },
   });
 }

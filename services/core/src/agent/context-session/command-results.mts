@@ -4,7 +4,7 @@ import {CatalogMutationProofDtoSerde} from '../catalog-commands.mts';
 import {SqlImmediateDiagnosticSerde} from '../../data-interface/sql-immediate/types.mts';
 import {SteeringHandoffIntentSerde} from '../../data-interface/sql-immediate/steering-handoff.mts';
 import {StartResponseSerde} from '../submission-response.mts';
-import {ConfigurationSerde} from './configuration.mts';
+import {StoredConfigurationSerde} from './configuration.mts';
 import type {SaveStatus, ConfigurationEnvironment} from './configuration.mts';
 import {PreviewSerde, PrepareRequestSerde} from './index.mts';
 import type {Response as PrepareStatusResponse, Status as PrepareStatus} from './prepare-status.mts';
@@ -25,7 +25,7 @@ export const SaveStatusSerde = defineSerde<SaveStatus>({kind: 'enum', tag: 'type
 export const ConfigurationEnvironmentSerde = defineSerde<ConfigurationEnvironment>({kind: 'struct', denyUnknown: false, fields: {
   schemaVersion: {shape: {kind: 'u8'}}, operationId: {shape: {kind: 'uuid'}}, conversationId: {shape: {kind: 'uuid'}},
   epoch: {shape: {kind: 'uuid'}}, sqlFence: {shape: {kind: 'string'}},
-  configuration: {shape: {kind: 'option', item: ConfigurationSerde.shape}},
+  configuration: {shape: {kind: 'option', item: StoredConfigurationSerde.shape}},
 }});
 export const PrepareStatusSerde = defineSerde<PrepareStatus>({kind: 'enum', tag: 'type', variants: [
   {name: 'committed', shape: {kind: 'struct', denyUnknown: false, fields: {

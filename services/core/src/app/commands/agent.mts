@@ -268,4 +268,5 @@ export const agentCommands = [
   {order: 531, name: "agent_set_conversation_goal", guard: null, handler: commandSource89.agentSetConversationGoal},
   {order: 532, name: "agent_get_conversation_goal_policy", guard: null, handler: commandSource89.agentGetConversationGoalPolicy},
   {order: 533, name: "agent_set_conversation_goal_policy", guard: null, handler: commandSource89.agentSetConversationGoalPolicy},
+  {order: 534, name: "agent_list_conversation_goal_history", guard: null, handler: commandSource89.agentListConversationGoalHistory},
 ] as const;

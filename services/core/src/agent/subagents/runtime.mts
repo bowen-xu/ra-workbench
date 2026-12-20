@@ -13,10 +13,13 @@ import { AsyncMutex } from '../../storage/synchronization.mts';
 import { boundedSpecs, mcpRuntimeForConversation, RuntimeUnavailable, type ParentBounds } from '../child-runtime.mts';
 import { ComposedToolExecutor, RejectingToolExecutor } from '../composed-tools.mts';
 import { AgentExecution } from '../execution.mts';
-import { executionModeForModel, executionProfileForHost, type AgentExecutionProfile } from '../execution-profile.mts';
+import { executionModeForModel, executionProfileForHost, scaledResponseLimits, type AgentExecutionProfile } from '../execution-profile.mts';
 import { GENERAL } from '../host-instructions.mts';
 import { pluginToolRegistration } from '../plugin-tools.mts';
 import { registration as resourceRegistration, registrationWithWorkspace } from '../context-session/resource-tools.mts';
+import { decodeConfigurationResources, readIn as readContextConfigurationIn } from '../context-session/configuration.mts';
+import { grantsWithScope } from '../context-session/resource-grants.mts';
+import { WorkspaceScope } from '../workspace-resources.mts';
 import { SqliteSteeringStore } from '../repository/steering.mts';
 import { SqliteSubmissionStore } from '../repository/submissions.mts';
 import * as subtasks from '../repository/subtasks.mts';
@@ -28,10 +31,12 @@ import { decodeObject } from '../tool-arguments.mts';
 import { getWebAccessPolicy } from '../web-access-policy.mts';
 import { webFetchToolRegistration } from '../web-tools.mts';
 import { buildNarrowedSubagentScope, SubagentScopeError } from './context-narrowing.mts';
+import { defaultContextRestrictionForRole, serializeContextRestriction } from './context-restriction.mts';
 import { filterToolsForSubagent, subagentRoleInstructions } from './readonly-tools.mts';
 import {
   closeSubagentsInTransaction,
   getSubagentForParent,
+  hasContextRestrictionColumn,
   insertSubagentInTransaction,
   listOpenSubagents,
   recordSubagentTurnFinished,
@@ -376,7 +381,7 @@ export class SubagentTools extends ToolExecutor {
     childToolCalls: bigint,
   ): Promise<{ readonly profile: AgentExecutionProfile; readonly transport: ModelTransport }> {
     const host: AgentHost = agentType === 'explorer' ? 'General' : this.ctx.host;
-    const profile = executionProfileForHost(
+    let profile = executionProfileForHost(
       childRecord.input.model,
       executionModeForModel(childRecord.input.model, childRecord.input.reasoningEffort),
       host,
@@ -415,9 +420,18 @@ export class SubagentTools extends ToolExecutor {
       reasoningEffort: childRecord.input.reasoningEffort,
       serviceTier: childRecord.input.serviceTier,
     });
+    profile = profile.withPreparedModelLimits(preparedModel);
     const windowTokens = preparedModel.contextWindowTokens();
-    if (windowTokens === null || windowTokens > 32768n) {
+    if (
+      preparedModel.outputTokenLimit() === null
+      && (windowTokens === null || windowTokens > 32768n)
+      && profile.max_output_tokens < LARGE_WINDOW_SUBAGENT_MAX_OUTPUT_TOKENS
+    ) {
       profile.max_output_tokens = LARGE_WINDOW_SUBAGENT_MAX_OUTPUT_TOKENS;
+      profile.limits = {
+        ...profile.limits,
+        response: scaledResponseLimits(profile.limits.response, profile.max_output_tokens),
+      };
     }
     const transport = await profile.transportWithModelHistory(
       this.ctx.store,
@@ -463,7 +477,10 @@ export class SubagentTools extends ToolExecutor {
     tools = await pluginToolRegistration(store, tools, {
       store,
       conversationId: childRecord.conversation_id,
+      rootConversationId: this.ctx.parentRecord.conversation_id,
+      sourceSubagentTitle: title,
       submissionRequestId: childRecord.request_id,
+      submissionRecord: childRecord,
       readonlyOnly: agentType === 'explorer',
       onPhaseChange: async phase => {
         await sessions.commitPayload(childRecord.conversation_id, childRecord.request_id, {
@@ -717,20 +734,39 @@ export class SubagentTools extends ToolExecutor {
               "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_subagent_bindings') AS present",
             );
             if (hasBindings?.present === 1 || hasBindings?.present === 1n) {
-              await guard.raw.run(
-                `INSERT INTO agent_subagent_bindings(
-                   conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type, focus_label
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
-                [
-                  agentId,
-                  parentConversationId,
-                  parentRecord.turn_id,
-                  call.callId,
-                  title,
-                  agentType,
-                  narrowed.focusLabel,
-                ],
-              );
+              const restrictionJson = serializeContextRestriction(defaultContextRestrictionForRole(agentType));
+              if (await hasContextRestrictionColumn(guard.raw)) {
+                await guard.raw.run(
+                  `INSERT INTO agent_subagent_bindings(
+                     conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type, focus_label, context_restriction_json
+                   ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+                  [
+                    agentId,
+                    parentConversationId,
+                    parentRecord.turn_id,
+                    call.callId,
+                    title,
+                    agentType,
+                    narrowed.focusLabel,
+                    restrictionJson,
+                  ],
+                );
+              } else {
+                await guard.raw.run(
+                  `INSERT INTO agent_subagent_bindings(
+                     conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type, focus_label
+                   ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+                  [
+                    agentId,
+                    parentConversationId,
+                    parentRecord.turn_id,
+                    call.callId,
+                    title,
+                    agentType,
+                    narrowed.focusLabel,
+                  ],
+                );
+              }
             }
             await guard.raw.exec('COMMIT');
           } catch (inner) {
@@ -1082,8 +1118,33 @@ export class SubagentTools extends ToolExecutor {
       return toolFailure('history_unavailable', 'Unable to load previous submission state for subagent.');
     }
 
+    let refreshedContext = previousRecord.input.context;
+    try {
+      const guard = await store.connection();
+      try {
+        const parentRow = await guard.raw.get<{ readonly present: number | bigint }>(
+          'SELECT EXISTS(SELECT 1 FROM agent_context_configurations WHERE conversation_id = ?1) AS present',
+          [parentConversationId],
+        );
+        if (parentRow !== undefined && (parentRow.present === 1 || parentRow.present === 1n)) {
+          const liveConfig = await readContextConfigurationIn(guard.raw, agentId);
+          if (liveConfig !== null) {
+            const resources = decodeConfigurationResources(liveConfig.state);
+            const workspaceSource = store.workspaceResourceSource();
+            const scope = workspaceSource === null ? null : WorkspaceScope.Static(workspaceSource);
+            refreshedContext = await grantsWithScope(guard.raw, resources, scope);
+          }
+        }
+      } finally {
+        await guard.close();
+      }
+    } catch {
+      // Fall back to previousRecord.input.context when live config cannot be materialized.
+    }
+
     const nextInput: SubmissionInput = {
       ...structuredClone(previousRecord.input),
+      context: refreshedContext,
       text: args.message.trim(),
       userInput: [],
     };

@@ -37,6 +37,7 @@ const MAX_ARGUMENT_BYTES = 64 * 1024;
 const MAX_ARTIFACT_BYTES = 256n * 1024n * 1024n;
 const RESULT_TTL_SECONDS = 3600n;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+const ALLOWED_PLAN_ENV_KEYS = new Set(['NO_COLOR', 'openin_any', 'openout_any', 'shell_escape']);
 
 interface DeclaredArtifactSpec {
   readonly field: string;
@@ -45,13 +46,14 @@ interface DeclaredArtifactSpec {
   readonly magicPrefix?: string;
 }
 
-interface BuildPlan {
+export interface BuildPlan {
   readonly rootPath: string;
   readonly program: string;
   readonly arguments: readonly string[];
   readonly path: string;
   readonly readOnly: readonly string[];
   readonly outputArtifacts: readonly DeclaredArtifactSpec[];
+  readonly env: Readonly<Record<string, string>>;
 }
 
 interface BuildBinding {
@@ -67,7 +69,7 @@ const refusal = (cause: unknown) => {
   throw new WorkspaceSubmissionError('Unavailable');
 };
 
-function decodePlan(value: unknown): BuildPlan {
+export function decodePlan(value: unknown): BuildPlan {
   if (!isJsonObject(value as JsonValue))
     throw new RunError('ToolRejected');
   const obj = value as Record<string, unknown>;
@@ -81,6 +83,26 @@ function decodePlan(value: unknown): BuildPlan {
     validatePath(obj.rootPath);
   } catch {
     throw new RunError('ToolRejected');
+  }
+  const env: Record<string, string> = {};
+  if (obj.env !== undefined) {
+    if (!isJsonObject(obj.env as JsonValue))
+      throw new RunError('ToolRejected');
+    for (const [key, rawValue] of Object.entries(obj.env as Record<string, unknown>)) {
+      if (!ALLOWED_PLAN_ENV_KEYS.has(key) || typeof rawValue !== 'string' || rawValue.includes('\0')) {
+        throw new RunError('ToolRejected');
+      }
+      if ((key === 'openin_any' || key === 'openout_any') && rawValue !== 'p' && rawValue !== 'r') {
+        throw new RunError('ToolRejected');
+      }
+      if (key === 'shell_escape' && rawValue !== 'f' && rawValue !== '0') {
+        throw new RunError('ToolRejected');
+      }
+      if (key === 'NO_COLOR' && !/^[A-Za-z0-9._-]{1,32}$/u.test(rawValue)) {
+        throw new RunError('ToolRejected');
+      }
+      env[key] = rawValue;
+    }
   }
   const artifacts: DeclaredArtifactSpec[] = [];
   for (const item of obj.outputArtifacts) {
@@ -105,7 +127,16 @@ function decodePlan(value: unknown): BuildPlan {
     path: obj.path,
     readOnly: obj.readOnly as string[],
     outputArtifacts: artifacts,
+    env,
   };
+}
+
+export function buildPlanEnvironment(plan: Pick<BuildPlan, 'path' | 'env'>): Map<string, string> {
+  const environment = new Map<string, string>([['PATH', plan.path], ['NO_COLOR', '1']]);
+  for (const [key, value] of Object.entries(plan.env)) {
+    environment.set(key, value);
+  }
+  return environment;
 }
 
 export class WorkspaceBuildTools extends ToolExecutor {
@@ -320,7 +351,7 @@ export class WorkspaceBuildTools extends ToolExecutor {
         program: canonicalProgram,
         arguments: [...plan.arguments],
         directory: work,
-        environment: new Map([['PATH', plan.path], ['NO_COLOR', '1']]),
+        environment: buildPlanEnvironment(plan),
       }, {
         work,
         readOnly: [...readOnlySet].sort(),

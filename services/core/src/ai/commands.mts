@@ -12,7 +12,7 @@ import { RunHistoryReader } from './run-history.mts';
 import { insertPluginAiRunGuarded, previewPluginAiTask } from './plugin-task-admission.mts';
 import { aiTaskRegistry } from './task-registry.mts';
 import * as states from './run-state-repository.mts';
-import { enrichModels } from './model-metadata.mts';
+import { enrichModels, providerLimitsCachePath } from './model-metadata.mts';
 import { AiError, AiCommandError } from './error.mts';
 
 async function command<T>(operation: () => Promise<T>): Promise<T> {
@@ -48,7 +48,9 @@ export function fetchLlmProviderModels(app: AppHandle, store: AppStore, credenti
     if (authMode === 'chatgpt-login')
       return models.chatgptModels(refresh ?? false);
     const [provider, credential] = await store.clone().blocking(local => local.query(db => llm.providerForModelFetch(db, credentials.clone(), providerId)));
-    const result = await llm.fetchModels(provider, credential);
+    const result = await llm.fetchModels(provider, credential, {
+      providerLimitsCacheFile: providerLimitsCachePath(app),
+    });
     return enrichModels(app, result);
   });
 }

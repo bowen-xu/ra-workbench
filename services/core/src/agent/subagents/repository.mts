@@ -2,6 +2,11 @@ import type { SubtaskSpec } from '@research-assistant/agent-core/subtasks';
 import { isNilUuid } from '@research-assistant/agent-core/primitives';
 import type { Connection } from '../../storage/connection.mts';
 import * as subtasks from '../repository/subtasks.mts';
+import {
+  defaultContextRestrictionForRole,
+  serializeContextRestriction,
+  type SubagentContextRestriction,
+} from './context-restriction.mts';
 import type { SubagentRole } from './types.mts';
 
 export interface SubagentBindingRow {
@@ -15,6 +20,7 @@ export interface SubagentBindingRow {
   readonly summaryText: string | null;
   readonly closedAt: string | null;
   readonly createdAt: string;
+  readonly contextRestrictionJson: string | null;
 }
 
 export async function hasSubagentBindingsTable(db: Connection): Promise<boolean> {
@@ -22,6 +28,16 @@ export async function hasSubagentBindingsTable(db: Connection): Promise<boolean>
     "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_subagent_bindings') AS present",
   );
   return row?.present === 1 || row?.present === 1n;
+}
+
+export async function hasContextRestrictionColumn(db: Connection): Promise<boolean> {
+  if (!(await hasSubagentBindingsTable(db))) {
+    return false;
+  }
+  const cols = await db.all<{ readonly name: string }>(
+    "PRAGMA table_info('agent_subagent_bindings')",
+  );
+  return cols.some(col => col.name === 'context_restriction_json');
 }
 
 export async function resolveConversationDepth(db: Connection, conversationId: string): Promise<number> {
@@ -47,7 +63,32 @@ function decodeBindingRow(row: Readonly<Record<string, unknown>>): SubagentBindi
     summaryText: row.summary_text == null ? null : String(row.summary_text),
     closedAt: row.closed_at == null ? null : String(row.closed_at),
     createdAt: String(row.created_at),
+    contextRestrictionJson:
+      row.context_restriction_json == null ? null : String(row.context_restriction_json),
   };
+}
+
+export async function getSubagentBinding(
+  db: Connection,
+  conversationId: string,
+): Promise<SubagentBindingRow | null> {
+  if (isNilUuid(conversationId) || !(await hasSubagentBindingsTable(db))) {
+    return null;
+  }
+  const hasRestriction = await hasContextRestrictionColumn(db);
+  const row = await db.get(
+    hasRestriction
+      ? `SELECT conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type,
+                focus_label, summary_text, closed_at, created_at, context_restriction_json
+           FROM agent_subagent_bindings
+          WHERE conversation_id = ?1`
+      : `SELECT conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type,
+                focus_label, summary_text, closed_at, created_at
+           FROM agent_subagent_bindings
+          WHERE conversation_id = ?1`,
+    [conversationId],
+  );
+  return row === undefined ? null : decodeBindingRow(row);
 }
 
 export async function listOpenSubagents(
@@ -57,12 +98,19 @@ export async function listOpenSubagents(
   if (!(await hasSubagentBindingsTable(db))) {
     return [];
   }
+  const hasRestriction = await hasContextRestrictionColumn(db);
   const rows = await db.all(
-    `SELECT conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type,
-            focus_label, summary_text, closed_at, created_at
-       FROM agent_subagent_bindings
-      WHERE parent_conversation_id = ?1 AND closed_at IS NULL
-      ORDER BY created_at ASC`,
+    hasRestriction
+      ? `SELECT conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type,
+                focus_label, summary_text, closed_at, created_at, context_restriction_json
+           FROM agent_subagent_bindings
+          WHERE parent_conversation_id = ?1 AND closed_at IS NULL
+          ORDER BY created_at ASC`
+      : `SELECT conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type,
+                focus_label, summary_text, closed_at, created_at
+           FROM agent_subagent_bindings
+          WHERE parent_conversation_id = ?1 AND closed_at IS NULL
+          ORDER BY created_at ASC`,
     [parentConversationId],
   );
   return rows.map(decodeBindingRow);
@@ -76,11 +124,17 @@ export async function getSubagentForParent(
   if (!(await hasSubagentBindingsTable(db))) {
     return null;
   }
+  const hasRestriction = await hasContextRestrictionColumn(db);
   const row = await db.get(
-    `SELECT conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type,
-            focus_label, summary_text, closed_at, created_at
-       FROM agent_subagent_bindings
-      WHERE conversation_id = ?1 AND parent_conversation_id = ?2`,
+    hasRestriction
+      ? `SELECT conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type,
+                focus_label, summary_text, closed_at, created_at, context_restriction_json
+           FROM agent_subagent_bindings
+          WHERE conversation_id = ?1 AND parent_conversation_id = ?2`
+      : `SELECT conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type,
+                focus_label, summary_text, closed_at, created_at
+           FROM agent_subagent_bindings
+          WHERE conversation_id = ?1 AND parent_conversation_id = ?2`,
     [agentId, parentConversationId],
   );
   return row === undefined ? null : decodeBindingRow(row);
@@ -95,9 +149,13 @@ export async function insertSubagentInTransaction(
     readonly title: string;
     readonly agentType: SubagentRole;
     readonly focusLabel: string | null;
+    readonly contextRestriction?: SubagentContextRestriction;
   },
 ): Promise<void> {
   const safeTitle = params.title.trim().slice(0, 180) || 'Subagent';
+  const restrictionJson = serializeContextRestriction(
+    params.contextRestriction ?? defaultContextRestrictionForRole(params.agentType),
+  );
   await db.exec('BEGIN IMMEDIATE');
   try {
     await db.run(
@@ -106,20 +164,38 @@ export async function insertSubagentInTransaction(
     );
     await subtasks.insert(db, params.spec);
     if (await hasSubagentBindingsTable(db)) {
-      await db.run(
-        `INSERT INTO agent_subagent_bindings(
-           conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type, focus_label
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
-        [
-          params.spec.child_conversation_id,
-          params.spec.parent_conversation_id,
-          params.parentTurnId,
-          params.callId,
-          safeTitle,
-          params.agentType,
-          params.focusLabel,
-        ],
-      );
+      if (await hasContextRestrictionColumn(db)) {
+        await db.run(
+          `INSERT INTO agent_subagent_bindings(
+             conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type, focus_label, context_restriction_json
+           ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+          [
+            params.spec.child_conversation_id,
+            params.spec.parent_conversation_id,
+            params.parentTurnId,
+            params.callId,
+            safeTitle,
+            params.agentType,
+            params.focusLabel,
+            restrictionJson,
+          ],
+        );
+      } else {
+        await db.run(
+          `INSERT INTO agent_subagent_bindings(
+             conversation_id, parent_conversation_id, parent_turn_id, call_id, title, agent_type, focus_label
+           ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+          [
+            params.spec.child_conversation_id,
+            params.spec.parent_conversation_id,
+            params.parentTurnId,
+            params.callId,
+            safeTitle,
+            params.agentType,
+            params.focusLabel,
+          ],
+        );
+      }
     }
     await db.exec('COMMIT');
   } catch (cause) {

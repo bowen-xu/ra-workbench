@@ -106,6 +106,7 @@ export async function startPrepared(store: AppStore, models: AgentModelResolver 
     store,
     conversationId: prepared.record.conversation_id,
     submissionRequestId: prepared.record.request_id,
+    submissionRecord: prepared.record,
     onPhaseChange: async phase => {
       await sessions.commitPayload(prepared.record.conversation_id, prepared.record.request_id, {
         type: 'phaseChanged',

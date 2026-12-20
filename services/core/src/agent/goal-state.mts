@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { defineSerde } from '@research-assistant/workbench-backend-sdk/serde';
 import { isNilUuid } from '@research-assistant/agent-core/primitives';
 import type { Connection } from '../storage/connection.mts';
@@ -40,6 +41,18 @@ export interface ConversationGoalRecord {
   readonly updatedAtMs: number;
 }
 
+export interface ConversationGoalHistoryRecord {
+  readonly id: string;
+  readonly conversationId: string;
+  readonly objective: string;
+  readonly summary: string | null;
+  readonly tokensUsed: number;
+  readonly timeUsedSeconds: number;
+  readonly continuationCount: number;
+  readonly createdAtMs: number;
+  readonly completedAtMs: number;
+}
+
 export interface SetConversationGoalRequest {
   readonly conversationId: string;
   readonly action: ConversationGoalAction;
@@ -64,7 +77,7 @@ const MIN_GOAL_CONTINUATIONS = 1;
 const MAX_GOAL_CONTINUATIONS = 64;
 const MAX_OBJECTIVE_CHARS = 16_000;
 const MAX_SUMMARY_CHARS = 4_000;
-const MAX_TOKEN_BUDGET = Number.MAX_SAFE_INTEGER;
+const MAX_USAGE_COUNTER = Number.MAX_SAFE_INTEGER;
 
 export const ConversationGoalStatusSerde = defineSerde<ConversationGoalStatus>({
   kind: 'enum',
@@ -125,6 +138,22 @@ export const ConversationGoalRecordSerde = defineSerde<ConversationGoalRecord>({
   },
 });
 
+export const ConversationGoalHistoryRecordSerde = defineSerde<ConversationGoalHistoryRecord>({
+  kind: 'struct',
+  denyUnknown: false,
+  fields: {
+    id: { shape: { kind: 'string' } },
+    conversationId: { shape: { kind: 'uuid' } },
+    objective: { shape: { kind: 'string' } },
+    summary: { shape: { kind: 'option', item: { kind: 'string' } } },
+    tokensUsed: { shape: { kind: 'f64' } },
+    timeUsedSeconds: { shape: { kind: 'u32' } },
+    continuationCount: { shape: { kind: 'u32' } },
+    createdAtMs: { shape: { kind: 'f64' } },
+    completedAtMs: { shape: { kind: 'f64' } },
+  },
+});
+
 export const SetConversationGoalRequestSerde = defineSerde<SetConversationGoalRequest>({
   kind: 'struct',
   denyUnknown: false,
@@ -150,6 +179,20 @@ interface GoalRow {
   readonly created_at_ms: number | bigint;
   readonly updated_at_ms: number | bigint;
 }
+
+interface GoalHistoryRow {
+  readonly id: string;
+  readonly conversation_id: string;
+  readonly objective: string;
+  readonly summary: string | null;
+  readonly tokens_used: number | bigint;
+  readonly time_used_seconds: number | bigint;
+  readonly continuation_count: number | bigint;
+  readonly created_at_ms: number | bigint;
+  readonly completed_at_ms: number | bigint;
+}
+
+const INTERRUPTED_GOAL_SUMMARY = '应用上次运行意外中断，已自动暂停目标，可点击继续推进。';
 
 async function tableExists(db: Connection, name: string): Promise<boolean> {
   const row = await db.get<{ readonly present: number | bigint }>(
@@ -190,13 +233,27 @@ function decodeRow(row: GoalRow): ConversationGoalRecord {
     objective: row.objective,
     status: parseStatus(row.status),
     summary: row.summary ?? null,
-    tokenBudget: row.token_budget === null || row.token_budget === undefined ? null : Number(row.token_budget),
+    tokenBudget: null,
     tokensUsed: Number(row.tokens_used ?? 0),
     timeUsedSeconds: Number(row.time_used_seconds ?? 0),
     continuationCount: Number(row.continuation_count),
     maxContinuations: Number(row.max_continuations),
     createdAtMs: Number(row.created_at_ms),
     updatedAtMs: Number(row.updated_at_ms),
+  };
+}
+
+function decodeHistoryRow(row: GoalHistoryRow): ConversationGoalHistoryRecord {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    objective: row.objective,
+    summary: row.summary ?? null,
+    tokensUsed: Number(row.tokens_used ?? 0),
+    timeUsedSeconds: Number(row.time_used_seconds ?? 0),
+    continuationCount: Number(row.continuation_count ?? 0),
+    createdAtMs: Number(row.created_at_ms),
+    completedAtMs: Number(row.completed_at_ms),
   };
 }
 
@@ -211,17 +268,6 @@ function clampContinuations(value: number | bigint | null | undefined): number {
   return Math.min(MAX_GOAL_CONTINUATIONS, Math.max(MIN_GOAL_CONTINUATIONS, Math.floor(numeric)));
 }
 
-function normalizeTokenBudget(value: number | bigint | null | undefined): number | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  const numeric = typeof value === 'bigint' ? Number(value) : value;
-  if (!Number.isFinite(numeric) || numeric < 1 || numeric > MAX_TOKEN_BUDGET) {
-    throw 'Token 预算必须为正整数或留空。';
-  }
-  return Math.floor(numeric);
-}
-
 function normalizeNonNegativeInt(value: number | bigint | null | undefined): number {
   if (value === null || value === undefined) {
     return 0;
@@ -230,7 +276,7 @@ function normalizeNonNegativeInt(value: number | bigint | null | undefined): num
   if (!Number.isFinite(numeric) || numeric <= 0) {
     return 0;
   }
-  return Math.min(MAX_TOKEN_BUDGET, Math.floor(numeric));
+  return Math.min(MAX_USAGE_COUNTER, Math.floor(numeric));
 }
 
 function normalizeObjective(value: string | null | undefined): string {
@@ -370,7 +416,7 @@ export async function activateConversationGoal(
   conversationId: string,
   objective: string,
   maxContinuations?: number | bigint | null,
-  tokenBudget?: number | bigint | null,
+  _tokenBudget?: number | bigint | null,
 ): Promise<ConversationGoalRecord> {
   if (!conversationId || isNilUuid(conversationId)) {
     throw '无效的对话标识。';
@@ -380,7 +426,6 @@ export async function activateConversationGoal(
     throw '目标内容不能为空。';
   }
   const limit = clampContinuations(maxContinuations);
-  const budget = normalizeTokenBudget(tokenBudget);
   const now = Date.now();
   await using guard = await store.connection();
   const db = guard.raw;
@@ -391,19 +436,19 @@ export async function activateConversationGoal(
     `INSERT INTO agent_conversation_goals(
        conversation_id, objective, status, summary, token_budget, tokens_used, time_used_seconds,
        continuation_count, max_continuations, created_at_ms, updated_at_ms
-     ) VALUES (?1, ?2, 'active', NULL, ?3, 0, 0, 0, ?4, ?5, ?5)
+     ) VALUES (?1, ?2, 'active', NULL, NULL, 0, 0, 0, ?3, ?4, ?4)
      ON CONFLICT(conversation_id) DO UPDATE SET
        objective = excluded.objective,
        status = 'active',
        summary = NULL,
-       token_budget = excluded.token_budget,
+       token_budget = NULL,
        tokens_used = 0,
        time_used_seconds = 0,
        continuation_count = 0,
        max_continuations = excluded.max_continuations,
        created_at_ms = excluded.created_at_ms,
        updated_at_ms = excluded.updated_at_ms`,
-    [conversationId, normalizedObjective, budget, limit, now],
+    [conversationId, normalizedObjective, limit, now],
   );
   const updated = await readGoalRow(db, conversationId);
   if (updated === null) {
@@ -459,10 +504,6 @@ export async function resumeConversationGoal(
   if (existing === null) {
     return null;
   }
-  const nextTokenBudget =
-    options !== undefined && options.tokenBudget !== undefined && options.tokenBudget !== null
-      ? normalizeTokenBudget(options.tokenBudget)
-      : existing.tokenBudget;
   const nextMaxContinuations =
     options !== undefined && options.maxContinuations !== undefined && options.maxContinuations !== null
       ? clampContinuations(options.maxContinuations)
@@ -473,11 +514,11 @@ export async function resumeConversationGoal(
      SET status = 'active',
          summary = NULL,
          continuation_count = 0,
-         token_budget = ?2,
-         max_continuations = ?3,
-         updated_at_ms = ?4
+         token_budget = NULL,
+         max_continuations = ?2,
+         updated_at_ms = ?3
      WHERE conversation_id = ?1`,
-    [conversationId, nextTokenBudget, nextMaxContinuations, now],
+    [conversationId, nextMaxContinuations, now],
   );
   return readGoalRow(db, conversationId);
 }
@@ -531,8 +572,6 @@ export async function setConversationGoalBudget(
   if (existing === null) {
     throw '当前对话尚未设置目标。';
   }
-  const nextTokenBudget =
-    options.tokenBudget === undefined ? existing.tokenBudget : normalizeTokenBudget(options.tokenBudget);
   const nextMaxContinuations =
     options.maxContinuations === undefined || options.maxContinuations === null
       ? existing.maxContinuations
@@ -540,24 +579,15 @@ export async function setConversationGoalBudget(
   const now = Date.now();
   await db.run(
     `UPDATE agent_conversation_goals
-     SET token_budget = ?2,
-         max_continuations = ?3,
-         status = CASE
-           WHEN status = 'active' AND ?2 IS NOT NULL AND tokens_used >= ?2 THEN 'budget_limited'
-           ELSE status
-         END,
-         summary = CASE
-           WHEN status = 'active' AND ?2 IS NOT NULL AND tokens_used >= ?2
-             THEN COALESCE(summary, 'Reached token budget limit for this goal.')
-           ELSE summary
-         END,
-         updated_at_ms = ?4
+     SET token_budget = NULL,
+         max_continuations = ?2,
+         updated_at_ms = ?3
      WHERE conversation_id = ?1`,
-    [conversationId, nextTokenBudget, nextMaxContinuations, now],
+    [conversationId, nextMaxContinuations, now],
   );
   const updated = await readGoalRow(db, conversationId);
   if (updated === null) {
-    throw '无法更新目标预算。';
+    throw '无法更新目标设置。';
   }
   return updated;
 }
@@ -577,7 +607,7 @@ export async function clearConversationGoal(store: AppStore, conversationId: str
 /**
  * Model-controlled transition aligned with Codex Goal Mode:
  * the model may settle an active goal as `complete` or `blocked` with evidence/reason,
- * while user/host controls own pause, resume, clear, and budget caps.
+ * while user/host controls own pause, resume, clear, and continuation limits.
  */
 export async function updateConversationGoalByModel(
   store: AppStore,
@@ -611,14 +641,91 @@ export async function updateConversationGoalByModel(
   if (updated === null) {
     throw new Error('Failed to persist updated goal status.');
   }
+  if (update.status === 'complete' && (await tableExists(db, 'agent_conversation_goal_history'))) {
+    await db.run(
+      `INSERT INTO agent_conversation_goal_history (
+         id, conversation_id, objective, summary, tokens_used, time_used_seconds,
+         continuation_count, created_at_ms, completed_at_ms
+       ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+      [
+        randomUUID(),
+        updated.conversationId,
+        updated.objective,
+        updated.summary,
+        updated.tokensUsed,
+        updated.timeUsedSeconds,
+        updated.continuationCount,
+        updated.createdAtMs,
+        now,
+      ],
+    );
+  }
   return updated;
+}
+
+export async function listConversationGoalHistory(
+  store: AppStore,
+  conversationId?: string | null,
+): Promise<readonly ConversationGoalHistoryRecord[]> {
+  if (!conversationId || isNilUuid(conversationId)) {
+    return [];
+  }
+  await using guard = await store.connection();
+  const db = guard.raw;
+  if (!(await tableExists(db, 'agent_conversation_goal_history'))) {
+    return [];
+  }
+  const rows = await db.all<GoalHistoryRow>(
+    `SELECT id, conversation_id, objective, summary, tokens_used, time_used_seconds,
+            continuation_count, created_at_ms, completed_at_ms
+     FROM agent_conversation_goal_history
+     WHERE conversation_id = ?1
+     ORDER BY completed_at_ms DESC, rowid DESC`,
+    [conversationId],
+  );
+  return rows.map(decodeHistoryRow);
+}
+
+/**
+ * Startup reconciliation: when Core boots there are no live in-memory Agent
+ * turns, so any residual `active` goal row left by an unexpected exit/crash
+ * must be paused cleanly so the user can resume in one click.
+ */
+export async function pauseInterruptedActiveGoalsOnStartup(db: Connection): Promise<number> {
+  if (!(await tableExists(db, 'agent_conversation_goals'))) {
+    return 0;
+  }
+  const now = Date.now();
+  const before = await db.get<{ readonly count: number | bigint }>(
+    `SELECT COUNT(*) AS count FROM agent_conversation_goals WHERE status = 'active'`,
+    [],
+  );
+  const activeCount = Number(before?.count ?? 0);
+  if (activeCount === 0) {
+    return 0;
+  }
+  await db.run(
+    `UPDATE agent_conversation_goals
+     SET status = 'paused',
+         summary = CASE
+           WHEN summary IS NULL OR trim(summary) = '' THEN ?1
+           ELSE summary
+         END,
+         updated_at_ms = ?2
+     WHERE status = 'active'`,
+    [INTERRUPTED_GOAL_SUMMARY, now],
+  );
+  return activeCount;
+}
+
+export async function reconcileActiveGoalsOnStartup(store: AppStore): Promise<number> {
+  await using guard = await store.connection();
+  return pauseInterruptedActiveGoalsOnStartup(guard.raw);
 }
 
 /**
  * Atomically accounts a completed turn's token and wall-clock usage against the
- * conversation goal row, transitioning `active` -> `budget_limited` when a token
- * ceiling is reached or `active` -> `usage_limited` when upstream usage settlement
- * is missing while a token budget is enforced.
+ * conversation goal row for observability without enforcing a token budget cap.
  */
 export async function accountConversationGoalUsage(
   store: AppStore,
@@ -630,7 +737,6 @@ export async function accountConversationGoalUsage(
   }
   const tokenDelta = normalizeNonNegativeInt(input.tokenDelta);
   const timeDeltaSeconds = normalizeNonNegativeInt(input.timeDeltaSeconds);
-  const usageMissingFlag = input.usageMissing === true ? 1 : 0;
   const now = Date.now();
   await using guard = await store.connection();
   const db = guard.raw;
@@ -639,25 +745,12 @@ export async function accountConversationGoalUsage(
   }
   await db.run(
     `UPDATE agent_conversation_goals
-     SET tokens_used = tokens_used + ?2,
+     SET token_budget = NULL,
+         tokens_used = tokens_used + ?2,
          time_used_seconds = time_used_seconds + ?3,
-         status = CASE
-           WHEN status = 'active' AND token_budget IS NOT NULL AND (tokens_used + ?2) >= token_budget
-             THEN 'budget_limited'
-           WHEN status = 'active' AND ?4 = 1 AND token_budget IS NOT NULL
-             THEN 'usage_limited'
-           ELSE status
-         END,
-         summary = CASE
-           WHEN status = 'active' AND token_budget IS NOT NULL AND (tokens_used + ?2) >= token_budget
-             THEN COALESCE(summary, 'Reached token budget limit for this goal.')
-           WHEN status = 'active' AND ?4 = 1 AND token_budget IS NOT NULL
-             THEN COALESCE(summary, 'Stopped because upstream token usage was unavailable while a token budget is enforced.')
-           ELSE summary
-         END,
-         updated_at_ms = ?5
+         updated_at_ms = ?4
      WHERE conversation_id = ?1`,
-    [conversationId, tokenDelta, timeDeltaSeconds, usageMissingFlag, now],
+    [conversationId, tokenDelta, timeDeltaSeconds, now],
   );
   return readGoalRow(db, conversationId);
 }
@@ -676,21 +769,11 @@ export async function recordGoalContinuation(
     return { allowed: false, goal: existing };
   }
   const now = Date.now();
-  if (existing.tokenBudget !== null && existing.tokensUsed >= existing.tokenBudget) {
-    await db.run(
-      `UPDATE agent_conversation_goals
-       SET status = 'budget_limited',
-           summary = COALESCE(summary, 'Reached token budget limit for this goal.'),
-           updated_at_ms = ?2
-       WHERE conversation_id = ?1 AND status = 'active'`,
-      [conversationId, now],
-    );
-    return { allowed: false, goal: await readGoalRow(db, conversationId) };
-  }
   if (existing.continuationCount >= existing.maxContinuations) {
     await db.run(
       `UPDATE agent_conversation_goals
        SET status = 'budget_limited',
+           token_budget = NULL,
            summary = COALESCE(summary, 'Reached automatic continuation limit for this goal.'),
            updated_at_ms = ?2
        WHERE conversation_id = ?1 AND status = 'active'`,
@@ -701,7 +784,9 @@ export async function recordGoalContinuation(
   const nextCount = existing.continuationCount + 1;
   await db.run(
     `UPDATE agent_conversation_goals
-     SET continuation_count = ?2, updated_at_ms = ?3
+     SET token_budget = NULL,
+         continuation_count = ?2,
+         updated_at_ms = ?3
      WHERE conversation_id = ?1 AND status = 'active'`,
     [conversationId, nextCount, now],
   );
@@ -725,15 +810,11 @@ export function formatUntrustedObjectiveXml(objective: string): string {
 
 export function formatGoalContextXml(goal: ConversationGoalRecord): string {
   const remaining = Math.max(0, goal.maxContinuations - goal.continuationCount);
-  const budgetLine =
-    goal.tokenBudget !== null
-      ? `tokens_used: ${goal.tokensUsed}/${goal.tokenBudget}`
-      : `tokens_used: ${goal.tokensUsed} (no token ceiling)`;
   const lines = [
     '<goal_context>',
     `status: ${goal.status}`,
     `continuations_used: ${goal.continuationCount}/${goal.maxContinuations} (remaining: ${remaining})`,
-    budgetLine,
+    `tokens_used: ${goal.tokensUsed}`,
     `time_used_seconds: ${goal.timeUsedSeconds}`,
     'objective:',
     formatUntrustedObjectiveXml(goal.objective),
@@ -742,7 +823,7 @@ export function formatGoalContextXml(goal: ConversationGoalRecord): string {
     '- Goal Mode is active for this conversation. Work autonomously until every requirement in the user objective and any loaded skill instructions is satisfied and verified against actual tool results.',
     '- Do not stop early with partial output, unverified claims, or unresolved validation drafts.',
     '- Only call research_create_goal when the user explicitly asks to start or replace a sustained autonomous goal; never invent goals on your own.',
-    '- You may call research_get_goal to inspect current goal status, token usage, and remaining continuation budget.',
+    '- You may call research_get_goal to inspect current goal status, token usage, and remaining continuations.',
     '- When all requirements are satisfied and verified, call research_update_goal with status="complete" and a concise verification summary before giving your final reply.',
     '- If you hit a concrete blocker you cannot resolve (for example missing authorization, missing source files, or external failures), call research_update_goal with status="blocked" and explain the blocker clearly.',
     '</goal_context>',
@@ -783,13 +864,11 @@ export async function agentSetConversationGoal(
         request.conversationId,
         request.objective ?? '',
         request.maxContinuations,
-        request.tokenBudget,
       );
     case 'pause':
       return pauseConversationGoal(store, request.conversationId);
     case 'resume':
       return resumeConversationGoal(store, request.conversationId, {
-        ...(request.tokenBudget !== undefined ? { tokenBudget: request.tokenBudget } : {}),
         ...(request.maxContinuations !== undefined ? { maxContinuations: request.maxContinuations } : {}),
       });
     case 'clear':
@@ -802,7 +881,6 @@ export async function agentSetConversationGoal(
       );
     case 'set_budget':
       return setConversationGoalBudget(store, request.conversationId, {
-        tokenBudget: request.tokenBudget ?? null,
         ...(request.maxContinuations !== undefined && request.maxContinuations !== null
           ? { maxContinuations: request.maxContinuations }
           : {}),
@@ -823,4 +901,11 @@ export async function agentSetConversationGoalPolicy(
   allowed: boolean,
 ): Promise<ConversationGoalPolicy> {
   return setConversationGoalPolicy(store, conversationId, allowed);
+}
+
+export async function agentListConversationGoalHistory(
+  store: AppStore,
+  conversationId?: string | null,
+): Promise<readonly ConversationGoalHistoryRecord[]> {
+  return listConversationGoalHistory(store, conversationId);
 }

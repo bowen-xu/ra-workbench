@@ -287,7 +287,7 @@ export class ResourceTools extends ToolExecutor {
       };
     }
     if (entry.resource !== null) {
-      const sources = await materialize(db, this.store, [entry.resource], descriptors, ownership);
+      const sources = await materialize(db, this.store, [entry.resource], descriptors, ownership, inventories);
       if (sources.length !== 1)
         throw new Error('SourceUnavailable');
       return { ...sources[0]!, sourceId: entry.identity.sourceId };
@@ -300,17 +300,17 @@ export class ResourceTools extends ToolExecutor {
       "research_find_sources",
       "research_read_source",
       "research_search_sources",
-    ].includes(call.name) || this.record.input.context.length > 32) {
+    ].includes(call.name)) {
       return undefined;
     }
-    const selected = this.record.input.context.map(resource);
+    const resources = this.record.input.context.map(resource).filter((value): value is Resource => value !== null);
+    if (resources.length === 0 || resources.length > 32) {
+      return undefined;
+    }
     const providers = this.store.contextSourceProviders();
-    if (providers === null || selected.some(value => value !== null && 'parts' in value && value.kind !== 'noteGroup' && value.newMemberAccess !== null && providers.provider(value.kind)?.inventory === undefined)) {
+    if (providers === null || resources.some(value => 'parts' in value && value.kind !== 'noteGroup' && value.newMemberAccess !== null && providers.provider(value.kind)?.inventory === undefined)) {
       return undefined;
     }
-    const resources = selected.filter((value): value is Resource => value !== null);
-    if (resources.length === 0)
-      return undefined;
     try {
       return await observePreparationLabels(this.store, resources, signal);
     } catch (cause) {
@@ -319,22 +319,22 @@ export class ResourceTools extends ToolExecutor {
     }
   }
   async inventoriesFor(signal?: AbortSignal): Promise<InventoryAnswers | undefined> {
-    const resources = this.record.input.context.map(resource);
+    const resources = this.record.input.context.map(resource).filter((value): value is Resource => value !== null);
     if (resources.length > 32)
       return undefined;
     try {
-      return await observeInventory(this.store, resources.filter((value): value is Resource => value !== null), signal);
+      return await observeInventory(this.store, resources, signal);
     } catch (cause) {
       checkModelSignal(signal);
       throw cause;
     }
   }
   async ownershipFor(signal?: AbortSignal): Promise<OwnershipAnswers | undefined> {
-    const resources = this.record.input.context.map(resource);
+    const resources = this.record.input.context.map(resource).filter((value): value is Resource => value !== null);
     if (resources.length > 32)
       return undefined;
     try {
-      return await observeOwnership(this.store, resources.filter((value): value is Resource => value !== null), [], signal);
+      return await observeOwnership(this.store, resources, [], signal);
     } catch (cause) {
       checkModelSignal(signal);
       throw cause;

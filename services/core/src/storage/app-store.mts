@@ -41,6 +41,7 @@ import {openDataEnvironment, type DataEnvironmentLease} from '../migration/data-
 import {hasPendingPluginMigrations, migratePluginData, persistVerifiedPluginSchemas, tryReadVerifiedPluginSchemas, type PluginSchemaStatus} from '../plugin-data/migrations.mts';
 import {MIGRATIONS} from './migrations.mts';
 import {registerDeleteListeners} from '../plugin-data/delete-notifications.mts';
+import {pluginExecutionWorkspaceSource} from '../plugin-data/execution-workspace.mts';
 
 type StorePorts = {-readonly [K in keyof Omit<AppStorePorts, 'events'>]: AppStorePorts[K]} & {events?: AppStorePorts['events']};
 interface SharedStoreState {
@@ -149,8 +150,10 @@ export class AppStore {
         await persistVerifiedPluginSchemas(prepared.connection, plugins, pluginSchemas, cacheOptions);
       }
       registerDeleteListeners(prepared.connection, plugins, pluginSchemas);
+      const executionWorkspaceSource = ports.executionWorkspaceSource ?? pluginExecutionWorkspaceSource(plugins, pluginSchemas);
+      const resolvedPorts: AppStorePorts = executionWorkspaceSource === undefined ? ports : {...ports, executionWorkspaceSource};
       database = await Database.open(prepared.connection, logPath, prepared.log);
-      return new AppStore(paths, ports, {connection: database, pluginSchemas, pluginDataSelection, contentIo: new AsyncRwLock(), retained: new Set(),
+      return new AppStore(paths, resolvedPorts, {connection: database, pluginSchemas, pluginDataSelection, contentIo: new AsyncRwLock(), retained: new Set(),
         publicationIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), pluginToolApprovals: new PluginToolApprovals(), dataEnvironment});
     } catch (cause) {
       const errors: unknown[] = [cause];

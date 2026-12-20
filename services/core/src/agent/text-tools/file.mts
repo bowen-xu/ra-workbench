@@ -4,6 +4,7 @@ import type { AppStore } from '../../storage/index.mts';
 import type { Connection } from '../../storage/connection.mts';
 import type { SubmissionRecord } from '@research-assistant/agent-core/submission';
 import { TextChangeSerde, type TextBackend, type TextChange, type TextSnapshot, type TargetResult } from '@research-assistant/agent-core/text-patch/backend';
+import * as address from '@research-assistant/agent-core/text-patch/address';
 import { validatePath } from '@research-assistant/agent-core/workspace';
 import { defineSerde } from '@research-assistant/workbench-backend-sdk/serde';
 import { encodeJsonValue, decodeJsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
@@ -15,6 +16,8 @@ import { confirmSubmissionWorkspace } from '../workspace-scope.mts';
 import { WorkspaceScope, type OwnedWorkspaceScope } from '../workspace-resources.mts';
 import * as permissions from '../context-session/permissions.mts';
 import * as groupScope from '../context-session/group-scope.mts';
+import { observeDirectoryMemberOwners, type OwnershipAnswers } from '../context-session/ownership-questions.mts';
+import type { Resource } from '../context-session/sources.mts';
 import { observeAddressRoots, type AddressRootAnswers } from '../context-session/note-target-questions.mts';
 import type { FileWorkspaceHandle } from './file-workspace.mts';
 import * as addresses from './addresses.mts';
@@ -37,6 +40,26 @@ const ChangesSerde = defineSerde<readonly TextChange[]>({ kind: 'array', item: T
 
 function changePaths(changes: readonly TextChange[]): string[] {
   return changes.flatMap(change => change.destination === null ? [change.path] : [change.path, change.destination]);
+}
+
+function candidateRelativePaths(scope: Resource, paths: readonly string[]): string[] {
+  const prefix = `workspace/${scope.resourceId}/`;
+  const result: string[] = [];
+  for (const raw of paths) {
+    if (raw.startsWith(prefix)) {
+      result.push(raw.slice(prefix.length));
+    } else if (raw.startsWith('source://')) {
+      try {
+        const parts = address.parse(raw);
+        if (parts.length >= 3 && parts[1] === scope.resourceId) {
+          result.push(parts.slice(2).join('/'));
+        }
+      } catch {
+        // Invalid addresses are rejected in pathIn.
+      }
+    }
+  }
+  return result;
 }
 
 export class FileBackend implements TextBackend {
@@ -67,7 +90,15 @@ export class FileBackend implements TextBackend {
       resource_id: binding.resource_id,
     };
   }
-  async pathIn(db: Connection, path: string, write: boolean, confirmed: ConfirmedWorkspace, addressRoots?: AddressRootAnswers) {
+  private async observeScopeMembers(paths: readonly string[]): Promise<OwnershipAnswers | undefined> {
+    if (this.scope !== null || this.store.workspaceResourceSource() !== null) return undefined;
+    const scope = permissions.workspaceScope(this.record);
+    if (scope === null) return undefined;
+    const candidates = candidateRelativePaths(scope, paths);
+    if (candidates.length === 0) return undefined;
+    return observeDirectoryMemberOwners(this.store, scope, candidates);
+  }
+  async pathIn(db: Connection, path: string, write: boolean, confirmed: ConfirmedWorkspace, addressRoots?: AddressRootAnswers, ownership?: OwnershipAnswers) {
     const receipt = await this.receiptIn(db, confirmed);
     const prefix = `workspace/${receipt.resource_id}/`;
     let relative: string;
@@ -91,7 +122,7 @@ export class FileBackend implements TextBackend {
     if (scope !== null) {
       const stored = this.store.workspaceResourceSource();
       const source = this.scope !== null ? WorkspaceScope.Native(this.scope) : stored === null ? null : WorkspaceScope.Static(stored);
-      allowed = await groupScope.pathAccessWithScope(scope, relative, write, source);
+      allowed = await groupScope.pathAccessWithScope(scope, relative, write, source, ownership);
     } else {
       const paths = write ? permissions.workspacePaths(this.record) : permissions.selectedWorkspacePaths(this.record);
       allowed = paths === null || paths.has(relative);
@@ -100,12 +131,12 @@ export class FileBackend implements TextBackend {
       throw new Error('file is outside the selected access scope');
     return relative;
   }
-  async preflightIn(db: Connection, lease: WorkspaceLease, changes: readonly TextChange[], confirmed: ConfirmedWorkspace, addressRoots?: AddressRootAnswers) {
+  async preflightIn(db: Connection, lease: WorkspaceLease, changes: readonly TextChange[], confirmed: ConfirmedWorkspace, addressRoots?: AddressRootAnswers, ownership?: OwnershipAnswers) {
     const paths: [string, string | null][] = [];
     for (const change of changes) {
       paths.push([
-        await this.pathIn(db, change.path, true, confirmed, addressRoots),
-        change.destination === null ? null : await this.pathIn(db, change.destination, true, confirmed, addressRoots),
+        await this.pathIn(db, change.path, true, confirmed, addressRoots, ownership),
+        change.destination === null ? null : await this.pathIn(db, change.destination, true, confirmed, addressRoots, ownership),
       ]);
     }
     for (const [index, change] of changes.entries()) {
@@ -121,8 +152,9 @@ export class FileBackend implements TextBackend {
   }
   async read(path: string, _saved: boolean, remember: boolean): Promise<TextSnapshot> {
     const addressRoots = await observeAddressRoots(this.store, [path]);
+    const ownership = await this.observeScopeMembers([path]);
     return this.withLease(async (backend, db, lease, _expected, _grant, scope) => {
-      const relative = await backend.pathIn(db, path, false, scope, addressRoots);
+      const relative = await backend.pathIn(db, path, false, scope, addressRoots, ownership);
       const text = await lease.readText(relative);
       if (text === null)
         throw new Error('file does not exist');
@@ -138,9 +170,11 @@ export class FileBackend implements TextBackend {
     });
   }
   async preflight(changes: readonly TextChange[]) {
-    const addressRoots = await observeAddressRoots(this.store, changePaths(changes));
+    const paths = changePaths(changes);
+    const addressRoots = await observeAddressRoots(this.store, paths);
+    const ownership = await this.observeScopeMembers(paths);
     await this.withLease(async (backend, db, lease, _expected, _grant, scope) => {
-      await backend.preflightIn(db, lease, changes, scope, addressRoots);
+      await backend.preflightIn(db, lease, changes, scope, addressRoots, ownership);
     });
   }
   async commit(requestId: string, changes: TextChange[]): Promise<TargetResult[]> {
@@ -151,7 +185,9 @@ export class FileBackend implements TextBackend {
     } catch (cause) {
       return patchJournal.unknownChanges(changes, patchJournal.unavailableReceipt(this.record, requestId, cause instanceof Error ? cause.message : String(cause)));
     }
-    const addressRoots = await observeAddressRoots(this.store, changePaths(changes));
+    const paths = changePaths(changes);
+    const addressRoots = await observeAddressRoots(this.store, paths);
+    const ownership = await this.observeScopeMembers(paths);
     const input = new TextDecoder().decode(ChangesSerde.encode(changes));
     return this.withLease(async (backend, db, lease, _expected, _grant, scope) => {
       let prior;
@@ -178,7 +214,7 @@ export class FileBackend implements TextBackend {
         }
         return patchJournal.unknownChanges(changes, patchJournal.unavailableReceipt(backend.record, requestId, null));
       }
-      const paths = await backend.preflightIn(db, lease, changes, scope, addressRoots);
+      const resolvedPaths = await backend.preflightIn(db, lease, changes, scope, addressRoots, ownership);
       try {
         await journal.insertSql(db, backend.record.conversation_id, requestId, input);
       } catch (cause) {
@@ -186,7 +222,7 @@ export class FileBackend implements TextBackend {
       }
       const results: TargetResult[] = [];
       for (const [index, change] of changes.entries()) {
-        const [relative, destination] = paths[index]!;
+        const [relative, destination] = resolvedPaths[index]!;
         const name = relative.split('/').at(-1) ?? null;
         const operations: TextPatchOperation[] = [{
             path: relative,

@@ -20,11 +20,12 @@ await serveBackend({
     await callParticipant('core.external-files', 'importFilesToWorkspace', payload.args);
     throw new BackendFailure('sample_forced_rollback', 'after import');
   },
+  async export_zip({payload, callParticipant}) {return callParticipant('core.external-files', 'exportWorkspaceZip', payload.args);},
   async workspace({payload, callParticipant}) {return callParticipant('core.workspace-files', payload.action, payload.args);},
 }, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
 `;
 
-const OPERATIONS = [['inspect', 'read'], ['import_path', 'write'], ['import_files', 'write'], ['import_then_fail', 'write'], ['workspace', 'write']] as const;
+const OPERATIONS = [['inspect', 'read'], ['import_path', 'write'], ['import_files', 'write'], ['import_then_fail', 'write'], ['export_zip', 'read'], ['workspace', 'write']] as const;
 
 type Args = Readonly<Record<string, JsonValue>>;
 type Listed = {readonly files: readonly {readonly relativePath: string; readonly byteSize: number; readonly sha256: string}[]};
@@ -200,6 +201,151 @@ test('Core external files: inspection, bounded archives, and imports that leave 
   assert.deepEqual(await list('scope-kept'), ['one.txt']);
 
   await rm(linked, {recursive: true, force: true});
+});
+
+test('Core external files strip .git from imports, reject ZIP case collisions, and atomically export workspace ZIPs', async t => {
+  const f = await fixture(t);
+  await writePackage(join(f.packages, 'sample-part'), 'sample-part', [], {
+    participants: ['core.external-files', 'core.workspace-files'], backend: BACKEND, statements: {}, operations: OPERATIONS,
+  });
+  const app = await start(t, f, 15_000);
+  let requests = 0;
+  const run = (operation: string, args: Args) => app.run(operation, args, `sec-${++requests}`, 'sample-part');
+  const list = async (scope: string): Promise<string[]> => {
+    const listed: {entries: {relativePath: string}[]} = json(await run('workspace', {action: 'list', args: {scope}}));
+    return listed.entries.map(entry => entry.relativePath);
+  };
+
+  // 1. Directory inspect/import unconditionally excludes .git (root, nested, uppercase) even with includeHidden: true.
+  const dirtyDir = await filesIn(f.root, {
+    'main.tex': '\\documentclass{article}',
+    '.hidden': 'ok',
+    '.gitignore': '*.aux\n',
+    '.git/config': '[core]\n\tfsmonitor = evil\n',
+    'sub/.git/hooks/pre-commit': '#!/bin/sh\nevil\n',
+    'nested/.GIT/config': '[core]\n\tsshCommand = evil\n',
+  });
+  const inspectedDir: {files: string[]} = json(await run('inspect', {args: {sourcePath: dirtyDir, includeHidden: true}}));
+  assert.deepEqual(inspectedDir.files, ['.gitignore', '.hidden', 'main.tex']);
+  const importedDir: Listed = json(await run('import_path', {args: {sourcePath: dirtyDir, scope: 'scope-nogit-dir', includeHidden: true}}));
+  assert.deepEqual(importedDir.files.map(file => file.relativePath), ['.gitignore', '.hidden', 'main.tex']);
+  assert.deepEqual(await list('scope-nogit-dir'), ['.gitignore', '.hidden', 'main.tex']);
+
+  // 2. ZIP inspect/import unconditionally excludes .git (preserving .gitignore) and rejects case-insensitive collisions.
+  const dirtyZipPath = join(f.root, 'dirty-git.zip');
+  await writeFile(dirtyZipPath, zip([
+    {name: 'proj/main.tex', bytes: Buffer.from('hello')},
+    {name: 'proj/.gitignore', bytes: Buffer.from('*.log\n')},
+    {name: 'proj/.git/config', bytes: Buffer.from('[core]\n\tfsmonitor = evil\n')},
+    {name: 'proj/sub/.git/HEAD', bytes: Buffer.from('ref: refs/heads/main\n')},
+    {name: 'proj/.GIT/config', bytes: Buffer.from('[core]\n\tpager = evil\n')},
+  ]));
+  const inspectedZip: {files: string[]} = json(await run('inspect', {args: {sourcePath: dirtyZipPath}}));
+  assert.deepEqual(inspectedZip.files, ['main.tex', '.gitignore']);
+  const importedZip: Listed = json(await run('import_path', {args: {sourcePath: dirtyZipPath, scope: 'scope-nogit-zip'}}));
+  assert.deepEqual(importedZip.files.map(file => file.relativePath), ['main.tex', '.gitignore']);
+  assert.deepEqual(await list('scope-nogit-zip'), ['.gitignore', 'main.tex']);
+
+  const caseCollisionZip = join(f.root, 'case-collision.zip');
+  await writeFile(caseCollisionZip, zip([
+    {name: 'Main.tex', bytes: Buffer.from('upper')},
+    {name: 'main.tex', bytes: Buffer.from('lower')},
+  ]));
+  await assert.rejects(() => run('inspect', {args: {sourcePath: caseCollisionZip}}), codeWith('invalid_input', '大小写冲突'));
+  await assert.rejects(() => run('import_path', {args: {sourcePath: caseCollisionZip, scope: 'scope-collision'}}), codeWith('invalid_input', '大小写冲突'));
+  assert.deepEqual(await list('scope-collision'), []);
+
+  // 3. Single-file import refuses files literally named .git and destinationDirectory/subpath containing .git segments.
+  const dotGitFile = await filesIn(f.root, {'.git': 'gitdir: /etc', 'config': '[core]\n\tfsmonitor = evil\n'});
+  await assert.rejects(() => run('import_files', {args: {scope: 'scope-gitfile', sourcePaths: [join(dotGitFile, '.git')]}}), code('unsafe_path'));
+  await assert.rejects(() => run('import_files', {args: {scope: 'scope-gitfile', destinationDirectory: '.git', sourcePaths: [join(dotGitFile, 'config')]}}), code('unsafe_path'));
+  await assert.rejects(() => run('import_files', {args: {scope: 'scope-gitfile', destinationDirectory: 'nested/.GIT', sourcePaths: [join(dotGitFile, 'config')]}}), code('unsafe_path'));
+  await assert.rejects(() => run('import_files', {args: {scope: 'scope-gitfile', subpath: '.git', sourcePaths: [join(dotGitFile, 'config')]}}), code('unsafe_path'));
+  assert.deepEqual(await list('scope-gitfile'), []);
+
+  // 4. exportWorkspaceZip writes a real atomic ZIP excluding .git, .ranote, .ranote-assets, .ra-tmp-*, and cleans up on error.
+  await run('workspace', {action: 'writeText', args: {scope: 'scope-export', relativePath: 'source/main.tex', content: '\\documentclass{article}\n'}});
+  await run('workspace', {action: 'writeText', args: {scope: 'scope-export', relativePath: 'source/chapters/intro.tex', content: 'Intro\n'}});
+  await run('workspace', {action: 'writeText', args: {scope: 'scope-export', relativePath: 'source/.git/config', content: '[core]\n'}});
+  await run('workspace', {action: 'writeText', args: {scope: 'scope-export', relativePath: 'source/private.ranote', content: 'secret note'}});
+  await run('workspace', {action: 'writeText', args: {scope: 'scope-export', relativePath: 'source/.ranote-assets/pic.png', content: 'pngdata'}});
+  await run('workspace', {action: 'writeText', args: {scope: 'scope-export', relativePath: 'source/extra.bak', content: 'backup'}});
+  const exportScopeRoot = join(app.store.pluginWorkspacesDirectory(), 'sample-part', 'scope-export', 'source');
+  await writeFile(join(exportScopeRoot, '.ra-tmp-leftover'), 'temp');
+
+  const exportDir = await mkdtemp(join(f.root, 'exports-'));
+  const targetZip = join(exportDir, 'project.zip');
+  const exported: {destinationPath: string; fileCount: number; byteSize: number} = json(await run('export_zip', {
+    args: {
+      scope: 'scope-export',
+      subpath: 'source',
+      destinationPath: targetZip,
+      rootDirectoryName: 'my-project',
+      excludeExtensions: ['.bak'],
+    },
+  }));
+  assert.equal(exported.destinationPath, targetZip);
+  assert.equal(exported.fileCount, 2);
+  assert.ok(exported.byteSize > 22);
+  const zipBytes = await readFile(targetZip);
+  assert.deepEqual(zipBytes.subarray(0, 4), Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+  const roundtrip: {kind: string; fileCount: number; files: string[]} = json(await run('inspect', {args: {sourcePath: targetZip}}));
+  assert.equal(roundtrip.kind, 'zip');
+  assert.deepEqual(roundtrip.files, ['chapters/intro.tex', 'main.tex']);
+
+  // Conflict handling (renameOnConflict true vs false) & managed directory refusal.
+  const exportedSecond: {destinationPath: string} = json(await run('export_zip', {
+    args: {scope: 'scope-export', subpath: 'source', destinationPath: targetZip},
+  }));
+  assert.equal(exportedSecond.destinationPath, join(exportDir, 'project (2).zip'));
+  await assert.rejects(() => run('export_zip', {
+    args: {scope: 'scope-export', subpath: 'source', destinationPath: targetZip, renameOnConflict: false},
+  }), code('file_conflict'));
+  await assert.rejects(() => run('export_zip', {
+    args: {scope: 'scope-export', subpath: 'source', destinationPath: join(app.store.dataDirectory(), 'inside.zip')},
+  }), code('unsafe_path'));
+
+  // Error path (symlink in workspace) refuses and leaves no destination or temp files behind.
+  await symlink('/etc/hosts', join(exportScopeRoot, 'escape-link.tex'));
+  const failedZip = join(exportDir, 'failed.zip');
+  await assert.rejects(() => run('export_zip', {
+    args: {scope: 'scope-export', subpath: 'source', destinationPath: failedZip},
+  }), code('unsafe_path'));
+  const exportDirEntries = await readdir(exportDir);
+  assert.ok(!exportDirEntries.includes('failed.zip'));
+  assert.ok(!exportDirEntries.some(name => name.startsWith('.ra-tmp-')));
+
+  // 5. inspectPath optional textMatch detects matching files in ZIP, directory, and single-file modes.
+  const matchDir = await filesIn(f.root, {
+    'main.tex': '\\documentclass{article}\n\\begin{document}Hi\\end{document}\n',
+    'chapters/intro.tex': '\\section{Intro}\n',
+    'refs.bib': '% \\documentclass in comment\n@article{a}\n',
+  });
+  const dirMatched: {files: string[]; matchedFiles: string[]} = json(await run('inspect', {
+    args: {sourcePath: matchDir, textMatch: {extensions: ['.tex'], contains: '\\documentclass'}},
+  }));
+  assert.deepEqual(dirMatched.matchedFiles, ['main.tex']);
+
+  const matchZipPath = join(f.root, 'match-root.zip');
+  await writeFile(matchZipPath, zip([
+    {name: 'bundle/main.tex', bytes: Buffer.from('\\documentclass{article}\n')},
+    {name: 'bundle/chapters/intro.tex', bytes: Buffer.from('\\section{Intro}\n')},
+    {name: 'bundle/refs.bib', bytes: Buffer.from('% \\documentclass\n')},
+  ]));
+  const zipMatched: {kind: string; files: string[]; matchedFiles: string[]} = json(await run('inspect', {
+    args: {sourcePath: matchZipPath, textMatch: {extensions: ['.tex'], contains: '\\documentclass'}},
+  }));
+  assert.equal(zipMatched.kind, 'zip');
+  assert.deepEqual(zipMatched.matchedFiles, ['main.tex']);
+
+  const fileMatched: {matchedFiles: string[]} = json(await run('inspect', {
+    args: {sourcePath: join(matchDir, 'main.tex'), archives: false, textMatch: {extensions: ['.tex'], contains: '\\documentclass'}},
+  }));
+  assert.deepEqual(fileMatched.matchedFiles, ['main.tex']);
+
+  await assert.rejects(() => run('inspect', {
+    args: {sourcePath: matchZipPath, textMatch: {contains: ''}},
+  }), code('invalid_input'));
 });
 
 test('Core external files refuse size limits that are not sizes or pass the import ceiling', async t => {

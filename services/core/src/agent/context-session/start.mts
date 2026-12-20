@@ -204,6 +204,7 @@ async function startInternal(
       reasoningEffort: record.input.reasoningEffort,
       serviceTier: record.input.serviceTier,
     });
+    profile = profile.withPreparedModelLimits(model);
     transport = await profile.transportWithModelHistory(store, record, model, models, 'General');
   } catch {
     throw new Error('ModelUnavailable');

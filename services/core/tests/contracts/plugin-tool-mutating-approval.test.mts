@@ -51,7 +51,7 @@ test('decodeAgentTools validates mutating, concurrency, riskLevel, and receipt r
     'agent.tools[0].operation',
   );
 
-  // Explicit mutating tool over write operation succeeds
+  // Explicit mutating tool over write operation succeeds when guarded by object-level resourceAccess or approval
   const decoded = decodeAgentTools(
     {
       tools: [
@@ -61,6 +61,7 @@ test('decodeAgentTools validates mutating, concurrency, riskLevel, and receipt r
           parameters: PARAMS,
           operation: 'upsert_item',
           sideEffect: 'mutating',
+          resourceAccess: { kind: 'demoItem', idArg: 'id', mode: 'write' },
         },
         {
           name: 'purge',

@@ -95,7 +95,7 @@ export async function grantsWithScope(db: Connection, resources: readonly Resour
         kind = compact.kind.slice(0, -8);
         id = compact.resourceId;
       } else if (isManagedResource(compact)) {
-        kind = 'source';
+        kind = compact.kind === 'structuredObject' || compact.kind === 'templateCatalog' ? 'source' : compact.kind;
         id = compact.resourceId;
       } else {
         kind = compact.kind;
@@ -146,8 +146,8 @@ export async function grantsWithScope(db: Connection, resources: readonly Resour
   });
 }
 
-export function label(db: Connection, selected: Resource, source: WorkspaceResourceSource | null, answers?: LabelAnswers): Promise<string> {
-  return labelWithScope(db, selected, source === null ? null : WorkspaceScope.Static(source), answers);
+export function label(db: Connection, selected: Resource, source: WorkspaceResourceSource | null, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<string> {
+  return labelWithScope(db, selected, source === null ? null : WorkspaceScope.Static(source), answers, ownership);
 }
 
 export async function labelWithScope(db: Connection, selected: Resource, source: WorkspaceScope | null, answers?: LabelAnswers, ownership?: OwnershipAnswers): Promise<string> {

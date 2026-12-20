@@ -9,6 +9,7 @@ import * as executionWorkspaces from '../../repository/execution-workspaces.mts'
 import { WorkspaceSubmissionService, WorkspaceSubmissionError, type WorkspaceSubmissionReceipt } from '../../workspace-submission.mts';
 import * as permissions from '../../context-session/permissions.mts';
 import * as groupScope from '../../context-session/group-scope.mts';
+import { observeDirectoryMemberOwners } from '../../context-session/ownership-questions.mts';
 import type { Resource } from '../../context-session/sources.mts';
 import { decodeObject } from '../../tool-arguments.mts';
 import { jsonText } from '../../text-tools/json.mts';
@@ -211,8 +212,12 @@ export class PatchTools extends ToolExecutor {
         throw new RunError('ToolRejected');
       }
     } else {
+      const source = this.store.workspaceResourceSource();
+      const ownership = source === null
+        ? await observeDirectoryMemberOwners(this.store, this.scope, request.operations.map(operation => operation.path))
+        : undefined;
       for (const operation of request.operations) {
-        if (!await groupScope.pathAccess(this.scope, operation.path, true, this.store.workspaceResourceSource())) {
+        if (!await groupScope.pathAccess(this.scope, operation.path, true, source, ownership)) {
           throw new RunError('ToolRejected');
         }
       }

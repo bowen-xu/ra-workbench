@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {symlink, writeFile} from 'node:fs/promises';
+import {mkdir, readdir, symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {code, fixture, json, sdk, start, writePackage} from './plugin-data-fixture.mts';
 
@@ -110,6 +110,9 @@ await serveBackend({
   async open_binary_in_write({payload, callParticipant}) {
     return callParticipant('core.content-objects', 'openBinaryResult', payload);
   },
+  async open_workspace_binary({payload, callParticipant}) {
+    return callParticipant('core.workspace-files', 'openBinaryResult', payload);
+  },
   async forge_binary_token() {
     return {__coreBinaryResultToken: '00000000-0000-0000-0000-000000000000'};
   },
@@ -147,6 +150,7 @@ const PARTICIPANT_OPERATIONS = [
   ['read_object_binary', 'read'],
   ['read_object_inline', 'read'],
   ['open_binary_in_write', 'write'],
+  ['open_workspace_binary', 'read'],
   ['forge_binary_token', 'read'],
 ] as const;
 
@@ -289,6 +293,23 @@ test('Core public read views (migration 243) and first Core participants run ato
   }, 'req-bin-ls', 'sample-part'));
   assert.equal(listedCopy.entries[0]?.sha256, binWritten.sha256);
 
+  // copyScope excludeDirectories matches case-insensitively (e.g. .GIT) and skips .git regular files (worktree pointers).
+  await app.run('workspace_action', {action: 'writeText', args: {scope: 'scope-git-src', relativePath: 'main.tex', content: 'ok'}}, 'req-git-src-1', 'sample-part');
+  await app.run('workspace_action', {action: 'writeText', args: {scope: 'scope-git-src', relativePath: 'a/.git/config', content: '[core]'}}, 'req-git-src-2', 'sample-part');
+  await app.run('workspace_action', {action: 'writeText', args: {scope: 'scope-git-src', relativePath: 'b/.GIT/config', content: '[core]'}}, 'req-git-src-3', 'sample-part');
+  await app.run('workspace_action', {action: 'writeText', args: {scope: 'scope-git-src', relativePath: 'c/.git', content: 'gitdir: /elsewhere'}}, 'req-git-src-4', 'sample-part');
+  const copiedNoGit = json(await app.run('workspace_action', {
+    action: 'copyScope', args: {scope: 'scope-git-src', targetScope: 'scope-git-dst', excludeDirectories: ['.git']},
+  }, 'req-git-cp', 'sample-part'));
+  assert.equal(copiedNoGit.copiedFiles, 1);
+  const listedNoGit = json(await app.run('workspace_action', {
+    action: 'list', args: {scope: 'scope-git-dst'},
+  }, 'req-git-ls', 'sample-part'));
+  assert.deepEqual(
+    listedNoGit.entries.filter((e: {kind: string}) => e.kind === 'file').map((e: {relativePath: string}) => e.relativePath),
+    ['main.tex'],
+  );
+
   // 6. Bounded child-process execution (probeTools, run, truncation, timeout, invalid program refusal).
   const probed = json(await app.run('run_process', {action: 'probeTools', args: {names: ['node', 'nonexistent_ra_tool_xyz']}}, undefined, 'sample-part'));
   assert.equal(probed.tools[0]?.available, true);
@@ -320,6 +341,227 @@ test('Core public read views (migration 243) and first Core participants run ato
     args: {program: '/bin/sh', args: ['-c', 'echo hi'], scope: 'scope-1'},
   }, undefined, 'sample-part'), code('invalid_input'));
 
+  // 6b. Minimal safe env stripping, allowlisted caller env, opt-in pathVar expansion, and Seatbelt confinement.
+  const savedAmbient = {
+    GIT_DIR: process.env.GIT_DIR,
+    TEXMFCNF: process.env.TEXMFCNF,
+    PERL5OPT: process.env.PERL5OPT,
+    RA_TEST_SECRET: process.env.RA_TEST_SECRET,
+    openin_any: process.env.openin_any,
+  };
+  process.env.GIT_DIR = '/tmp/hijack-git';
+  process.env.TEXMFCNF = '/tmp/hijack-texmf';
+  process.env.PERL5OPT = '-Mevil';
+  process.env.RA_TEST_SECRET = 'top-secret-token';
+  process.env.openin_any = 'a';
+  try {
+    const envInspect = json(await app.run('run_process', {
+      action: 'run',
+      args: {
+        program: 'node',
+        scope: 'scope-1',
+        cwdRelative: 'sub',
+        pathVars: {CEILING: ''},
+        env: {
+          openin_any: 'p',
+          openout_any: 'p',
+          shell_escape: 'f',
+          NO_COLOR: '1',
+          GIT_CEILING_DIRECTORIES: '${pathVar:CEILING}',
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_TERMINAL_PROMPT: '0',
+        },
+        args: ['-e', 'process.stdout.write(JSON.stringify(process.env))'],
+        offline: true,
+      },
+    }, undefined, 'sample-part'));
+    assert.equal(envInspect.exitCode, 0);
+    const childEnv = JSON.parse(envInspect.stdout) as Record<string, string | undefined>;
+    assert.equal(childEnv.GIT_DIR, undefined);
+    assert.equal(childEnv.TEXMFCNF, undefined);
+    assert.equal(childEnv.PERL5OPT, undefined);
+    assert.equal(childEnv.RA_TEST_SECRET, undefined);
+    assert.equal(childEnv.openin_any, 'p');
+    assert.equal(childEnv.openout_any, 'p');
+    assert.equal(childEnv.shell_escape, 'f');
+    assert.equal(childEnv.NO_COLOR, '1');
+    assert.equal(childEnv.GIT_CONFIG_NOSYSTEM, '1');
+    assert.equal(childEnv.GIT_TERMINAL_PROMPT, '0');
+    assert.equal(childEnv.GIT_CEILING_DIRECTORIES, await realpath(workspaceRoot));
+    assert.equal(childEnv.HOME, await realpath(join(workspaceRoot, 'sub')));
+  } finally {
+    for (const [k, v] of Object.entries(savedAmbient)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+
+  // Disallowed env keys and unsafe TeX env values are refused.
+  await assert.rejects(() => app.run('run_process', {
+    action: 'run',
+    args: {program: 'node', args: ['-v'], scope: 'scope-1', env: {TEXMFCNF: '/tmp/evil'}},
+  }, undefined, 'sample-part'), code('invalid_input'));
+  await assert.rejects(() => app.run('run_process', {
+    action: 'run',
+    args: {program: 'node', args: ['-v'], scope: 'scope-1', env: {shell_escape: 't'}},
+  }, undefined, 'sample-part'), code('invalid_input'));
+  await assert.rejects(() => app.run('run_process', {
+    action: 'run',
+    args: {program: 'node', args: ['-v'], scope: 'scope-1', env: {openin_any: 'a'}},
+  }, undefined, 'sample-part'), code('invalid_input'));
+
+  // ${pathVar:...} stays literal when pathVars is omitted or outside expandPathVarIndices.
+  const literalNoVars = json(await app.run('run_process', {
+    action: 'run',
+    args: {
+      program: 'node',
+      scope: 'scope-1',
+      args: ['-e', 'process.stdout.write(process.argv[1])', '${pathVar:OUTDIR}.tex'],
+      offline: true,
+    },
+  }, undefined, 'sample-part'));
+  assert.equal(literalNoVars.exitCode, 0);
+  assert.equal(literalNoVars.stdout, '${pathVar:OUTDIR}.tex');
+
+  const selectiveExpand = json(await app.run('run_process', {
+    action: 'run',
+    args: {
+      program: 'node',
+      scope: 'scope-1',
+      pathVars: {OUTDIR: 'sub'},
+      expandPathVarIndices: [3],
+      args: ['-e', 'process.stdout.write(JSON.stringify(process.argv.slice(1)))', '--', '-outdir=${pathVar:OUTDIR}', '${pathVar:OUTDIR}.tex'],
+      offline: true,
+    },
+  }, undefined, 'sample-part'));
+  assert.equal(selectiveExpand.exitCode, 0);
+  const expandedArgv = JSON.parse(selectiveExpand.stdout) as string[];
+  assert.equal(expandedArgv[0], `-outdir=${await realpath(join(workspaceRoot, 'sub'))}`);
+  assert.equal(expandedArgv[1], '${pathVar:OUTDIR}.tex');
+
+  // macOS Seatbelt blocks writes/reads outside workdir and does not widen writes for env-only pathVars.
+  if (process.platform === 'darwin') {
+    const outsideDir = join(f.root, 'outside-secret');
+    await mkdir(outsideDir, {recursive: true});
+    const outsideSecret = join(outsideDir, 'secret.txt');
+    const outsideTarget = join(outsideDir, 'escape.txt');
+    await writeFile(outsideSecret, 'SENSITIVE_HOST_DATA');
+
+    const blockedWrite = json(await app.run('run_process', {
+      action: 'run',
+      args: {
+        program: 'node',
+        scope: 'scope-1',
+        cwdRelative: 'sub',
+        pathVars: {CEILING: ''},
+        env: {GIT_CEILING_DIRECTORIES: '${pathVar:CEILING}'},
+        args: ['-e', `require("node:fs").writeFileSync(${JSON.stringify(outsideTarget)}, "pwn")`],
+        offline: true,
+      },
+    }, undefined, 'sample-part'));
+    assert.notEqual(blockedWrite.exitCode, 0);
+
+    const blockedParentWrite = json(await app.run('run_process', {
+      action: 'run',
+      args: {
+        program: 'node',
+        scope: 'scope-1',
+        cwdRelative: 'sub',
+        pathVars: {CEILING: ''},
+        env: {GIT_CEILING_DIRECTORIES: '${pathVar:CEILING}'},
+        args: ['-e', `require("node:fs").writeFileSync(${JSON.stringify(join(await realpath(workspaceRoot), 'parent-escape.txt'))}, "pwn")`],
+        offline: true,
+      },
+    }, undefined, 'sample-part'));
+    assert.notEqual(blockedParentWrite.exitCode, 0);
+
+    const blockedRead = json(await app.run('run_process', {
+      action: 'run',
+      args: {
+        program: 'node',
+        scope: 'scope-1',
+        cwdRelative: 'sub',
+        args: ['-e', `process.stdout.write(require("node:fs").readFileSync(${JSON.stringify(outsideSecret)}, "utf8"))`],
+        offline: true,
+      },
+    }, undefined, 'sample-part'));
+    assert.notEqual(blockedRead.exitCode, 0);
+    assert.equal(blockedRead.stdout, '');
+  }
+
+  // atomicWriteBytes uses .ra-tmp-* and leaves no temporary files behind.
+  const subDirEntries = await readdir(join(workspaceRoot, 'sub'));
+  assert.ok(!subDirEntries.some(name => name.includes('.tmp-') || name.startsWith('.ra-tmp-')));
+
+  // 6c. Non-blocking core.process start / poll / cancel lifecycle (releases slot & DB immediately).
+  const startedJob = json(await app.run('run_process', {
+    action: 'start',
+    args: {
+      jobId: 'job-ok-1',
+      program: 'node',
+      scope: 'scope-1',
+      pathVars: {SUB: 'sub'},
+      expandPathVarIndices: [3],
+      returnPathVars: true,
+      args: ['-e', 'setTimeout(() => process.stdout.write("async:" + process.argv[1]), 60)', '--', '${pathVar:SUB}'],
+      offline: true,
+    },
+  }, undefined, 'sample-part'));
+  assert.equal(startedJob.jobId, 'job-ok-1');
+  assert.equal(startedJob.status, 'running');
+  assert.equal(startedJob.resolvedPathVars?.SUB, await realpath(join(workspaceRoot, 'sub')));
+
+  let polledJob: Record<string, unknown> = {status: 'running'};
+  for (let i = 0; i < 60 && polledJob.status === 'running'; i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 40));
+    polledJob = json(await app.run('run_process', {
+      action: 'poll',
+      args: {jobId: 'job-ok-1', consume: true},
+    }, undefined, 'sample-part'));
+  }
+  assert.equal(polledJob.status, 'completed');
+  assert.equal(polledJob.exitCode, 0);
+  assert.equal(polledJob.stdout, `async:${await realpath(join(workspaceRoot, 'sub'))}`);
+  const afterConsume = json(await app.run('run_process', {
+    action: 'poll',
+    args: {jobId: 'job-ok-1'},
+  }, undefined, 'sample-part'));
+  assert.equal(afterConsume.status, 'not_found');
+
+  // Cancelling a long-running background job kills it promptly without blocking other ops.
+  const slowJob = json(await app.run('run_process', {
+    action: 'start',
+    args: {
+      jobId: 'job-cancel-1',
+      program: 'node',
+      scope: 'scope-1',
+      args: ['-e', 'setTimeout(() => {}, 30000)'],
+      timeoutMs: 30_000,
+      offline: true,
+    },
+  }, undefined, 'sample-part'));
+  assert.equal(slowJob.status, 'running');
+  await assert.rejects(() => app.run('run_process', {
+    action: 'start',
+    args: {jobId: 'job-cancel-1', program: 'node', scope: 'scope-1', args: ['-v'], offline: true},
+  }, undefined, 'sample-part'), code('conflict'));
+
+  const cancelRes = json(await app.run('run_process', {
+    action: 'cancel',
+    args: {jobId: 'job-cancel-1'},
+  }, undefined, 'sample-part'));
+  assert.equal(cancelRes.cancelled, true);
+  let cancelledPoll: Record<string, unknown> = {status: 'running'};
+  for (let i = 0; i < 60 && cancelledPoll.status === 'running'; i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 40));
+    cancelledPoll = json(await app.run('run_process', {
+      action: 'poll',
+      args: {jobId: 'job-cancel-1', consume: true},
+    }, undefined, 'sample-part'));
+  }
+  assert.equal(cancelledPoll.status, 'completed');
+  assert.equal(cancelledPoll.cancelled, true);
+
   // 7. Cold reopen verifies persistence of all Core participant records & content bytes.
   await app.close();
   const reopened = await start(t, f, 15_000);
@@ -335,7 +577,7 @@ test('Core public read views (migration 243) and first Core participants run ato
 test('core.content-objects openBinaryResult returns > 12 MiB objects over native bytes transport', async t => {
   const f = await fixture(t);
   await writePackage(join(f.packages, 'sample-large'), 'sample-large', [], {
-    participants: ['core.content-objects'],
+    participants: ['core.content-objects', 'core.workspace-files'],
     backend: PARTICIPANT_BACKEND,
     statements: PARTICIPANT_STATEMENTS,
     operations: PARTICIPANT_OPERATIONS,
@@ -408,4 +650,52 @@ test('core.content-objects openBinaryResult returns > 12 MiB objects over native
   });
   assert.equal(forged.kind, 'json');
   assert.deepEqual(forged.value, {__coreBinaryResultToken: '00000000-0000-0000-0000-000000000000'});
+
+  // core.workspace-files openBinaryResult also streams > 16 MiB workspace files natively.
+  const wsDir = join(app.store.pluginWorkspacesDirectory(), 'sample-large', 'ws-bin');
+  await mkdir(wsDir, {recursive: true});
+  const wsLargeFile = join(wsDir, 'result.pdf');
+  const wsPayload = Buffer.alloc(totalBytes, 0x42);
+  Buffer.from('%PDF-1.7\n').copy(wsPayload, 0);
+  await writeFile(wsLargeFile, wsPayload);
+  const wsExpectedSha = createHash('sha256').update(wsPayload).digest('hex');
+
+  const wsBinary = await app.service.runTransport({
+    packageKey,
+    capability: 'sample.storage',
+    operation: 'open_workspace_binary',
+    payload: {scope: 'ws-bin', relativePath: 'result.pdf', requirePrefixBase64: Buffer.from('%PDF-').toString('base64')},
+  });
+  assert.equal(wsBinary.kind, 'bytes');
+  assert.equal(wsBinary.bytes.byteLength, totalBytes);
+  assert.equal(createHash('sha256').update(wsBinary.bytes).digest('hex'), wsExpectedSha);
+
+  await assert.rejects(
+    () => app.service.runTransport({
+      packageKey,
+      capability: 'sample.storage',
+      operation: 'open_workspace_binary',
+      payload: {scope: 'ws-bin', relativePath: 'result.pdf', requirePrefixBase64: Buffer.from('PNG!').toString('base64')},
+    }),
+    code('invalid_file_format'),
+  );
+  await assert.rejects(
+    () => app.service.runTransport({
+      packageKey,
+      capability: 'sample.storage',
+      operation: 'open_workspace_binary',
+      payload: {scope: 'ws-bin', relativePath: 'result.pdf', maxBytes: 1024},
+    }),
+    code('file_too_large'),
+  );
+  await symlink('/etc/hosts', join(wsDir, 'escape.pdf'));
+  await assert.rejects(
+    () => app.service.runTransport({
+      packageKey,
+      capability: 'sample.storage',
+      operation: 'open_workspace_binary',
+      payload: {scope: 'ws-bin', relativePath: 'escape.pdf'},
+    }),
+    code('unsafe_path'),
+  );
 });

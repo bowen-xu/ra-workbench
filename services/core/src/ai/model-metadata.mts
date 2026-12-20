@@ -8,17 +8,31 @@ import type { AppHandle } from '../runtime/app-handle.mts';
 import type { LlmModelDescriptor, LlmProviderModels } from './model.mts';
 import { AiError } from './error.mts';
 import { outboundFetch } from './provider/system-proxy.mts';
-import { parseJson, field } from './sql-values.mts';
+import { parseJson, stringifyJson, field } from './sql-values.mts';
 
 const MODELS_URL = 'https://models.opencode.ai/api.json';
 const CACHE_FILE = 'llm-model-metadata/models-opencode-ai.json';
+const PROVIDER_LIMITS_FILE = 'llm-model-metadata/provider-model-limits.json';
 const CACHE_FRESHNESS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT = 10000;
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+const MAX_PROVIDER_LIMITS_BYTES = 2 * 1024 * 1024;
+const MAX_TOKEN_LIMIT = 9223372036854775807n;
 
 export interface ResolvedContextWindow {
   readonly tokens: bigint;
   readonly source: string;
+}
+
+export interface ProviderModelLimitEntry {
+  readonly modelId: string;
+  readonly contextWindowTokens: bigint | null;
+  readonly outputTokenLimit: bigint | null;
+}
+
+export interface CachedExactModelLimits {
+  readonly contextWindow: ResolvedContextWindow | null;
+  readonly outputTokenLimit: bigint | null;
 }
 
 export async function enrichModels(app: AppHandle, providerModels: LlmProviderModels): Promise<LlmProviderModels> {
@@ -115,6 +129,18 @@ export function cachePath(app: AppHandle): string | null {
   }
 }
 
+export function providerLimitsCachePath(app: AppHandle): string | null {
+  try {
+    return path.join(app.appCacheDirectory(), PROVIDER_LIMITS_FILE);
+  } catch {
+    return null;
+  }
+}
+
+export function providerLimitsPathForMetadataCache(metadataCachePath: string): string {
+  return path.join(path.dirname(metadataCachePath), path.basename(PROVIDER_LIMITS_FILE));
+}
+
 async function cacheIsFresh(filename: string): Promise<boolean> {
   try {
     const age = Date.now() - (await stat(filename)).mtimeMs;
@@ -160,16 +186,179 @@ export async function readCatalog(filename: string): Promise<JsonValue> {
 }
 
 export async function cachedExactContextWindow(filename: string, model: ModelIdentity): Promise<ResolvedContextWindow | null> {
-  if (model.revision !== null)
-    return null;
-  let catalog: JsonValue;
+  return (await cachedExactModelLimits(filename, model)).contextWindow;
+}
+
+export async function cachedExactOutputLimit(filename: string, model: ModelIdentity): Promise<bigint | null> {
+  return (await cachedExactModelLimits(filename, model)).outputTokenLimit;
+}
+
+export async function cachedExactModelLimits(filename: string, model: ModelIdentity): Promise<CachedExactModelLimits> {
+  if (model.revision !== null) {
+    return { contextWindow: null, outputTokenLimit: null };
+  }
+  const providerLimits = await cachedProviderModelLimits(providerLimitsPathForMetadataCache(filename), model);
+  let catalogContext: ResolvedContextWindow | null = null;
+  let catalogOutput: bigint | null = null;
   try {
-    catalog = await readCatalog(filename);
+    const catalog = await readCatalog(filename);
+    const contextTokens = uniqueLimit(limitCandidates(model.providerId, model.modelId, catalog, 'context'));
+    if (contextTokens !== null) {
+      catalogContext = { tokens: contextTokens, source: 'models_dev' };
+    }
+    catalogOutput = uniqueLimit(limitCandidates(model.providerId, model.modelId, catalog, 'output'));
+  } catch {
+    // Catalog cache is optional when provider-native limits exist or before first refresh.
+  }
+  return {
+    contextWindow: providerLimits?.contextWindow ?? catalogContext,
+    outputTokenLimit: providerLimits?.outputTokenLimit ?? catalogOutput,
+  };
+}
+
+function positiveTokenLimit(value: JsonValue | undefined): bigint | null {
+  if (typeof value === 'bigint' && value > 0n && value <= MAX_TOKEN_LIMIT) {
+    return value;
+  }
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0 && BigInt(value) <= MAX_TOKEN_LIMIT) {
+    return BigInt(value);
+  }
+  return null;
+}
+
+async function readProviderLimitsFile(filename: string): Promise<Record<string, Record<string, { contextWindowTokens?: bigint; outputTokenLimit?: bigint }>> | null> {
+  let bytes: Uint8Array;
+  try {
+    const file = await open(filename, 'r');
+    try {
+      const buffer = Buffer.alloc(MAX_PROVIDER_LIMITS_BYTES + 1);
+      let size = 0;
+      while (size < buffer.length) {
+        const read = await file.read(buffer, size, buffer.length - size, null);
+        if (read.bytesRead === 0)
+          break;
+        size += read.bytesRead;
+      }
+      bytes = buffer.subarray(0, size);
+    } finally {
+      await file.close();
+    }
   } catch {
     return null;
   }
-  const tokens = uniqueContext(contextCandidates(model.providerId, model.modelId, catalog));
-  return tokens === null ? null : { tokens, source: 'models_dev' };
+  if (bytes.length > MAX_PROVIDER_LIMITS_BYTES) {
+    return null;
+  }
+  let parsed: JsonValue;
+  try {
+    parsed = parseJson(new TextDecoder().decode(bytes));
+  } catch {
+    return null;
+  }
+  if (field(parsed, 'schemaVersion') !== 1n && field(parsed, 'schemaVersion') !== 1) {
+    return null;
+  }
+  const providersValue = field(parsed, 'providers');
+  if (providersValue === null || providersValue === undefined || typeof providersValue !== 'object' || Array.isArray(providersValue)) {
+    return null;
+  }
+  const providers: Record<string, Record<string, { contextWindowTokens?: bigint; outputTokenLimit?: bigint }>> = {};
+  for (const [providerId, modelsValue] of Object.entries(providersValue)) {
+    if (modelsValue === null || typeof modelsValue !== 'object' || Array.isArray(modelsValue)) {
+      continue;
+    }
+    const models: Record<string, { contextWindowTokens?: bigint; outputTokenLimit?: bigint }> = {};
+    for (const [modelId, entryValue] of Object.entries(modelsValue)) {
+      const contextWindowTokens = positiveTokenLimit(field(entryValue, 'contextWindowTokens'));
+      const outputTokenLimit = positiveTokenLimit(field(entryValue, 'outputTokenLimit'));
+      if (contextWindowTokens !== null || outputTokenLimit !== null) {
+        models[modelId] = {
+          ...(contextWindowTokens !== null ? { contextWindowTokens } : {}),
+          ...(outputTokenLimit !== null ? { outputTokenLimit } : {}),
+        };
+      }
+    }
+    if (Object.keys(models).length > 0) {
+      providers[providerId] = models;
+    }
+  }
+  return providers;
+}
+
+export async function cachedProviderModelLimits(filename: string, model: ModelIdentity): Promise<CachedExactModelLimits | null> {
+  if (model.revision !== null) {
+    return null;
+  }
+  const providers = await readProviderLimitsFile(filename);
+  const entry = providers?.[model.providerId]?.[model.modelId];
+  if (entry === undefined) {
+    return null;
+  }
+  return {
+    contextWindow: entry.contextWindowTokens !== undefined
+      ? { tokens: entry.contextWindowTokens, source: 'provider_catalog' }
+      : null,
+    outputTokenLimit: entry.outputTokenLimit ?? null,
+  };
+}
+
+export async function writeProviderModelLimits(filename: string, providerId: string, entries: readonly ProviderModelLimitEntry[]): Promise<void> {
+  const normalized: Record<string, Record<string, bigint>> = {};
+  for (const entry of entries) {
+    const id = entry.modelId.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+    if (id.length === 0) {
+      continue;
+    }
+    const context = entry.contextWindowTokens !== null && entry.contextWindowTokens > 0n && entry.contextWindowTokens <= MAX_TOKEN_LIMIT
+      ? entry.contextWindowTokens
+      : null;
+    const output = entry.outputTokenLimit !== null && entry.outputTokenLimit > 0n && entry.outputTokenLimit <= MAX_TOKEN_LIMIT
+      ? entry.outputTokenLimit
+      : null;
+    if (context === null && output === null) {
+      continue;
+    }
+    const record: Record<string, bigint> = {};
+    if (context !== null) {
+      record.contextWindowTokens = context;
+    }
+    if (output !== null) {
+      record.outputTokenLimit = output;
+    }
+    normalized[id] = record;
+  }
+  if (Object.keys(normalized).length === 0) {
+    return;
+  }
+  const existing = (await readProviderLimitsFile(filename)) ?? {};
+  const providersPayload: Record<string, Record<string, Record<string, bigint>>> = {};
+  for (const [existingProvider, existingModels] of Object.entries(existing)) {
+    const copied: Record<string, Record<string, bigint>> = {};
+    for (const [modelId, limits] of Object.entries(existingModels)) {
+      const record: Record<string, bigint> = {};
+      if (limits.contextWindowTokens !== undefined) {
+        record.contextWindowTokens = limits.contextWindowTokens;
+      }
+      if (limits.outputTokenLimit !== undefined) {
+        record.outputTokenLimit = limits.outputTokenLimit;
+      }
+      if (Object.keys(record).length > 0) {
+        copied[modelId] = record;
+      }
+    }
+    if (Object.keys(copied).length > 0) {
+      providersPayload[existingProvider] = copied;
+    }
+  }
+  providersPayload[providerId] = normalized;
+  const bytes = new TextEncoder().encode(stringifyJson({
+    schemaVersion: 1n,
+    providers: providersPayload,
+  }));
+  if (bytes.length > MAX_PROVIDER_LIMITS_BYTES) {
+    return;
+  }
+  await writeCacheAtomically(filename, bytes);
 }
 
 function catalogSchemaValid(value: JsonValue): boolean {
@@ -202,30 +391,28 @@ export async function writeCacheAtomically(filename: string, bytes: Uint8Array):
 
 export function resolveContextWindow(providerId: string, modelId: string, catalog: JsonValue): ResolvedContextWindow | null {
   const id = modelId.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
-  let tokens = uniqueContext(contextCandidates(providerId, id, catalog));
+  let tokens = uniqueLimit(limitCandidates(providerId, id, catalog, 'context'));
   if (tokens === null) {
     const base = stripDateSuffix(id);
     if (base !== null) {
-      tokens = uniqueContext(contextCandidates(providerId, base, catalog));
+      tokens = uniqueLimit(limitCandidates(providerId, base, catalog, 'context'));
     }
   }
   return tokens === null ? null : { tokens, source: 'models_dev' };
 }
 
-function contextCandidates(providerId: string, modelId: string, catalog: JsonValue): bigint[] {
+function limitCandidates(providerId: string, modelId: string, catalog: JsonValue, limitField: 'context' | 'output'): bigint[] {
   const values: bigint[] = [];
   for (const provider of catalogProviderIds(providerId)) {
-    const tokens = field(field(field(field(field(catalog, provider), 'models'), modelId), 'limit'), 'context');
-    if (typeof tokens === 'bigint' && tokens > 0n && tokens <= 9223372036854775807n) {
+    const tokens = positiveTokenLimit(field(field(field(field(field(catalog, provider), 'models'), modelId), 'limit'), limitField));
+    if (tokens !== null) {
       values.push(tokens);
-    } else if (typeof tokens === 'number' && Number.isInteger(tokens) && tokens > 0 && BigInt(tokens) <= 9223372036854775807n) {
-      values.push(BigInt(tokens));
     }
   }
   return values;
 }
 
-function uniqueContext(values: readonly bigint[]): bigint | null {
+function uniqueLimit(values: readonly bigint[]): bigint | null {
   const unique = new Set(values);
   return unique.size === 1 ? [...unique][0]! : null;
 }

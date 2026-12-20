@@ -1,10 +1,19 @@
+import {randomUUID} from 'node:crypto';
+import {open, rename, stat, unlink} from 'node:fs/promises';
+import path from 'node:path';
 import {crc32, inflateRawSync} from 'node:zlib';
+import {ZipFile} from 'yazl';
 import {ParticipantError} from './index.mts';
 import {validateRelative} from './core-workspace.mts';
 
 export interface ZipEntry {
   readonly relativePath: string;
   readonly bytes: Uint8Array;
+}
+
+export interface ZipSourceEntry {
+  readonly sourcePath: string;
+  readonly archivePath: string;
 }
 
 const MAX_ZIP_FILES = 10_000;
@@ -57,7 +66,7 @@ export function readBoundedZip(buf: Buffer, maxFiles = MAX_ZIP_FILES, maxTotalBy
     }
     if (name.endsWith('/')) continue;
     const normalized = name.replaceAll('\\', '/');
-    if (normalized.split('/').some(seg => seg === '__MACOSX' || seg === '.DS_Store')) continue;
+    if (normalized.split('/').some(seg => seg === '__MACOSX' || seg === '.DS_Store' || seg.toLowerCase() === '.git')) continue;
     if (method !== 0 && method !== 8) throw new ParticipantError('invalid_input', `不支持的 ZIP 压缩方式：${method}`);
     totalUncomp += uncompSize;
     if (totalUncomp > maxTotalBytes) throw new ParticipantError('file_too_large', 'ZIP 解压后大小超过上限。');
@@ -70,11 +79,18 @@ export function readBoundedZip(buf: Buffer, maxFiles = MAX_ZIP_FILES, maxTotalBy
     ? `${[...firstSegments][0]!}/` : '';
 
   const seen = new Set<string>();
+  const seenFolded = new Map<string, string>();
   const result: ZipEntry[] = [];
   for (const entry of rawEntries) {
     const rel = validateRelative(stripPrefix !== '' && entry.name.startsWith(stripPrefix) ? entry.name.slice(stripPrefix.length) : entry.name);
     if (seen.has(rel)) throw new ParticipantError('invalid_input', `ZIP 中存在重复路径：${rel}`);
+    const folded = rel.toLowerCase();
+    const existing = seenFolded.get(folded);
+    if (existing !== undefined) {
+      throw new ParticipantError('invalid_input', `ZIP 中存在大小写冲突路径：${existing} 与 ${rel}`);
+    }
     seen.add(rel);
+    seenFolded.set(folded, rel);
     if (entry.localOffset + 30 > buf.byteLength || buf.readUInt32LE(entry.localOffset) !== LOC_SIG) {
       throw new ParticipantError('invalid_input', 'ZIP 本地文件头损坏。');
     }
@@ -88,4 +104,48 @@ export function readBoundedZip(buf: Buffer, maxFiles = MAX_ZIP_FILES, maxTotalBy
     result.push({relativePath: rel, bytes});
   }
   return result;
+}
+
+/** Streams workspace files into a real `.zip` archive through an isolated,
+ * synced temporary file and renames it atomically to `destinationPath`. */
+export async function writeBoundedZipAtomically(
+  destinationPath: string,
+  entries: readonly ZipSourceEntry[],
+): Promise<{readonly fileCount: number; readonly byteSize: number}> {
+  const parent = path.dirname(destinationPath);
+  const parentInfo = await stat(parent).catch(() => undefined);
+  if (parentInfo === undefined || !parentInfo.isDirectory()) {
+    throw new ParticipantError('invalid_input', '目标导出上级目录不存在。');
+  }
+  const temp = path.join(parent, `.ra-tmp-${randomUUID()}`);
+  try {
+    const zipfile = new ZipFile();
+    for (const entry of entries) {
+      zipfile.addFile(entry.sourcePath, entry.archivePath, {compress: true});
+    }
+    zipfile.end();
+    {
+      await using handle = await open(temp, 'wx', 0o644);
+      for await (const rawChunk of zipfile.outputStream) {
+        const buf = Buffer.isBuffer(rawChunk)
+          ? rawChunk
+          : typeof rawChunk === 'string'
+            ? Buffer.from(rawChunk)
+            : Buffer.from(rawChunk);
+        let offset = 0;
+        while (offset < buf.byteLength) {
+          const {bytesWritten} = await handle.write(buf, offset, buf.byteLength - offset);
+          offset += bytesWritten;
+        }
+      }
+      await handle.sync();
+    }
+    const info = await stat(temp);
+    await rename(temp, destinationPath);
+    return {fileCount: entries.length, byteSize: info.size};
+  } catch (cause) {
+    await unlink(temp).catch(() => undefined);
+    if (cause instanceof ParticipantError) throw cause;
+    throw new ParticipantError('storage_error', `ZIP 归档写出失败：${cause instanceof Error ? cause.message : String(cause)}`);
+  }
 }

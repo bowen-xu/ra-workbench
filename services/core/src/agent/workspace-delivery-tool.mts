@@ -154,15 +154,20 @@ function serialized<T>(serde: Serde<T>, value: T): unknown {
   }
 }
 
+const DEFAULT_DELIVERY_REEMIT_MS: readonly number[] = [1000, 2000, 4000, 4000, 4000, 4000, 4000];
+
 export class DeliveryTools {
   private readonly pending = new Map<string, Pending>();
   private readonly successors = new Map<string, PendingSuccessor>();
-  constructor(private readonly events: RuntimeEvents | null = null) { }
+  private readonly deliveryReemitMs: readonly number[];
+  constructor(private readonly events: RuntimeEvents | null = null, deliveryReemitMs: readonly number[] = DEFAULT_DELIVERY_REEMIT_MS) {
+    this.deliveryReemitMs = deliveryReemitMs;
+  }
   static forApp(app: ApplicationEventTransport): DeliveryTools {
     return DeliveryTools.forEvents(RuntimeEvents.forApp(app));
   }
-  static forEvents(events: RuntimeEvents): DeliveryTools {
-    return new DeliveryTools(events);
+  static forEvents(events: RuntimeEvents, deliveryReemitMs: readonly number[] = DEFAULT_DELIVERY_REEMIT_MS): DeliveryTools {
+    return new DeliveryTools(events, deliveryReemitMs);
   }
   async requestSuccessor(request: SuccessorRequest, signal?: AbortSignal): Promise<Confirmation> {
     try {
@@ -253,12 +258,42 @@ export class DeliveryTools {
       if (signal?.aborted) {
         throw new Error('File delivery result unknown. Reconcile the original operation; do not replay the patch.');
       }
+      const payload = decodeJsonValue(RequestSerde.encode(request));
       try {
-        await this.events.emit('research-workspace-file-delivery', decodeJsonValue(RequestSerde.encode(request)));
+        await this.events.emit('research-workspace-file-delivery', payload);
       } catch {
         throw new Error('file delivery host unavailable');
       }
-      const result = await channel.receive(30000);
+      // A renderer reloading or briefly re-subscribing during a long turn can
+      // miss the initial fire-and-forget broadcast. Re-emit the exact same
+      // idempotent requestId on a bounded backoff while the waiter stays open;
+      // the file owner deduplicates active/completed requestIds safely.
+      let reemitIndex = 0;
+      let reemitTimer: ReturnType<typeof setTimeout> | undefined;
+      let stopped = false;
+      const scheduleReemit = (): void => {
+        if (stopped || signal?.aborted || !this.pending.has(request.requestId) || reemitIndex >= this.deliveryReemitMs.length) {
+          return;
+        }
+        const delayMs = this.deliveryReemitMs[reemitIndex++]!;
+        reemitTimer = setTimeout(() => {
+          reemitTimer = undefined;
+          if (stopped || signal?.aborted || !this.pending.has(request.requestId))
+            return;
+          void this.events?.emit('research-workspace-file-delivery', payload).catch(() => undefined);
+          scheduleReemit();
+        }, delayMs);
+        reemitTimer.unref?.();
+      };
+      scheduleReemit();
+      let result: Received<ResultInput>;
+      try {
+        result = await channel.receive(30000);
+      } finally {
+        stopped = true;
+        if (reemitTimer !== undefined)
+          clearTimeout(reemitTimer);
+      }
       if (result.kind === 'closed') {
         throw new Error('File delivery result unknown. Reconcile the original operation; do not replay the patch.');
       }

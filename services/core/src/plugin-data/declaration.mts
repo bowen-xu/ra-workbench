@@ -272,7 +272,7 @@ export async function loadPluginData(catalog: RuntimePluginCatalog, package_: Ru
   const contextSources = decodeContextSources(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).contextSources,
     agentOperations, backend !== undefined, fail);
   const submissionKinds = decodeSubmissionKinds(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).submissionKinds,
-    agentOperations, backend !== undefined, fail);
+    agentOperations, backend !== undefined, fail, declaration.statements);
   const aiTasks = decodeAiTasks(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).aiTasks,
     agentOperations, backend !== undefined, fail);
   const systemDocuments = decodeSystemDocuments(manifest.agent === undefined ? undefined : (manifest.agent as Record<string, unknown>).systemDocuments, fail);

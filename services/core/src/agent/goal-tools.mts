@@ -30,7 +30,6 @@ function serializeGoal(goal: ConversationGoalRecord | null): JsonValue {
       objective: goal.objective,
       status: goal.status,
       summary: goal.summary,
-      tokenBudget: goal.tokenBudget,
       tokensUsed: goal.tokensUsed,
       timeUsedSeconds: goal.timeUsedSeconds,
       continuationCount: goal.continuationCount,
@@ -40,25 +39,6 @@ function serializeGoal(goal: ConversationGoalRecord | null): JsonValue {
       updatedAtMs: goal.updatedAtMs,
     },
   };
-}
-
-function parseOptionalPositiveInteger(value: unknown): number | null {
-  if (value === undefined || value === null) {
-    return null;
-  }
-  if (typeof value === 'bigint') {
-    if (value < 1n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
-      throw new RunError('ToolArguments', 'token_budget must be a positive integer.');
-    }
-    return Number(value);
-  }
-  if (typeof value === 'number') {
-    if (!Number.isInteger(value) || value < 1 || value > Number.MAX_SAFE_INTEGER) {
-      throw new RunError('ToolArguments', 'token_budget must be a positive integer.');
-    }
-    return value;
-  }
-  throw new RunError('ToolArguments', 'token_budget must be a positive integer or null.');
 }
 
 export interface GoalToolsOptions {
@@ -91,11 +71,6 @@ export class GoalTools extends ToolExecutor {
               type: 'string',
               description: 'Clear, verifiable objective requested by the user for autonomous Goal Mode execution.',
             },
-            token_budget: {
-              type: 'integer',
-              minimum: 1,
-              description: 'Optional cumulative token budget ceiling for this goal. Omit for no token budget cap.',
-            },
           },
           required: ['objective'],
           additionalProperties: false,
@@ -105,7 +80,7 @@ export class GoalTools extends ToolExecutor {
         namespace: null,
         name: GET_GOAL_TOOL_NAME,
         description:
-          'Read the active Goal Mode contract for this conversation, including the objective, current status, token usage, elapsed time, and remaining automatic continuation budget.',
+          'Read the active Goal Mode contract for this conversation, including the objective, current status, token usage, elapsed time, and remaining automatic continuations.',
         parameters: {
           type: 'object',
           properties: {},
@@ -176,15 +151,14 @@ export class GoalTools extends ToolExecutor {
     }
     if (call.name === CREATE_GOAL_TOOL_NAME) {
       for (const key of Object.keys(call.arguments)) {
-        if (key !== 'objective' && key !== 'token_budget') {
+        if (key !== 'objective') {
           throw new RunError('ToolArguments', `Unexpected argument "${key}" for research_create_goal.`);
         }
       }
-      const { objective, token_budget } = call.arguments;
+      const { objective } = call.arguments;
       if (typeof objective !== 'string' || objective.trim() === '') {
         throw new RunError('ToolArguments', 'research_create_goal requires a non-empty objective string.');
       }
-      parseOptionalPositiveInteger(token_budget);
       return;
     }
     for (const key of Object.keys(call.arguments)) {
@@ -222,16 +196,12 @@ export class GoalTools extends ToolExecutor {
     if (call.name === CREATE_GOAL_TOOL_NAME) {
       const args = call.arguments as {
         readonly objective: string;
-        readonly token_budget?: number | bigint | null;
       };
       try {
-        const tokenBudget = parseOptionalPositiveInteger(args.token_budget);
         const created = await activateConversationGoal(
           this.store,
           this.conversationId,
           args.objective.trim(),
-          undefined,
-          tokenBudget,
         );
         return {
           content: encodeJson(serializeGoal(created)),

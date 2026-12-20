@@ -3,6 +3,7 @@ import defaults from '@research-assistant/core/ai/provider-defaults' with { type
 import type { Connection } from '../storage/connection.mts';
 import type { JsonCredentialStore, ProviderSecret } from './credential.mts';
 import { AiError } from './error.mts';
+import { writeProviderModelLimits } from './model-metadata.mts';
 import {
   describeOutboundError,
   isOutboundHeaderInputError,
@@ -450,7 +451,15 @@ async function fetchModelEndpointWithRetry(
   throw new AiError('TemporaryUnavailable');
 }
 
-async function fetchGeminiNativeModels(provider: LlmProviderConfig, secret: ProviderSecret): Promise<LlmProviderModels | null> {
+export interface FetchModelsOptions {
+  readonly providerLimitsCacheFile?: string | null;
+}
+
+async function fetchGeminiNativeModels(
+  provider: LlmProviderConfig,
+  secret: ProviderSecret,
+  options?: FetchModelsOptions,
+): Promise<LlmProviderModels | null> {
   const trimmedBase = provider.baseUrl.replace(/\/+$/u, '');
   if (!/\/openai$/u.test(trimmedBase)) {
     return null;
@@ -581,6 +590,18 @@ async function fetchGeminiNativeModels(provider: LlmProviderConfig, secret: Prov
       contextWindowSource: item.contextTokens !== null ? 'provider_catalog' : null,
     };
   });
+  const limitsCacheFile = options?.providerLimitsCacheFile ?? null;
+  if (limitsCacheFile !== null) {
+    await writeProviderModelLimits(
+      limitsCacheFile,
+      provider.providerId,
+      candidates.map(item => ({
+        modelId: item.id,
+        contextWindowTokens: item.contextTokens,
+        outputTokenLimit: item.outputTokens,
+      })),
+    ).catch(() => { /* Provider limits cache is best effort. */ });
+  }
   return {
     providerId: provider.providerId,
     models,
@@ -588,9 +609,13 @@ async function fetchGeminiNativeModels(provider: LlmProviderConfig, secret: Prov
   };
 }
 
-export async function fetchModels(provider: LlmProviderConfig, secret: ProviderSecret): Promise<LlmProviderModels> {
+export async function fetchModels(
+  provider: LlmProviderConfig,
+  secret: ProviderSecret,
+  options?: FetchModelsOptions,
+): Promise<LlmProviderModels> {
   if (provider.providerId === 'gemini') {
-    const nativeModels = await fetchGeminiNativeModels(provider, secret);
+    const nativeModels = await fetchGeminiNativeModels(provider, secret, options);
     if (nativeModels !== null) {
       return nativeModels;
     }

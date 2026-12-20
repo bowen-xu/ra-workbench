@@ -14,6 +14,7 @@ import {ApplicationUpdate} from '../application-update.mts';
 import {installDefaults} from '../agent/skills/bundled.mts';
 import {SqliteSteeringStore} from '../agent/repository/steering.mts';
 import {recoverOnStartup} from '../agent/repository/subtasks.mts';
+import {pauseInterruptedActiveGoalsOnStartup} from '../agent/goal-state.mts';
 import {AgentSessionService} from '../agent/service.mts';
 import {syncPluginMcpServers} from '../agent/plugin-mcp-sync.mts';
 import {SqliteConversationCatalog} from '../agent/repository/catalog.mts';
@@ -68,7 +69,7 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   startupMark('defaults-installed');
   startupMark('steering-reconciled');
   let guard; try {guard = await store.connection();} catch {/* Original optional connection. */}
-  if (guard !== undefined) try {try {await recoverOnStartup(guard.raw);} catch (cause) {app.report(`Agent child-task startup reconciliation failed: ${cause}`);}} finally {await guard.close();}
+  if (guard !== undefined) try {try {await recoverOnStartup(guard.raw);} catch (cause) {app.report(`Agent child-task startup reconciliation failed: ${cause}`);} try {await pauseInterruptedActiveGoalsOnStartup(guard.raw);} catch (cause) {app.report(`Agent goal startup reconciliation failed: ${cause}`);}} finally {await guard.close();}
   startupMark('startup-reconciliation-finished');
   startupMark('compile-cleanup-finished');
   let sessions; try {sessions = await AgentSessionService.fromAppStore(store);} catch (cause) {throw String(cause);}

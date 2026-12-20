@@ -134,10 +134,7 @@ export function buildGoalContinuationPrompt(
   },
 ): string {
   const remaining = Math.max(0, goal.maxContinuations - goal.continuationCount);
-  const budgetNote =
-    goal.tokenBudget !== null
-      ? `tokens_used: ${goal.tokensUsed}/${goal.tokenBudget}`
-      : `tokens_used: ${goal.tokensUsed}`;
+  const usageNote = `tokens_used: ${goal.tokensUsed}`;
   const sections: string[] = [];
 
   if (options?.stalled === true) {
@@ -150,7 +147,7 @@ export function buildGoalContinuationPrompt(
     [
       '<goal_continuation>',
       `continuation: ${goal.continuationCount}/${goal.maxContinuations} (remaining: ${remaining})`,
-      budgetNote,
+      usageNote,
       `time_used_seconds: ${goal.timeUsedSeconds}`,
       'objective:',
       formatUntrustedObjectiveXml(goal.objective),
@@ -228,8 +225,8 @@ export interface HandleGoalTurnCompletedParams {
  * Codex-aligned cross-turn Goal Mode continuation coordinator (`on_thread_idle`).
  * Runs strictly between turns after a regular turn settles cleanly, accounting real
  * token and wall-clock usage and starting the next continuation turn only when the
- * conversation is idle, policy-allowed, free of queued user input, within budget,
- * and making forward tool progress.
+ * conversation is idle, policy-allowed, free of queued user input, within continuation
+ * limits, and making forward tool progress.
  */
 export class GoalContinuationCoordinator {
   readonly maxConsecutiveStalls: number;

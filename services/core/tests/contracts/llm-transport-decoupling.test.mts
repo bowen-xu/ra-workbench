@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { connect as netConnect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,10 @@ import { AiError } from '../../src/ai/error.mts';
 import { fetchModels, getConfiguration, resolveGeminiReasoningProfile, saveProvider, saveRoutes } from '../../src/ai/llm-configuration.mts';
 import { OutputTokenParameter, encode as encodeChatRequest, resolveGeminiWireReasoningEffort } from '../../src/agent/model/chat-request.mts';
 import { ChatDecoder } from '../../src/agent/model/chat-decoder.mts';
-import { executionProfile, AgentExecutionMode } from '../../src/agent/execution-profile.mts';
+import { executionProfile, AgentExecutionMode, resolveMaxOutputTokens } from '../../src/agent/execution-profile.mts';
+import { providerLimitsPathForMetadataCache } from '../../src/ai/model-metadata.mts';
+import { SqliteSubmissionStore } from '../../src/agent/repository/submissions.mts';
+import { AppStore } from '../../src/storage/app-store.mts';
 import { ResponseAssembler } from '@research-assistant/agent-core/model';
 import { NativeItemData } from '@research-assistant/agent-core/protocol';
 import { ResponsesContinuation } from '../../src/agent/model/responses-continuation.mts';
@@ -229,7 +232,9 @@ test('migration 4 -> 5 upgrade, cold reopen, Gemini API configuration, and thoug
   assert.equal(preparedGemini.usesResponsesProtocol(), false);
 
   const profile = executionProfile(preparedGemini.identity(), AgentExecutionMode.ChatGptDefault);
-  assert.equal(profile.max_output_tokens, 16384);
+  assert.equal(profile.max_output_tokens, 65536);
+  assert.equal(profile.limits.response.textBytes, 524288n);
+  assert.equal(profile.limits.response.argumentBytes, 524288n);
 
   const geminiTransport = preparedGemini.intoChatTransport(
     profile.capabilities,
@@ -772,4 +777,222 @@ test('system-proxy supports SOCKS5 fallback, global Request POST bodies, proxy r
     async () => credStore.set('gemini', 'AIzaSyTest\u200bZeroWidth'),
     err => err instanceof AiError && err.kind === 'InvalidInput',
   );
+});
+
+test('model catalog outputTokenLimit resolution, provider-native cache, and safe context-window clamping', async t => {
+  // 1. Direct clamping invariants
+  assert.equal(resolveMaxOutputTokens(65536, null, null), 65536);
+  assert.equal(resolveMaxOutputTokens(65536, null, 1_048_576n), 65536);
+  assert.equal(resolveMaxOutputTokens(65536, 32768n, 1_048_576n), 32768);
+  assert.equal(resolveMaxOutputTokens(4096, 16384n, 128_000n), 16384);
+  assert.equal(resolveMaxOutputTokens(65536, 65536n, 32_768n), 16384);
+  assert.equal(resolveMaxOutputTokens(65536, null, 8_192n), 4096);
+  assert.equal(resolveMaxOutputTokens(65536, 65536n, 1n), 1);
+
+  const dir = await mkdtemp(join(tmpdir(), 'model-output-limits-'));
+  t.after(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+  const dbPath = join(dir, 'limits.sqlite');
+  const metadataPath = join(dir, 'models-opencode-ai.json');
+  const providerLimitsPath = providerLimitsPathForMetadataCache(metadataPath);
+  const credentials = JsonCredentialStore.fromPath(join(dir, 'credentials.json'));
+  await credentials.set('openai', 'sk-test-openai-limits');
+  await credentials.set('gemini', 'AIzaSyTestGeminiLimitsKey');
+
+  // 2. Serve a mock Gemini native /v1beta/models catalog with real inputTokenLimit & outputTokenLimit
+  const server = createHttpServer((req, res) => {
+    const url = req.url ?? '';
+    if (url.startsWith('/v1beta/models')) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        models: [
+          {
+            name: 'models/gemini-4-hydrogen',
+            displayName: 'Gemini 4 Hydrogen',
+            supportedGenerationMethods: ['generateContent'],
+            thinking: true,
+            inputTokenLimit: 1_048_576,
+            outputTokenLimit: 65_536,
+          },
+          {
+            name: 'models/gemini-compact-8k',
+            displayName: 'Gemini Compact 8K',
+            supportedGenerationMethods: ['generateContent'],
+            thinking: false,
+            inputTokenLimit: 8_192,
+            outputTokenLimit: 65_536,
+          },
+        ],
+      }));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
+  t.after(async () => {
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  });
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const geminiBaseUrl = `http://127.0.0.1:${addr.port}/v1beta/openai`;
+
+  const db = await openFixtureConnection(dbPath);
+  t.after(async () => {
+    if (db.open) await db.close();
+  });
+  await migrate(db);
+  await saveProvider(db, credentials, {
+    providerId: 'openai',
+    enabled: true,
+    baseUrl: 'https://api.openai.com/v1',
+    timeoutMs: 30000n,
+    authMode: 'api-key',
+    protocol: 'openai-responses',
+  });
+  await saveProvider(db, credentials, {
+    providerId: 'gemini',
+    enabled: true,
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    timeoutMs: 30000n,
+    authMode: 'api-key',
+    protocol: 'openai-compatible',
+  });
+
+  // 3. fetchModels persists Gemini native limits into provider-model-limits.json
+  const fetched = await fetchModels(
+    {
+      providerId: 'gemini',
+      displayName: 'Google Gemini',
+      authMode: 'api-key',
+      protocol: 'openai-compatible',
+      modelKinds: ['text'],
+      defaultBaseUrls: [geminiBaseUrl],
+      baseUrl: geminiBaseUrl,
+      usesDefaultBaseUrl: false,
+      enabled: true,
+      timeoutMs: 10000n,
+      credentialConfigured: true,
+      credentialMask: '••••test',
+    },
+    new ProviderSecret('AIzaSyTestGeminiLimitsKey'),
+    { providerLimitsCacheFile: providerLimitsPath },
+  );
+  assert.ok(fetched.models.some(m => m.id === 'gemini-4-hydrogen'));
+
+  // 4. Write models-opencode-ai.json with OpenAI limit.output=32768 and conflicting lower Gemini limit
+  await writeFile(metadataPath, JSON.stringify({
+    openai: {
+      models: {
+        'gpt-5.4': { limit: { context: 400_000, output: 32_768 } },
+      },
+    },
+    google: {
+      models: {
+        'gemini-4-hydrogen': { limit: { context: 200_000, output: 8_192 } },
+      },
+    },
+  }));
+
+  const appStore = await AppStore.forTest(db, join(dir, 'objects'));
+  const resolver = AgentModelResolver.fromAppStore(appStore, credentials);
+  resolver.contextMetadata = metadataPath;
+
+  // 5. OpenAI API-key model picks up limit.output=32768 from models-opencode-ai.json (instead of hardcoded 4096)
+  const preparedOpenAi = await resolver.prepare(AgentHost.General, {
+    providerId: 'openai',
+    modelId: 'gpt-5.4',
+    reasoningEffort: 'medium',
+    serviceTier: null,
+  });
+  assert.equal(preparedOpenAi.contextWindowTokens(), 400_000n);
+  assert.equal(preparedOpenAi.outputTokenLimit(), 32_768n);
+  const openAiProfile = executionProfile(preparedOpenAi.identity(), AgentExecutionMode.ChatGptDefault)
+    .withPreparedModelLimits(preparedOpenAi);
+  assert.equal(openAiProfile.max_output_tokens, 32_768);
+  assert.equal(openAiProfile.limits.response.argumentBytes, 262_144n);
+
+  // 6. Gemini native cache takes priority over models-opencode-ai.json (1M context & 65536 output)
+  const preparedGemini = await resolver.prepare(AgentHost.General, {
+    providerId: 'gemini',
+    modelId: 'gemini-4-hydrogen',
+    reasoningEffort: 'medium',
+    serviceTier: null,
+  });
+  assert.equal(preparedGemini.contextWindowTokens(), 1_048_576n);
+  assert.equal(preparedGemini.outputTokenLimit(), 65_536n);
+  const geminiProfile = executionProfile(preparedGemini.identity(), AgentExecutionMode.ChatGptDefault)
+    .withPreparedModelLimits(preparedGemini);
+  assert.equal(geminiProfile.max_output_tokens, 65_536);
+
+  // 7. Small-window model clamps 65536 safely down to contextWindow / 2 (4096) and resolves context budget cleanly
+  const preparedCompact = await resolver.prepare(AgentHost.General, {
+    providerId: 'gemini',
+    modelId: 'gemini-compact-8k',
+    reasoningEffort: null,
+    serviceTier: null,
+  });
+  assert.equal(preparedCompact.contextWindowTokens(), 8_192n);
+  assert.equal(preparedCompact.outputTokenLimit(), 65_536n);
+  const compactProfile = executionProfile(preparedCompact.identity(), AgentExecutionMode.ChatGptDefault)
+    .withPreparedModelLimits(preparedCompact);
+  assert.equal(compactProfile.max_output_tokens, 4_096);
+
+  const conversationId = randomUUID();
+  await db.run(
+    "insert into agent_conversations (id, title, created_at, updated_at) values (?1, 'Limits Test', 'now', 'now')",
+    [conversationId],
+  );
+  const submissions = new SqliteSubmissionStore(appStore.sharedAgentConnection());
+  const compactRecord = await submissions.put(conversationId, randomUUID(), {
+    remoteCompactionV2: null,
+    userInput: [],
+    skillInstructions: [],
+    instructions: [],
+    instructionConfigs: [],
+    skills: [],
+    text: 'ping',
+    model: preparedCompact.identity(),
+    reasoningEffort: null,
+    serviceTier: null,
+    context: [],
+  });
+  const compactTransport = await compactProfile.transport(appStore, compactRecord, preparedCompact);
+  await compactTransport.prepareContextPolicy();
+
+  // 8. Resuming a conversation with a legacy saved 16384 context policy transitions cleanly to 65536
+  const legacyProfile = executionProfile(preparedGemini.identity(), AgentExecutionMode.ChatGptDefault);
+  legacyProfile.max_output_tokens = 16_384;
+  const legacyRecord = await submissions.put(conversationId, randomUUID(), {
+    remoteCompactionV2: null,
+    userInput: [],
+    skillInstructions: [],
+    instructions: [],
+    instructionConfigs: [],
+    skills: [],
+    text: 'turn 1',
+    model: preparedGemini.identity(),
+    reasoningEffort: 'medium',
+    serviceTier: null,
+    context: [],
+  });
+  const legacyTransport = await legacyProfile.transport(appStore, legacyRecord, preparedGemini);
+  await legacyTransport.prepareContextPolicy();
+
+  const resumedRecord = await submissions.put(conversationId, randomUUID(), {
+    remoteCompactionV2: null,
+    userInput: [],
+    skillInstructions: [],
+    instructions: [],
+    instructionConfigs: [],
+    skills: [],
+    text: 'turn 2',
+    model: preparedGemini.identity(),
+    reasoningEffort: 'medium',
+    serviceTier: null,
+    context: [],
+  });
+  const resumedTransport = await geminiProfile.transport(appStore, resumedRecord, preparedGemini);
+  await resumedTransport.prepareContextPolicy();
 });
