@@ -70,6 +70,38 @@ function RegisteredView({registration, viewProps, renderContent}: Pick<Props, "r
   return renderContent ? renderContent(viewProps) : registration.render(viewProps);
 }
 
+/** Shared diagnostic card for plugin view render, session-owner and deferred activation failures. */
+export function RuntimePluginViewDiagnosticCard({
+  title = "此管理视图暂时无法显示。",
+  ariaLabel = "管理视图无法显示",
+  diagnostic,
+  secondaryDiagnostic,
+  actionLabel = "重新打开",
+  busyLabel = "正在重新打开…",
+  busy = false,
+  onRetry,
+}: {
+  readonly title?: string;
+  readonly ariaLabel?: string;
+  readonly diagnostic: string;
+  readonly secondaryDiagnostic?: string;
+  readonly actionLabel?: string;
+  readonly busyLabel?: string;
+  readonly busy?: boolean;
+  readonly onRetry: () => void;
+}): React.JSX.Element {
+  return <section className="inline-error" role="alert" aria-label={ariaLabel}
+    style={{fontSize: "var(--ui-font-body)"}}>
+    <p>{title}</p>
+    <p>{diagnostic}</p>
+    {secondaryDiagnostic && <p>{secondaryDiagnostic}</p>}
+    <button className="ghost-button" style={{fontSize: "var(--ui-font-label)"}} type="button"
+      disabled={busy} onClick={onRetry}>
+      {busy ? busyLabel : actionLabel}
+    </button>
+  </section>;
+}
+
 /** Only the contributed view belongs inside this boundary. Core document,
  * navigation, Agent and storage owners remain mounted by App outside it.
  * Event/Promise failures still belong to their individual operation owners. */
@@ -141,16 +173,12 @@ export class RuntimePluginViewBoundary extends Component<Props, State> {
     if (!this.state.failed) return <RegisteredView key={this.state.registrationGeneration}
       registration={registration} viewProps={viewProps} {...(this.props.renderContent ? {renderContent: this.props.renderContent} : {})}/>;
     const issue = failure(registration, this.state.reason, "plugin_view_render_failed");
-    return <section className="inline-error" role="alert" aria-label="管理视图无法显示"
-      style={{fontSize: "var(--ui-font-body)"}}>
-      <p>此管理视图暂时无法显示。</p>
-      <p>{diagnosticText(issue)}</p>
-      {this.state.recoveryFailed && <p>{diagnosticText(failure(registration,
-        this.state.recoveryReason, "plugin_view_recovery_failed"))}</p>}
-      <button className="ghost-button" style={{fontSize: "var(--ui-font-label)"}} type="button"
-        disabled={this.state.recovering} onClick={() => { void this.recover(registration); }}>
-        {this.state.recovering ? "正在重新打开…" : "重新打开"}
-      </button>
-    </section>;
+    return <RuntimePluginViewDiagnosticCard
+      diagnostic={diagnosticText(issue)}
+      {...(this.state.recoveryFailed ? {secondaryDiagnostic: diagnosticText(failure(registration,
+        this.state.recoveryReason, "plugin_view_recovery_failed"))} : {})}
+      busy={this.state.recovering}
+      onRetry={() => { void this.recover(registration); }}
+    />;
   }
 }

@@ -5,8 +5,8 @@ import {CoreNoteWorkspace, CoreNoteWorkspaceHost} from "../core/public/noteWorks
 import type {WorkbenchComposition} from "./workbenchComposition";
 import type {DeferredPluginView, RuntimePluginWorkbench} from "./runtime/plugins/runtimePluginWorkbench";
 import type {RegisteredPluginView} from "../core/runtime/plugins/viewRegistry";
-import {RuntimePluginViewBoundary} from "./runtime/plugins/RuntimePluginViewBoundary";
-import {useRuntimeWorkspaceAgentRole, type RuntimeWorkspaceAgentRole} from "./runtime/plugins/runtimeWorkspaceAgentRole";
+import {RuntimePluginViewBoundary, RuntimePluginViewDiagnosticCard} from "./runtime/plugins/RuntimePluginViewBoundary";
+import {useRuntimeWorkspaceAgentRole, type RuntimeWorkspaceAgentFailure, type RuntimeWorkspaceAgentRole} from "./runtime/plugins/runtimeWorkspaceAgentRole";
 import {sourceRoleProvider, sourceWorkspaceContribution} from "./runtime/plugins/sourceWorkspaceContribution";
 import {workbenchNavigationItems} from "./navigation/workbenchNavigation";
 import type {PluginEditorWorkspaceHostProps, PluginWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
@@ -78,6 +78,52 @@ const ReadingNoteFloatingPanel = lazy(async () => {
 interface AiSourceInspectionRequest {readonly source: ReadingNoteSource; readonly resolve: () => void; readonly reject: (reason: Error) => void;}
 
 
+function SessionOwnerFailurePanel({failure, onRetry}: {
+  readonly failure: RuntimeWorkspaceAgentFailure;
+  readonly onRetry: () => Promise<void>;
+}): React.JSX.Element {
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string>();
+  return <RuntimePluginViewDiagnosticCard
+    title="此工作区会话初始化失败，原资源已保留。"
+    diagnostic={failure.message}
+    {...(retryError ? {secondaryDiagnostic: retryError} : {})}
+    busy={retrying}
+    onRetry={() => {
+      if (retrying) return;
+      setRetrying(true); setRetryError(undefined);
+      void onRetry().catch((reason: unknown) => {
+        setRetryError(reason instanceof Error ? reason.message : String(reason));
+      }).finally(() => setRetrying(false));
+    }}
+  />;
+}
+
+function DeferredViewFailurePanel({view, onRetry}: {
+  readonly view: DeferredPluginView;
+  readonly onRetry: () => Promise<void>;
+}): React.JSX.Element {
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string>();
+  const diagnostic = [view.error?.code ?? "plugin_activation_failed", `pluginId=${view.pluginId}`,
+    `viewId=${view.id}`, `cause=${view.error?.message ?? "插件激活失败"}`].join(" · ");
+  return <RuntimePluginViewDiagnosticCard
+    title={`“${view.title}”视图未能加载，其它工作区不受影响。`}
+    diagnostic={diagnostic}
+    {...(retryError ? {secondaryDiagnostic: retryError} : {})}
+    actionLabel="重试加载"
+    busyLabel="正在重试加载…"
+    busy={retrying || view.state === "activating"}
+    onRetry={() => {
+      if (retrying) return;
+      setRetrying(true); setRetryError(undefined);
+      void onRetry().catch((reason: unknown) => {
+        setRetryError(reason instanceof Error ? reason.message : String(reason));
+      }).finally(() => setRetrying(false));
+    }}
+  />;
+}
+
 const EMPTY_REGISTERED_VIEWS: readonly RegisteredPluginView[] = Object.freeze([]);
 const emptyViews = () => EMPTY_REGISTERED_VIEWS;
 const EMPTY_DEFERRED_VIEWS: readonly DeferredPluginView[] = Object.freeze([]);
@@ -143,7 +189,17 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
   const [hasVisitedPlugins, setHasVisitedPlugins] = useState(navigation.view === "plugins");
   const [pluginSettingsRequest, setPluginSettingsRequest] = useState<{readonly pluginId: string; readonly token: number}>();
   const notesWorkspace = useRef<NoteWorkspacePort>(null);
-  const historyOperation = useRef(false);
+  // One generation per navigation request: a newer request aborts the pending
+  // leave preparation of the previous one instead of queueing behind it.
+  const navigationGeneration = useRef<AbortController | undefined>(undefined);
+  const beginNavigation = useCallback((external?: AbortSignal): AbortSignal => {
+    navigationGeneration.current?.abort(new Error("workspace_navigation_superseded"));
+    const generation = new AbortController();
+    navigationGeneration.current = generation;
+    if (external?.aborted) generation.abort(external.reason);
+    else external?.addEventListener("abort", () => generation.abort(external.reason), {once: true});
+    return generation.signal;
+  }, []);
   const { view, workspaceView } = navigation;
   const currentLocation = useRef(navigation.location); currentLocation.current = navigation.location;
   const navigationRequest = useRef(0);
@@ -169,14 +225,17 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
     if (editorOperation.current && next !== "writing") {
       notify.error("稿件提案操作尚未结束，请完成后再切换工作区。"); return false;
     }
-    if (runtimePlugins?.getDeferredViews().some(deferred => deferred.id === next)) {
+    if (runtimePlugins?.getDeferredViews().some(deferred => deferred.id === next && deferred.state === "pending")) {
       void runtimePlugins.ensureViewActivated(next);
     }
+    const generation = beginNavigation(signal);
     const sequence = ++navigationRequest.current, origin = currentLocation.current;
     const targetIsCurrent = captureViewNavigationGuard({view: next, presentation,
       ...(runtimePlugins ? {registry: runtimePlugins.views, deferred: runtimePlugins.getDeferredViews} : {})});
     const proceed = () => {
-      if (signal?.aborted || sequence !== navigationRequest.current || currentLocation.current !== origin || !targetIsCurrent()
+      // Same-view tab sync (library/notes reconciliation) replaces the location
+      // object while leaving; only a change of view supersedes this request.
+      if (generation.aborted || sequence !== navigationRequest.current || currentLocation.current.view !== origin.view || !targetIsCurrent()
         || (editorOperation.current && next !== "writing")) { cancelled?.(); return; }
       if (next === "notes") setHasVisitedNotes(true);
       if (next === "plugins") setHasVisitedPlugins(true);
@@ -186,14 +245,16 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       navigation.navigate(next, destination, presentation);
       ready?.();
     };
-    if (origin.view !== next && (origin.view === "notes" || origin.view === "writing" || runtimePlugins?.views.getSnapshot().some(view => view.id === origin.view))) {
-      void getReaderCloseCoordinator().prepareAll().then(saved => { if (saved) proceed(); else cancelled?.(); })
+    // Switching views only hides the origin. Its boundaries get a bounded,
+    // scoped leave; hidden views and floating windows are never consulted.
+    if (origin.view !== next) {
+      void getReaderCloseCoordinator().leaveView(origin.view, {signal: generation}).then(left => { if (left) proceed(); else cancelled?.(); })
         .catch((reason: unknown) => { cancelled?.(); notify.error(reason instanceof Error ? reason.message : String(reason)); });
     } else proceed();
     return true;
-  }, [navigation.navigate, textDocuments.deactivate, textDocuments.forgetOwner, composition, runtimePlugins, registeredViews, deferredViews]);
+  }, [navigation.navigate, textDocuments.deactivate, textDocuments.forgetOwner, composition, runtimePlugins, registeredViews, deferredViews, beginNavigation]);
   useEffect(() => {
-    if (deferredViews.some(deferred => deferred.id === view) && !registeredViews.some(registered => registered.id === view)) {
+    if (deferredViews.some(deferred => deferred.id === view && deferred.state === "pending") && !registeredViews.some(registered => registered.id === view)) {
       void runtimePlugins?.ensureViewActivated(view);
     }
   }, [view, deferredViews, registeredViews, runtimePlugins]);
@@ -223,8 +284,8 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       const port = registeredPorts.current.get(registered)?.current;
       if (port && !await port.prepareClose(true)) return false;
       if (!current()) return false;
-      if ((registered.editor || registered.sessionOwner || registered === sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader")
-        || currentLocation.current.view === registered.id) && !await getReaderCloseCoordinator().prepareAll()) return false;
+      // Stopping a plugin prepares only the boundaries that plugin owns.
+      if (!await getReaderCloseCoordinator().prepareScope({kind: "plugin", pluginId: registered.pluginId}, signal ? {signal} : {})) return false;
       // Preparation never changes navigation or drops a ref. The registry
       // publishes final removal; existing navigation reconciliation handles it.
       return current();
@@ -239,7 +300,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       && runtimePlugins.getSnapshot().some(status => status.pluginId === registered.pluginId && status.state === "ready");
     const unavailable = () => new Error(`plugin_view_recovery_unavailable: ${registered.pluginId} / ${registered.id}`);
     if (!current()) throw unavailable();
-    if (!await getReaderCloseCoordinator().prepareAll())
+    if (!await getReaderCloseCoordinator().prepareScope({kind: "view", viewId: registered.id}))
       throw new Error(`plugin_view_recovery_blocked: ${registered.pluginId} / ${registered.id}`);
     if (!current()) throw unavailable();
     await new Promise<void>((resolve, reject) => {
@@ -461,18 +522,17 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
 
   async function navigateHistory(direction: "back" | "forward"): Promise<void> {
     const next = direction === "back" ? navigation.previous : navigation.next;
-    if (historyOperation.current || next === undefined || (editorOperation.current && next !== "writing")) return;
-    historyOperation.current = true;
+    if (next === undefined || (editorOperation.current && next !== "writing")) return;
+    const generation = beginNavigation();
     const sequence = ++navigationRequest.current, origin = currentLocation.current;
-    try {
-      if ((view === "notes" || view === "writing" || runtimePlugins?.views.getSnapshot().some(registered => registered.id === view)) && !await getReaderCloseCoordinator().prepareAll()) return;
-      if (sequence !== navigationRequest.current || currentLocation.current !== origin || (editorOperation.current && next !== "writing")) return;
-      if (next === "notes") setHasVisitedNotes(true);
-      if (next === "plugins") setHasVisitedPlugins(true);
-      if (next === "settings") setHasVisitedSettings(true);
-      textDocuments.deactivate();
-      navigation[direction]();
-    } finally { historyOperation.current = false; }
+    if (origin.view !== next && !await getReaderCloseCoordinator().leaveView(origin.view, {signal: generation})) return;
+    if (generation.aborted || sequence !== navigationRequest.current || currentLocation.current.view !== origin.view
+      || (editorOperation.current && next !== "writing")) return;
+    if (next === "notes") setHasVisitedNotes(true);
+    if (next === "plugins") setHasVisitedPlugins(true);
+    if (next === "settings") setHasVisitedSettings(true);
+    textDocuments.deactivate();
+    navigation[direction]();
   }
 
   const handleRestartApp = useCallback(async () => {
@@ -577,6 +637,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
         {registeredViews.map(registered => {
           const active = view === registered.id && textDocuments.activeId === undefined && !presentationBlocked(registered);
           const Scope = runtimeAgentRole.readBinding(registered)?.Scope;
+          const ownerFailure = runtimeAgentRole.readFailure(registered);
           const content = <RuntimePluginViewBoundary registration={registered}
             viewProps={{active, ...(registered === libraryContribution ? {workspace: libraryHost} : {}),
               ...(registered.editor ? {
@@ -584,17 +645,24 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
               } : {}),
               ref: registeredPorts.current.get(registered)!}} onFailure={failedView} onRecover={recoverView}/>;
           return <div className="registered-workspace-host" key={registered.key}
-            data-view-failed={failedViews.has(registered) || undefined}
+            data-view-failed={failedViews.has(registered) || ownerFailure !== undefined || undefined}
             hidden={view !== registered.id || textDocuments.activeId !== undefined || presentationBlocked(registered)} inert={presentationBlocked(registered)}>
-            {registered.editor || registered.sessionOwner ? Scope ? <Scope>{content}</Scope> : <PluginSessionOwnerSkeleton editor={Boolean(registered.editor)} /> : content}
+            {registered.editor || registered.sessionOwner
+              ? Scope ? <Scope>{content}</Scope>
+                : ownerFailure ? <SessionOwnerFailurePanel failure={ownerFailure} onRetry={() => runtimeAgentRole.retry(registered)} />
+                : <PluginSessionOwnerSkeleton editor={Boolean(registered.editor)} />
+              : content}
           </div>;
         })}
         {(() => {
           if (view === "notes" || textDocuments.activeId !== undefined || registeredViews.some(registered => registered.id === view)) return null;
           const pendingDeferred = deferredViews.find(deferred => deferred.id === view);
           if (!pendingDeferred) return null;
-          return <div className="registered-workspace-host" key={pendingDeferred.key}>
-            <DeferredPluginViewSkeleton view={pendingDeferred} />
+          return <div className="registered-workspace-host" key={pendingDeferred.key}
+            data-view-failed={pendingDeferred.state === "failed" || undefined}>
+            {pendingDeferred.state === "failed" && runtimePlugins
+              ? <DeferredViewFailurePanel view={pendingDeferred} onRetry={() => runtimePlugins.retryDeferredView(pendingDeferred.id)} />
+              : <DeferredPluginViewSkeleton view={pendingDeferred} />}
           </div>;
         })()}
 
@@ -648,5 +716,5 @@ export function WorkbenchApp({composition, ...props}: {readonly composition: Wor
   const WorkspaceSession = runtimeAgentRole.Session as React.ComponentType<import("../core/features/agent/context/AgentConversationAdapters").AgentDomainSessionProps> | undefined;
   const readerContribution = sourceWorkspaceContribution(views, statuses, "reader");
   const ReadingActions = readerContribution?.sourceActions?.ObjectActions;
-  return <AgentConversationAdaptersProvider {...(WorkspaceSession ? {WorkspaceSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeAgentRole={runtimeAgentRole} {...props}/>{runtimeAgentRole.host}</WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;
+  return <AgentConversationAdaptersProvider {...(WorkspaceSession ? {WorkspaceSession} : {})}><ReadingNotePresentationProvider {...(ReadingActions ? {ResearchActions: ReadingActions} : {})}><WorkspaceTabsProvider><AppContent composition={composition} runtimeAgentRole={runtimeAgentRole} {...props}/><div hidden aria-hidden="true">{runtimeAgentRole.host}</div></WorkspaceTabsProvider></ReadingNotePresentationProvider></AgentConversationAdaptersProvider>;
 }
