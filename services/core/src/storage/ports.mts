@@ -57,6 +57,8 @@ export interface AppStoreSources {
   readonly pluginData?: readonly PluginData[];
   /** Whether this run's selected package discovery and data decoding completed. */
   readonly pluginDataSelectionComplete?: boolean;
+  /** Whether this run's selected package discovery and manifest ID inspection completed. */
+  readonly pluginIdentitySelectionComplete?: boolean;
   /** Selected manifest IDs that were not unique in the same discovery. */
   readonly pluginDataSelectionConflicts?: readonly string[];
 }

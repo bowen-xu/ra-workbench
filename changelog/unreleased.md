@@ -15,3 +15,7 @@
 - 修复插件大结果文件查询（`fileResults`）与普通数据查询并发时逆序拿锁导致的 AB-BA 永久死锁（打开文献后 PDF 卡死且全局切页假死）。
 - 修复内容回收（Content GC）与事务内内容读写（工作区修订发布、带图片提交准备、内容对象导入与二进制直传读取）交叉并发时的跨层死锁及读取竞态，并统一新写入内容对象为双层目录布局同时兼容历史单层路径。
 - 修复跨插件嵌套只读调用首次冷启动目标插件后台时漏注插件数据目录与 MCP 凭据环境变量的问题，并加固 Release 打包中 `@research-assistant/tiny-skia` 的外部依赖隔离。
+- 修复单个无关插件的 `data` 声明校验失败时把全局插件包身份确认降级为未完成、连带导致文献词义解释等健康插件的 `fileResults` 精确读取被误拒（`plugin_file_operation_unavailable`）的问题。
+- 修复 `plugin-backend.worker` 在插件后台入口未使用顶层 `await` 调用 `serveBackend` 时误判 `process.stdin` 未监听而立即退出的问题。
+- 修复工作区变更发布（`publishWorkspaceChanges` / `publishExternalChanges`）在已持有内容写锁（L1 `contentWrite`）期间于 `publishStagedChanges` 内重复调用 `confirmBoundWorkspace` 触发插件作用域只读校验（L1 `contentRead`）导致的自死锁，消除 Agent 文件交付 `research_deliver_files` 30 秒超时与 `TOOL_RECOVERY_REQUIRED`；同步将 `publishStagedChanges` 收紧为必传已确认作用域与 `ContentAccessToken`，并在 `AsyncRwLock` / `AppStore.withContentWrite` 中加入基于 `AsyncLocalStorage` 的 L1 重入快速失败防线与静态架构门禁。
+- 修复笔记编辑器顶部输入文本并框选正文时，下方未重新挂载的页面链接等 React 节点视图因 `@tiptap/react@3.29.2` `ReactNodeView.handleSelectionUpdate()` 读取过期缓存位置而被误加 `.ProseMirror-selectednode` 高亮底色的问题，并同步加固非连续多块选区下按独立选区范围判定的边界。

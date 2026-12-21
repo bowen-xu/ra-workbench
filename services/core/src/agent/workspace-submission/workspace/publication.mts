@@ -16,7 +16,6 @@ import { revisionChanges, type GitRevisionFile } from '../../git.mts';
 import { Error as E, worker, bindingEqual, type PreparedWorkspace } from '../workspace.mts';
 import * as review from './review.mts';
 import { confirmBinding, type ConfirmedScope } from '../scope.mts';
-import { confirmBoundWorkspace } from '../../workspace-scope.mts';
 import * as staging from './object-staging.mts';
 
 const ChangesSerde = defineSerde<readonly FileChange[]>({ kind: 'array', item: FileChangeSerde.shape });
@@ -47,52 +46,57 @@ async function capacity(store: AppStore, size: bigint) {
 export function publishWorkspaceChanges(self: WorkspaceSubmissionService, binding: Binding, expected: readonly FileChange[]) {
   return worker(async () => {
     const scope = await confirmBinding(self, binding);
-    const content = await self.store.contentWrite().catch(() => {
-      throw new E('Storage');
-    });
-    let workspace: PreparedWorkspace | null = null;
-    let objects: ProposalObjects | null = null;
+    let entered = false;
     try {
-      const db = await self.store.connection().catch(() => {
-        throw new E('Storage');
-      });
-      try {
-        workspace = await review.restoreReviewBinding(scope, self.store, db.raw, binding);
-      } finally {
-        await db.close();
-      }
-      if (!bindingEqual(workspace.binding, binding) || expected.length === 0 || !sameChanges(await workspace.lease.changes(), expected)) {
-        throw new executionWorkspaces.WorkspaceError('Conflict');
-      }
-      await capacity(self.store, bytes(expected));
-      let root: string;
-      try {
-        root = await realpath(self.store.contentDirectory());
-      } catch {
-        throw new E('Storage');
-      }
-      objects = await ProposalObjects.open(root);
-      let failure: E | null = null;
-      try {
-        await workspace.lease.visitChangeBytes(expected, async (change, side, bytes) => {
-          const version = side === 'Before' ? change.before : change.after;
-          if (version === null)
-            throw new LeaseError('Conflict');
+      return await self.store.withContentWrite(async (content) => {
+        entered = true;
+        let workspace: PreparedWorkspace | null = null;
+        let objects: ProposalObjects | null = null;
+        try {
+          const db = await self.store.connection().catch(() => {
+            throw new E('Storage');
+          });
           try {
-            await staging.stage(self.store, objects!, version, bytes);
-          } catch (cause) {
-            failure = E.from(cause);
-            throw new LeaseError('Unavailable');
+            workspace = await review.restoreReviewBinding(scope, self.store, db.raw, binding);
+          } finally {
+            await db.close();
           }
-        });
-      } catch (cause) {
-        throw failure ?? new E('Lease', cause);
-      }
-      return await publishStagedChanges(self.store, binding, expected);
-    } finally {
-      await objects?.[Symbol.asyncDispose]();
-      await workspace?.lease[Symbol.asyncDispose]();
-      content.release();
+          if (!bindingEqual(workspace.binding, binding) || expected.length === 0 || !sameChanges(await workspace.lease.changes(), expected)) {
+            throw new executionWorkspaces.WorkspaceError('Conflict');
+          }
+          await capacity(self.store, bytes(expected));
+          let root: string;
+          try {
+            root = await realpath(self.store.contentDirectory());
+          } catch {
+            throw new E('Storage');
+          }
+          objects = await ProposalObjects.open(root);
+          let failure: E | null = null;
+          try {
+            await workspace.lease.visitChangeBytes(expected, async (change, side, bytes) => {
+              const version = side === 'Before' ? change.before : change.after;
+              if (version === null)
+                throw new LeaseError('Conflict');
+              try {
+                await staging.stage(self.store, objects!, version, bytes);
+              } catch (cause) {
+                failure = E.from(cause);
+                throw new LeaseError('Unavailable');
+              }
+            });
+          } catch (cause) {
+            throw failure ?? new E('Lease', cause);
+          }
+          return await publishStagedChanges(self.store, binding, expected, scope, content);
+        } finally {
+          await objects?.[Symbol.asyncDispose]();
+          await workspace?.lease[Symbol.asyncDispose]();
+        }
+      });
+    } catch (cause) {
+      if (!entered) throw new E('Storage');
+      throw cause;
     }
   });
 }
@@ -100,66 +104,71 @@ export function publishWorkspaceChanges(self: WorkspaceSubmissionService, bindin
 export function publishExternalChanges(self: WorkspaceSubmissionService, binding: Binding, expected: readonly FileChange[], payloads: readonly (readonly [string, Uint8Array])[]) {
   return worker(async () => {
     const scope = await confirmBinding(self, binding);
-    const content = await self.store.contentWrite().catch(() => {
-      throw new E('Storage');
-    });
-    let workspace: PreparedWorkspace | null = null;
-    let objects: ProposalObjects | null = null;
+    let entered = false;
     try {
-      const db = await self.store.connection().catch(() => {
-        throw new E('Storage');
-      });
-      try {
-        workspace = await review.restoreReview(scope, self.store, db.raw, {
-          conversation_id: binding.conversation_id,
-          request_id: binding.request_id,
-          resource_id: binding.resource_id,
-        }, binding.context_snapshot_id);
-      } finally {
-        await db.close();
-      }
-      if (!bindingEqual(workspace.binding, binding) || expected.length === 0) {
-        throw new executionWorkspaces.WorkspaceError('Conflict');
-      }
-      changeSets.validateInventory(workspace.lease.manifest(), expected);
-      const values = new Map(payloads);
-      await capacity(self.store, bytes(expected));
-      let root: string;
-      try {
-        root = await realpath(self.store.contentDirectory());
-      } catch {
-        throw new E('Storage');
-      }
-      objects = await ProposalObjects.open(root);
-      let failure: E | null = null;
-      try {
-        await workspace.lease.visitBaselineChangeBytes(expected, async (change, bytes) => {
-          if (change.before === null)
-            throw new LeaseError('Conflict');
+      return await self.store.withContentWrite(async (content) => {
+        entered = true;
+        let workspace: PreparedWorkspace | null = null;
+        let objects: ProposalObjects | null = null;
+        try {
+          const db = await self.store.connection().catch(() => {
+            throw new E('Storage');
+          });
           try {
-            await staging.stage(self.store, objects!, change.before, bytes);
-          } catch (cause) {
-            failure = E.from(cause);
-            throw new LeaseError('Unavailable');
+            workspace = await review.restoreReview(scope, self.store, db.raw, {
+              conversation_id: binding.conversation_id,
+              request_id: binding.request_id,
+              resource_id: binding.resource_id,
+            }, binding.context_snapshot_id);
+          } finally {
+            await db.close();
           }
-        });
-      } catch (cause) {
-        throw failure ?? new E('Lease', cause);
-      }
-      for (const change of expected) {
-        const version = change.after;
-        if (version === null)
-          continue;
-        const payload = values.get(version.sha256);
-        if (payload === undefined)
-          throw new LeaseError('Conflict');
-        await staging.stage(self.store, objects, version, payload);
-      }
-      return await publishStagedChanges(self.store, binding, expected);
-    } finally {
-      await objects?.[Symbol.asyncDispose]();
-      await workspace?.lease[Symbol.asyncDispose]();
-      content.release();
+          if (!bindingEqual(workspace.binding, binding) || expected.length === 0) {
+            throw new executionWorkspaces.WorkspaceError('Conflict');
+          }
+          changeSets.validateInventory(workspace.lease.manifest(), expected);
+          const values = new Map(payloads);
+          await capacity(self.store, bytes(expected));
+          let root: string;
+          try {
+            root = await realpath(self.store.contentDirectory());
+          } catch {
+            throw new E('Storage');
+          }
+          objects = await ProposalObjects.open(root);
+          let failure: E | null = null;
+          try {
+            await workspace.lease.visitBaselineChangeBytes(expected, async (change, bytes) => {
+              if (change.before === null)
+                throw new LeaseError('Conflict');
+              try {
+                await staging.stage(self.store, objects!, change.before, bytes);
+              } catch (cause) {
+                failure = E.from(cause);
+                throw new LeaseError('Unavailable');
+              }
+            });
+          } catch (cause) {
+            throw failure ?? new E('Lease', cause);
+          }
+          for (const change of expected) {
+            const version = change.after;
+            if (version === null)
+              continue;
+            const payload = values.get(version.sha256);
+            if (payload === undefined)
+              throw new LeaseError('Conflict');
+            await staging.stage(self.store, objects, version, payload);
+          }
+          return await publishStagedChanges(self.store, binding, expected, scope, content);
+        } finally {
+          await objects?.[Symbol.asyncDispose]();
+          await workspace?.lease[Symbol.asyncDispose]();
+        }
+      });
+    } catch (cause) {
+      if (!entered) throw new E('Storage');
+      throw cause;
     }
   });
 }
@@ -168,8 +177,18 @@ export function recoverProposalObjects(self: WorkspaceSubmissionService) {
   return worker(() => staging.recover(self.store));
 }
 
-export async function publishStagedChanges(store: AppStore, binding: Binding, expected: readonly FileChange[]) {
-  const scope = await confirmBoundWorkspace({ store }, binding);
+export async function publishStagedChanges(
+  store: AppStore,
+  binding: Binding,
+  expected: readonly FileChange[],
+  scope: executionWorkspaces.ConfirmedWorkspace,
+  content: ContentAccessToken,
+) {
+  try {
+    assertContentAccess(content);
+  } catch {
+    throw new E('Storage');
+  }
   const db = await store.connection().catch(() => {
     throw new E('Storage');
   });

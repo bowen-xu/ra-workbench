@@ -129,6 +129,80 @@ test('actual discovery with an invalid selected id cannot attest a complete iden
   try {
     const attached = await attachPluginData({catalog, platform:{report() {}} as unknown as RuntimePluginPlatform, pluginData:service}, sources());
     assert.equal(attached.pluginDataSelectionComplete, false);
+    assert.equal(attached.pluginIdentitySelectionComplete, false);
     assert.equal(attached.pluginData?.length, 1);
   } finally {await service.shutdown(); await catalog[Symbol.asyncDispose]();}
+});
+
+test('an unrelated package with an invalid data declaration does not revoke confirmed fileResults package identity', async t => {
+  const f = await fileFixture(t), broken = join(f.f.packages, 'broken-other');
+  await mkdir(join(broken, 'backend'), {recursive: true});
+  await writeFile(join(broken, 'entry.js'), 'export default null;');
+  await writeFile(join(broken, 'backend', 'main.mjs'), 'export {};');
+  // Simulates a sibling package with a valid manifest ID whose `data` omits `migrations`.
+  await writeFile(join(broken, 'manifest.json'), JSON.stringify({
+    formatVersion: 3,
+    id: 'broken_other',
+    entry: 'entry.js',
+    backend: {protocolVersion: 1, entry: 'backend/main.mjs'},
+    data: {operations: [{name: 'mcp', capability: 'broken.backend', access: 'write'}]},
+  }));
+  const reports: string[] = [];
+  const catalog = new RuntimePluginCatalog(f.f.packages), service = new PluginDataService(catalog);
+  const platform = {report(message: string) {reports.push(message);}} as unknown as RuntimePluginPlatform;
+  const runtime = await openNoteProjectionRuntime();
+  try {
+    const attached = await attachPluginData({catalog, platform, pluginData: service}, sources());
+    assert.equal(attached.pluginDataSelectionComplete, false);
+    assert.equal(attached.pluginIdentitySelectionComplete, true);
+    assert.ok(reports.some(message => message.includes('data.migrations')));
+    const healthy = attached.pluginData?.find(value => value.pluginId === f.data.pluginId);
+    assert.ok(healthy);
+    const withFile = {...healthy, fileResults: [file]};
+    const paths = {dataDirectory: join(f.f.root, 'isolated'), agentConfigurationDirectory: join(f.f.root, 'isolated-config')};
+    const store = await AppStore.openWithPaths(paths, AppStorePorts.withEvents(new RuntimeEvents(() => {}), {
+      ...attached,
+      pluginData: [withFile],
+      noteProjectionRuntime: runtime,
+    }));
+    service.attach(store);
+    const original = service.declaration.bind(service);
+    const declaration = t.mock.method(service, 'declaration', async (key: string) => key === withFile.packageKey ? withFile : original(key));
+    try {
+      assert.equal(store.pluginDataPackageKey('broken_other'), null);
+      assert.equal(store.pluginDataPackageKey(withFile.pluginId), withFile.packageKey);
+      const guard = await store.connection();
+      try {await guard.raw.run('insert into sample_file__items(id, scope, body) values (?, ?, ?)', ['ok-1', 'one', '{"isolated":true}']);}
+      finally {await guard.close();}
+      const result = await service.run({
+        packageKey: withFile.packageKey,
+        capability: file.capability,
+        operation: file.operation,
+        payload: {},
+        valueFormat: 'exact-json',
+      });
+      assert.deepEqual(result, [{isolated: true}]);
+    } finally {
+      declaration.mock.restore();
+      await store.sharedAgentConnection().close();
+    }
+  } finally {
+    runtime.close();
+    await service.shutdown();
+    await catalog[Symbol.asyncDispose]();
+  }
+});
+
+test('worker backend host keeps serving when a plugin entry calls serveBackend without top-level await', async t => {
+  const nonTopLevelAwaitBackend = FILE_BACKEND.replace('await serveBackend({', 'void serveBackend({');
+  const f = await fileFixture(t, nonTopLevelAwaitBackend);
+  const reply = await f.app.service.run({
+    packageKey: f.data.packageKey,
+    capability: file.capability,
+    operation: 'ping',
+    payload: {},
+    valueFormat: 'exact-json',
+  });
+  assert.ok(isJsonObject(reply));
+  assert.equal(reply.pings, 1);
 });

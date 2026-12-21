@@ -134,57 +134,59 @@ export async function register(store: AppStore, objects: ProposalObjects, versio
 }
 
 export async function recover(store: AppStore): Promise<readonly [bigint, bigint]> {
-  let content;
+  let entered = false;
   try {
-    content = await store.contentWrite();
-  } catch {
-    throw new StagingError('Storage');
-  }
-  let objects: ProposalObjects | undefined;
-  try {
-    const pending = await connection(store, async (db) => {
+    return await store.withContentWrite(async () => {
+      entered = true;
+      let objects: ProposalObjects | undefined;
       try {
-        return (await db.all("select sha256,byte_size from agent_object_staging order by coalesce(last_attempt_at,''),created_at,sha256 limit 100")).map(row => ({
-          sha256: String(row.sha256),
-          byte_size: BigInt(row.byte_size as bigint),
-          executable: false,
-        }));
-      } catch {
-        throw new StagingError('Storage');
-      }
-    });
-    try {
-      objects = await ProposalObjects.open(await realpath(store.contentDirectory()));
-    } catch {
-      throw new StagingError('Storage');
-    }
-    let recovered = 0n;
-    let unresolved = 0n;
-    let budget = 256n * 1024n * 1024n;
-    for (const version of pending) {
-      if (version.byte_size > budget)
-        break;
-      budget -= version.byte_size;
-      await connection(store, async (db) => {
+        const pending = await connection(store, async (db) => {
+          try {
+            return (await db.all("select sha256,byte_size from agent_object_staging order by coalesce(last_attempt_at,''),created_at,sha256 limit 100")).map(row => ({
+              sha256: String(row.sha256),
+              byte_size: BigInt(row.byte_size as bigint),
+              executable: false,
+            }));
+          } catch {
+            throw new StagingError('Storage');
+          }
+        });
         try {
-          await db.run("update agent_object_staging set last_attempt_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') where sha256=?1", [version.sha256]);
+          objects = await ProposalObjects.open(await realpath(store.contentDirectory()));
         } catch {
           throw new StagingError('Storage');
         }
-      });
-      const path = await registered(store, version) ?? `${version.sha256.slice(0, 2)}/${version.sha256.slice(2, 4)}/${version.sha256}`;
-      try {
-        await register(store, objects, version, path);
-        recovered++;
-      } catch (cause) {
-        if (cause instanceof StagingError && cause.kind === 'RecoveryRequired')
-          throw cause;
-        unresolved++;
+        let recovered = 0n;
+        let unresolved = 0n;
+        let budget = 256n * 1024n * 1024n;
+        for (const version of pending) {
+          if (version.byte_size > budget)
+            break;
+          budget -= version.byte_size;
+          await connection(store, async (db) => {
+            try {
+              await db.run("update agent_object_staging set last_attempt_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') where sha256=?1", [version.sha256]);
+            } catch {
+              throw new StagingError('Storage');
+            }
+          });
+          const path = await registered(store, version) ?? `${version.sha256.slice(0, 2)}/${version.sha256.slice(2, 4)}/${version.sha256}`;
+          try {
+            await register(store, objects, version, path);
+            recovered++;
+          } catch (cause) {
+            if (cause instanceof StagingError && cause.kind === 'RecoveryRequired')
+              throw cause;
+            unresolved++;
+          }
+        }
+        return [recovered, unresolved] as const;
+      } finally {
+        await objects?.close();
       }
-    }
-    return [recovered, unresolved];
-  } finally {
-    await objects?.close();
-    content.release();
+    });
+  } catch (cause) {
+    if (!entered) throw new StagingError('Storage');
+    throw cause;
   }
 }

@@ -1,3 +1,4 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
 /** Owned asynchronous locks: waits yield to Node while their guards retain order. */
 export interface Lease<Value> extends Disposable {readonly value: Value; release(): void;}
 /** Explicit Rust unwind carrier; rejected domain/SQL Results are ordinary errors. */
@@ -60,6 +61,16 @@ export class AsyncMutex<Value> {
   runForDrop<Result>(destroy: (value: Value) => Promise<Result>): Promise<Result> {return this.runRecoveringPoison(destroy);}
 }
 
+export class RwLockReentryError extends Error {
+  readonly code = 'rw_lock_reentry';
+  constructor(readonly requestedMode: 'read' | 'write') {
+    super(`rw_lock_reentry: cannot acquire ${requestedMode} lock while holding write lock in the same async context`);
+    this.name = 'RwLockReentryError';
+  }
+}
+
+const heldWriteLocks = new AsyncLocalStorage<ReadonlySet<AsyncRwLock>>();
+
 export class AsyncRwLock {
   private readers = 0;
   private writer = false;
@@ -67,7 +78,7 @@ export class AsyncRwLock {
   isIdle(): boolean {return this.readers === 0 && !this.writer && this.pending.length === 0;}
   /** Original try_write: refuse immediately without joining or overtaking the queue. */
   tryWrite(): Lease<void> | null {
-    if (!this.isIdle()) return null;
+    if (heldWriteLocks.getStore()?.has(this) || !this.isIdle()) return null;
     this.writer = true;
     let released = false;
     const release = (): void => {
@@ -78,7 +89,19 @@ export class AsyncRwLock {
   }
   read(signal?: AbortSignal): Promise<Lease<void>> {return this.acquire(false, signal);}
   write(signal?: AbortSignal): Promise<Lease<void>> {return this.acquire(true, signal);}
+  /** Acquires the exclusive write lock inside a lexical AsyncLocalStorage scope
+   * so same-context L1 re-entry fails fast instead of deadlocking. */
+  async withWrite<Result>(action: () => Promise<Result>, signal?: AbortSignal): Promise<Result> {
+    const lease = await this.write(signal);
+    const next = new Set(heldWriteLocks.getStore());
+    next.add(this);
+    try {return await heldWriteLocks.run(next, action);}
+    finally {lease.release();}
+  }
   private acquire(write: boolean, signal?: AbortSignal): Promise<Lease<void>> {
+    if (heldWriteLocks.getStore()?.has(this)) {
+      return Promise.reject(new RwLockReentryError(write ? 'write' : 'read'));
+    }
     return new Promise((resolve, reject) => {
       if (signal?.aborted) {reject(signal.reason); return;}
       const waiting = {write, resolve: (lease: Lease<void>): void => {

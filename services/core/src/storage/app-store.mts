@@ -28,7 +28,7 @@ import {prepare} from './startup.mts';
 import {StorageError} from './error.mts';
 import {PublicationProofCache, PublicationProofs} from './publication-proofs.mts';
 import {AsyncMutex, AsyncRwLock} from './synchronization.mts';
-import {issueContentLease, type ContentLease} from './content-access.mts';
+import {issueContentLease, type ContentAccessToken, type ContentLease} from './content-access.mts';
 import {AppStorePorts} from './ports.mts';
 import type {AiTaskProviders, AppStorePaths, AppStoreSources, ContextSourceProviders, PluginToolSource, SessionKindProviders} from './ports.mts';
 import type {Connection} from './connection.mts';
@@ -109,7 +109,8 @@ export class AppStore {
     const keys = new Map<string, string | null>();
     for (const plugin of plugins) keys.set(plugin.pluginId, keys.has(plugin.pluginId) ? null : plugin.packageKey);
     for (const id of ports.pluginDataSelectionConflicts ?? []) keys.set(id, null);
-    const pluginDataSelection = {complete: ports.pluginDataSelectionComplete === true, keys};
+    const identitySelectionComplete = ports.pluginIdentitySelectionComplete ?? (ports.pluginDataSelectionComplete === true);
+    const pluginDataSelection = {complete: identitySelectionComplete, keys};
     const projectionRuntime = ports.noteProjectionRuntime;
     if (projectionRuntime === undefined) throw new Error('note_catalog_projection_runtime_missing');
     const workspaceRoot = workspaceRootName(plugins);
@@ -142,7 +143,7 @@ export class AppStore {
       });
       // Plugin schemas follow Core's, under the same backup and before serving.
       const coreSchemaVersion = MIGRATIONS.at(-1)?.version ?? 0;
-      const cacheOptions = {coreSchemaVersion, selectionComplete: pluginDataSelection.complete && (ports.pluginDataSelectionConflicts?.length ?? 0) === 0};
+      const cacheOptions = {coreSchemaVersion, selectionComplete: ports.pluginDataSelectionComplete === true && (ports.pluginDataSelectionConflicts?.length ?? 0) === 0};
       let pluginSchemas = await tryReadVerifiedPluginSchemas(prepared.connection, plugins, cacheOptions);
       if (pluginSchemas === undefined) {
         if (databaseExisted && coreBackup === undefined && await hasPendingPluginMigrations(prepared.connection, plugins))
@@ -260,8 +261,16 @@ export class AppStore {
   publicationIo() {return this.shared.publicationIo.acquire();}
   /** Level 1 shared content lock; its token proves the lock to transactional code. */
   async contentRead(signal?: AbortSignal): Promise<ContentLease> {return issueContentLease(await this.shared.contentIo.read(signal), 'read');}
-  /** Level 1 exclusive content lock (GC and quarantine recovery). */
+  /** Level 1 exclusive content lock (GC and quarantine recovery). Prefer `withContentWrite`. */
   async contentWrite(signal?: AbortSignal): Promise<ContentLease> {return issueContentLease(await this.shared.contentIo.write(signal), 'write');}
+  /** Level 1 exclusive content lock inside a lexical re-entry guard. */
+  withContentWrite<Result>(action: (token: ContentAccessToken) => Promise<Result>, signal?: AbortSignal): Promise<Result> {
+    return this.shared.contentIo.withWrite(async () => {
+      const lease = issueContentLease({value: undefined, release: () => undefined, [Symbol.dispose]: () => undefined}, 'write');
+      try {return await action(lease.value);}
+      finally {lease.release();}
+    }, signal);
+  }
   contentDirectory(): string {return this.testContentDirectory ?? path.join(this.paths.dataDirectory, 'objects');}
   pdfObjects(): PdfObjectStore {return PdfObjectStore.forDirectory(this.contentDirectory());}
   workspaceResourceDirectory(): string {return path.join(this.paths.dataDirectory, workspaceRootName(this.ports.pluginData ?? []));}

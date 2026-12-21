@@ -38,9 +38,16 @@ port.once('message', (message: unknown) => {
     // Once the plugin entry's top-level async loop (e.g. `await serveBackend`)
     // resolves cleanly, flush stdout and exit this Worker cleanly so shutdown
     // finishes in milliseconds instead of waiting for SHUTDOWN_MS termination.
-    // If a plugin started an un-awaited stdin listener, let it keep serving.
-    if (process.stdin.readableFlowing !== true || process.stdin.readableEnded) {
-      process.stdout.end(() => process.exit(0));
+    // If a plugin started an un-awaited stdin listener (either flowing `data`
+    // or paused async-iterator `readable`/`end`), let it keep serving.
+    const stdinListening =
+      !process.stdin.readableEnded &&
+      (process.stdin.readableFlowing === true ||
+        process.stdin.listenerCount('data') > 0 ||
+        process.stdin.listenerCount('readable') > 0 ||
+        process.stdin.listenerCount('end') > 0);
+    if (!stdinListening) {
+      process.stdout.end(() => process.exit(process.exitCode ?? 0));
     }
   }, cause => {
     const text = cause instanceof Error ? (cause.stack ?? cause.message) : String(cause);

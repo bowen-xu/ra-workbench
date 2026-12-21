@@ -28,8 +28,12 @@ import {RuntimeEvents} from '../../src/runtime-events.mts';
 import {RuntimePluginCatalog} from '../../src/runtime-plugins/index.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../src/storage/ports.mts';
+import {RwLockReentryError} from '../../src/storage/synchronization.mts';
 import * as executionWorkspaces from '../../src/agent/repository/execution-workspaces.mts';
+import {WorkspaceSubmissionService} from '../../src/agent/workspace-submission.mts';
+import {SessionKindProviders} from '../../src/agent/session-kinds.mts';
 import {open as openWorkspaceStore} from '../../src/agent/workspace-submission/workspace.mts';
+import {publishWorkspaceChanges} from '../../src/agent/workspace-submission/workspace/publication.mts';
 import {fixture, json, sdk, start, writePackage} from './plugin-data-fixture.mts';
 
 const JSON_WIRE_SDK = new URL('./json-wire.js', sdk).href;
@@ -536,4 +540,159 @@ test('regression 2: Content GC interleaved with publishWorkspaceRevision, insert
   assert.equal(app.store.isContentSessionRetained(canonicalSeedSha), true, 'openBinaryResult must retain canonical content for the session');
   const readableStillOnDisk = await stat(legacyReadableFull).then(() => true, () => false);
   assert.equal(readableStillOnDisk, true);
+});
+
+test('regression 3: withContentWrite fails fast on same-context L1 re-entry and publishWorkspaceChanges never self-deadlocks with contentAccess session-kind providers', async t => {
+  const f = await fixture(t);
+  const scopeCheckBackend = `#!/usr/bin/env node
+import {serveBackend} from ${JSON.stringify(sdk)};
+await serveBackend({
+  async check_scope() { return {ok: true}; },
+}, {input: process.stdin, write: bytes => process.stdout.write(bytes)});
+`;
+  await writePackage(join(f.packages, 'sample-content-scope'), 'sample-content-scope', [], {
+    agent: {
+      submissionKinds: [
+        {kind: 'workspace', instructions: 'Synthetic workspace assistant.\n\n', check: 'check_scope'},
+      ],
+    },
+    participants: ['core.content-objects', 'core.agent-sessions'],
+    backend: scopeCheckBackend,
+    statements: {},
+    operations: [
+      ['check_scope', 'read'],
+    ],
+  });
+
+  const app = await start(t, f, 15_000);
+  const pkg = app.packages.find(item => (item.manifest as {id: string}).id === 'sample-content-scope')!;
+  const {providers: sessionKinds} = SessionKindProviders.new(
+    [{
+      pluginId: 'sample-content-scope',
+      packageKey: pkg.packageKey,
+      submissionKinds: [{
+        kind: 'workspace',
+        instructions: 'Synthetic workspace assistant.\n\n',
+        check: {operation: 'check_scope', capability: 'sample.storage'},
+      }],
+    }],
+    call => app.service.run(call),
+  );
+  assert.ok(sessionKinds !== null);
+  const scopedStore = app.store.withSessionKinds(sessionKinds);
+
+  // 1) Lexical AsyncLocalStorage re-entry guard: re-acquiring contentRead or
+  // contentWrite inside the same async context throws RwLockReentryError
+  // immediately instead of deadlocking, while an independent concurrent reader
+  // queues cleanly and proceeds once withContentWrite finishes.
+  let independentReadFinished = false;
+  const writeTask = app.store.withContentWrite(async () => {
+    await assert.rejects(
+      () => withTimeout(app.store.contentRead(), 1_000, 'reentry-read'),
+      (cause: unknown) => cause instanceof RwLockReentryError && cause.code === 'rw_lock_reentry' && cause.requestedMode === 'read',
+    );
+    await assert.rejects(
+      () => withTimeout(app.store.contentWrite(), 1_000, 'reentry-write'),
+      (cause: unknown) => cause instanceof RwLockReentryError && cause.code === 'rw_lock_reentry' && cause.requestedMode === 'write',
+    );
+    assert.equal(independentReadFinished, false);
+    return 'write-ok';
+  });
+  // Spawn independent reader outside the withContentWrite AsyncLocalStorage scope.
+  const independentReader = app.store.contentRead().then(lease => {
+    independentReadFinished = true;
+    lease.release();
+    return 'read-ok';
+  });
+  const [writeOutcome, readOutcome] = await withTimeout(Promise.all([writeTask, independentReader]), 5_000, 'reentry-and-independent-reader');
+  assert.equal(writeOutcome, 'write-ok');
+  assert.equal(readOutcome, 'read-ok');
+
+  // 2) publishWorkspaceChanges with a session-kind provider that requires
+  // contentAccess (core.content-objects) must confirm scope before acquiring L1
+  // contentWrite and never re-enter contentRead inside publishStagedChanges.
+  const conversationId = '10000000-0000-4000-8000-000000000f01';
+  const workspaceResourceId = '10000000-0000-4000-8000-000000000f06';
+  const requestId = '10000000-0000-4000-8000-000000000f02';
+  const turnId = '10000000-0000-4000-8000-000000000f03';
+  const contextSnapshotId = '10000000-0000-4000-8000-000000000f04';
+  const leaseId = '10000000-0000-4000-8000-000000000f05';
+
+  await app.core(`
+    insert into agent_conversations (id, title) values ('${conversationId}', 'Publish deadlock regression');
+    insert into agent_conversation_bindings (conversation_id, resource_kind, resource_id)
+      values ('${conversationId}', 'workspace', '${workspaceResourceId}');
+  `);
+
+  const baselineBytes = Buffer.from('\\title{Roadmap to AGI}\n', 'utf8');
+  const updatedBytes = Buffer.from('\\title{A Roadmap Toward AGI}\n', 'utf8');
+  const baselineSha = createHash('sha256').update(baselineBytes).digest('hex');
+  await mkdir(app.store.agentWorkspaceDirectory(), {recursive: true});
+  const copies = await openWorkspaceStore(app.store);
+  let binding!: executionWorkspaces.Binding;
+  let expectedChanges!: Awaited<ReturnType<Awaited<ReturnType<typeof copies.create>>['changes']>>;
+  try {
+    const manifest: WorkspaceManifest = {
+      schema_version: 1,
+      identity: {
+        conversation_id: conversationId,
+        turn_id: turnId,
+        environment_id: `workspace:${workspaceResourceId}`,
+        lease_id: leaseId,
+      },
+      files: [{
+        file: {
+          path: 'main.tex',
+          version: {sha256: baselineSha, byte_size: BigInt(baselineBytes.byteLength), executable: false},
+        },
+        source: {resource_id: workspaceResourceId, revision: 'r0', editor: null},
+      }],
+    };
+    const lease = await copies.create(manifest, [{path: 'main.tex', bytes: baselineBytes}]);
+    try {
+      await lease.applyTextOperations([{
+        path: 'main.tex',
+        before: baselineBytes.toString('utf8'),
+        after: updatedBytes.toString('utf8'),
+      }]);
+      expectedChanges = await lease.changes();
+      assert.equal(expectedChanges.length, 1);
+      const [manifestHash, manifestJson] = executionWorkspaces.encoded(lease.manifest());
+      binding = {
+        conversation_id: conversationId,
+        request_id: requestId,
+        resource_id: workspaceResourceId,
+        context_snapshot_id: contextSnapshotId,
+        turn_id: turnId,
+        lease_id: leaseId,
+        manifest_hash: manifestHash,
+      };
+      await app.store.query(async db => {
+        await db.run(
+          "insert into agent_submissions (conversation_id, request_id, turn_id, context_snapshot_id, schema_version, input_json, created_at) values (?1, ?2, ?3, ?4, 1, '{}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+          [conversationId, requestId, turnId, contextSnapshotId],
+        );
+        await db.run(
+          'insert into agent_execution_workspaces (conversation_id, request_id, turn_id, context_snapshot_id, resource_id, lease_id, manifest_hash, manifest_json) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)',
+          [conversationId, requestId, turnId, contextSnapshotId, workspaceResourceId, leaseId, manifestHash, manifestJson],
+        );
+      });
+    } finally {
+      await lease[Symbol.asyncDispose]();
+    }
+  } finally {
+    await copies[Symbol.asyncDispose]();
+  }
+
+  await completeRevisionAssetBackfill(scopedStore, new ContentGcManager());
+  const submissionService = WorkspaceSubmissionService.fromAppStore(scopedStore);
+  const [proposalId] = await withTimeout(
+    Promise.all([
+      publishWorkspaceChanges(submissionService, binding, expectedChanges),
+      sweepCandidates(scopedStore, new ContentGcManager(), false),
+    ]),
+    10_000,
+    'publishWorkspaceChanges-with-contentAccess-session-kind',
+  );
+  assert.match(proposalId, /^[0-9a-f-]{36}$/u);
 });

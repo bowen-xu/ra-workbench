@@ -40,25 +40,26 @@ export class NativeHookSpillStore extends HookSpillStore implements HookArtifact
     return new NativeHookSpillStore(store);
   }
   async saveFull(request: hooks.CompactionHookRequest, text: string): Promise<string> {
-    let content;
-    let objects: ProposalObjects | undefined;
     try {
       if (utf8Length(text) > 32n * 1024n * 1024n)
         throw new hooks.HookContextError();
-      content = await this.store.contentWrite();
-      await connection(this.store, db => hookSpills.validateRequest(db, request));
-      await this.store.ensureContentImportCapacity(utf8Length(text));
-      objects = await ProposalObjects.open(await realpath(this.store.contentDirectory()));
-      const bytes = Buffer.from(text), version = fileVersion(bytes, false);
-      await objectStaging.stage(this.store, objects, version, bytes);
-      const id = newUuid();
-      await connection(this.store, db => immediate(db, () => hookSpills.saveReceipt(db, request, id, version)));
-      return hookSpills.locator(id);
+      return await this.store.withContentWrite(async () => {
+        let objects: ProposalObjects | undefined;
+        try {
+          await connection(this.store, db => hookSpills.validateRequest(db, request));
+          await this.store.ensureContentImportCapacity(utf8Length(text));
+          objects = await ProposalObjects.open(await realpath(this.store.contentDirectory()));
+          const bytes = Buffer.from(text), version = fileVersion(bytes, false);
+          await objectStaging.stage(this.store, objects, version, bytes);
+          const id = newUuid();
+          await connection(this.store, db => immediate(db, () => hookSpills.saveReceipt(db, request, id, version)));
+          return hookSpills.locator(id);
+        } finally {
+          await objects?.close();
+        }
+      });
     } catch {
       throw new hooks.HookContextError();
-    } finally {
-      await objects?.close();
-      content?.release();
     }
   }
   save(request: hooks.CompactionHookRequest, text: string) {

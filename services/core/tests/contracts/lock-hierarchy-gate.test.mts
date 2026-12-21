@@ -324,3 +324,75 @@ test('ContentAccessToken issuance is sealed to AppStore and backendEnvironment s
   const bundleScript = await readFile(path.resolve(CORE_ROOT, '../../scripts/bundle-core-entry.mts'), 'utf8');
   assert.match(bundleScript, /'@research-assistant\/tiny-skia'/u, 'bundle-core-entry.mts must keep @research-assistant/tiny-skia external');
 });
+
+/** Extracts balanced `(...)` argument tokens for every `.methodName(` call. */
+function extractMethodCallArgs(tokens: readonly Token[], methodName: string): {line: number; tokens: Token[]}[] {
+  const calls: {line: number; tokens: Token[]}[] = [];
+  for (let i = 1; i < tokens.length - 1; i++) {
+    if (tokens[i - 1]!.text !== '.' || tokens[i]!.kind !== 'ident' || tokens[i]!.text !== methodName || tokens[i + 1]!.text !== '(') {
+      continue;
+    }
+    let depth = 0;
+    for (let j = i + 1; j < tokens.length; j++) {
+      if (tokens[j]!.text === '(') depth++;
+      else if (tokens[j]!.text === ')') {
+        depth--;
+        if (depth === 0) {
+          calls.push({line: tokens[i]!.line, tokens: tokens.slice(i + 2, j)});
+          break;
+        }
+      }
+    }
+  }
+  return calls;
+}
+
+/** Finds direct function or method calls matching `names`. */
+function findAnyCalls(fileLabel: string, tokens: readonly Token[], names: ReadonlySet<string>): string[] {
+  const hits: string[] = [];
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const curr = tokens[i]!;
+    const next = tokens[i + 1]!;
+    if (curr.kind === 'ident' && names.has(curr.text) && next.text === '(') {
+      hits.push(`${fileLabel}:${curr.line} (${curr.text}())`);
+    }
+  }
+  return hits;
+}
+
+test('L1 contentWrite paths use lexical withContentWrite and never invoke scope confirmations inside the write lock', async () => {
+  const allSrcFiles = await collectTsFiles(CORE_SRC);
+  const bareContentWriteViolations: string[] = [];
+  const reentryScopeViolations: string[] = [];
+  const scopeConfirmHelpers = new Set([
+    'confirmBinding',
+    'confirmBoundWorkspace',
+    'confirmAdmitted',
+    'confirmChangeSetOf',
+    'confirmScope',
+    'askScope',
+    'confirmedScope',
+    'confirmSubmissionWorkspace',
+    'confirmBoundKind',
+  ]);
+
+  for (const filePath of allSrcFiles) {
+    const relative = path.relative(CORE_SRC, filePath).split(path.sep).join('/');
+    const tokens = lexTypeScript(await readFile(filePath, 'utf8'));
+    if (relative !== 'storage/app-store.mts') {
+      bareContentWriteViolations.push(...findMethodCalls(relative, tokens, new Set(['contentWrite'])));
+    }
+    for (const call of extractMethodCallArgs(tokens, 'withContentWrite')) {
+      reentryScopeViolations.push(...findAnyCalls(`${relative} (withContentWrite@${call.line})`, call.tokens, scopeConfirmHelpers));
+    }
+  }
+
+  const publicationTokens = lexTypeScript(await readFile(path.join(CORE_SRC, 'agent/workspace-submission/workspace/publication.mts'), 'utf8'));
+  const stagedBody = extractBlock(publicationTokens, 'function', 'publishStagedChanges');
+  assert.ok(stagedBody !== undefined, 'publishStagedChanges must exist');
+  reentryScopeViolations.push(...findAnyCalls('publishStagedChanges', stagedBody, scopeConfirmHelpers));
+  reentryScopeViolations.push(...findMethodCalls('publishStagedChanges', stagedBody, new Set(['contentRead', 'contentWrite', 'withContentWrite'])));
+
+  assert.deepEqual(bareContentWriteViolations, [], 'Core production code must use AppStore.withContentWrite() so lexical L1 re-entry protection is always active');
+  assert.deepEqual(reentryScopeViolations, [], 'Code holding L1 contentWrite must never invoke plugin scope confirmations (which acquire L1 contentRead)');
+});
