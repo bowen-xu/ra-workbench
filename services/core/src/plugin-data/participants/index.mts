@@ -2,6 +2,7 @@ import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wir
 import type {ReadFence} from '@research-assistant/data-runtime';
 import type {AppStore} from '../../storage/app-store.mts';
 import type {Connection} from '../../storage/connection.mts';
+import {assertContentAccess, type ContentAccessToken} from '../../storage/content-access.mts';
 import type {EmbeddingAccess} from '../../ai/embedding.mts';
 import type {PreparationObservations} from '../../agent/context-session/label-questions.mts';
 import {registerCoreAgentSessionsParticipant} from './core-agent-sessions.mts';
@@ -36,6 +37,10 @@ export interface ParticipantContext {
   readonly fence?: ReadFence;
   readonly db: Connection;
   readonly store: AppStore;
+  /** Level 1 content proof the scheduler took before the connection. Present
+   * for a participant registered with `contentAccess`; such a participant
+   * never waits for `store.contentRead()` / `contentWrite()` itself. */
+  readonly content?: ContentAccessToken;
   readonly embedding?: EmbeddingAccess;
   readonly signal?: AbortSignal;
   readonly preparationObservations?: PreparationObservations;
@@ -53,20 +58,44 @@ export interface ParticipantAction {
   handle(context: ParticipantContext, payload: JsonValue): Promise<JsonValue>;
 }
 
+export interface ParticipantRegistration {
+  /** The participant reads or writes Core's content store, or reaches another
+   * plugin whose participants may, so its operation takes the shared content
+   * lock first. Actions that touch content call `requireContentAccess`. */
+  readonly contentAccess?: boolean;
+}
+
+/** The content proof of a participant registered with `contentAccess`. */
+export function requireContentAccess(context: ParticipantContext): ContentAccessToken {
+  const token = context.content;
+  if (token === undefined) throw new ParticipantError('content_access_unavailable', 'Core 内容存储访问凭证缺失，操作未执行。');
+  try {assertContentAccess(token);}
+  catch {throw new ParticipantError('content_access_unavailable', 'Core 内容存储访问凭证已失效，操作未执行。');}
+  return token;
+}
+
 /** Registry of Core-owned participants that plugins may invoke during a
  * backend operation when explicitly listed in manifest `data.participants`. */
 export class PluginParticipantRegistry {
   private readonly participants = new Map<string, ReadonlyMap<string, ParticipantAction>>();
+  private readonly contentParticipants = new Set<string>();
 
-  register(name: string, actions: Readonly<Record<string, ParticipantAction>>): void {
+  register(name: string, actions: Readonly<Record<string, ParticipantAction>>, registration: ParticipantRegistration = {}): void {
     if (this.participants.has(name)) {
       throw new Error(`Duplicate plugin participant registration: ${name}`);
     }
     this.participants.set(name, new Map(Object.entries(actions)));
+    if (registration.contentAccess === true) this.contentParticipants.add(name);
   }
 
   has(name: string): boolean {
     return this.participants.has(name);
+  }
+
+  /** Whether an operation of a package declaring `participants` must hold the
+   * shared content lock before its connection. */
+  requiresContentAccess(participants: readonly string[]): boolean {
+    return participants.some(name => this.contentParticipants.has(name));
   }
 
   async invoke(context: ParticipantContext, participant: string, actionName: string, payload: JsonValue): Promise<JsonValue> {

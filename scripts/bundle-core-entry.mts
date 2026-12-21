@@ -17,6 +17,7 @@ const EXTERNAL_PACKAGES = new Set([
   '@research-assistant/data-runtime',
   '@research-assistant/node-runtime',
   '@research-assistant/note-query',
+  '@research-assistant/tiny-skia',
   'apache-arrow',
   'koffi',
   'node-pty',

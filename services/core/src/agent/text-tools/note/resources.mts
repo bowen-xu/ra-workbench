@@ -218,19 +218,21 @@ export async function importAssets(backend: NoteBackend, group: PendingNote[]) {
         }
         if (!/^[a-fA-F0-9]{64}$/.test(hash))
           throw new Error('invalid object handle');
-        const path = join(backend.store.contentDirectory(), hash.slice(0, 2), hash.slice(2, 4), hash);
-        let metadata;
-        try {
-          metadata = await lstat(path);
-        } catch {
-          throw new Error('import source unavailable');
-        }
-        if (!metadata.isFile() || metadata.size > 16 * 1024 * 1024) {
-          throw new Error('import source exceeds limits or is not a regular object');
-        }
         const read = await backend.store.contentRead();
         let bytes: Buffer;
         try {
+          // The canonical `aa/bb/<sha256>` layout, then the single-level
+          // `aa/<sha256>` that earlier plugin imports recorded.
+          let path: string | undefined, metadata;
+          for (const candidate of [join(backend.store.contentDirectory(), hash.slice(0, 2), hash.slice(2, 4), hash),
+            join(backend.store.contentDirectory(), hash.slice(0, 2), hash)]) {
+            metadata = await lstat(candidate).catch(() => undefined);
+            if (metadata !== undefined) {path = candidate; break;}
+          }
+          if (path === undefined || metadata === undefined) throw new Error('import source unavailable');
+          if (!metadata.isFile() || metadata.size > 16 * 1024 * 1024) {
+            throw new Error('import source exceeds limits or is not a regular object');
+          }
           try {
             bytes = await readFile(path);
           } catch {

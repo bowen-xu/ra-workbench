@@ -28,6 +28,7 @@ import {prepare} from './startup.mts';
 import {StorageError} from './error.mts';
 import {PublicationProofCache, PublicationProofs} from './publication-proofs.mts';
 import {AsyncMutex, AsyncRwLock} from './synchronization.mts';
+import {issueContentLease, type ContentLease} from './content-access.mts';
 import {AppStorePorts} from './ports.mts';
 import type {AiTaskProviders, AppStorePaths, AppStoreSources, ContextSourceProviders, PluginToolSource, SessionKindProviders} from './ports.mts';
 import type {Connection} from './connection.mts';
@@ -257,8 +258,10 @@ export class AppStore {
     catch { /* Original let _ = emit: delivery failure does not undo committed data. */ }
   }
   publicationIo() {return this.shared.publicationIo.acquire();}
-  contentRead() {return this.shared.contentIo.read();}
-  contentWrite() {return this.shared.contentIo.write();}
+  /** Level 1 shared content lock; its token proves the lock to transactional code. */
+  async contentRead(signal?: AbortSignal): Promise<ContentLease> {return issueContentLease(await this.shared.contentIo.read(signal), 'read');}
+  /** Level 1 exclusive content lock (GC and quarantine recovery). */
+  async contentWrite(signal?: AbortSignal): Promise<ContentLease> {return issueContentLease(await this.shared.contentIo.write(signal), 'write');}
   contentDirectory(): string {return this.testContentDirectory ?? path.join(this.paths.dataDirectory, 'objects');}
   pdfObjects(): PdfObjectStore {return PdfObjectStore.forDirectory(this.contentDirectory());}
   workspaceResourceDirectory(): string {return path.join(this.paths.dataDirectory, workspaceRootName(this.ports.pluginData ?? []));}

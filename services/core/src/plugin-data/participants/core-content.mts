@@ -10,6 +10,7 @@ import {
   optionalPayloadString,
   requirePayloadObject,
   requirePayloadString,
+  requireContentAccess,
   type ParticipantContext,
   type PluginParticipantRegistry,
 } from './index.mts';
@@ -56,12 +57,23 @@ function deriveImportedFileName(fileNameHint: string | null, finalUrl: string, m
   return isPdf ? 'download.pdf' : 'download';
 }
 
+/** The canonical two-level object path (`aa/bb/<sha256>`), the layout notes
+ * assets and content GC use. Rows written before it may name `aa/<sha256>`. */
+function canonicalObjectPath(sha256: string): string {
+  return `${sha256.slice(0, 2)}/${sha256.slice(2, 4)}/${sha256}`;
+}
+
+/** Stores bytes as a content object inside the operation's transaction. The
+ * operation took the shared content lock (L1) before its connection, so GC
+ * cannot remove the object between the file write and the row; the write is
+ * an atomic temp -> rename and never waits for `contentIo` itself. */
 async function persistContentObject(
   context: ParticipantContext,
   bytes: Uint8Array,
   mimeType: string,
   checkCapacity: boolean,
 ): Promise<{readonly sha256: string; readonly mimeType: string; readonly byteSize: number}> {
+  requireContentAccess(context);
   if (checkCapacity) {
     try {
       await context.store.ensureContentImportCapacity(BigInt(bytes.byteLength));
@@ -70,23 +82,34 @@ async function persistContentObject(
     }
   }
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  const relativePath = `${sha256.slice(0, 2)}/${sha256}`;
-  const target = path.join(context.store.contentDirectory(), relativePath);
-  await mkdir(path.dirname(target), {recursive: true});
-  if (!await stat(target).then(entry => entry.isFile(), () => false)) {
-    const temp = `${target}.tmp-${randomUUID()}`;
-    try {
-      await writeFile(temp, bytes, {mode: 0o600});
-      await rename(temp, target);
-    } catch (cause) {
-      await unlink(temp).catch(() => undefined);
-      throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
+  const contentDir = context.store.contentDirectory();
+  const existing = await context.db.get<{relative_path: string}>('select relative_path from content_objects where sha256 = ?1', sha256);
+  const present = existing !== undefined
+    && await StoredObjectRead.resolve(contentDir, String(existing.relative_path)).then(() => true, () => false);
+  if (!present) {
+    const relativePath = canonicalObjectPath(sha256);
+    const target = path.join(contentDir, relativePath);
+    await mkdir(path.dirname(target), {recursive: true});
+    if (!await stat(target).then(entry => entry.isFile(), () => false)) {
+      const temp = `${target}.tmp-${randomUUID()}`;
+      try {
+        await writeFile(temp, bytes, {mode: 0o600});
+        await rename(temp, target);
+      } catch (cause) {
+        await unlink(temp).catch(() => undefined);
+        throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
+      }
+    }
+    if (existing === undefined) {
+      await context.db.run(
+        "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+        [sha256, relativePath, mimeType, bytes.byteLength],
+      );
+    } else {
+      // The recorded file is gone; the row now names the restored canonical copy.
+      await context.db.run('update content_objects set relative_path = ?2 where sha256 = ?1', [sha256, relativePath]);
     }
   }
-  await context.db.run(
-    "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-    [sha256, relativePath, mimeType, bytes.byteLength],
-  );
   await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
   return {sha256, mimeType, byteSize: bytes.byteLength};
 }
@@ -152,6 +175,7 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
     readBytes: {
       access: 'read',
       async handle(context, payload) {
+        requireContentAccess(context);
         const record = requirePayloadObject(payload, '内容对象读取请求无效。');
         const sha256 = requirePayloadString(record, 'sha256', '内容摘要无效。');
         if (!SHA256_RE.test(sha256)) throw new ParticipantError('invalid_input', '内容摘要格式无效。');
@@ -190,6 +214,9 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         if (context.stageBinaryResult === undefined) {
           throw new ParticipantError('invalid_input', '当前操作不支持二进制直传返回。');
         }
+        // The staged reader runs after the transaction ends; the operation keeps
+        // its content lease (L1) until that read finishes.
+        requireContentAccess(context);
         const record = requirePayloadObject(payload, '内容对象读取请求无效。');
         const sha256 = requirePayloadString(record, 'sha256', '内容摘要无效。');
         if (!SHA256_RE.test(sha256)) throw new ParticipantError('invalid_input', '内容摘要格式无效。');
@@ -223,6 +250,8 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
           }
           throw new ParticipantError('storage_error', '内容对象读取失败。');
         }
+        // A session-retained object survives a forced GC after this reply too.
+        context.store.retainContentForSession(sha256);
         const token = context.stageBinaryResult(async () => {
           try {
             const bytes = await reader.read();
@@ -259,28 +288,7 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         if (bytes.byteLength > MAX_INLINE_OBJECT_BYTES) {
           throw new ParticipantError('file_too_large', '内容对象超过单帧写入上限。');
         }
-        const sha256 = createHash('sha256').update(bytes).digest('hex');
-        const relativePath = `${sha256.slice(0, 2)}/${sha256}`;
-        const contentDir = context.store.contentDirectory();
-        const target = path.join(contentDir, relativePath);
-        await mkdir(path.dirname(target), {recursive: true});
-        const exists = await stat(target).then(info => info.isFile(), () => false);
-        if (!exists) {
-          const temp = `${target}.tmp-${randomUUID()}`;
-          try {
-            await writeFile(temp, bytes, {mode: 0o600});
-            await rename(temp, target);
-          } catch (cause) {
-            await unlink(temp).catch(() => undefined);
-            throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
-          }
-        }
-        await context.db.run(
-          "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-          [sha256, relativePath, mimeType, bytes.byteLength],
-        );
-        await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
-        return {sha256, mimeType, byteSize: bytes.byteLength};
+        return persistContentObject(context, bytes, mimeType, false);
       },
     },
     commitStagedPayload: {
@@ -296,33 +304,7 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         if (entry === undefined || entry.packageKey !== context.packageKey) {
           throw new ParticipantError('not_found', '找不到对应的暂存内容载荷。');
         }
-        const bytes = entry.bytes;
-        try {
-          await context.store.ensureContentImportCapacity(BigInt(bytes.byteLength));
-        } catch (cause) {
-          throw new ParticipantError('storage_error', `存储容量校验失败：${cause instanceof Error ? cause.message : String(cause)}`);
-        }
-        const sha256 = createHash('sha256').update(bytes).digest('hex');
-        const relativePath = `${sha256.slice(0, 2)}/${sha256}`;
-        const target = path.join(context.store.contentDirectory(), relativePath);
-        await mkdir(path.dirname(target), {recursive: true});
-        const exists = await stat(target).then(info => info.isFile(), () => false);
-        if (!exists) {
-          const temp = `${target}.tmp-${randomUUID()}`;
-          try {
-            await writeFile(temp, bytes, {mode: 0o600});
-            await rename(temp, target);
-          } catch (cause) {
-            await unlink(temp).catch(() => undefined);
-            throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
-          }
-        }
-        await context.db.run(
-          "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-          [sha256, relativePath, mimeType, bytes.byteLength],
-        );
-        await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
-        return {sha256, mimeType, byteSize: bytes.byteLength};
+        return persistContentObject(context, entry.bytes, mimeType, true);
       },
     },
     importFromWorkspace: {
@@ -343,28 +325,7 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         const info = await stat(full).catch(() => undefined);
         if (info === undefined || !info.isFile()) throw new ParticipantError('not_found', '工作区文件不存在。');
         if (info.size > maxBytes) throw new ParticipantError('file_too_large', '工作区文件超过大小限制。');
-        const bytes = await readFile(full);
-        const sha256 = createHash('sha256').update(bytes).digest('hex');
-        const objectRelativePath = `${sha256.slice(0, 2)}/${sha256}`;
-        const target = path.join(context.store.contentDirectory(), objectRelativePath);
-        await mkdir(path.dirname(target), {recursive: true});
-        const exists = await stat(target).then(entry => entry.isFile(), () => false);
-        if (!exists) {
-          const temp = `${target}.tmp-${randomUUID()}`;
-          try {
-            await writeFile(temp, bytes, {mode: 0o600});
-            await rename(temp, target);
-          } catch (cause) {
-            await unlink(temp).catch(() => undefined);
-            throw new ParticipantError('storage_error', `内容对象落盘失败：${cause instanceof Error ? cause.message : String(cause)}`);
-          }
-        }
-        await context.db.run(
-          "insert or ignore into content_objects (sha256, relative_path, mime_type, byte_size, created_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
-          [sha256, objectRelativePath, mimeType, bytes.byteLength],
-        );
-        await context.db.run('delete from content_object_gc_candidates where content_sha256 = ?1', [sha256]);
-        return {sha256, mimeType, byteSize: bytes.byteLength};
+        return persistContentObject(context, await readFile(full), mimeType, false);
       },
     },
     importExternalFile: {
@@ -506,6 +467,7 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
     exportExternalFile: {
       access: 'read',
       async handle(context, payload) {
+        requireContentAccess(context);
         const record = requirePayloadObject(payload, '内容对象导出请求无效。');
         const sha256 = requirePayloadString(record, 'sha256', '内容摘要无效。');
         if (!SHA256_RE.test(sha256)) throw new ParticipantError('invalid_input', '内容摘要格式无效。');
@@ -551,7 +513,7 @@ export function registerCoreContentParticipants(registry: PluginParticipantRegis
         return {marked: true};
       },
     },
-  });
+  }, {contentAccess: true});
 
   registry.register('core.hbs', {
     readDocument: {

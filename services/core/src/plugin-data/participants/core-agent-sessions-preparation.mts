@@ -34,7 +34,7 @@ import * as grants from '../../agent/context-session/resource-grants.mts';
 import {contextScope} from '../../agent/workspace-resources.mts';
 import {consumeScopedInSql, RetrievalContextError, RetrievalSelection} from '../../agent/retrieval-context.mts';
 import {ContextTextSerde, SubmissionError, type ContextText} from '@research-assistant/agent-core/submission';
-import {ParticipantError, requirePayloadObject, requirePayloadString, optionalPayloadString, type ParticipantContext, type ParticipantAction} from './index.mts';
+import {ParticipantError, requirePayloadObject, requirePayloadString, optionalPayloadString, requireContentAccess, type ParticipantContext, type ParticipantAction} from './index.mts';
 
 /** How a package that provides a kind of session prepares a submission of that
  * kind in its own transaction (plan 5.18, third step, third item). Core keeps the
@@ -418,8 +418,9 @@ export function coreAgentSessionsPreparationActions(conversation: Conversation, 
         // The images are objects of the host's content store, read by their hash.
         const bytes: SubmissionImage[] = [];
         try {
-          const objects = new StoredSubmissionImages(db, context.store);
-          for (const image of images) {const stored = await objects.read(image.contentSha256); bytes.push({source_id: image.sourceId, media_type: stored.mimeType, sha256: image.contentSha256, bytes: stored.bytes});}
+          // The images are read under the content proof taken before this transaction.
+          const objects = images.length === 0 ? undefined : new StoredSubmissionImages(db, context.store, requireContentAccess(context));
+          if (objects !== undefined) for (const image of images) {const stored = await objects.read(image.contentSha256); bytes.push({source_id: image.sourceId, media_type: stored.mimeType, sha256: image.contentSha256, bytes: stored.bytes});}
         } catch {throw failure('unavailable', context, requestId, phase, 'submission_images_unavailable');}
         // A preview's claim, as the queue's own preparation rechecked it once its submission was materialized and before the record was written.
         const next = queue?.family === 'preview' ? await claimPreview(context, queue, input) : admitted?.next ?? null;

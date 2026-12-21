@@ -4,6 +4,7 @@ import { realpath } from 'node:fs/promises';
 import { PeriodicTask } from '../../../runtime/periodic-task.mts';
 import type { AppStore } from '../../../storage/index.mts';
 import type { Connection } from '../../../storage/connection.mts';
+import { assertContentAccess, type ContentAccessToken } from '../../../storage/content-access.mts';
 import { checkBinding, WorkspaceSubmissionService } from '../../workspace-submission.mts';
 import type { Binding } from '../../repository/execution-workspaces.mts';
 import * as executionWorkspaces from '../../repository/execution-workspaces.mts';
@@ -250,8 +251,11 @@ async function stageObjectInTransaction(db: Connection, objects: ProposalObjects
   await objects.verifyRegistered(version, String(saved.relative_path));
   await db.run("insert into content_object_gc_candidates(content_sha256,unreferenced_since,not_before,reason) select ?1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now','+30 days'),'live_reference_removed' where not exists(select 1 from content_object_references where content_sha256=?1) on conflict(content_sha256) do nothing", [version.sha256]);
 }
-/** Publishes an external revision snapshot as a reviewed ChangeSet inside an active plugin write transaction. */
-export async function publishRevisionInTransaction(store: AppStore, db: Connection, input: {
+/** Publishes an external revision snapshot as a reviewed ChangeSet inside an
+ * active plugin write transaction (lock L3). `content` proves the caller took
+ * the content lock (L1) before that transaction; objects are staged by atomic
+ * temp -> rename, so a shared proof excludes GC without blocking readers. */
+export async function publishRevisionInTransaction(store: AppStore, db: Connection, content: ContentAccessToken, input: {
   readonly conversationId: string;
   readonly requestId: string;
   readonly resourceId: string;
@@ -265,9 +269,11 @@ export async function publishRevisionInTransaction(store: AppStore, db: Connecti
     resource: input.resourceId,
     checkBinding: conn => checkBinding(conn, input.conversationId, input.resourceId),
   };
-  const content = await store.contentWrite().catch(() => {
+  try {
+    assertContentAccess(content);
+  } catch {
     throw new E('Storage');
-  });
+  }
   let workspace: PreparedWorkspace | null = null;
   let objects: ProposalObjects | null = null;
   try {
@@ -320,6 +326,5 @@ export async function publishRevisionInTransaction(store: AppStore, db: Connecti
   } finally {
     await objects?.[Symbol.asyncDispose]();
     await workspace?.lease[Symbol.asyncDispose]();
-    content.release();
   }
 }

@@ -1,7 +1,7 @@
 import {decodeJsonValue, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {latestPreparedScopeIn} from '../../agent/repository/execution-workspaces.mts';
 import {publishRevisionInTransaction} from '../../agent/workspace-submission/workspace/publication.mts';
-import {ParticipantError, requirePayloadObject, requirePayloadString, type ParticipantContext, type PluginParticipantRegistry} from './index.mts';
+import {ParticipantError, requireContentAccess, requirePayloadObject, requirePayloadString, type ParticipantContext, type PluginParticipantRegistry} from './index.mts';
 import {coreAgentSessionsPreparationActions} from './core-agent-sessions-preparation.mts';
 
 /** The Agent records a package reads while it provides a kind of session (plan 5.18,
@@ -130,9 +130,10 @@ export function registerCoreAgentSessionsParticipant(registry: PluginParticipant
           return {path: relPath, bytes: Buffer.from(bytesBase64, 'base64'), executable};
         });
         await conversation(context, conversationId);
+        const content = requireContentAccess(context);
         let published: {readonly proposalId: string; readonly changeCount: number};
         try {
-          published = await publishRevisionInTransaction(context.store, context.db, {
+          published = await publishRevisionInTransaction(context.store, context.db, content, {
             conversationId, requestId, resourceId, contextSnapshotId, files,
           });
         } catch {
@@ -143,5 +144,5 @@ export function registerCoreAgentSessionsParticipant(registry: PluginParticipant
       },
     },
     ...coreAgentSessionsPreparationActions(conversation, submissionImages),
-  });
+  }, {contentAccess: true});
 }

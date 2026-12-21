@@ -14,6 +14,7 @@ import {
   optionalPayloadString,
   requirePayloadObject,
   requirePayloadString,
+  requireContentAccess,
   type PluginParticipantRegistry,
 } from './index.mts';
 import {assertNoSymlinks, resolveWorkspaceScope, validateRelative} from './core-workspace.mts';
@@ -211,6 +212,7 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
     revealContentObjects: {
       access: 'read',
       async handle(context, payload) {
+        requireContentAccess(context);
         const record = requirePayloadObject(payload, '文件定位请求无效。');
         const raw = record.sha256s;
         if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_REVEAL_ITEMS
@@ -248,7 +250,7 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
       access: 'read',
       async handle() {return {version: APPLICATION_VERSION};},
     },
-  });
+  }, {contentAccess: true});
 
   registry.register('core.http', {
     getMetadata: {
@@ -608,5 +610,5 @@ export function registerCoreIoParticipants(registry: PluginParticipantRegistry):
         return context.invokePluginRead(capability, operation, nestedPayload, valueFormat);
       },
     },
-  });
+  }, {contentAccess: true});
 }

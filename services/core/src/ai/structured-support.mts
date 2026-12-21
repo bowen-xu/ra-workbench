@@ -1,9 +1,10 @@
 // Verified PNG image storage for Agent submissions.
-import { createHash } from 'node:crypto';
-import { mkdir, realpath, writeFile, access } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, realpath, rename, unlink, writeFile, access } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import type { Connection } from '../storage/connection.mts';
 import type { AppStore } from '../storage/app-store.mts';
+import { assertContentAccess, type ContentAccessToken } from '../storage/content-access.mts';
 import { Directory, readBoundedFile as readBounded } from '../agent/instructions/directory.mts';
 import { AiError } from './error.mts';
 import { text, integer, optionalText, type SqlRow } from './sql-values.mts';
@@ -34,8 +35,11 @@ export interface ImageMetadata {
   byteSize: bigint;
 }
 
+/** Submission images inside an open transaction (lock L3). The caller took the
+ * content lock (L1) before the connection and passes its proof; this class
+ * never waits for `contentIo` itself. */
 export class StoredSubmissionImages {
-  constructor(private readonly db: Connection, private readonly store: AppStore) { }
+  constructor(private readonly db: Connection, private readonly store: AppStore, private readonly content: ContentAccessToken) { }
   async save(dataUrl: string): Promise<string> {
     if (!dataUrl.startsWith('data:image/png;base64,')) {
       throw new ReadingSupportError(new AiError('InvalidInput', '图片截图必须是 PNG data URL'));
@@ -51,7 +55,7 @@ export class StoredSubmissionImages {
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     const relativePath = `ai-reading-images/${sha256.slice(0, 2)}/${sha256.slice(2, 4)}/${sha256}.png`;
     try {
-      await using lock = await this.store.contentWrite();
+      assertContentAccess(this.content);
       const path = join(this.store.contentDirectory(), relativePath);
       let exists = true;
       try {
@@ -61,7 +65,15 @@ export class StoredSubmissionImages {
       }
       if (!exists) {
         await mkdir(dirname(path), { recursive: true });
-        await writeFile(path, bytes);
+        // Atomic temp -> rename: a shared content proof excludes only GC.
+        const temporary = `${path}.tmp-${randomUUID()}`;
+        try {
+          await writeFile(temporary, bytes, { mode: 0o600 });
+          await rename(temporary, path);
+        } catch (cause) {
+          await unlink(temporary).catch(() => undefined);
+          throw cause;
+        }
       }
     } catch (cause) {
       throw new ReadingSupportError(cause instanceof AiError ? cause : new AiError('TemporaryUnavailable'));
@@ -80,7 +92,11 @@ export class StoredSubmissionImages {
     } catch (cause) {
       throw new ReadingSupportError(storageDatabaseError(cause));
     }
-    await using lock = await this.store.contentRead();
+    try {
+      assertContentAccess(this.content);
+    } catch {
+      throw new ReadingSupportError(new AiError('TemporaryUnavailable'));
+    }
     return {
       mimeType: 'image/png',
       bytes: await readVerifiedImage(this.store.contentDirectory(), hash, row ? optionalText(row, 'relative_path') : null, row ? optionalText(row, 'mime_type') : null, row?.byte_size == null ? null : integer(row, 'byte_size')),
