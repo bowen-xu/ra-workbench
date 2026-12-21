@@ -1,0 +1,68 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index c73fc2d..098cb52 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -1082,14 +1082,25 @@ var ReactNodeView = class extends import_core3.NodeView {
+     }
+     this.selectionRafId = requestAnimationFrame(() => {
+       this.selectionRafId = null;
+-      const pos = this.currentPos;
++      if (!this.editor || this.editor.isDestroyed) {
++        return;
++      }
++      let pos;
++      try {
++        pos = this.getPos();
++      } catch {
++        return;
++      }
++      this.currentPos = pos;
+       if (typeof pos !== "number") {
+         return;
+       }
+-      const isSelected = (0, import_core3.isNodeViewSelected)({
+-        selection: this.editor.state.selection,
++      const selection = this.editor.state.selection;
++      const nodeSize = this.node.nodeSize;
++      const isSelected = Array.isArray(selection.ranges) && selection.ranges.length > 1 ? selection.ranges.some((range) => range.$from.pos <= pos && range.$to.pos >= pos + nodeSize) : (0, import_core3.isNodeViewSelected)({
++        selection,
+         pos,
+-        nodeSize: this.node.nodeSize,
++        nodeSize,
+         selectedOnTextSelection: this.options.selectedOnTextSelection
+       });
+       if (isSelected) {
+diff --git a/dist/index.js b/dist/index.js
+index 51af198..3f2322d 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1020,14 +1020,25 @@ var ReactNodeView = class extends NodeView {
+     }
+     this.selectionRafId = requestAnimationFrame(() => {
+       this.selectionRafId = null;
+-      const pos = this.currentPos;
++      if (!this.editor || this.editor.isDestroyed) {
++        return;
++      }
++      let pos;
++      try {
++        pos = this.getPos();
++      } catch {
++        return;
++      }
++      this.currentPos = pos;
+       if (typeof pos !== "number") {
+         return;
+       }
+-      const isSelected = isNodeViewSelected({
+-        selection: this.editor.state.selection,
++      const selection = this.editor.state.selection;
++      const nodeSize = this.node.nodeSize;
++      const isSelected = Array.isArray(selection.ranges) && selection.ranges.length > 1 ? selection.ranges.some((range) => range.$from.pos <= pos && range.$to.pos >= pos + nodeSize) : isNodeViewSelected({
++        selection,
+         pos,
+-        nodeSize: this.node.nodeSize,
++        nodeSize,
+         selectedOnTextSelection: this.options.selectedOnTextSelection
+       });
+       if (isSelected) {

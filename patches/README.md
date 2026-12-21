@@ -34,3 +34,16 @@ and the patch is registered in `pnpm-workspace.yaml`/`pnpm-lock.yaml`; upgrading
 it requires reviewing/reapplying the patch and running the shared completion,
 writing completion, formula completion and real-browser scroll/selection checks.
 Do not edit installed `node_modules` files.
+
+## Tiptap React 3.29.2
+
+`@tiptap__react@3.29.2.patch` fixes stale position checks in `ReactNodeView.handleSelectionUpdate()`
+across both `dist/index.js` and `dist/index.cjs`:
+
+- Reads the live node offset via `this.getPos()` (guarded against destroyed editors
+  or detached nodes and synced back to `this.currentPos`) instead of reading a stale
+  mount-time `this.currentPos` when `trackNodeViewPosition` is disabled.
+- For multi-range selections (`selection.ranges.length > 1`, such as disjoint
+  `BlockSetSelection`), checks each individual `[range.$from.pos, range.$to.pos]`
+  instead of the outer `[selection.from, selection.to]` span so intervening unselected
+  React node views are not marked `.ProseMirror-selectednode`.

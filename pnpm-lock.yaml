@@ -35,6 +35,7 @@ patchedDependencies:
   '@blocknote/core@0.52.1': 8a1c1699a31c03e7a9b07d13fe4ab51f0b3c9347787f70b7d8757a160e2d2154
   '@blocknote/react@0.52.1': 6ceac9ef8db57e9f61d18b12f6b7080247cdb4a63e57c9f538fb048b689cf368
   '@codemirror/autocomplete@6.20.3': e2cfd114bf04d6cec8c5399b64b205eadaf80753bdc02b344965bcc56ae318cd
+  '@tiptap/react@3.29.2': 972b151bcff84a5d230c2d927fcf831d472d39e2e9d53b62f03ef0dad30b2e24
   icu@2.4.0: b5eadd77839b96cc4b1adaaf7f027082cfa077ac8faaa86e487179389ea23b90
   pdfjs-dist@6.1.200: 3fb83b2f4d918308fca097c5bd958c525e29716177256081359276b15c38bafc
   saxes@6.0.0: 6b817d573a5680f655587493e4d24187181237aca8c5512a0286517d28e9372e
@@ -4043,7 +4044,7 @@ snapshots:
       '@tanstack/react-store': 0.7.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@tiptap/core': 3.29.2(@tiptap/pm@3.29.2)
       '@tiptap/pm': 3.29.2
-      '@tiptap/react': 3.29.2(@floating-ui/dom@1.8.0)(@tiptap/core@3.29.2(@tiptap/pm@3.29.2))(@tiptap/pm@3.29.2)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@tiptap/react': 3.29.2(patch_hash=972b151bcff84a5d230c2d927fcf831d472d39e2e9d53b62f03ef0dad30b2e24)(@floating-ui/dom@1.8.0)(@tiptap/core@3.29.2(@tiptap/pm@3.29.2))(@tiptap/pm@3.29.2)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       emoji-mart: 5.6.0
       fast-deep-equal: 3.1.3
       react: 19.2.8
@@ -5534,7 +5535,7 @@ snapshots:
       prosemirror-transform: 1.12.6
       prosemirror-view: 1.42.9
 
-  '@tiptap/react@3.29.2(@floating-ui/dom@1.8.0)(@tiptap/core@3.29.2(@tiptap/pm@3.29.2))(@tiptap/pm@3.29.2)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@tiptap/react@3.29.2(patch_hash=972b151bcff84a5d230c2d927fcf831d472d39e2e9d53b62f03ef0dad30b2e24)(@floating-ui/dom@1.8.0)(@tiptap/core@3.29.2(@tiptap/pm@3.29.2))(@tiptap/pm@3.29.2)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@tiptap/core': 3.29.2(@tiptap/pm@3.29.2)
       '@tiptap/pm': 3.29.2

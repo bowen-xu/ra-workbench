@@ -29,6 +29,7 @@ overrides:
 
 patchedDependencies:
   '@codemirror/autocomplete@6.20.3': patches/@codemirror__autocomplete@6.20.3.patch
+  '@tiptap/react@3.29.2': patches/@tiptap__react@3.29.2.patch
   'pdfjs-dist@6.1.200': patches/pdfjs-dist@6.1.200.patch
   'icu@2.4.0': patches/icu@2.4.0.patch
   '@ariakit/components@0.1.8': patches/ariakit__components@0.1.8.patch

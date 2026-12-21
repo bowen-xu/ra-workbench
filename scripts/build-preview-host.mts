@@ -86,7 +86,11 @@ const receipt = await withCachedBuild({root, kind: "preview-host", exclude: ["ap
   // not enumerate the stylesheet as a named preview module.
   exports["./styles/global"] ??= "./modules/apps/web/src/core/styles.css";
   await fs.cp(path.join(root, "patches"), path.join(output, "patches"), {recursive: true});
-  const patches = {"@codemirror/autocomplete@6.20.3": "patches/@codemirror__autocomplete@6.20.3.patch", "pdfjs-dist@6.1.200": "patches/pdfjs-dist@6.1.200.patch"};
+  const patches = {
+    "@codemirror/autocomplete@6.20.3": "patches/@codemirror__autocomplete@6.20.3.patch",
+    "@tiptap/react@3.29.2": "patches/@tiptap__react@3.29.2.patch",
+    "pdfjs-dist@6.1.200": "patches/pdfjs-dist@6.1.200.patch",
+  };
   await fs.cp(path.join(root, "apps/web/public"), path.join(output, "public"), {recursive: true});
   const previewToolingSource = await fs.readFile(path.join(root, "preview-host/plugin-preview.mts"), "utf8");
   const previewTooling = stripTypeScriptTypes(previewToolingSource, {mode: "strip"});
