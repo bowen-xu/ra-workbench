@@ -40,8 +40,8 @@ test('a renderer operation request runs in the package backend and returns its r
   const declaration = await loadPluginData(catalog, listing.packages[0]!);
   assert.ok(declaration !== undefined);
   // The environment the assembly configures; this sample backend ignores it.
-  const service = new PluginDataService(catalog, {backendEnvironment: async (pluginId, store) =>
-    ({'RESEARCH_ASSISTANT_PLUGIN_DATA': join(store.pluginWorkspacesDirectory(), pluginId)})});
+  const service = new PluginDataService(catalog, {backendEnvironment: (pluginId, {pluginWorkspacesDir}) =>
+    ({'RESEARCH_ASSISTANT_PLUGIN_DATA': join(pluginWorkspacesDir, pluginId)})});
   ctx.application.manage('PluginDataService', service);
   const {AppStore} = await import('../../src/storage/app-store.mts');
   const {AppStorePorts} = await import('../../src/storage/ports.mts');

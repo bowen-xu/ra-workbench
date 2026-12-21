@@ -3,47 +3,17 @@ import type {JsonValue as BackendJson} from '@research-assistant/workbench-backe
 import {executeOnConnection, PluginDataError as StatementError} from '../data-interface/plugin-resources.mts';
 import type {AppStore} from '../storage/app-store.mts';
 import type {Connection} from '../storage/connection.mts';
+import type {ContentAccessToken} from '../storage/content-access.mts';
 import type {PluginDataPolicy} from '../storage/plugin-data-policy.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
-import {PluginBackend} from './backend.mts';
+import type {PluginBackend} from './backend.mts';
 import type {PluginData} from './declaration.mts';
-import {OPERATION_DEADLINE_MS, STATEMENT_LIMIT} from './limits.mts';
+import {PARTICIPANT_EXTENSION_MS, STATEMENT_LIMIT} from './limits.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
 import {ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from './participants/index.mts';
-import type {RequestFileLease} from './file-results/lease.mts';
+import {assertNestedReadDepth, type PluginBackendScheduler} from './slot-scheduler.mts';
 
 type ReadySchema = Extract<PluginSchemaStatus, {kind: 'ready'}>;
-
-/** One package's backend, used by one operation at a time. */
-export class BackendSlot {
-  backend: PluginBackend | undefined;
-  /** Core-only file I/O remains owned here after an unconfirmed cleanup. */
-  fileLease: RequestFileLease | undefined;
-  private tail: Promise<void> = Promise.resolve();
-  run<Value>(action: (slot: BackendSlot) => Promise<Value>, waiting?: {readonly signal: AbortSignal; readonly cancelled: () => Error}): Promise<Value> {
-    if (waiting === undefined) {
-      const next = this.tail.then(() => action(this));
-      this.tail = next.then(() => undefined, () => undefined);
-      return next;
-    }
-    const {signal, cancelled: failure} = waiting;
-    if (signal.aborted) return Promise.reject(failure());
-    let started = false, cancelled = false;
-    let rejectWaiting!: (cause: Error) => void;
-    const interrupted = new Promise<never>((_resolve, reject) => {rejectWaiting = reject;});
-    const onAbort = (): void => {if (!started) {cancelled = true; rejectWaiting(failure());}};
-    signal.addEventListener('abort', onAbort, {once: true});
-    const next = this.tail.then(() => {
-      if (cancelled) throw failure();
-      started = true;
-      signal.removeEventListener('abort', onAbort);
-      return action(this);
-    });
-    // Retain the cancelled position until prior work ends, but never run it.
-    this.tail = next.then(() => undefined, () => undefined);
-    return Promise.race([next, interrupted]).finally(() => signal.removeEventListener('abort', onAbort));
-  }
-}
 
 /** The service parts a nested read needs; the plugin data service supplies them. */
 export interface NestedReadHost {
@@ -52,7 +22,7 @@ export interface NestedReadHost {
   readonly deadlineMs: number;
   readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
   declaration(packageKey: string): Promise<PluginData | undefined>;
-  slot(packageKey: string): BackendSlot;
+  readonly scheduler: PluginBackendScheduler;
 }
 
 /** The enabled plugin outside `chain` that declares this read operation.
@@ -91,6 +61,8 @@ interface ReadExchangeOptions {
   readonly participantFailure?: (error: ParticipantError) => {readonly code: string; readonly message: string; readonly details?: JsonValue};
   readonly extendParticipantDeadline?: boolean;
   readonly transactionLost?: () => never;
+  /** The caller's Level 1 content proof, handed to the provider's participants. */
+  readonly content?: ContentAccessToken;
 }
 
 async function readyProvider(store: AppStore, target: PluginData): Promise<Provider> {
@@ -117,8 +89,9 @@ export async function invokeNestedRead(
   depth: number,
   valueFormat?: 'exact-json',
   transactionLost?: () => never,
+  content?: ContentAccessToken,
 ): Promise<JsonValue> {
-  if (depth > 2) throw new ParticipantError('plugin_call_depth_exceeded', '跨插件调用深度超过上限。');
+  assertNestedReadDepth(depth);
   if (valueFormat === undefined) transportJson(payload, 1);
   const target = await findReadProvider(host, chain, capability, operationName, valueFormat);
   if (target === undefined) {
@@ -127,49 +100,21 @@ export async function invokeNestedRead(
   const provider = await readyProvider(store, target);
   // One deadline bounds both waiting for the provider's slot and its execution.
   const deadline = Date.now() + host.deadlineMs;
-  const waiting = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
-  let onAbort: (() => void) | undefined;
-  const expired = new Promise<never>((_, reject) => {
-    const stop = (): void => {
-      waiting.abort();
-      reject(signal?.aborted
-        ? new ParticipantError('plugin_call_cancelled', '跨插件只读调用已取消。')
-        : new ParticipantError('plugin_call_timeout', '提供只读能力的插件正忙，未在期限内响应。'));
-    };
-    timer = setTimeout(stop, Math.max(1, deadline - Date.now()));
-    if (signal !== undefined) {onAbort = stop; signal.addEventListener('abort', stop, {once: true});}
-  });
-  expired.catch(() => undefined);
-  const settled = (): void => {
-    if (timer !== undefined) clearTimeout(timer);
-    if (signal !== undefined && onAbort !== undefined) signal.removeEventListener('abort', onAbort);
-  };
-  const run = host.slot(provider.target.packageKey).run(async slot => {
-    // A queued call that lost its deadline never touches the connection.
-    if (waiting.signal.aborted) throw new ParticipantError('plugin_call_timeout', '跨插件只读调用已过期。');
-    settled();
-    let backend = slot.backend;
-    if (backend === undefined || !backend.usable) {
-      await backend?.[Symbol.asyncDispose]();
-      slot.backend = undefined;
-      backend = slot.backend = await PluginBackend.start(host.catalog, provider.target, undefined, undefined,
-        owner => {slot.backend = owner;});
-    }
+  // The scheduler enters the provider's slot only under the caller's open
+  // transaction (L3 -> L4 caller -> L4 provider) and starts a cold provider
+  // with the same environment as any other entry.
+  return host.scheduler.withNestedReadSlot({db}, chain, provider.target, {signal, deadlineMs: Math.max(1, deadline - Date.now()), depth}, async backend => {
     // An unclean failure leaves the provider between frames, so only a provider
     // that reported its own failure may serve a later call.
     let reported = false;
     try {
       return await serveRead(host, chain, db, store, provider, backend, operationName, payload, signal, depth, deadline, valueFormat,
-        () => {reported = true;}, {...(transactionLost === undefined ? {} : {transactionLost})});
+        () => {reported = true;}, {...(transactionLost === undefined ? {} : {transactionLost}), ...(content === undefined ? {} : {content})});
     } catch (cause) {
-      if (!(cause instanceof ParticipantError) || !reported) slot.backend?.end();
+      if (!(cause instanceof ParticipantError) || !reported) backend.end();
       throw cause;
     }
   });
-  run.catch(() => undefined);
-  try {return await Promise.race([run, expired]);}
-  finally {settled();}
 }
 
 /** Transaction-neutral read exchange, shared by nested calls and a Core-owned
@@ -199,7 +144,7 @@ export async function serveRead(
   };
   const nextChain = [...chain, target.pluginId];
   const id = depth === 0 ? 'read' : `nested-${depth}`;
-  const maxDeadline = deadline + 125_000;
+  const maxDeadline = deadline + PARTICIPANT_EXTENSION_MS;
   const setPolicy = async (value: PluginDataPolicy | null): Promise<void> => {
     try {await db.pluginPolicy!(value);} catch (cause) {options.policyFailed?.(); throw cause;}
   };
@@ -277,12 +222,13 @@ export async function serveRead(
         if (valueFormat === undefined) transportJson(message.payload, 1);
         output = await host.participants.invoke({
           pluginId: target.pluginId, packageKey: target.packageKey, operationAccess: 'read', submissionKinds: target.submissionKinds.map(kind => kind.kind), db, store,
+          ...(options.content === undefined ? {} : {content: options.content}),
           ...(options.fence === undefined ? {} : {fence: options.fence}),
           ...(signal === undefined ? {} : {signal}),
           ...(host.revealFiles === undefined ? {} : {revealFiles: host.revealFiles}),
           invokePluginRead: (capability, operation, nested, valueFormat) => {
             if (valueFormat !== undefined && (target.backendProtocol !== 2 || target.operations.get(operationName)?.encoding !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
-            return invokeNestedRead(host, nextChain, db, store, capability, operation, nested, signal, depth + 1, valueFormat, options.transactionLost);
+            return invokeNestedRead(host, nextChain, db, store, capability, operation, nested, signal, depth + 1, valueFormat, options.transactionLost, options.content);
           },
           probePluginRead: (capability, operation, valueFormat) => {
             if (valueFormat !== undefined && (target.backendProtocol !== 2 || target.operations.get(operationName)?.encoding !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');

@@ -5,7 +5,9 @@ import {join} from 'node:path';
 import type {TestContext} from 'node:test';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {PluginBackend} from '../../src/plugin-data/backend.mts';
-import {BackendSlot} from '../../src/plugin-data/nested-read.mts';
+import {PluginDataError} from '../../src/plugin-data/errors.mts';
+import type {RequestFileLease} from '../../src/plugin-data/file-results/lease.mts';
+import type {ConnectionLease} from '../../src/plugin-data/slot-scheduler.mts';
 import {exchangeFileResult, type FileResultLimits} from '../../src/plugin-data/file-results/exchange.mts';
 import {AppStore} from '../../src/storage/app-store.mts';
 import {AppStorePorts} from '../../src/storage/ports.mts';
@@ -71,15 +73,30 @@ export async function fileFixture(t: TestContext, backendSource = FILE_BACKEND, 
   const selected = app.packages[0]; assert.ok(selected);
   const data = await app.service.declaration(selected.packageKey); assert.ok(data);
   const status = app.store.pluginSchema(data.pluginId); assert.ok(status?.kind === 'ready');
-  const slot = new BackendSlot();
+  // The scheduler's slot state as the exchange sees it; the fixture serializes
+  // calls and takes the guard (L3) before the exchange, as the scheduler does.
+  const slot: {backend: PluginBackend | undefined; fileLease: RequestFileLease | undefined} = {backend: undefined, fileLease: undefined};
   slot.backend = await PluginBackend.start(app.catalog, data, undefined, undefined, owner => {slot.backend = owner;});
+  let tail: Promise<void> = Promise.resolve();
+  const serialized = <Value,>(action: () => Promise<Value>): Promise<Value> => {
+    const next = tail.then(action); tail = next.then(() => undefined, () => undefined); return next;
+  };
   f.closers.push(async () => {await slot.fileLease?.close(); await slot.backend?.shutdown();});
   const limits: FileResultLimits = {inputBytes: 64 * 1024 * 1024, outputBytes: 64 * 1024 * 1024, deadlineMs: 5000};
   const declaration = {name: 'fixture_file', capability: 'sample.storage', operation: 'file_list', statement: 'source'};
-  const run = (payload: JsonValue = {}, change: Partial<FileResultLimits> = {}, signal?: AbortSignal) => slot.run(() =>
-    exchangeFileResult(app.catalog, slot, app.store, data, status, declaration,
-      {packageKey: data.packageKey, capability: declaration.capability, operation: declaration.operation, payload, valueFormat: 'exact-json',
-        ...(signal === undefined ? {} : {signal})}, {...limits, ...change}));
+  const run = (payload: JsonValue = {}, change: Partial<FileResultLimits> = {}, signal?: AbortSignal) => serialized(async () => {
+    if (slot.fileLease !== undefined) {
+      throw new PluginDataError('plugin_file_cleanup_unconfirmed', '旧请求文件尚未确认清理，本次未取得数据库连接。', 'notStarted');
+    }
+    const guard = await app.store.connection();
+    let released = false;
+    const connection: ConnectionLease = {guard, async release() {if (released) return; released = true; await guard.close();}};
+    try {
+      return await exchangeFileResult(app.catalog, slot, connection, data, status, declaration,
+        {packageKey: data.packageKey, capability: declaration.capability, operation: declaration.operation, payload, valueFormat: 'exact-json',
+          ...(signal === undefined ? {} : {signal})}, {...limits, ...change});
+    } finally {await connection.release().catch(() => undefined);}
+  });
   const insert = async (id: string, body: string): Promise<void> => {
     const guard = await app.store.connection();
     try {await guard.raw.run('insert into sample_file__items values(?1,?2,?3)', id, 'one', body);} finally {await guard.close();}

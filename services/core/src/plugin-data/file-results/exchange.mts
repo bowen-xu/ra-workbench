@@ -3,7 +3,6 @@ import {randomUUID} from 'node:crypto';
 import {isJsonObject, type JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import type {PluginFileResultDeclaration} from '@research-assistant/workbench-backend-sdk/plugin-data';
 import {prepareStatement, sqlValue, sqlFailure, PluginDataError as StatementError} from '../../data-interface/plugin-resources.mts';
-import type {AppStore} from '../../storage/app-store.mts';
 import type {Statement} from '../../storage/connection.mts';
 import type {AcceptedDataResource} from '../../runtime-plugins/data.mts';
 import type {PluginBackend} from '../backend.mts';
@@ -14,7 +13,7 @@ import type {PluginDataPolicy} from '../../storage/plugin-data-policy.mts';
 import type {PluginData} from '../declaration.mts';
 import type {PluginSchemaStatus} from '../migrations.mts';
 import type {PluginOperationRequest} from '../service.mts';
-import type {BackendSlot} from '../nested-read.mts';
+import type {ConnectionLease, FileResultOwner} from '../slot-scheduler.mts';
 import {PluginDataError, PluginDeclaredError, type PluginDataOutcome} from '../errors.mts';
 import {RequestFileLease, FILE_CHUNK_BYTES, type FileResultBudget} from './lease.mts';
 
@@ -25,11 +24,12 @@ function storage(phase: string, cause: unknown, outcome: PluginDataOutcome = 'ro
     {phase, databaseError: SafeDatabaseError.sql(phase, cause).toJSON()}, {cause});
 }
 
-/** The caller holds this package slot. This entry borrows its Core guard only
- * after lease preflight, and releases it before file cleanup. No nested
- * calls, arbitrary statements, participants, paths or file descriptors cross
- * the backend protocol. The original shared backend stays alive on success. */
-export async function exchangeFileResult(catalog: RuntimePluginCatalog, slot: BackendSlot, store: AppStore,
+/** The scheduler already holds this package's Core guard (L3) and slot (L4),
+ * in that order; this entry never acquires a connection itself. It releases
+ * the guard before file cleanup. No nested calls, arbitrary statements,
+ * participants, paths or file descriptors cross the backend protocol. The
+ * original shared backend stays alive on success. */
+export async function exchangeFileResult(catalog: RuntimePluginCatalog, slot: FileResultOwner, connection: ConnectionLease,
   data: PluginData, schema: ReadySchema, declaration: PluginFileResultDeclaration, request: PluginOperationRequest,
   limits: FileResultLimits): Promise<JsonValue> {
   await data.ensureStatements?.();
@@ -43,7 +43,7 @@ export async function exchangeFileResult(catalog: RuntimePluginCatalog, slot: Ba
     throw new PluginDataError('plugin_file_operation_unavailable', '插件未提供本次绑定的只读文件结果。', 'notStarted');
   if (!Number.isSafeInteger(limits.deadlineMs) || limits.deadlineMs <= 0 || limits.deadlineMs > 2_147_483_647) throw new PluginDataError('plugin_file_budget_invalid', '文件结果预算无效。', 'notStarted');
   if (request.signal?.aborted) throw new PluginDataError('plugin_backend_cancelled', '插件只读操作已取消。', 'notStarted');
-  if (slot.fileLease !== undefined) throw new PluginDataError('plugin_file_cleanup_unconfirmed', '旧请求文件尚未确认清理，本次未取得数据库连接。', 'notStarted');
+  if (slot.fileLease !== undefined) throw new PluginDataError('plugin_file_cleanup_unconfirmed', '旧请求文件尚未确认清理，本次未执行。', 'notStarted');
   const id = randomUUID(), deadline = Date.now() + limits.deadlineMs, timeout = AbortSignal.timeout(limits.deadlineMs);
   const signal = request.signal === undefined ? timeout : AbortSignal.any([request.signal, timeout]);
   const check = (): void => {
@@ -55,11 +55,11 @@ export async function exchangeFileResult(catalog: RuntimePluginCatalog, slot: Ba
   }, check);
   let guard: DatabaseGuard | undefined, value: JsonValue = null, failure: unknown, outcome: PluginDataOutcome = 'notStarted';
   try {
-    check(); guard = await store.connection(); check();
+    check(); guard = connection.guard;
     value = await transactFileResult(guard, backend, resource); outcome = 'committed';
   } catch (cause) {failure = cause; if (cause instanceof PluginDataError) outcome = cause.outcome;}
   finally {
-    if (guard !== undefined) try {await guard.close();} catch (cause) {
+    if (guard !== undefined) try {await connection.release();} catch (cause) {
       // close has already released its admission callback. Calling block on
       // that expired guard would replace the original failure with misuse.
       const causeWithPrimary = failure === undefined ? cause : new AggregateError([failure, cause], 'file guard release unconfirmed', {cause: failure});

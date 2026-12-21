@@ -53,7 +53,7 @@ export async function fixture(t: TestContext): Promise<Fixture> {
 export async function open(f: Fixture, options: {readonly migrate?: boolean; readonly catalog?: RuntimePluginCatalog} = {}) {
   const catalog = options.catalog ?? new RuntimePluginCatalog(f.packages);
   const service = new PluginDataService(catalog, {
-    backendEnvironment: (pluginId, store) => ({RESEARCH_ASSISTANT_PLUGIN_DATA: join(store.pluginWorkspacesDirectory(), pluginId)}),
+    backendEnvironment: (pluginId, {pluginWorkspacesDir}) => ({RESEARCH_ASSISTANT_PLUGIN_DATA: join(pluginWorkspacesDir, pluginId)}),
   });
   const projection = await openNoteProjectionRuntime();
   let store: AppStore | undefined;

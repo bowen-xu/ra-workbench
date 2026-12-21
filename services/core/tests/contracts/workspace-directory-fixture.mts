@@ -63,9 +63,10 @@ import {serveBackend} from ${JSON.stringify(sdk)};
 await serveBackend({async list_directories(){return {directories:[{id:${JSON.stringify(target)},title:'Wrong provider'}]};}},
  {input:process.stdin,write:bytes=>process.stdout.write(bytes)});
 `});
-  const app = await start(t, f, 2_000, {participants, backendEnvironment: async (_id, store) => {
-    // The environment callback is allowed to read Core: it must run before scope SQL.
-    await store.query(db => db.get('select count(*) as count from note_pages'));
+  const app = await start(t, f, 2_000, {participants, backendEnvironment: async () => {
+    // The environment callback receives paths only (lock level L2); it can
+    // never borrow SQL, so it may run before or around scope SQL alike.
+    await new Promise(resolve => setImmediate(resolve));
     return {};
   }});
   const owner = await app.store.connection();

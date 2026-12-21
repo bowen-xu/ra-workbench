@@ -6,25 +6,27 @@ import {executeOnConnection, PluginDataError as StatementError} from '../data-in
 import type {DatabaseGuard} from '../data-interface/database.mts';
 import type {AppStore} from '../storage/app-store.mts';
 import type {EmbeddingAccess} from '../ai/embedding.mts';
+import type {ContentAccessToken} from '../storage/content-access.mts';
 import type {Connection} from '../storage/connection.mts';
 import type {PluginDataPolicy} from '../storage/plugin-data-policy.mts';
 import {SafeDatabaseError} from '../runtime-plugins/native/safe-database-error.mts';
 import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
-import {PluginBackend} from './backend.mts';
+import type {PluginBackend} from './backend.mts';
 import {loadPluginData, type PluginData} from './declaration.mts';
 import {notifyDeleteListeners} from './delete-notifications.mts';
 import type {PluginSchemaStatus} from './migrations.mts';
 import {PluginDataError, PluginDeclaredError} from './errors.mts';
 import type {PreparationObservations} from '../agent/context-session/label-questions.mts';
 import {CORE_BINARY_RESULT_TOKEN_KEY, createDefaultParticipantRegistry, ParticipantError, type ParticipantContext, type PluginParticipantRegistry} from './participants/index.mts';
-import {BackendSlot, findReadProvider, invokeNestedRead, serveRead, transportJson, type NestedReadHost} from './nested-read.mts';
+import {findReadProvider, invokeNestedRead, serveRead, transportJson, type NestedReadHost} from './nested-read.mts';
+import {PluginBackendScheduler} from './slot-scheduler.mts';
 import {PluginBackgroundWork} from './background-work.mts';
 import type {PluginReadSelection, PluginReadScope} from './read-scope.mts';
 import {runPureTransform} from './pure-transform.mts';
 import {exchangeFileResult} from './file-results/exchange.mts';
 import {ModelTransformError, type ModelTransformCall} from './model-transforms.mts';
 /** Limits of one plugin transaction. Other writes wait while it runs. */
-import {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT} from './limits.mts';
+import {OPERATION_DEADLINE_MS, PARTICIPANT_EXTENSION_MS, RECEIPT_LIMIT, STATEMENT_LIMIT} from './limits.mts';
 export {OPERATION_DEADLINE_MS, RECEIPT_LIMIT, STATEMENT_LIMIT};
 // Internal, provisional limits only. File-result admission remains closed;
 // these limits do not establish parity with an unbounded legacy operation.
@@ -53,6 +55,12 @@ export interface BackendCredentialResolver {
   resolveMcp(handle: string): Promise<{expose(): string}>;
 }
 
+/** The paths an environment resolver may use. It never receives the store or a
+ * connection, so resolving a backend environment cannot borrow SQL (lock L2). */
+export interface BackendEnvironmentPaths {
+  readonly pluginWorkspacesDir: string;
+}
+
 /** Runs the operations plugins declare. Core opens the transaction, installs
  * the plugin's authorization and executes the statements its backend asks
  * for; the plugin process never holds the connection. */
@@ -60,20 +68,25 @@ export class PluginDataService implements AsyncDisposable {
   readonly backgroundWork = new PluginBackgroundWork(this);
   private store: AppStore | undefined;
   private readonly declarations = new Map<string, Promise<PluginData | undefined>>();
-  private readonly backends = new Map<string, BackendSlot>();
+  /** The only owner of backend slots; see its lock hierarchy. */
+  private readonly scheduler: PluginBackendScheduler;
   private readonly participants: PluginParticipantRegistry;
   private stopping = false;
   private stopped = false;
   constructor(private readonly catalog: RuntimePluginCatalog,
     private readonly options: {
       readonly deadlineMs?: number;
+      /** Bounds waiting for the content lock, the connection and a backend
+       * slot; defaults to the longest time one operation may hold them. */
+      readonly acquireDeadlineMs?: number;
       readonly participants?: PluginParticipantRegistry;
       readonly revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>;
       /** The environment one package's backend starts with, such as its
        * workspace directory. Plugin ids stay data; nothing is hard-coded here. */
-      readonly backendEnvironment?: (pluginId: string, store: AppStore) => Promise<Record<string, string>> | Record<string, string>;
+      readonly backendEnvironment?: (pluginId: string, paths: BackendEnvironmentPaths) => Promise<Record<string, string>> | Record<string, string>;
     } = {}) {
     this.participants = options.participants ?? createDefaultParticipantRegistry();
+    this.scheduler = new PluginBackendScheduler(catalog, pluginId => this.backendEnvironment(pluginId));
   }
 
   /** Resolves the backend credential after the credential store is opened; a
@@ -84,12 +97,14 @@ export class PluginDataService implements AsyncDisposable {
   private embeddingAccess: EmbeddingAccess | undefined;
 
   /** The environment one backend starts with: what the assembly declared, plus
-   * the MCP secret under the backend's own handle, if the store has one. */
+   * the MCP secret under the backend's own handle, if the store has one. Only
+   * SQL-free leaf locks (the credential store) are touched here. */
   private async backendEnvironment(pluginId: string): Promise<ReadonlyMap<string, string>> {
     const entries = new Map<string, string>();
     const store = this.store;
     if (store !== undefined && this.options.backendEnvironment !== undefined) {
-      for (const [key, value] of Object.entries(await this.options.backendEnvironment(pluginId, store))) entries.set(key, value);
+      const paths: BackendEnvironmentPaths = {pluginWorkspacesDir: store.pluginWorkspacesDirectory()};
+      for (const [key, value] of Object.entries(await this.options.backendEnvironment(pluginId, paths))) entries.set(key, value);
     }
     if (this.backendCredentials !== undefined) {
       try {entries.set('RESEARCH_ASSISTANT_MCP_SECRET', (await this.backendCredentials.resolveMcp(`mcp:plugin-backend/${pluginId}`)).expose());}
@@ -132,8 +147,8 @@ export class PluginDataService implements AsyncDisposable {
 
   /** Host-only prompt/parse phases; no connection, policy or receipt is opened. */
   runModelTransform(request: ModelTransformCall): Promise<JsonValue> {
-    return runPureTransform({catalog: this.catalog, deadlineMs: this.options.deadlineMs ?? OPERATION_DEADLINE_MS,
-      declaration: key => this.declaration(key, undefined, {lazyResources: true}), slot: key => this.slot(key), environment: id => this.backendEnvironment(id),
+    return runPureTransform({scheduler: this.scheduler, deadlineMs: this.deadlineMs,
+      declaration: key => this.declaration(key, undefined, {lazyResources: true}),
       available: data => {
         if (this.stopping || this.stopped) throw new ModelTransformError('plugin_model_transform_stopping', '应用正在关闭，模型变换未执行。');
         const schema = this.store?.pluginSchema(data.pluginId);
@@ -190,21 +205,13 @@ export class PluginDataService implements AsyncDisposable {
       throw new PluginDataError('plugin_file_operation_unavailable', '文件结果不属于本次启动中唯一确认的插件包。', 'notStarted', {packageKey: data.packageKey});
     if (operation.access === 'write' && (typeof request.requestId !== 'string' || request.requestId.length === 0 || request.requestId.length > 128))
       throw new PluginDataError('plugin_operation_request_id_required', '写入操作需要请求标识。', 'notStarted', {operation: request.operation});
+    const transactional = {signal: request.signal, acquireDeadlineMs: this.acquireDeadlineMs,
+      contentAccess: this.participants.requiresContentAccess(data.participants)};
     if (fileResult !== undefined) {
-      return this.slot(request.packageKey).run(async slot => {
-        if (slot.fileLease !== undefined)
-          throw new PluginDataError('plugin_file_cleanup_unconfirmed', '旧请求文件尚未确认清理。', 'notStarted');
-        let backend = slot.backend;
-        if (backend === undefined || !backend.usable) {
-          await backend?.[Symbol.asyncDispose]();
-          slot.backend = undefined;
-          backend = slot.backend = await PluginBackend.start(this.catalog, data, await this.backendEnvironment(data.pluginId), undefined,
-            owner => {slot.backend = owner;});
-        }
-        await data.ensureStatements?.();
-        return {kind: 'json', value: await exchangeFileResult(this.catalog, slot, store, data, schema, fileResult, request, FILE_RESULT_LIMITS)};
-      }, request.signal === undefined ? undefined : {signal: request.signal,
-        cancelled: () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted')});
+      await data.ensureStatements?.();
+      // Same lock order as every other operation: L3 guard, then L4 slot.
+      return {kind: 'json', value: await this.scheduler.withTransactionalSlot(store, data, {...transactional, contentAccess: false, requireCleanFileLease: true},
+        slot => exchangeFileResult(this.catalog, slot.files, slot.connection, data, schema, fileResult, request, FILE_RESULT_LIMITS))};
     }
     await data.ensureStatements?.();
     if (operation.access === 'write') await store.ensureNoteProjectionReady();
@@ -216,43 +223,46 @@ export class PluginDataService implements AsyncDisposable {
       stagedBinaryResults.set(token, reader);
       return token;
     };
-    const result = await this.withConnectionAndSlot(store, data, request.signal, async (guard, backend) => {
+    return this.scheduler.withTransactionalSlot(store, data, transactional, async ({guard, backend, content}) => {
       const host = this.host, chain = [data.pluginId];
       const invokePluginRead: NonNullable<ParticipantContext['invokePluginRead']> = (capability, opName, nestedPayload, valueFormat) => {
         if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
         return invokeNestedRead(host, chain, guard.raw, store, capability, opName, nestedPayload, request.signal, 1, valueFormat,
-          () => transactionLost(guard,backend));
+          () => transactionLost(guard,backend), content);
       };
       const probePluginRead: NonNullable<ParticipantContext['probePluginRead']> = (capability, opName, valueFormat) => {
         if (valueFormat !== undefined && (data.backendProtocol !== 2 || request.valueFormat !== 'exact-json')) throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
         return findReadProvider(host, chain, capability, opName, valueFormat).then(target => target !== undefined);
       };
-      return transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invokePluginRead, probePluginRead, this.embeddingAccess, stageBinaryResult);
-    });
-    if (stagedBinaryResults !== undefined && stagedBinaryResults.size > 0 && isJsonObject(result)) {
-      const token = result[CORE_BINARY_RESULT_TOKEN_KEY];
-      const reader = typeof token === 'string' ? stagedBinaryResults.get(token) : undefined;
-      stagedBinaryResults.clear();
-      if (reader !== undefined) {
-        if (request.signal?.aborted) {
-          throw new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted');
-        }
-        try {
-          const bytes = await reader();
-          return {kind: 'bytes', bytes};
-        } catch (cause) {
-          if (cause instanceof ParticipantError) {
-            const details = cause.details !== undefined && isJsonObject(cause.details)
-              ? Object.fromEntries(Object.entries(cause.details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
-              : cause.details === undefined ? {} : {details: cause.details};
-            throw new PluginDeclaredError(cause.code, cause.message, details);
+      return transact(guard, store, this.participants, backend, data, schema, operation.access, request, this.deadlineMs, this.options.revealFiles, invokePluginRead, probePluginRead, this.embeddingAccess, stageBinaryResult, content);
+    }, async (result): Promise<PluginOperationResult> => {
+      // The guard and slot are released; the content lease (L1) still holds, so
+      // a staged object cannot be collected while its bytes are being read.
+      if (stagedBinaryResults !== undefined && stagedBinaryResults.size > 0 && isJsonObject(result)) {
+        const token = result[CORE_BINARY_RESULT_TOKEN_KEY];
+        const reader = typeof token === 'string' ? stagedBinaryResults.get(token) : undefined;
+        stagedBinaryResults.clear();
+        if (reader !== undefined) {
+          if (request.signal?.aborted) {
+            throw new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted');
           }
-          throw cause;
+          try {
+            const bytes = await reader();
+            return {kind: 'bytes', bytes};
+          } catch (cause) {
+            if (cause instanceof ParticipantError) {
+              const details = cause.details !== undefined && isJsonObject(cause.details)
+                ? Object.fromEntries(Object.entries(cause.details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
+                : cause.details === undefined ? {} : {details: cause.details};
+              throw new PluginDeclaredError(cause.code, cause.message, details);
+            }
+            throw cause;
+          }
         }
       }
-    }
-    stagedBinaryResults?.clear();
-    return {kind: 'json', value: result};
+      stagedBinaryResults?.clear();
+      return {kind: 'json', value: result};
+    });
   }
 
   /** Reserve SQL before the selected provider slot to prevent AB-BA deadlocks
@@ -276,7 +286,8 @@ export class PluginDataService implements AsyncDisposable {
     const schema = store.pluginSchema(data.pluginId);
     if (schema === undefined) throw new PluginDataError('plugin_data_not_migrated', '插件数据未在本次启动时准备，请重启应用。', 'notStarted');
     if (schema.kind === 'refused') throw schema.error;
-    return this.withConnectionAndSlot(store, data, selection.signal, async (guard, scopedBackend) => {
+    return this.scheduler.withTransactionalSlot(store, data, {signal: selection.signal, acquireDeadlineMs: this.acquireDeadlineMs,
+      contentAccess: this.participants.requiresContentAccess(data.participants)}, async ({guard, backend: scopedBackend, content}) => {
       let active = true, pending: Promise<JsonValue> | undefined;
       try {
         const exchange = (payload: JsonValue, inside: boolean): Promise<JsonValue> => {
@@ -295,7 +306,7 @@ export class PluginDataService implements AsyncDisposable {
               if (format !== undefined && (data.backendProtocol !== 2 || selection.valueFormat !== 'exact-json'))
                 throw new ParticipantError('plugin_transport_encoding_mismatch', '当前操作不支持精确编码。');
               return invokeNestedRead(host, chain, guard.raw, store, capability, op, nested, selection.signal, 1, format,
-                () => transactionLost(guard,backend));
+                () => transactionLost(guard,backend), content);
             };
             const probe: NonNullable<ParticipantContext['probePluginRead']> = (capability, op, format) => {
               if (format !== undefined && (data.backendProtocol !== 2 || selection.valueFormat !== 'exact-json'))
@@ -303,13 +314,14 @@ export class PluginDataService implements AsyncDisposable {
               return findReadProvider(host, chain, capability, op, format).then(target => target !== undefined);
             };
             if (!inside) return transact(guard, store, this.participants, backend, data, schema, 'read', {...selection, payload},
-              this.options.deadlineMs ?? OPERATION_DEADLINE_MS, this.options.revealFiles, invoke, probe);
+              this.deadlineMs, this.options.revealFiles, invoke, probe, undefined, undefined, content);
             let executing: string | undefined;
             try {
               const fence = guard.fence();
               const value = await serveRead(host, [], guard.raw, store, {target: data, schema}, backend,
-                selection.operation, payload, selection.signal, 0, Date.now() + (this.options.deadlineMs ?? OPERATION_DEADLINE_MS),
-                selection.valueFormat, () => {}, {...(fence === undefined ? {} : {fence}), policyFailed: () => guard.requireRecovery(),
+                selection.operation, payload, selection.signal, 0, Date.now() + this.deadlineMs,
+                selection.valueFormat, () => {}, {...(fence === undefined ? {} : {fence}), ...(content === undefined ? {} : {content}),
+                  policyFailed: () => guard.requireRecovery(),
                   transactionLost: () => transactionLost(guard,backend), declaredFailure: error => new PluginDeclaredError(error.code, error.message,
                   error.details !== undefined && isJsonObject(error.details) ? Object.fromEntries(Object.entries(error.details).filter(([key]) => !['code', 'message', 'outcome'].includes(key)))
                     : error.details === undefined ? {} : {details: error.details}), executing: statement => {executing = statement;},
@@ -336,88 +348,17 @@ export class PluginDataService implements AsyncDisposable {
     });
   }
 
-  /** Acquires `store.connection()` with cancellation support before entering any
-   * plugin `BackendSlot`. Keeping `store.connection()` strictly outer to every
-   * `BackendSlot` eliminates AB-BA deadlocks when one plugin performs a nested
-   * read into another plugin that also has concurrent top-level requests. */
-  private async acquireConnection(store: AppStore, signal: AbortSignal | undefined): Promise<DatabaseGuard> {
-    if (signal === undefined) return store.connection();
-    const cancelled = () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted');
-    if (signal.aborted) throw cancelled();
-    let aborted = false;
-    let rejectWaiting!: (cause: Error) => void;
-    const interrupted = new Promise<never>((_resolve, reject) => {rejectWaiting = reject;});
-    const onAbort = (): void => {aborted = true; rejectWaiting(cancelled());};
-    signal.addEventListener('abort', onAbort, {once: true});
-    const pending = store.connection();
-    void pending.then(guard => {
-      if (aborted) void guard.close().catch(() => undefined);
-    }, () => undefined);
-    try {
-      const guard = await Promise.race([pending, interrupted]);
-      if (aborted || signal.aborted) {
-        await guard.close().catch(() => undefined);
-        throw cancelled();
-      }
-      return guard;
-    } finally {
-      signal.removeEventListener('abort', onAbort);
-    }
-  }
-
-  private async withConnectionAndSlot<Value>(
-    store: AppStore,
-    data: PluginData,
-    signal: AbortSignal | undefined,
-    action: (guard: DatabaseGuard, backend: PluginBackend) => Promise<Value>,
-  ): Promise<Value> {
-    const cancelled = () => new PluginDataError('plugin_backend_cancelled', '插件操作已取消。', 'notStarted');
-    const waiting = signal === undefined ? undefined : {signal, cancelled};
-    let environment: ReadonlyMap<string, string> | undefined;
-    for (;;) {
-      if (signal?.aborted) throw cancelled();
-      if (environment === undefined && !this.backends.get(data.packageKey)?.backend?.usable) {
-        // Environment resolution may itself borrow SQL, so it runs before
-        // acquiring the connection guard.
-        environment = await this.backendEnvironment(data.pluginId);
-        if (signal?.aborted) throw cancelled();
-      }
-      const guard = await this.acquireConnection(store, signal);
-      let needEnvironment = false;
-      try {
-        const result = await this.slot(data.packageKey).run(async slot => {
-          let backend = slot.backend;
-          if (backend === undefined || !backend.usable) {
-            if (environment === undefined) {
-              needEnvironment = true;
-              return undefined as unknown as Value;
-            }
-            await backend?.[Symbol.asyncDispose]();
-            slot.backend = undefined;
-            backend = slot.backend = await PluginBackend.start(this.catalog, data, environment, undefined,
-              owner => {slot.backend = owner;});
-          }
-          return await action(guard, backend);
-        }, waiting);
-        if (!needEnvironment) return result;
-      } finally {
-        await guard.close();
-      }
-    }
-  }
-
-  private slot(packageKey: string): BackendSlot {
-    let slot = this.backends.get(packageKey);
-    if (slot === undefined) {slot = new BackendSlot(); this.backends.set(packageKey, slot);}
-    return slot;
-  }
+  private get deadlineMs(): number {return this.options.deadlineMs ?? OPERATION_DEADLINE_MS;}
+  /** The longest time one operation may legitimately hold the locks it waits
+   * for; beyond it a wait reports `plugin_data_lock_timeout` instead of hanging. */
+  private get acquireDeadlineMs(): number {return this.options.acquireDeadlineMs ?? this.deadlineMs + PARTICIPANT_EXTENSION_MS;}
 
   private get host(): NestedReadHost {
     return {
-      catalog: this.catalog, participants: this.participants, deadlineMs: this.options.deadlineMs ?? OPERATION_DEADLINE_MS,
+      catalog: this.catalog, participants: this.participants, deadlineMs: this.deadlineMs,
       ...(this.options.revealFiles === undefined ? {} : {revealFiles: this.options.revealFiles}),
       declaration: packageKey => this.declaration(packageKey, undefined, {lazyResources: true}),
-      slot: packageKey => this.slot(packageKey),
+      scheduler: this.scheduler,
     };
   }
 
@@ -426,14 +367,7 @@ export class PluginDataService implements AsyncDisposable {
     this.stopping = true;
     await this.backgroundWork.shutdown();
     this.stopped = true;
-    const failures: unknown[] = [];
-    for (const slot of this.backends.values()) {
-      try {await slot.run(async current => {
-        await current.fileLease?.close(); current.fileLease = undefined;
-        const backend = current.backend; await backend?.shutdown(); current.backend = undefined;
-      });} catch (cause) {failures.push(cause);}
-    }
-    if (failures.length > 0) throw new AggregateError(failures, 'plugin_data_shutdown_failed');
+    await this.scheduler.shutdownAll();
   }
   [Symbol.asyncDispose](): Promise<void> {return this.shutdown();}
 }
@@ -458,7 +392,7 @@ function responseValue(value: JsonValue, valueFormat: PluginOperationRequest['va
   return value;
 }
 
-async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: ParticipantContext['invokePluginRead'], probePluginRead?: ParticipantContext['probePluginRead'], embeddingAccess?: EmbeddingAccess, stageBinaryResult?: ParticipantContext['stageBinaryResult']): Promise<JsonValue> {
+async function transact(guard: DatabaseGuard, store: AppStore, participants: PluginParticipantRegistry, backend: PluginBackend, data: PluginData, schema: Extract<PluginSchemaStatus, {kind: 'ready'}>, access: 'read' | 'write', request: PluginOperationRequest, deadlineMs: number, revealFiles?: (directory: string, paths: readonly string[]) => Promise<void>, invokePluginRead?: ParticipantContext['invokePluginRead'], probePluginRead?: ParticipantContext['probePluginRead'], embeddingAccess?: EmbeddingAccess, stageBinaryResult?: ParticipantContext['stageBinaryResult'], content?: ContentAccessToken): Promise<JsonValue> {
   const db = guard.raw;
   if (db.pluginPolicy === undefined) throw new PluginDataError('plugin_data_policy_unavailable', '当前数据库连接不能限制插件语句。', 'notStarted');
   const digest = payloadDigest(request.operation, request.payload);
@@ -497,7 +431,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
       hostTriggers: [...schema.hostTriggers, ...(schema.hostCtes ?? [])], reads: data.reads, references: schema.references,
       ...(schema.hostFtsShadows === undefined ? {} : {hostFtsShadows: schema.hostFtsShadows})};
     await db.pluginPolicy(activePolicy); policy = true;
-    const maxDeadline = Date.now() + deadlineMs + 125_000;
+    const maxDeadline = Date.now() + deadlineMs + PARTICIPANT_EXTENSION_MS;
     let deadline = Date.now() + deadlineMs;
     const id = request.requestId ?? 'read';
     await backend.send({type: 'operation', id, operation: request.operation, access, payload: transportJson(request.payload, data.backendProtocol!)}, request.signal);
@@ -564,6 +498,7 @@ async function transact(guard: DatabaseGuard, store: AppStore, participants: Plu
           participantOutput = await participants.invoke({
             pluginId: data.pluginId, packageKey: data.packageKey, operationAccess: access, submissionKinds: data.submissionKinds.map(kind => kind.kind), db, store,
             ...(embeddingAccess === undefined ? {} : {embedding: embeddingAccess}),
+            ...(content === undefined ? {} : {content}),
             ...(fence === undefined ? {} : {fence}),
             ...(request.signal === undefined ? {} : {signal: request.signal}),
             ...(request.preparationObservations === undefined ? {} : {preparationObservations: request.preparationObservations}),

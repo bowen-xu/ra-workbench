@@ -1,19 +1,16 @@
 /** One existing backend operation without a SQL transaction or participant dispatcher. */
 import {randomUUID} from 'node:crypto';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
-import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
-import {PluginBackend} from './backend.mts';
 import {PluginDataError} from './errors.mts';
 import type {PluginData} from './declaration.mts';
-import {BackendSlot, transportJson} from './nested-read.mts';
+import {transportJson} from './nested-read.mts';
 import {ModelTransformError, type ModelTransformCall} from './model-transforms.mts';
+import {BackendCleanupUnconfirmed, type PluginBackendScheduler} from './slot-scheduler.mts';
 
 interface Host {
-  readonly catalog: RuntimePluginCatalog;
+  readonly scheduler: PluginBackendScheduler;
   readonly deadlineMs: number;
   declaration(key: string): Promise<PluginData | undefined>;
-  slot(key: string): BackendSlot;
-  environment(pluginId: string): Promise<ReadonlyMap<string, string>>;
   available(data: PluginData): void;
 }
 export async function runPureTransform(host: Host, request: ModelTransformCall): Promise<JsonValue> {
@@ -34,24 +31,14 @@ export async function runPureTransform(host: Host, request: ModelTransformCall):
     ? failure('plugin_model_transform_cancelled', '插件模型变换已取消。')
     : failure('plugin_model_transform_timeout', '插件模型变换未在期限内完成。');
   const deadline = Date.now() + host.deadlineMs;
-  return host.slot(data.packageKey).run(async slot => {
-    let backend = slot.backend;
-    try {
-      if (signal.aborted) throw cancelled();
-      host.available(data);
-      const selected = await host.catalog.discoverSelection();
-      if (!selected.complete || !selected.listing.packages.some(value => value.packageKey === data.packageKey))
-        throw failure('plugin_model_transform_unavailable', '本次模型变换不属于已确认的启动提供方。');
-      if (backend === undefined || !backend.usable) {
-        await backend?.[Symbol.asyncDispose]();
-        slot.backend = undefined;
-        const environment = await host.environment(data.pluginId);
-        if (signal.aborted) throw cancelled();
-        backend = await PluginBackend.start(host.catalog, data, environment, signal,
-          owner => {backend = owner; slot.backend = owner;});
-        slot.backend = backend;
-      }
-      if (signal.aborted) throw cancelled();
+  const mapped = (cause: unknown): ModelTransformError => signal.aborted ? cancelled() : cause instanceof ModelTransformError ? cause
+    : cause instanceof PluginDataError ? failure(cause.code, cause.message, cause)
+    : failure('plugin_model_transform_failed', '插件模型变换无法完成。', cause);
+  try {
+    // The scheduler confirms the startup selection and resolves the SQL-free
+    // environment before entering the slot; the callback sees only the backend.
+    return await host.scheduler.withPureTransformSlot(data, {signal, deadlineMs: host.deadlineMs, cancelled,
+      unselected: () => failure('plugin_model_transform_unavailable', '本次模型变换不属于已确认的启动提供方。')}, async backend => {
       host.available(data);
       await backend.send({type: 'operation', id, operation, access: 'read', payload: transportJson(request.payload, data.backendProtocol!)}, signal);
       const result = await backend.receive(deadline, signal);
@@ -63,21 +50,13 @@ export async function runPureTransform(host: Host, request: ModelTransformCall):
       if (result.type === 'fail' && result.id === id)
         throw failure('plugin_model_transform_failed', '插件模型变换未完成。');
       throw failure('plugin_model_transform_protocol_invalid', '纯模型变换不得请求数据、参与者或其他调用身份。');
-    } catch (cause) {
-      let cleanupFailure: unknown;
-      if (backend !== undefined) {
-        backend.end();
-        try {
-          await backend[Symbol.asyncDispose]();
-          if (slot.backend === backend) slot.backend = undefined;
-        } catch (cleanup) {cleanupFailure = cleanup;}
-      }
-      const original = signal.aborted ? cancelled() : cause instanceof ModelTransformError ? cause
-        : cause instanceof PluginDataError ? failure(cause.code, cause.message, cause)
-        : failure('plugin_model_transform_failed', '插件模型变换无法完成。', cause);
-      if (cleanupFailure !== undefined) throw new ModelTransformError(original.code, original.message,
-        {...original.details, backendCleanupUnconfirmed: true}, {cause: new AggregateError([original, cleanupFailure], 'plugin backend cleanup unconfirmed')});
-      throw original;
+    });
+  } catch (cause) {
+    if (cause instanceof BackendCleanupUnconfirmed) {
+      const original = mapped(cause.original);
+      throw new ModelTransformError(original.code, original.message, {...original.details, backendCleanupUnconfirmed: true},
+        {cause: new AggregateError([original, cause.cleanup], 'plugin backend cleanup unconfirmed')});
     }
-  }, {signal, cancelled});
+    throw mapped(cause);
+  }
 }

@@ -27,8 +27,8 @@ const credentials = {
 test('a backend starts with its own workspace directory and its own credential', async t => {
   const f = await fixture(t);
   await writePackage(join(f.packages, 'sample-notes'), 'sample-notes', [], {backend: ENV_BACKEND, operations: [['show_environment', 'read']]});
-  const run = await start(t, f, 5_000, {backendEnvironment: async (pluginId, store) =>
-    ({'RESEARCH_ASSISTANT_PLUGIN_DATA': join(store.pluginWorkspacesDirectory(), pluginId)})});
+  const run = await start(t, f, 5_000, {backendEnvironment: (pluginId, {pluginWorkspacesDir}) =>
+    ({'RESEARCH_ASSISTANT_PLUGIN_DATA': join(pluginWorkspacesDir, pluginId)})});
   run.service.setBackendCredentialResolver(credentials);
   const seen = json(await run.run('show_environment', {expected: 'secret-one'}));
   assert.equal(seen.workspace, join(run.store.pluginWorkspacesDirectory(), 'sample-notes'));
@@ -42,8 +42,8 @@ test('another plugin is not given the first credential, and the default starts w
   const f = await fixture(t);
   await writePackage(join(f.packages, 'sample-notes'), 'sample-notes', [], {backend: ENV_BACKEND, operations: [['show_environment', 'read']]});
   await writePackage(join(f.packages, 'sample-other'), 'sample-other', [], {backend: ENV_BACKEND, operations: [['show_environment', 'read']], capability: 'other.storage'});
-  const run = await start(t, f, 5_000, {backendEnvironment: async (pluginId, store) =>
-    ({'RESEARCH_ASSISTANT_PLUGIN_DATA': join(store.pluginWorkspacesDirectory(), pluginId)})});
+  const run = await start(t, f, 5_000, {backendEnvironment: (pluginId, {pluginWorkspacesDir}) =>
+    ({'RESEARCH_ASSISTANT_PLUGIN_DATA': join(pluginWorkspacesDir, pluginId)})});
   run.service.setBackendCredentialResolver(credentials);
   const other = json(await run.run('show_environment', {expected: 'secret-one'}, 'request-1', 'sample-other', 'other.storage'));
   assert.equal(other.workspace, join(run.store.pluginWorkspacesDirectory(), 'sample-other'));
