@@ -11,6 +11,7 @@ Import an attachment or captured image only from a discovered authorized attachm
 <toggle><![CDATA[inline Markdown title]]></toggle> represents a collapsible list item. Put its child blocks in <children><![CDATA[block Markdown]]></children> immediately afterward; children remain readable/editable while the UI is collapsed. A heading followed by <block-format toggle="true"/> is a toggle heading; toggle="false" or removing that attribute makes it a regular heading. Open/closed is local reading state, not document content. Do not use > for toggles: CommonMark > remains a quote.
 <children><![CDATA[block Markdown]]></children> immediately follows its parent block. <block-format align="left|center|right|justify" color="..." background="..."/> immediately follows the block it formats.
 Unknown future blocks are represented by an opaque <file src="opaque://handle" name="..."/>; preserve or move it unchanged, or remove it explicitly. Never invent opaque or asset handles.
+Inline extension tokens are represented by an opaque <extension-token src="opaque://handle" label="..."/>; preserve or move it unchanged, or remove it explicitly.
 The frontmatter is exactly --- / title: a YAML string / ---. Do not add document IDs, block IDs, versions or internal JSON.
 Patch expected lines must match exactly and uniquely. Add distinguishing context on ambiguity. Read before updating/deleting. New note changes are saved together with a separate review baseline; pending Diff remains until user Keep/Undo. Saving does not mean Keep. Historical results marked proposed are not saved; recover their original request instead of replaying. Reads default to current content; view=saved selects acknowledged saved content.
 
@@ -30,6 +31,7 @@ XML attribute whitelist:
 - em: none
 - s: none
 - toggle: none
+- extension-token: src, label
 
 Examples:
 

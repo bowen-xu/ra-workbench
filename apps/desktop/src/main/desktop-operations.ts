@@ -1,6 +1,10 @@
 import {app, BrowserWindow, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent, type OpenDialogOptions, type SaveDialogOptions} from 'electron';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
+import {copyFile, mkdtemp, rm, stat, writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import type {DesktopDialogOptions, DesktopOpenOptions, DesktopOperationReply} from '../shared/desktop-protocol.js';
 import {DESKTOP_PLATFORM_CHANNELS, DESKTOP_WEB_PROTOCOLS} from '../shared/desktop-protocol.js';
@@ -35,13 +39,76 @@ function dialogOptions(value: DesktopDialogOptions): Pick<OpenDialogOptions, 'ti
   return {...(value.title === undefined ? {} : {title: value.title}), ...(value.defaultPath === undefined ? {} : {defaultPath: value.defaultPath}),
     ...(value.filters === undefined ? {} : {filters: value.filters.map(filter => ({name: filter.name, extensions: [...filter.extensions]}))})};
 }
+
+const CJK_GLYPH_RE = /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/u;
+
+async function isFile(filePath: string): Promise<boolean> {
+  try {
+    return (await stat(filePath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function resolveNotePdfFontsDir(options_?: {
+  readonly rendererRoot?: string;
+  readonly applicationRoot?: string;
+}): Promise<string | null> {
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    options_?.rendererRoot ? path.join(options_.rendererRoot, 'resources', 'note-pdf-fonts') : null,
+    options_?.applicationRoot ? path.join(options_.applicationRoot, 'renderer', 'resources', 'note-pdf-fonts') : null,
+    options_?.applicationRoot ? path.join(options_.applicationRoot, 'apps', 'web', 'public', 'resources', 'note-pdf-fonts') : null,
+    path.resolve(moduleDir, '../../../../apps/web/public/resources/note-pdf-fonts'),
+    path.resolve(moduleDir, '../../../../../apps/web/public/resources/note-pdf-fonts'),
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    if (await isFile(path.join(candidate, 'ResearchAssistantSans-Regular.ttf'))) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+async function stageCjkPdfFontCss(
+  tmpDir: string,
+  svg: string,
+  options_?: {readonly rendererRoot?: string; readonly applicationRoot?: string},
+): Promise<string> {
+  if (!CJK_GLYPH_RE.test(svg)) return '';
+  const sourceDir = await resolveNotePdfFontsDir(options_);
+  if (sourceDir === null) return '';
+
+  const faces: {readonly file: string; readonly weight: number}[] = [
+    {file: 'ResearchAssistantSans-Regular.ttf', weight: 400},
+    {file: 'ResearchAssistantSans-Bold.ttf', weight: 700},
+  ];
+  const rules: string[] = [];
+  for (const face of faces) {
+    const sourcePath = path.join(sourceDir, face.file);
+    if (!(await isFile(sourcePath))) continue;
+    await copyFile(sourcePath, path.join(tmpDir, face.file));
+    for (const family of ['ResearchAssistantSans', 'Noto Sans SC']) {
+      rules.push(
+        `@font-face{font-family:'${family}';src:url('./${face.file}') format('truetype');font-weight:${face.weight};font-style:normal;font-display:swap;}`,
+      );
+    }
+  }
+  return rules.join('');
+}
+
 /** Main owns OS effects. No channel selector, shell text or Node object is
  * exposed to Web; every operation shares the registered frame's authority. */
 export class ElectronDesktopOperations {
   constructor(
     window: BrowserWindow,
     authorize: (event: IpcMainInvokeEvent) => number,
-    options_?: {readonly onRelaunch?: () => Promise<void> | void},
+    options_?: {
+      readonly onRelaunch?: () => Promise<void> | void;
+      readonly rendererRoot?: string;
+      readonly applicationRoot?: string;
+    },
   ) {
     const register = (channel: typeof channels[number], operation: (args: unknown[]) => unknown | Promise<unknown>) => {
       ipcMain.handle(channel, async (event, ...args: unknown[]): Promise<DesktopOperationReply<unknown>> => {
@@ -125,19 +192,25 @@ export class ElectronDesktopOperations {
       const bg = input.background === undefined ? '#ffffff' : text(input.background);
       if (!/^(?:#[0-9a-fA-F]{3,8}|transparent|rgba?\([0-9.,\s%]+\))$/u.test(bg.trim())) invalid();
 
-      const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${widthPx}px ${heightPx}px;margin:0;}html,body{margin:0;padding:0;width:${widthPx}px;height:${heightPx}px;overflow:hidden;background:${bg.trim()};}svg{display:block;width:${widthPx}px;height:${heightPx}px;}</style></head><body>${svg}</body></html>`;
-      const offscreen = new BrowserWindow({
-        show: false,
-        width: Math.min(widthPx, 4096),
-        height: Math.min(heightPx, 4096),
-        webPreferences: {
-          sandbox: true,
-          contextIsolation: true,
-          javascript: false,
-        },
-      });
+      let tmpDir: string | undefined;
+      let offscreen: BrowserWindow | undefined;
       try {
-        await offscreen.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+        tmpDir = await mkdtemp(path.join(os.tmpdir(), 'ra-svg-pdf-'));
+        offscreen = new BrowserWindow({
+          show: false,
+          width: Math.min(widthPx, 4096),
+          height: Math.min(heightPx, 4096),
+          webPreferences: {
+            sandbox: true,
+            contextIsolation: true,
+            javascript: false,
+          },
+        });
+        const cjkFontCss = await stageCjkPdfFontCss(tmpDir, svg, options_);
+        const html = `<!doctype html><html><head><meta charset="utf-8"><style>${cjkFontCss}@page{size:${widthPx}px ${heightPx}px;margin:0;}html,body{margin:0;padding:0;width:${widthPx}px;height:${heightPx}px;overflow:hidden;background:${bg.trim()};}svg{display:block;width:${widthPx}px;height:${heightPx}px;}</style></head><body>${svg}</body></html>`;
+        const htmlPath = path.join(tmpDir, 'export.html');
+        await writeFile(htmlPath, html, 'utf8');
+        await offscreen.loadFile(htmlPath);
         const buffer = await offscreen.webContents.printToPDF({
           printBackground: true,
           preferCSSPageSize: true,
@@ -145,7 +218,8 @@ export class ElectronDesktopOperations {
         });
         return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
       } finally {
-        if (!offscreen.isDestroyed()) offscreen.destroy();
+        if (offscreen && !offscreen.isDestroyed()) offscreen.destroy();
+        if (tmpDir) await rm(tmpDir, {recursive: true, force: true}).catch(() => undefined);
       }
     });
   }

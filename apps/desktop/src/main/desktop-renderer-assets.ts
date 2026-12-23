@@ -5,6 +5,10 @@ const MIME_OVERRIDES: Readonly<Record<string, string>> = {
   '.wasm': 'application/wasm',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
 };
 
 export function desktopRendererAssetMimeType(filePath: string): string | undefined {

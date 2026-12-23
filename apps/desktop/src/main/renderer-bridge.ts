@@ -30,7 +30,11 @@ export class ElectronRendererBridge {
   constructor(
     private readonly window: BrowserWindow,
     private readonly core: Pick<ElectronCoreProcess, 'openWebview' | 'closeWebview' | 'invoke'>,
-    options?: {readonly onRelaunch?: () => Promise<void> | void},
+    options?: {
+      readonly onRelaunch?: () => Promise<void> | void;
+      readonly rendererRoot?: string;
+      readonly applicationRoot?: string;
+    },
   ) {
     this.operations = new ElectronDesktopOperations(window, event => {this.authorize(event); return this.generation;}, options);
     ipcMain.handle('desktop:invoke', async (event, ...args: unknown[]) => {

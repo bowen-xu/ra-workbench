@@ -57,4 +57,29 @@ describe('desktop-renderer-assets', () => {
     expect(traversal.status).toBe(403);
     expect(fetchFile).not.toHaveBeenCalled();
   });
+
+  it('serves bundled font extensions with valid font MIME types', async () => {
+    const cases = [
+      ['Carlito-Regular.ttf', 'font/ttf'],
+      ['Inter-Regular.otf', 'font/otf'],
+      ['sample.woff', 'font/woff'],
+      ['sample.woff2', 'font/woff2'],
+    ] as const;
+
+    for (const [filename, expectedMime] of cases) {
+      const bytes = new Uint8Array([0x00, 0x01, 0x00, 0x00]);
+      const fetchFile = vi.fn(async () => new Response(bytes, {
+        status: 200,
+        headers: {'content-type': 'application/octet-stream'},
+      }));
+      const response = await serveDesktopRendererAsset(
+        rendererRoot,
+        new Request(`ra-workbench://app/resources/fonts/${filename}`),
+        fetchFile,
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe(expectedMime);
+      expect(desktopRendererAssetMimeType(filename)).toBe(expectedMime);
+    }
+  });
 });

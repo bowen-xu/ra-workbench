@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import {afterEach, expect, it, vi} from 'vitest';
+import {access, readdir, readFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import type {BrowserWindow, IpcMainInvokeEvent} from 'electron';
 import {ElectronDesktopOperations} from '../src/main/desktop-operations.js';
 import {buildMacRelaunchShellArgs} from '../src/main/electron-updater.js';
@@ -7,11 +10,26 @@ import {currentApplicationBundle} from '../src/main/updater-adapter.js';
 
 const effects = vi.hoisted(() => ({handle: vi.fn(), removeHandler: vi.fn(), open: vi.fn(), save: vi.fn(), confirm: vi.fn(),
   clipboard: vi.fn(), getPath: vi.fn(() => '/synthetic-downloads'), openWeb: vi.fn(), openPath: vi.fn(), reveal: vi.fn(),
-  execFile: vi.fn((_file, _args, callback) => callback(null, '', ''))}));
-vi.mock('electron', () => ({app: {name: 'Research Assistant Dev', getPath: effects.getPath},
-  ipcMain: {handle: effects.handle, removeHandler: effects.removeHandler}, clipboard: {readText: effects.clipboard},
-  dialog: {showOpenDialog: effects.open, showSaveDialog: effects.save, showMessageBox: effects.confirm},
-  shell: {openExternal: effects.openWeb, openPath: effects.openPath, showItemInFolder: effects.reveal}}));
+  execFile: vi.fn((_file, _args, callback) => callback(null, '', '')),
+  offscreenLoadFile: vi.fn(), offscreenLoadUrl: vi.fn(), offscreenPrintToPdf: vi.fn(), offscreenDestroy: vi.fn(),
+  throwOnWindowCreate: false}));
+vi.mock('electron', () => {
+  class MockBrowserWindow {
+    webContents = {printToPDF: effects.offscreenPrintToPdf};
+    loadFile = effects.offscreenLoadFile;
+    loadURL = effects.offscreenLoadUrl;
+    isDestroyed = () => false;
+    destroy = effects.offscreenDestroy;
+    constructor() {
+      if (effects.throwOnWindowCreate) throw new Error('MOCK_BROWSER_WINDOW_FAILED');
+    }
+  }
+  return {app: {name: 'Research Assistant Dev', getPath: effects.getPath},
+    BrowserWindow: MockBrowserWindow,
+    ipcMain: {handle: effects.handle, removeHandler: effects.removeHandler}, clipboard: {readText: effects.clipboard},
+    dialog: {showOpenDialog: effects.open, showSaveDialog: effects.save, showMessageBox: effects.confirm},
+    shell: {openExternal: effects.openWeb, openPath: effects.openPath, showItemInFolder: effects.reveal}};
+});
 vi.mock('node:child_process', () => ({execFile: effects.execFile, default: {execFile: effects.execFile}}));
 let owner: ElectronDesktopOperations | undefined;
 afterEach(() => {owner?.dispose(); owner = undefined; vi.clearAllMocks();});
@@ -106,4 +124,50 @@ it('builds safe macOS relaunch arguments for replaced .app bundles', () => {
   expect(args[0]).toBe('-c');
   expect(args[1]).toContain('open "$2"');
   expect(args.slice(2)).toEqual(['--', '4242', '/Applications/Research Assistant.app']);
+});
+
+it('exports SVG to PDF via temp HTML loadFile, stages CJK fonts locally when needed, and cleans up temp dir', async () => {
+  const {call} = fixture();
+  let observedHtml = '';
+  let observedHtmlPath = '';
+  let cjkFontCopied = false;
+  effects.offscreenLoadFile.mockImplementation(async (htmlPath: string) => {
+    observedHtmlPath = htmlPath;
+    observedHtml = await readFile(htmlPath, 'utf8');
+    try {
+      await access(path.join(path.dirname(htmlPath), 'ResearchAssistantSans-Regular.ttf'));
+      cjkFontCopied = true;
+    } catch {
+      cjkFontCopied = false;
+    }
+  });
+  effects.offscreenPrintToPdf.mockResolvedValue(Buffer.from('%PDF-1.4\n%%EOF'));
+
+  const cjkSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"><text x="10" y="40" font-family="ResearchAssistantSans">中文测试</text></svg>';
+  const reply = await call('desktop:export-svg-pdf', {svg: cjkSvg, widthPx: 320, heightPx: 120, background: '#ffffff'}) as {ok: boolean; value?: Uint8Array};
+
+  expect(reply.ok).toBe(true);
+  expect(new TextDecoder().decode(reply.value)).toContain('%PDF-1.4');
+  expect(effects.offscreenLoadUrl).not.toHaveBeenCalled();
+  expect(effects.offscreenLoadFile).toHaveBeenCalledOnce();
+  expect(path.basename(observedHtmlPath)).toBe('export.html');
+  expect(cjkFontCopied).toBe(true);
+  expect(observedHtml).toContain("url('./ResearchAssistantSans-Regular.ttf')");
+  expect(observedHtml).toContain('中文测试');
+  expect(effects.offscreenDestroy).toHaveBeenCalledOnce();
+  await expect(access(path.dirname(observedHtmlPath))).rejects.toThrow();
+});
+
+it('cleans up mkdtemp directory even when offscreen BrowserWindow construction fails', async () => {
+  const {call} = fixture();
+  const before = new Set((await readdir(os.tmpdir())).filter(name => name.startsWith('ra-svg-pdf-')));
+  effects.throwOnWindowCreate = true;
+  try {
+    const reply = await call('desktop:export-svg-pdf', {svg: '<svg/>', widthPx: 100, heightPx: 100}) as {ok: boolean};
+    expect(reply.ok).toBe(false);
+  } finally {
+    effects.throwOnWindowCreate = false;
+  }
+  const after = (await readdir(os.tmpdir())).filter(name => name.startsWith('ra-svg-pdf-'));
+  expect(after.filter(name => !before.has(name))).toEqual([]);
 });

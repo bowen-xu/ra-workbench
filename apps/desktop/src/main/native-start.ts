@@ -122,7 +122,11 @@ export async function startNativeDesktop(applicationRoot: string, initialization
     );
     const nextCore = new ElectronCoreProcess(coreEntry, options, nextHost);
     nextHost.attach(nextCore);
-    const nextBridge = new ElectronRendererBridge(window, nextCore, {onRelaunch: reloadRuntime});
+    const nextBridge = new ElectronRendererBridge(window, nextCore, {
+      onRelaunch: reloadRuntime,
+      rendererRoot,
+      applicationRoot,
+    });
     host = nextHost;
     core = nextCore;
     bridge = nextBridge;
