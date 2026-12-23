@@ -12,6 +12,7 @@ import type { AgentCancellation } from '../cancellation.mts';
 import type { NativeTokenBudgetTools } from './token-budget-tools.mts';
 import { restore } from './sampling-skills.mts';
 import { capture } from './request-history-ref.mts';
+import { hydrateTrailingTmpImages, stripEphemeralVisualMessages } from '../tmp-files.mts';
 
 export class NativeSamplingContext extends SamplingContext {
   constructor(readonly execution: AgentExecution, readonly service: AgentSessionService, readonly submissions: SubmissionStore, readonly record: SubmissionRecord, readonly signal: AgentCancellation, readonly canonical: readonly ModelMessage[], readonly retainedImages: RetainedUserImages, readonly tokenBudget: NativeTokenBudgetTools | null, readonly stopHookOwner: StopHooks | null) {
@@ -83,11 +84,28 @@ export class NativeSamplingContext extends SamplingContext {
     if (this.signal.isCancelled()) {
       throw RunError.fromModel(new ModelError('Canceled'));
     }
-    let request = { ...sourceRequest, messages: [...sourceRequest.messages] };
+    let request = { ...sourceRequest, messages: stripEphemeralVisualMessages(sourceRequest.messages) };
     const previous = await this.checkpoint();
     await this.execution.transport.contextAccounting()?.prepareAutoCompaction(request.model, request.messages, request.tools, previous);
     const decision = await this.budgetDecision(turn, request, previous, true);
     const requested = decision?.rollover ?? false;
+    const attachTmpVisuals = async (base: ModelRequest, windowCheckpoint: ContextCheckpoint | null): Promise<ModelRequest> => {
+      const tmpDir = this.service.agentTmpDirectory();
+      if (tmpDir === null || !this.execution.transport.capabilities().vision) {
+        return base;
+      }
+      const hydrated = await hydrateTrailingTmpImages(tmpDir, base.messages);
+      if (hydrated.length === base.messages.length) {
+        return base;
+      }
+      try {
+        this.execution.checkContextWindow(hydrated, base.tools, windowCheckpoint);
+        return { ...base, messages: hydrated };
+      } catch {
+        // Keep text-only tool results when attaching visual frames would exceed window budget.
+        return base;
+      }
+    };
     if (!requested && !this.execution.shouldCompactContext(request.messages, request.tools, previous)) {
       if (decision !== null) {
         const position = request.messages.findLastIndex(message => ['assistant', 'canonicalOutput', 'toolResult'].includes(message.kind));
@@ -96,7 +114,7 @@ export class NativeSamplingContext extends SamplingContext {
         request.messages.splice(position + 1, 0, ...[decision.reminder, decision.fallback].filter(text => text !== null).map(text => ({ kind: 'developer' as const, text })));
       }
       this.execution.checkContextWindow(request.messages, request.tools, previous);
-      return { request, compacted: false };
+      return { request: await attachTmpVisuals(request, previous), compacted: false };
     }
     let history;
     try {
@@ -121,7 +139,7 @@ export class NativeSamplingContext extends SamplingContext {
       messages,
       capturedHistory: capture(history, history.seq()),
     };
-    return { request, compacted: true };
+    return { request: await attachTmpVisuals(request, previous), compacted: true };
   }
   async budgetDecision(turn: string, request: ModelRequest, previous: ContextCheckpoint | null, followUp: boolean): Promise<TokenBudgetDecision | null> {
     if (this.tokenBudget === null)

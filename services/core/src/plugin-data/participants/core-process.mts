@@ -23,6 +23,8 @@ const MAX_TIMEOUT_MS = 120_000;
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 const DEFAULT_OUTPUT_BYTES = 1024 * 1024;
+const MAX_STDIN_BYTES = 4 * 1024 * 1024;
+const STRICT_BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/u;
 const MAX_CONCURRENT_JOBS_PER_PLUGIN = 8;
 const COMPLETED_JOB_TTL_MS = 5 * 60_000;
 const AMBIENT_SAFE_ENV_KEYS = ['LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'TZ'] as const;
@@ -185,6 +187,7 @@ interface BoundedProcessOptions {
   readonly readPaths?: readonly string[] | undefined;
   readonly allowCwdWrite?: boolean | undefined;
   readonly binaryStdout?: boolean | undefined;
+  readonly stdin?: Buffer | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -228,9 +231,14 @@ async function spawnBoundedProcess(options: BoundedProcessOptions): Promise<Spaw
     cwd: options.cwd,
     shell: false,
     env: baseEnv,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: [options.stdin !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     detached: process.platform !== 'win32',
   });
+  if (options.stdin !== undefined && child.stdin !== null) {
+    // Ignore EPIPE / premature close when the child exits before draining all stdin.
+    child.stdin.on('error', () => undefined);
+    child.stdin.end(options.stdin);
+  }
   const killGroup = () => {
     if (child.pid === undefined) return;
     try {
@@ -434,6 +442,38 @@ async function prepareProcessCall(context: ParticipantContext, payload: JsonValu
   const offline = record.offline === undefined ? true : typeof record.offline === 'boolean'
     ? record.offline : (() => {throw new ParticipantError('invalid_input', 'offline 标志必须为布尔值。');})();
   const binaryStdout = record.binaryStdout === true;
+  const hasStdinText = record.stdin !== undefined && record.stdin !== null;
+  const hasStdinBase64 = record.stdinBase64 !== undefined && record.stdinBase64 !== null;
+  if (hasStdinText && hasStdinBase64) {
+    throw new ParticipantError('invalid_input', '不能同时传递 stdin 与 stdinBase64。');
+  }
+  let stdin: Buffer | undefined;
+  if (hasStdinText) {
+    if (typeof record.stdin !== 'string') {
+      throw new ParticipantError('invalid_input', '进程标准输入必须为字符串。');
+    }
+    const byteLength = Buffer.byteLength(record.stdin, 'utf8');
+    if (byteLength > MAX_STDIN_BYTES) {
+      throw new ParticipantError('invalid_input', '进程标准输入超过 4 MiB 上限。');
+    }
+    stdin = Buffer.from(record.stdin, 'utf8');
+  } else if (hasStdinBase64) {
+    if (typeof record.stdinBase64 !== 'string') {
+      throw new ParticipantError('invalid_input', '进程标准输入 Base64 必须为字符串。');
+    }
+    const maxEncodedLength = Math.ceil(MAX_STDIN_BYTES / 3) * 4;
+    if (record.stdinBase64.length > maxEncodedLength) {
+      throw new ParticipantError('invalid_input', '进程标准输入超过 4 MiB 上限。');
+    }
+    if (record.stdinBase64.length % 4 !== 0 || !STRICT_BASE64_RE.test(record.stdinBase64)) {
+      throw new ParticipantError('invalid_input', '进程标准输入 Base64 格式无效。');
+    }
+    const decoded = Buffer.from(record.stdinBase64, 'base64');
+    if (decoded.byteLength > MAX_STDIN_BYTES) {
+      throw new ParticipantError('invalid_input', '进程标准输入超过 4 MiB 上限。');
+    }
+    stdin = decoded;
+  }
   const dirs = await systemSearchDirs();
   const resolved = (await resolveExecutable(program, dirs)) ?? program;
   return {
@@ -453,6 +493,7 @@ async function prepareProcessCall(context: ParticipantContext, payload: JsonValu
       writePaths,
       readPaths,
       binaryStdout,
+      stdin,
     },
   };
 }

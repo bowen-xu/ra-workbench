@@ -17,6 +17,7 @@ import * as commandSource24 from "../../notes/index.mts";
 import * as commandSource25 from "../../notes/agent-context.mts";
 import * as commandSource27 from "../../notes/linked-agent-context.mts";
 import * as commandSource35 from "../desktop-lifecycle.mts";
+import * as commandSource36 from "../../fonts/service.mts";
 export const applicationCommands = [
   {order: 109, name: "hbs_read_document", guard: null, handler: commandSource0.hbsReadDocument},
   {order: 110, name: "hbs_commit_document", guard: null, handler: commandSource0.hbsCommitDocument},
@@ -124,4 +125,7 @@ export const applicationCommands = [
   {order: 492, name: "list_note_tags", guard: null, handler: commandSource24.listNoteTags},
   {order: 493, name: "ensure_note_tag", guard: null, handler: commandSource24.ensureNoteTag},
   {order: 527, name: "confirm_app_quit", guard: null, handler: commandSource35.confirmAppQuit},
+  {order: 535, name: "core_list_fonts", guard: null, handler: commandSource36.coreListFonts},
+  {order: 536, name: "core_font_face_css", guard: null, handler: commandSource36.coreFontFaceCss},
+  {order: 537, name: "core_embed_svg_fonts", guard: null, handler: commandSource36.coreEmbedSvgFonts},
 ] as const;

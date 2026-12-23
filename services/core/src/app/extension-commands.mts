@@ -41,7 +41,7 @@ const commands: ReadonlyMap<string, (context: CommandContext, payload: JsonValue
     const service = context.application.state('PluginDataService'), data = await service.declaration(payload.packageKey, undefined, {lazyResources: true});
     if (data?.backgroundWork === undefined || data.backgroundWork.length === 0)
       throw new PluginDataError('plugin_operation_unavailable', '插件未声明后台工作。', 'notStarted');
-    service.backgroundWork.openPackage(payload.packageKey,payload.instanceId);
+    await service.backgroundWork.openPackageForLifetime(payload.packageKey, payload.instanceId, context.webviewLifetime);
     return null;
   }],
   ['start_plugin_background_work', async (context, payload) => {

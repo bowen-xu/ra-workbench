@@ -23,6 +23,7 @@ import {
   isPluginToolGranted,
   type PluginToolApprovalDecision,
 } from './plugin-tool-approvals.mts';
+import { materializePluginEphemeralImages } from './tmp-files.mts';
 
 const MAX_ARGUMENT_BYTES = 64 * 1024;
 const MAX_RESULT_BYTES = 1024 * 1024;
@@ -384,7 +385,12 @@ export class PluginTools extends ToolExecutor {
         ...(signal === undefined ? {} : { signal }),
       });
       await this.recordCreatedResourceIfApplicable(tool, call, result);
-      content = new TextDecoder().decode(encodeCanonicalJsonValue(result));
+      this.notifyPluginMutationIfApplicable(tool, call, result);
+      const tmpDir = this.executionContext?.store?.agentTmpDirectory?.();
+      const sanitizedResult = tmpDir === undefined
+        ? result
+        : await materializePluginEphemeralImages(tmpDir, result);
+      content = new TextDecoder().decode(encodeCanonicalJsonValue(sanitizedResult));
     } catch (cause) {
       if (cause instanceof PluginDeclaredError) {
         if (!semantics.requiresResultReceipt) {
@@ -454,6 +460,43 @@ export class PluginTools extends ToolExecutor {
       }
     } catch {
       // Turn-local authorization already recorded; best-effort persistence never fails a committed creation.
+    }
+  }
+
+  private notifyPluginMutationIfApplicable(
+    tool: PluginAgentTool,
+    call: ToolCall,
+    result: JsonValue,
+  ): void {
+    const semantics = resolvePluginAgentToolSemantics(tool);
+    if (semantics.sideEffect !== 'mutating') {
+      return;
+    }
+    const args = isJsonObject(call.arguments) ? call.arguments : {};
+    const ra = tool.resourceAccess;
+    if (ra?.dryRunArg !== undefined && args[ra.dryRunArg] === true) {
+      return;
+    }
+    const store = this.executionContext?.store;
+    if (store === undefined || typeof store.notifyPluginDataChanged !== 'function') {
+      return;
+    }
+    let resourceId: string | undefined;
+    if (ra !== undefined) {
+      const fromArg = args[ra.idArg];
+      if (typeof fromArg === 'string' && fromArg.trim().length > 0) {
+        resourceId = fromArg.trim();
+      } else if (ra.createdIdResultField !== undefined && isJsonObject(result)) {
+        const fromResult = result[ra.createdIdResultField];
+        if (typeof fromResult === 'string' && fromResult.trim().length > 0) {
+          resourceId = fromResult.trim();
+        }
+      }
+    }
+    try {
+      store.notifyPluginDataChanged(this.pluginId, tool.operation, ra?.kind, resourceId);
+    } catch {
+      // Best-effort notification never fails a committed plugin tool write.
     }
   }
 }

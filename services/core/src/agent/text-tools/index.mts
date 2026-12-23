@@ -31,6 +31,7 @@ import { extractNoteAddressIds, observeBlockPages } from '../context-session/not
 export type { FileWorkspaceHandle } from './file-workspace.mts';
 import { field, object, jsonText, errorText } from './json.mts';
 import { TEXT_SQL } from './original-sql.mts';
+import { isTmpSourceUrl, readTmpImage } from '../tmp-files.mts';
 
 export * as decisions from './decisions.mts';
 export * as editorBarrier from './editor-barrier.mts';
@@ -110,7 +111,7 @@ export class TextTools extends ToolExecutor {
       {
         namespace: null,
         name: READ,
-        description: `Read a registered source://<id-path> address returned by source discovery or resource references. Reuse existing sourceUrl values; do not invent a mount or append .md to notes. name is the original resource title/filename, not identity. Offsets count Unicode characters; follow nextChar. Read before editing. Notes read current proposals by default; view=saved reads the saved baseline. ${noteSyntax}`,
+        description: `Read a registered source://<id-path> address returned by source discovery, resource references, or ephemeral tool previews under source://tmp/<file>. Reuse existing sourceUrl values; do not invent a mount or append .md to notes. name is the original resource title/filename, not identity. Offsets count Unicode characters; follow nextChar. Read before editing. Notes read current proposals by default; view=saved reads the saved baseline. ${noteSyntax}`,
         parameters: {
           type: 'object',
           properties: {
@@ -157,6 +158,19 @@ export class TextTools extends ToolExecutor {
   async read(args: Read): Promise<JsonValue> {
     if (args.maxChars < 1n || args.maxChars > 8000n || args.view !== null && !['saved', 'candidate'].includes(args.view)) {
       throw new Error('invalid read window or view');
+    }
+    if (isTmpSourceUrl(args.path)) {
+      const loaded = await readTmpImage(this.store.agentTmpDirectory(), args.path);
+      if (loaded === null) {
+        throw new Error('找不到文件对象');
+      }
+      return {
+        path: loaded.path,
+        kind: 'ephemeral_image',
+        mediaType: loaded.mediaType,
+        byteSize: BigInt(loaded.byteSize),
+        status: 'loaded_for_visual_inspection',
+      };
     }
     args = {
       ...args,

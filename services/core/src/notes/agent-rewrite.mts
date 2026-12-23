@@ -78,6 +78,8 @@ function references(content: JsonValue): string[] {
       case 'mention': optionalKeys(item, ['type', 'targetKind', 'targetId', 'labelSnapshot'], ['content']);
         if (jsonField(item, 'content') !== undefined) for (const part of array(jsonField(item, 'content'), 'expected mention text')) textPart(part);
         result.push(jsonString(['mention', jsonField(item, 'targetKind') ?? null, jsonField(item, 'targetId') ?? null])); break;
+      case 'inlineExtension': keys(item, ['type', 'extensionId', 'extensionLabel', 'payloadJson', 'fallbackText']);
+        result.push(jsonString(['inlineExtension', jsonField(item, 'extensionId') ?? null, jsonField(item, 'extensionLabel') ?? null, jsonField(item, 'payloadJson') ?? null, jsonField(item, 'fallbackText') ?? null])); break;
       default: fail('unsupported inline item');
     }
   }

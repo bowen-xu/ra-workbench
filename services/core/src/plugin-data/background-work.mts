@@ -10,7 +10,16 @@ interface Declaration {readonly name: string; readonly capability: string; reado
 interface Request {readonly packageKey: string; readonly instanceId: string; readonly capability: string; readonly name: string; readonly requestId: string; readonly input: JsonValue}
 interface Identity {readonly packageKey: string; readonly capability: string; readonly name: string; readonly workId: string}
 interface Entry {readonly identity: Identity; readonly instanceId: string; readonly fingerprint: string; readonly admitted: Promise<Identity>; readonly task: OwnedTask<JsonValue>}
-interface Owner {instanceId:string; state:'open'|'closing'|'closed'; retired:Set<string>; settlement?:Promise<void>}
+interface Owner {
+  instanceId: string;
+  state: 'open' | 'closing' | 'closed';
+  retired: Set<string>;
+  settlement?: Promise<void>;
+  /** True when closing was triggered by the owning webview closing (e.g. reload)
+   * rather than an explicit renderer deactivation. */
+  abandoned?: boolean;
+  releaseLifetime?: () => void;
+}
 const MAX_EFFECTS = 2;
 const MAX_ACTIVE_WORK = 128;
 const MAX_OWNER_PACKAGES = 256;
@@ -146,6 +155,10 @@ export class PluginBackgroundWork {
   }
   async shutdown(timeoutMs = 5_000): Promise<void> {
     this.closing = true;
+    for (const owner of this.owners.values()) {
+      owner.releaseLifetime?.();
+      delete owner.releaseLifetime;
+    }
     if (!this.shutdownAbort.signal.aborted) {
       this.shutdownAbort.abort();
     }
@@ -164,22 +177,70 @@ export class PluginBackgroundWork {
       if (timer !== undefined) clearTimeout(timer);
     }
   }
+  private bindLifetime(packageKey: string, owner: Owner, lifetime?: AbortSignal): void {
+    owner.releaseLifetime?.();
+    delete owner.releaseLifetime;
+    if (lifetime === undefined) return;
+    const {instanceId} = owner;
+    const onAbort = () => {void this.closeAbandonedPackage(packageKey, instanceId);};
+    lifetime.addEventListener('abort', onAbort, {once: true});
+    owner.releaseLifetime = () => lifetime.removeEventListener('abort', onAbort);
+  }
+  private closeAbandonedPackage(packageKey: string, instanceId: string): Promise<void> {
+    const owner = this.owners.get(packageKey);
+    if (owner === undefined || owner.instanceId !== instanceId || owner.state === 'closed') return Promise.resolve();
+    owner.abandoned = true;
+    return this.closePackage(packageKey, instanceId).catch(() => undefined);
+  }
+  /** Opens a package for a webview/document lifetime. When the previous owner
+   * was abandoned by a document reload and still has accepted background work
+   * settling, waits for that settlement (or for this caller's lifetime to end)
+   * before admitting the replacement instance. */
+  async openPackageForLifetime(packageKey: string, instanceId: string, lifetime?: AbortSignal): Promise<void> {
+    text(packageKey); text(instanceId);
+    while (true) {
+      if (this.closing) throw new PluginDataError('plugin_data_stopping','工作台正在关闭。','notStarted');
+      if (lifetime?.aborted) throw new PluginDataError('plugin_data_stopping','插件宿主窗口已关闭。','notStarted');
+      const owner = this.owners.get(packageKey);
+      if (owner !== undefined && owner.state === 'closing' && owner.abandoned
+        && owner.settlement !== undefined && owner.instanceId !== instanceId && !owner.retired.has(instanceId)) {
+        try {
+          await waitOwned(owner.settlement, lifetime);
+        } catch {
+          if (this.closing) throw new PluginDataError('plugin_data_stopping','工作台正在关闭。','notStarted');
+          if (lifetime?.aborted) throw new PluginDataError('plugin_data_stopping','插件宿主窗口已关闭。','notStarted');
+          throw new PluginDataError('plugin_data_stopping','插件后台实例尚未完成关闭。','notStarted');
+        }
+        continue;
+      }
+      this.openPackage(packageKey, instanceId, lifetime);
+      return;
+    }
+  }
   /** Instance identifiers fence late lifecycle messages; they are not an
    * authentication token and do not sandbox code sharing the renderer. */
-  openPackage(packageKey: string, instanceId: string): void {
+  openPackage(packageKey: string, instanceId: string, lifetime?: AbortSignal): void {
     text(packageKey); text(instanceId);
     if (this.closing) throw new PluginDataError('plugin_data_stopping','工作台正在关闭。','notStarted');
+    if (lifetime?.aborted) throw new PluginDataError('plugin_data_stopping','插件宿主窗口已关闭。','notStarted');
     const owner = this.owners.get(packageKey);
     if (owner === undefined) {
       if (this.owners.size >= MAX_OWNER_PACKAGES) throw new PluginDataError('plugin_background_work_capacity','插件后台实例数量已达上限，请重启工作台。','notStarted');
-      this.owners.set(packageKey,{instanceId,state:'open',retired:new Set()}); return;
+      const created: Owner = {instanceId,state:'open',retired:new Set()};
+      this.owners.set(packageKey, created);
+      this.bindLifetime(packageKey, created, lifetime);
+      return;
     }
-    if (owner.instanceId === instanceId && owner.state === 'open') return;
+    if (owner.instanceId === instanceId && owner.state === 'open') {
+      if (lifetime !== undefined && owner.releaseLifetime === undefined) this.bindLifetime(packageKey, owner, lifetime);
+      return;
+    }
     if (owner.state !== 'closed' || owner.retired.has(instanceId))
       throw new PluginDataError('plugin_background_instance_stale','插件后台实例已关闭或尚未完成关闭。','notStarted');
     if (owner.retired.size >= MAX_RETIRED_OWNERS)
       throw new PluginDataError('plugin_background_work_capacity','插件后台实例次数已达上限，请重启工作台。','notStarted');
-    owner.instanceId = instanceId; owner.state = 'open'; delete owner.settlement;
+    owner.instanceId = instanceId; owner.state = 'open'; delete owner.settlement; delete owner.abandoned;
+    this.bindLifetime(packageKey, owner, lifetime);
   }
   async closePackage(packageKey: string, instanceId: string): Promise<void> {
     text(packageKey); text(instanceId);
@@ -188,10 +249,21 @@ export class PluginBackgroundWork {
       throw new PluginDataError('plugin_background_instance_stale','插件后台实例已变化。','notStarted');
     if (owner.state === 'closed') return;
     if (owner.state === 'closing') return owner.settlement;
+    const active = [...this.running.values()]
+      .filter(entry => entry.identity.packageKey === packageKey && entry.instanceId === instanceId)
+      .map(entry => entry.task.promise);
+    if (active.length === 0) {
+      owner.state = 'closed'; owner.retired.add(instanceId);
+      owner.releaseLifetime?.(); delete owner.releaseLifetime;
+      delete owner.settlement; delete owner.abandoned;
+      return;
+    }
     owner.state = 'closing';
     owner.settlement = (async () => {
-      await Promise.allSettled([...this.running.values()].filter(entry => entry.identity.packageKey === packageKey && entry.instanceId === instanceId).map(entry => entry.task.promise));
+      await Promise.allSettled(active);
       owner.state = 'closed'; owner.retired.add(instanceId);
+      owner.releaseLifetime?.(); delete owner.releaseLifetime;
+      delete owner.settlement; delete owner.abandoned;
     })();
     return owner.settlement;
   }

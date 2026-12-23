@@ -44,11 +44,12 @@ export async function loadDocumentFrom(connection: Connection, pageId: string): 
 export function plainText(content: JsonValue): string {
   const kind = jsonText(content, 'kind');
   if (kind === 'formula') return jsonText(content, 'source') ?? '';
+  if (kind === 'extension') return jsonText(content, 'fallbackText') ?? '';
   if (kind === 'asset' || kind === 'reference') return (kind === 'asset' ? ['displayName', 'caption'] : ['labelSnapshot', 'quoteSnapshot'])
     .map(key => jsonText(content, key)).filter((value): value is string => value !== undefined).join(' ');
   const output: string[] = [];
   const collect = (value: JsonValue): void => {
-    for (const key of ['text', 'source', 'labelSnapshot']) {const text = jsonText(value, key); if (text !== undefined) output.push(text);}
+    for (const key of ['text', 'source', 'labelSnapshot', 'fallbackText']) {const text = jsonText(value, key); if (text !== undefined) output.push(text);}
     if (Array.isArray(value)) for (const child of value) collect(child);
     for (const child of orderedValues(value)) collect(child);
   };

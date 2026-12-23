@@ -15,15 +15,26 @@ export function content(before: JsonValue, after: JsonValue): JsonValue {
     if (Math.max(old.length, next.length) > 2048) throw new Error('inline mapping exceeds 2048 nodes; narrow the patch');
     const used = new Set<number>(), mapped: (number | null)[] = next.map(() => null);
     for (const [index, item] of next.entries()) {
-      const text = visible(item), matches = old.flatMap((item, position) => !used.has(position) && visible(item) === text ? [position] : []);
+      const text = visible(item), matches = old.flatMap((entry, position) => !used.has(position) && visible(entry) === text ? [position] : []);
+      if (get(item, 'type') === 'inlineExtension') {
+        const position = matches.includes(index) && old.length === next.length ? index : matches[0];
+        if (position !== undefined) { mapped[index] = position; used.add(position); }
+        continue;
+      }
       const position = matches.includes(index) && old.length === next.length ? index : matches.length === 1 ? matches[0] : null;
       if (position !== null && position !== undefined) { mapped[index] = position; used.add(position); }
     }
-    const remaining = old.flatMap((_, index) => used.has(index) ? [] : [index]); let cursor = 0;
+    const remaining = old.flatMap((entry, index) => used.has(index) || get(entry, 'type') === 'inlineExtension' ? [] : [index]); let cursor = 0;
     const known = ['type', 'text', 'styles', 'textColor', 'backgroundColor', 'href', 'content', 'source', 'targetKind', 'targetId', 'labelSnapshot'];
     for (const [index, item] of next.entries()) {
       const position = mapped[index];
       if (position !== null && position !== undefined) { next[index] = structuredClone(old[position] ?? null); continue; }
+      if (get(item, 'type') === 'inlineExtension') {
+        if (!Object.hasOwn(object(item, 'invalid new inline node'), 'opaqueHandle')) {
+          throw new Error('opaque inline extensions must be preserved unchanged');
+        }
+        continue;
+      }
       const priorIndex = remaining[cursor++], prior = priorIndex === undefined ? undefined : old[priorIndex];
       if (prior !== undefined && get(prior, 'type') === get(item, 'type')) {
         if (old.length !== next.length && Object.keys(object(prior)).some(key => !known.includes(key))) throw new Error('inline metadata mapping is ambiguous; narrow the patch');

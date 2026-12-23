@@ -86,8 +86,15 @@ export class AgentSessionService {
   readonly taskRegistry = new AgentTaskRegistry();
   readonly processRegistry = new ProcessRegistry();
   private installedMcpRuntime: McpRuntime | null = null;
+  private tmpDirectory: string | null = null;
   updateWaiters = 0;
   constructor(readonly store: ConversationStore<AgentEvent>, readonly compactionDb: Database | null = null) { }
+  agentTmpDirectory(): string | null {
+    return this.tmpDirectory;
+  }
+  setAgentTmpDirectory(dir: string | null): void {
+    this.tmpDirectory = dir;
+  }
   static new(store: ConversationStore<AgentEvent>): AgentSessionService {
     return new AgentSessionService(store);
   }
@@ -111,6 +118,7 @@ export class AgentSessionService {
     }
     const database = store.sharedAgentConnection();
     const service = new AgentSessionService(new SqliteConversationStore(database, '新对话'), database);
+    service.setAgentTmpDirectory(store.agentTmpDirectory());
     const catalog = SqliteConversationCatalog.fromAppStore(store);
     void Promise.resolve().then(() => catalog.collectDeletedWorkspaces()).catch(cause => console.error(`agent deleted-workspace cleanup deferred: ${String(cause)}`));
     service.installAppNotifications(store);

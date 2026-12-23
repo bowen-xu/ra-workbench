@@ -26,6 +26,7 @@ function inlineText(value: JsonValue): string {
   return array(jsonField(value, 'items')).map(item => {
     switch (jsonText(item, 'type')) {
       case 'text': return string(item, 'text'); case 'link': return textParts(jsonField(item, 'content')); case 'inlineFormula': return string(item, 'source');
+      case 'inlineExtension': return string(item, 'fallbackText');
       case 'mention': return jsonField(item, 'content') !== undefined ? textParts(jsonField(item, 'content')) : string(item, 'labelSnapshot'); default: return '';
     }
   }).join('');
@@ -37,7 +38,7 @@ function blockText(value: JsonValue): string {
     case 'reference': return [string(value, 'labelSnapshot'), string(value, 'quoteSnapshot')].filter(part => part !== '').join(' ');
     case 'table': return array(jsonField(value, 'rows')).map(row => array(row).map(inlineText).join('\t')).filter(row => row !== '').join('\n');
     case 'unsupported': return `[不支持的块：${string(value, 'originalType')}]`;
-    case 'embed': return string(value, 'labelSnapshot'); default: return '';
+    case 'embed': return string(value, 'labelSnapshot'); case 'extension': return string(value, 'fallbackText'); default: return '';
   }
 }
 /** The caller validates the canonical tree once; this projection reads no candidate or file. */

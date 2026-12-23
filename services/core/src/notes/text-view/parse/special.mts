@@ -66,7 +66,7 @@ export function apply(element: Element, blocks: MutableBlock[], depth: number,
       }
       next = block('table', { kind: 'table', rows }, {}); break;
     }
-    case 'u': case 'span': case 'strong': case 'em': case 's': return false;
+    case 'u': case 'span': case 'strong': case 'em': case 's': case 'extension-token': return false;
     default: throw new Error(`invalid block XML: ${element.name}`);
   }
   blocks.push(next); return true;

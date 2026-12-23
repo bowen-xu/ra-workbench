@@ -127,3 +127,86 @@ test('retired instance history is bounded without allowing an old instance to re
   assert.throws(() => owner.openPackage('package-over-limit','instance'),{code:'plugin_background_work_capacity'});
   await owner.shutdown();
 });
+
+test('closing a webview lifetime retires idle background owners and lets the reloaded webview wait for in-flight settlement', async () => {
+  const gates: Array<() => void> = [], requests: string[] = [];
+  const server = createServer((request, response) => {
+    requests.push(request.url ?? '');
+    gates.push(() => {response.statusCode = 200; response.end('{}');});
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const rows = new Map<string, Row>();
+  const fake = {
+    declaration: async () => ({participants:['core.http'],backgroundWork:[{name:'fetch',capability:'plugin.example',start:'start',advance:'advance',inspect:'inspect'}]}),
+    runBackgroundPhase: async ({operation,payload}: {operation:string;payload:JsonValue}) => {
+      assert.ok(isJsonObject(payload));
+      if (operation === 'inspect') {
+        const row = typeof payload.workId === 'string' ? rows.get(payload.workId)
+          : [...rows.values()].findLast(item => item.requestId === payload.requestId);
+        return row ?? {status:'missing'};
+      }
+      if (operation === 'start') {
+        assert.ok(typeof payload.requestId === 'string' && typeof payload.workId === 'string' && typeof payload.fingerprint === 'string');
+        const row: Row = {requestId:payload.requestId,workId:payload.workId,fingerprint:payload.fingerprint,status:'active'};
+        rows.set(row.workId,row);
+        return {kind:'http',workId:row.workId,request:{url:`http://127.0.0.1:${address.port}/ok`,accept:'application/json',maxBytes:1024n}};
+      }
+      assert.equal(operation,'advance');
+      assert.ok(typeof payload.workId === 'string');
+      const row = rows.get(payload.workId); assert.ok(row);
+      row.status = 'succeeded'; row.value = {attempt:row.workId};
+      return {kind:'done',value:row.value};
+    },
+  } as unknown as PluginDataService;
+  const owner = new PluginBackgroundWork(fake);
+  const packageKey = 'reloaded-package';
+  const waitForRequest = async (count: number) => {while (requests.length < count) await new Promise(resolve => setImmediate(resolve));};
+  try {
+    // 1. Idle reload: old webview closes without calling closePackage; new webview reopens immediately.
+    const webview1 = new AbortController();
+    await owner.openPackageForLifetime(packageKey, 'wv1-instance', webview1.signal);
+    webview1.abort();
+    const webview2 = new AbortController();
+    await owner.openPackageForLifetime(packageKey, 'wv2-instance', webview2.signal);
+    // Fencing remains enforced: retired instance ID and already-closed webview are rejected.
+    await assert.rejects(owner.openPackageForLifetime(packageKey, 'wv1-instance', webview2.signal), {code: 'plugin_background_instance_stale'});
+    await assert.rejects(owner.openPackageForLifetime(packageKey, 'late-wv1-instance', webview1.signal), {code: 'plugin_data_stopping'});
+
+    // 2. Reload while background work is in flight, plus a rapid double-reload before settlement.
+    const pending = await owner.start({packageKey, instanceId: 'wv2-instance', capability: 'plugin.example', name: 'fetch', requestId: 'in-flight', input: {}});
+    await waitForRequest(1);
+    webview2.abort();
+    const webview3 = new AbortController();
+    const webview4 = new AbortController();
+    let webview4Opened = false;
+    const opening3 = owner.openPackageForLifetime(packageKey, 'wv3-instance', webview3.signal);
+    const opening4 = owner.openPackageForLifetime(packageKey, 'wv4-instance', webview4.signal).then(() => {webview4Opened = true;});
+    // Rapid second reload cancels webview3 cleanly without disturbing accepted work or webview4.
+    webview3.abort();
+    await assert.rejects(opening3, {code: 'plugin_data_stopping'});
+    assert.equal(webview4Opened, false);
+    gates.shift()?.();
+    assert.deepEqual(await owner.wait(pending), {attempt: pending.workId});
+    await opening4;
+    assert.equal(webview4Opened, true);
+
+    // 3. Reload mid-explicit-deactivation: strict fence holds until webview aborts, then next webview takes over cleanly.
+    const pending2 = await owner.start({packageKey, instanceId: 'wv4-instance', capability: 'plugin.example', name: 'fetch', requestId: 'mid-close', input: {}});
+    await waitForRequest(2);
+    const explicitClose = owner.closePackage(packageKey, 'wv4-instance');
+    assert.throws(() => owner.openPackage(packageKey, 'same-webview-overlap'), {code: 'plugin_background_instance_stale'});
+    webview4.abort();
+    const webview5 = new AbortController();
+    const opening5 = owner.openPackageForLifetime(packageKey, 'wv5-instance', webview5.signal);
+    gates.shift()?.();
+    await Promise.all([owner.wait(pending2), explicitClose, opening5]);
+    await owner.closePackage(packageKey, 'wv5-instance');
+    await owner.shutdown();
+  } finally {
+    for (const release of gates) release();
+    await new Promise<void>((resolve,reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});

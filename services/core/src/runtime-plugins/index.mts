@@ -115,6 +115,10 @@ export class RuntimePluginCatalog implements AsyncDisposable {
     try {manifest = decodeJsonValue(resource.bytes);} catch {throw RuntimePluginError.new('runtime_plugin_manifest_invalid', '插件包manifest不是有效JSON。').package(packageKey);}
     return {packageKey, manifest};
   }
+  async packageDirectory(packageKey: string): Promise<string | null> {
+    const snapshot = await this.shared.snapshots.run(async snapshots => snapshots.get(packageKey));
+    return snapshot?.realDirectory ?? null;
+  }
   async resource(packageKey: string, relative: string): Promise<RuntimePluginResource> {
     if (!/^[a-f0-9]{64}$/u.test(packageKey)) throw RuntimePluginError.new('runtime_plugin_package_key_invalid', '插件包快照身份无效或尚未发现。');
     files.relativePath(relative); const snapshot = await this.shared.snapshots.run(async snapshots => snapshots.get(packageKey));

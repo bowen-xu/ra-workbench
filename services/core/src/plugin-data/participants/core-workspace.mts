@@ -16,7 +16,8 @@ import {
 const SCOPE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const ADOPTED_ROOT_RE = /^[a-z][a-z0-9_]{0,63}$/u;
 const MAX_TEXT_BYTES = 8 * 1024 * 1024;
-const MAX_BINARY_BYTES = 16 * 1024 * 1024;
+/** Single-frame inline base64 cap: 11 MiB raw (~14.67 MiB base64) stays safely inside the 16 MiB backend frame limit. */
+const MAX_BINARY_BYTES = 11 * 1024 * 1024;
 const MAX_READ_BINARY_BYTES = 256 * 1024 * 1024;
 
 export function validateRelative(raw: string, allowEmpty = false): string {
@@ -126,6 +127,11 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
       async handle(context, payload) {
         const record = requirePayloadObject(payload, '工作区列举请求无效。');
         const includeHash = record.includeHash === true;
+        const shallow = record.shallow === true;
+        const rawTmpPrefix = optionalPayloadString(record, 'includeTmpPrefix', '临时文件前缀无效。');
+        const includeTmpPrefix = rawTmpPrefix === null ? null
+          : /^\.ra-tmp-[A-Za-z0-9._-]{1,64}$/u.test(rawTmpPrefix) ? rawTmpPrefix
+            : (() => {throw new ParticipantError('invalid_input', '临时文件前缀无效。');})();
         const subpath = validateRelative(optionalPayloadString(record, 'subpath', '工作区子路径无效。') ?? '', true);
         const root = await resolveWorkspaceScope(context, record, false);
         const base = await assertNoSymlinks(root, subpath);
@@ -135,14 +141,15 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         const walk = async (dir: string, prefix: string): Promise<void> => {
           const items = (await readdir(dir, {withFileTypes: true})).sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)));
           for (const item of items) {
-            if (item.name.startsWith('.ra-tmp-') || item.name.endsWith('.ra-tmp')) continue;
+            const matchedTmp = includeTmpPrefix !== null && item.name.startsWith(includeTmpPrefix);
+            if (!matchedTmp && (item.name.startsWith('.ra-tmp-') || item.name.endsWith('.ra-tmp'))) continue;
             const rel = prefix === '' ? item.name : `${prefix}/${item.name}`;
             const full = path.join(dir, item.name);
             const info = await lstat(full);
             if (info.isSymbolicLink()) throw new ParticipantError('unsafe_path', '工作区不允许符号链接。');
             if (info.isDirectory()) {
               entries.push({relativePath: rel, kind: 'directory', byteSize: 0, modifiedAt: info.mtime.toISOString()});
-              await walk(full, rel);
+              if (!shallow) await walk(full, rel);
             } else if (info.isFile()) {
               let sha256: string | undefined;
               if (includeHash) {
@@ -240,7 +247,7 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         if (info === undefined || !info.isFile()) throw new ParticipantError('not_found', '工作区文件不存在。');
         const requestedMax = record.maxBytes;
         const limit = typeof requestedMax === 'number' && Number.isSafeInteger(requestedMax) && requestedMax > 0
-          ? Math.min(requestedMax, MAX_READ_BINARY_BYTES)
+          ? Math.min(requestedMax, MAX_BINARY_BYTES)
           : MAX_BINARY_BYTES;
         if (info.size > limit) throw new ParticipantError('file_too_large', '文件超过单帧读取上限。');
         const bytes = await readFile(full);
@@ -315,7 +322,7 @@ export function registerCoreWorkspaceParticipants(registry: PluginParticipantReg
         const relativePath = validateRelative(requirePayloadString(record, 'relativePath', '文件路径无效。'));
         const bytesBase64 = requirePayloadString(record, 'bytesBase64', '文件内容无效。');
         const bytes = Buffer.from(bytesBase64, 'base64');
-        if (bytes.byteLength > MAX_BINARY_BYTES) throw new ParticipantError('file_too_large', '文件超过 12 MiB 写入上限。');
+        if (bytes.byteLength > MAX_BINARY_BYTES) throw new ParticipantError('file_too_large', '文件超过 11 MiB 单帧写入上限。');
         const root = await resolveWorkspaceScope(context, record, true);
         const full = await assertNoSymlinks(root, relativePath);
         await atomicWriteBytes(full, bytes);

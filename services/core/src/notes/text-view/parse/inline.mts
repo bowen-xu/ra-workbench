@@ -53,6 +53,19 @@ function elementInline(element: Element, depth: number): JsonValue[] {
     if (content.some(item => string(item, 'type') !== 'text')) throw new Error('reference labels contain only styled text');
     return [{ type: 'mention', targetKind: kind, targetId: id, labelSnapshot: content.map(item => string(item, 'text')).join(''), content }];
   }
+  if (element.name === 'extension-token') {
+    if (element.content.length) throw new Error('extension-token must be empty');
+    const src = element.attr('src');
+    if (!/^opaque:\/\/[0-9a-f]{64}$/u.test(src)) throw new Error('invalid opaque extension token');
+    return [{
+      type: 'inlineExtension',
+      extensionId: 'opaque.pending',
+      extensionLabel: '',
+      payloadJson: '{}',
+      fallbackText: element.attr('label'),
+      opaqueHandle: src.slice('opaque://'.length),
+    }];
+  }
   if (['u', 'span', 'strong', 'em', 's'].includes(element.name)) {
     const content = markdown(inner(element), depth + 1);
     for (const item of content) {

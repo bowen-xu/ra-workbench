@@ -89,6 +89,14 @@ await serveBackend({
   await rejected('close_plugin_background_work',{packageKey,instanceId:'first-instance'},'plugin_background_instance_stale');
   await rejected('start_plugin_background_work',{...request},'plugin_data_stopping');
   await rejected('start_plugin_background_work',{packageKey,capability:'sample.storage',name:'fetch',requestId:'old',input:{}},'plugin_background_work_invalid');
+  // Webview-scoped reload: closing the owning webviewLifetime lets a replacement webview reopen without close_plugin_background_work.
+  assert.equal((await wire('close_plugin_background_work',{packageKey,instanceId:'second-instance'})).ok,true);
+  const firstWebview = new AbortController(), secondWebview = new AbortController();
+  const scopedWire = (lifetime: AbortSignal, command: string, payload: JsonValue) =>
+    dispatchExtensionCommand({application:{state:() => app.service}, webviewLifetime: lifetime} as unknown as CommandContext, 'test', command, encodeJsonValue(payload));
+  assert.equal((await scopedWire(firstWebview.signal,'open_plugin_background_work',{packageKey,instanceId:'scoped-one'})).ok,true);
+  firstWebview.abort();
+  assert.equal((await scopedWire(secondWebview.signal,'open_plugin_background_work',{packageKey,instanceId:'scoped-two'})).ok,true);
   await app.close();
   const reopened = await start(t,f);
   const again = {...request,instanceId:'second-instance',packageKey:reopened.packages.find(item => (item.manifest as {id:string}).id === 'sample-notes')!.packageKey};

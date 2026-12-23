@@ -115,7 +115,8 @@ export class AppStore {
     if (projectionRuntime === undefined) throw new Error('note_catalog_projection_runtime_missing');
     const workspaceRoot = workspaceRootName(plugins);
     const directories = [path.join(paths.dataDirectory, 'objects'), path.join(paths.dataDirectory, workspaceRoot),
-      path.join(paths.dataDirectory, 'semantic-indexes'), path.join(paths.dataDirectory, 'cache', 'writing'), paths.agentConfigurationDirectory];
+      path.join(paths.dataDirectory, 'semantic-indexes'), path.join(paths.dataDirectory, 'cache', 'writing'),
+      path.join(paths.dataDirectory, 'cache', 'agent-tmp'), paths.agentConfigurationDirectory];
     try {for (const directory of directories) await mkdir(directory, {recursive: true});}
     catch (cause) {throw new StorageError('CreateDirectory', '', cause);}
     const databasePath = path.join(paths.dataDirectory, 'research-assistant.sqlite3');
@@ -250,6 +251,14 @@ export class AppStore {
     this.emitNotification('research-assistant:structured-resource-changed', {resourceId, ownerId: ownerId ?? null});
   }
   notifyAgentActivityChanged(): void {this.emitNotification('research-assistant:agent-activity-changed', null);}
+  notifyPluginDataChanged(pluginId: string, operation: string, resourceKind?: string, resourceId?: string): void {
+    this.emitNotification('research-assistant:plugin-data-changed', {
+      pluginId,
+      operation,
+      ...(resourceKind ? {resourceKind} : {}),
+      ...(resourceId ? {resourceId} : {}),
+    });
+  }
   notifyAgentPluginToolsApprovalChanged(conversationId: string): void {
     this.emitNotification('research-assistant:agent-plugin-tool-approval-changed', {conversationId});
   }
@@ -277,6 +286,7 @@ export class AppStore {
   workspaceScopedFiles(id: string): ScopedTextFiles {return new ScopedTextFiles(this.workspaceResourceDirectory(), id);}
   semanticIndexDirectory(): string {return path.join(this.paths.dataDirectory, 'semantic-indexes');}
   workspaceCacheDirectory(): string {return path.join(this.paths.dataDirectory, 'cache', 'writing');}
+  agentTmpDirectory(): string {return path.join(this.paths.dataDirectory, 'cache', 'agent-tmp');}
   agentConfigurationDirectory(): string {return this.paths.agentConfigurationDirectory;}
   agentWorkspaceDirectory(): string {return path.join(this.paths.dataDirectory, 'agent-workspaces');}
   dataDirectory(): string {return this.paths.dataDirectory;}

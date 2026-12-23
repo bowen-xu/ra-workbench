@@ -8,6 +8,12 @@ import type { MutableBlock, NoteDocument, NoteDocumentBlock } from './shared.mts
 export function candidate(before: NoteDocument, source: string): readonly [string, NoteDocument] {
   const [title, after] = parse(before.pageId, source); reconcile(before.blocks, after.blocks); validateCandidate(after, before); return [title, after];
 }
+function rejectOpaque(blocks: readonly MutableBlock[]): void {
+  for (const block of blocks) {
+    if (block.type === 'unsupported') throw new Error('opaque blocks must be preserved unchanged');
+    rejectOpaque(block.children);
+  }
+}
 export function reconcile(before: readonly NoteDocumentBlock[], after: MutableBlock[]): void {
   const original = before.map(renderBlock), rendered = after.map(renderBlock);
   const singlePositionEdit = original.length === rendered.length && original.filter((value, index) => value !== rendered[index]).length === 1;
@@ -22,10 +28,12 @@ export function reconcile(before: readonly NoteDocumentBlock[], after: MutableBl
   }
   const remaining = before.flatMap((_, position) => used.has(position) ? [] : [position]); let cursor = 0;
   for (const [index, block] of after.entries()) {
-    const position = mapped[index] ?? remaining[cursor++]; if (position === undefined) continue; const prior = before[position]; if (!prior) continue;
+    const position = mapped[index] ?? remaining[cursor++];
+    if (position === undefined) { rejectOpaque([block]); continue; }
+    const prior = before[position]; if (!prior) { rejectOpaque([block]); continue; }
     if (original[position] === rendered[index]) { after[index] = structuredClone(prior) as MutableBlock; continue; }
     if (block.type === 'unsupported') throw new Error('opaque blocks must be preserved unchanged');
-    if (prior.type === 'unsupported' || !knownBlock(prior.type)) continue;
+    if (prior.type === 'unsupported' || !knownBlock(prior.type)) { rejectOpaque(block.children); continue; }
     block.id = prior.id; const props = structuredClone(object(prior.props, 'invalid prior props'));
     for (const key of ['textAlignment', 'textColor', 'backgroundColor']) delete props[key];
     if (prior.type === 'heading' || block.type === 'heading') delete props.isToggleable;

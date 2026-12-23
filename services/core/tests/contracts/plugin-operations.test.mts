@@ -160,3 +160,28 @@ test('dispatchPluginOperation preserves native binary replies from PluginDataSer
   assert.equal(reply.result.kind, 'bytes');
   assert.deepEqual(Array.from(reply.result.bytes), Array.from(payload));
 });
+
+test('dispatchPluginOperation surfaces sanitized cause codes without leaking raw error messages', async t => {
+  const root = await isolated(t), ctx = context(root);
+  await plugin(root, 'failing-plugin', ['example.fail']);
+  await using catalog = new RuntimePluginCatalog(join(root, 'packages')); ctx.application.manage('RuntimePluginCatalog', catalog);
+  const packageKey = (await catalog.discover()).packages[0]!.packageKey;
+  ctx.application.manage('PluginDataService', {
+    async serves() {return true;},
+    async runTransport() {
+      throw Object.assign(new Error('secret-token-should-not-leak /private/var/folders/...'), {code: 'ENOTEMPTY'});
+    },
+  } as unknown as PluginDataService);
+
+  const reply = await dispatchPluginOperation(ctx, 'req-fail', encode({
+    packageKey,
+    capability: 'example.fail',
+    operation: 'boom',
+    payload: {},
+  }));
+  assert.equal(reply.ok, false);
+  assert.equal(reply.error.kind, 'runtime');
+  assert.equal(reply.error.failure.code, 'CORE_PLUGIN_OPERATION_FAILED');
+  assert.equal(reply.error.failure.message, 'Core plugin operation failed (ENOTEMPTY)');
+  assert.ok(!reply.error.failure.message.includes('secret-token-should-not-leak'));
+});

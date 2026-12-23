@@ -71,6 +71,18 @@ export function definitions(): ToolDefinition[] {
         required: ['type', 'targetKind', 'targetId', 'labelSnapshot'],
         additionalProperties: false,
       },
+      {
+        type: 'object',
+        properties: {
+          type: { const: 'inlineExtension' },
+          extensionId: { type: 'string', minLength: 1n },
+          extensionLabel: { type: 'string' },
+          payloadJson: { type: 'string' },
+          fallbackText: { type: 'string' },
+        },
+        required: ['type', 'extensionId', 'extensionLabel', 'payloadJson', 'fallbackText'],
+        additionalProperties: false,
+      },
     ],
   };
   return [{

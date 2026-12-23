@@ -80,6 +80,7 @@ import {Error as source94} from "../../agent/note-submission.mts";
 import {ErrorSerde as source95} from "../../agent/note-submission.mts";
 import {Error as source96} from "../../agent/note-review.mts";
 import {ErrorSerde as source97} from "../../agent/note-review.mts";
+import {FontCommandError as source98, FontCommandErrorSerde as source99} from "../../fonts/types.mts";
 export const errorOwners = {
   error0: classErrorOwner(source0, value => writeShape(source1.shape, value.toWire())),
   error4: classErrorOwner(source8, value => projectOwnedError(value.toJSON())),
@@ -128,6 +129,7 @@ export const errorOwners = {
   error56: classErrorOwner(source92, value => writeShape(source93.shape, value)),
   error57: classErrorOwner(source94, value => writeShape(source95.shape, value)),
   error58: classErrorOwner(source96, value => writeShape(source97.shape, value)),
+  error59: classErrorOwner(source98, value => writeShape(source99.shape, value)),
 } as const;
 export const commandErrorEncoders = {
   "list_runtime_plugin_packages": [errorOwners.error0],
@@ -435,4 +437,7 @@ export const commandErrorEncoders = {
   "agent_get_conversation_goal_policy": 'string',
   "agent_set_conversation_goal_policy": 'string',
   "agent_list_conversation_goal_history": 'string',
+  "core_list_fonts": [errorOwners.error59],
+  "core_font_face_css": [errorOwners.error59],
+  "core_embed_svg_fonts": [errorOwners.error59],
 } as const;

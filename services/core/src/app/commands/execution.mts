@@ -96,6 +96,7 @@ import * as source169 from "../../agent/context-usage-commands.mts";
 import * as source170 from "../../agent/web-access-policy.mts";
 import * as source171 from "../../agent/plugin-tool-approvals.mts";
 import * as source172 from "../../agent/goal-state.mts";
+import * as source173 from "../../fonts/service.mts";
 export const commandExecutors = {
   "list_runtime_plugin_packages": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_runtime_plugin_packages", payload); return source0.listRuntimePluginPackages(context.application.state("RuntimePluginCatalog"));},
   "list_managed_plugins": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_managed_plugins", payload); return source1.listManagedPlugins(context.application.state("RuntimePluginCatalog"));},
@@ -405,4 +406,7 @@ export const commandExecutors = {
   "agent_get_conversation_goal_policy": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_get_conversation_goal_policy", payload); return source172.agentGetConversationGoalPolicy(context.application.state("AppStore"), args.conversationId);},
   "agent_set_conversation_goal_policy": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_set_conversation_goal_policy", payload); return source172.agentSetConversationGoalPolicy(context.application.state("AppStore"), args.conversationId, args.allowed);},
   "agent_list_conversation_goal_history": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_list_conversation_goal_history", payload); return source172.agentListConversationGoalHistory(context.application.state("AppStore"), args.conversationId);},
+  "core_list_fonts": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("core_list_fonts", payload); return source173.coreListFonts(context, args.includeSystem, args.refresh);},
+  "core_font_face_css": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("core_font_face_css", payload); return source173.coreFontFaceCss(context, args.families, args.mode);},
+  "core_embed_svg_fonts": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("core_embed_svg_fonts", payload); return source173.coreEmbedSvgFonts(context, args.svg, args.families);},
 } as const;

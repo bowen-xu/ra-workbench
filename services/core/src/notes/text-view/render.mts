@@ -3,10 +3,10 @@ import { address } from '@research-assistant/agent-core/text-patch';
 import { encodeCanonicalJsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
 import { NoteDocumentBlockSerde } from '../model.mts';
 import { knownBlock } from '../document-validation.mts';
-import { array, get, mergeTextItems, string } from './shared.mts';
+import { array, get, mergeTextItems, opaqueInlineExtension, string } from './shared.mts';
 import type { JsonValue, NoteDocument, NoteDocumentBlock } from './shared.mts';
 
-export function escape(value: string): string { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); }
+export function escape(value: string): string { return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll('\t', '&#9;').replaceAll('\n', '&#10;').replaceAll('\r', '&#13;'); }
 function markdown(value: string): string {
   let result = ''; const chars = Array.from(value);
   for (let index = 0; index < chars.length; index++) {
@@ -37,6 +37,10 @@ export function inline(value: JsonValue | undefined): string {
       }
       case 'link': text = `[${inline(get(item, 'content'))}](<${escape(string(item, 'href'))}>)`; break;
       case 'inlineFormula': text = `\\(${string(item, 'source')}\\)`; break;
+      case 'inlineExtension': {
+        const { handle, label } = opaqueInlineExtension(item);
+        text = `<extension-token src="opaque://${handle}" label="${escape(label)}"/>`; break;
+      }
       case 'mention': {
         const content = get(item, 'content'), label = Array.isArray(content) ? inline(content) : markdown(string(item, 'labelSnapshot'));
         text = `<reference kind="${escape(string(item, 'targetKind'))}" target="${escape(address.reference(string(item, 'targetKind'), string(item, 'targetId')))}">${escape(label)}</reference>`; break;
@@ -130,6 +134,7 @@ export function renderBlock(block: NoteDocumentBlock): string {
     // A plugin owns the target and Core cannot check it, so the authoring view
     // shows the reference as an opaque block: keep, move or remove it, never invent one.
     case 'embed': text = `<file src="opaque://${sha256(NoteDocumentBlockSerde.encode(block))}" name="embed"/>`; break;
+    case 'extension': text = `<file src="opaque://${sha256(NoteDocumentBlockSerde.encode(block))}" name="extension"/>`; break;
     default: throw new Error('unknown block content');
   }
   let attributes = '';

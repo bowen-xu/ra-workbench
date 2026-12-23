@@ -47,6 +47,14 @@ function validateInlineItem(value: JsonValue, budget: ValidationBudget): void {
       for (const value of content) {const part = object(value, '链接文本'); if (part.type !== 'text') invalid('链接只能包含文本'); validateTextItem(part, budget);} return;
     }
     case 'inlineFormula': text(item, 'source', '行内公式', 32_768n, budget); return;
+    case 'inlineExtension': {
+      const extensionId = text(item, 'extensionId', '扩展标识', 64n, budget);
+      if (!/^[a-z][a-z0-9_.-]{0,63}$/u.test(extensionId)) invalid('扩展标识无效');
+      text(item, 'extensionLabel', '扩展标签', 240n, budget);
+      text(item, 'payloadJson', '扩展数据', 32_768n, budget);
+      text(item, 'fallbackText', '扩展文本', 2_000n, budget);
+      return;
+    }
     case 'mention': {
       const kind = text(item, 'targetKind', '提及目标类型', 32n, budget); if (!validTargetKind(kind)) invalid('提及目标类型无效');
       text(item, 'targetId', '提及目标', 128n, budget); text(item, 'labelSnapshot', '提及标签', 1000n, budget);
@@ -78,7 +86,7 @@ function expectedKind(type: string): string | null {
   if (INLINE_BLOCKS.includes(type)) return 'inline';
   switch (type) {case 'divider': return 'none'; case 'table': return 'table'; case 'image': case 'file': return 'asset'; case 'formulaBlock': return 'formula';
     case 'childPage': case 'readingNoteReference': case 'researchObjectReference': return 'reference'; case 'unsupported': return 'unsupported';
-    case 'embed': return 'embed'; default: return null;}
+    case 'embed': return 'embed'; case 'extensionBlock': return 'extension'; default: return null;}
 }
 function validateContent(block: NoteDocumentBlock, budget: ValidationBudget): void {
   const content = object(block.content, '块内容'), kind = content.kind;
@@ -120,6 +128,14 @@ function validateContent(block: NoteDocumentBlock, budget: ValidationBudget): vo
       const kind = text(content, 'embedKind', '嵌入内容类型', 64n, budget);
       if (!/^[a-z][a-z0-9_.-]{0,63}$/u.test(kind)) invalid('嵌入内容类型无效');
       text(content, 'targetId', '嵌入目标', 128n, budget); text(content, 'labelSnapshot', '嵌入标签', 1000n, budget); return;
+    }
+    case 'extension': {
+      const extensionId = text(content, 'extensionId', '扩展标识', 64n, budget);
+      if (!/^[a-z][a-z0-9_.-]{0,63}$/u.test(extensionId)) invalid('扩展标识无效');
+      text(content, 'extensionLabel', '扩展标签', 240n, budget);
+      text(content, 'payloadJson', '扩展数据', 65_536n, budget);
+      text(content, 'fallbackText', '扩展文本', 8_000n, budget);
+      return;
     }
     default: invalid('不支持的块内容');
   }

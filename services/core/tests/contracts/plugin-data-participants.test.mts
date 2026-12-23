@@ -341,6 +341,63 @@ test('Core public read views (migration 243) and first Core participants run ato
     args: {program: '/bin/sh', args: ['-c', 'echo hi'], scope: 'scope-1'},
   }, undefined, 'sample-part'), code('invalid_input'));
 
+  // 6a. Bounded stdin / stdinBase64 delivery, early child exit (EPIPE), and limit enforcement.
+  const stdinText = 'line1\n中文内容\nline3\n';
+  const echoedText = json(await app.run('run_process', {
+    action: 'run',
+    args: {
+      program: 'node',
+      args: ['-e', 'const chunks=[]; process.stdin.on("data", c => chunks.push(c)); process.stdin.on("end", () => process.stdout.write(Buffer.concat(chunks)));'],
+      scope: 'scope-1',
+      stdin: stdinText,
+      offline: true,
+    },
+  }, undefined, 'sample-part'));
+  assert.equal(echoedText.exitCode, 0);
+  assert.equal(echoedText.stdout, stdinText);
+
+  const rawBinary = Buffer.from([0x00, 0x01, 0x7f, 0x80, 0xff, 0x0a, 0x42]);
+  const echoedBin = json(await app.run('run_process', {
+    action: 'run',
+    args: {
+      program: 'node',
+      args: ['-e', 'const chunks=[]; process.stdin.on("data", c => chunks.push(c)); process.stdin.on("end", () => process.stdout.write(Buffer.concat(chunks)));'],
+      scope: 'scope-1',
+      stdinBase64: rawBinary.toString('base64'),
+      binaryStdout: true,
+      offline: true,
+    },
+  }, undefined, 'sample-part'));
+  assert.equal(echoedBin.exitCode, 0);
+  assert.deepEqual(Buffer.from(echoedBin.stdoutBase64, 'base64'), rawBinary);
+
+  const earlyExit = json(await app.run('run_process', {
+    action: 'run',
+    args: {
+      program: 'node',
+      args: ['-e', 'process.exit(0)'],
+      scope: 'scope-1',
+      stdin: 'x'.repeat(256 * 1024),
+      offline: true,
+    },
+  }, undefined, 'sample-part'));
+  assert.equal(earlyExit.exitCode, 0);
+
+  await assert.rejects(() => app.run('run_process', {
+    action: 'run',
+    args: {program: 'node', args: ['-v'], scope: 'scope-1', stdin: 'a', stdinBase64: Buffer.from('a').toString('base64')},
+  }, undefined, 'sample-part'), code('invalid_input'));
+
+  await assert.rejects(() => app.run('run_process', {
+    action: 'run',
+    args: {program: 'node', args: ['-v'], scope: 'scope-1', stdinBase64: 'not!base64'},
+  }, undefined, 'sample-part'), code('invalid_input'));
+
+  await assert.rejects(() => app.run('run_process', {
+    action: 'run',
+    args: {program: 'node', args: ['-v'], scope: 'scope-1', stdin: 'a'.repeat(4 * 1024 * 1024 + 1)},
+  }, undefined, 'sample-part'), code('invalid_input'));
+
   // 6b. Minimal safe env stripping, allowlisted caller env, opt-in pathVar expansion, and Seatbelt confinement.
   const savedAmbient = {
     GIT_DIR: process.env.GIT_DIR,

@@ -236,6 +236,8 @@ import type * as source171 from "../../agent/plugin-tool-approvals.mts";
 import {PluginToolApprovalDecisionSerde as codec220Arg} from "../../agent/plugin-tool-approvals.mts";
 import type * as source172 from "../../agent/goal-state.mts";
 import {SetConversationGoalRequestSerde as codec221Arg} from "../../agent/goal-state.mts";
+import type * as source173 from "../../fonts/service.mts";
+import {FontFaceCssModeSerde as codec222Arg} from "../../fonts/types.mts";
 export const commandArgumentCodecs = {
   "list_runtime_plugin_packages": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "list_managed_plugins": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
@@ -542,4 +544,7 @@ export const commandArgumentCodecs = {
   "agent_get_conversation_goal_policy": defineSerde<{readonly "conversationId": Parameters<typeof source172.agentGetConversationGoalPolicy>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'option', item: {kind: 'uuid'}}, default: null}}}),
   "agent_set_conversation_goal_policy": defineSerde<{readonly "conversationId": Parameters<typeof source172.agentSetConversationGoalPolicy>[1]; readonly "allowed": Parameters<typeof source172.agentSetConversationGoalPolicy>[2]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'uuid'}}, "allowed": {shape: {kind: 'bool'}}}}),
   "agent_list_conversation_goal_history": defineSerde<{readonly "conversationId": Parameters<typeof source172.agentListConversationGoalHistory>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'option', item: {kind: 'uuid'}}, default: null}}}),
+  "core_list_fonts": defineSerde<{readonly "includeSystem": Parameters<typeof source173.coreListFonts>[1]; readonly "refresh": Parameters<typeof source173.coreListFonts>[2]}>({kind: 'struct', denyUnknown: false, fields: {"includeSystem": {shape: {kind: 'option', item: {kind: 'bool'}}, default: null}, "refresh": {shape: {kind: 'option', item: {kind: 'bool'}}, default: null}}}),
+  "core_font_face_css": defineSerde<{readonly "families": Parameters<typeof source173.coreFontFaceCss>[1]; readonly "mode": Parameters<typeof source173.coreFontFaceCss>[2]}>({kind: 'struct', denyUnknown: false, fields: {"families": {shape: {kind: 'option', item: {kind: 'array', item: {kind: 'string'}}}, default: null}, "mode": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => codec222Arg.shape}}, default: null}}}),
+  "core_embed_svg_fonts": defineSerde<{readonly "svg": Parameters<typeof source173.coreEmbedSvgFonts>[1]; readonly "families": Parameters<typeof source173.coreEmbedSvgFonts>[2]}>({kind: 'struct', denyUnknown: false, fields: {"svg": {shape: {kind: 'string'}}, "families": {shape: {kind: 'option', item: {kind: 'array', item: {kind: 'string'}}}, default: null}}}),
 } as const;

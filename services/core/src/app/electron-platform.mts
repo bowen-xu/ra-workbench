@@ -14,11 +14,16 @@ import {decodeAsset, decodeFailure, failure, headerPairs, headers, identifier, r
 export interface UtilityPort {postMessage(value: unknown): void}
 class WindowResources implements WaitResourceTable {
   private readonly values = new Map<number, object>(); private next = 1;
+  readonly lifetime = new AbortController();
   entries() {return this.values.entries();}
   add(value: object) {if (this.next > 0xffff_ffff) throw new Error('CORE_RESOURCE_ID_EXHAUSTED'); const id = this.next++; this.values.set(id, value); return id;}
   get(id: number) {return this.values.get(id);}
   take(id: number) {const value = this.values.get(id); this.values.delete(id); return value;}
-  close() {for (const value of this.values.values()) if (value instanceof HistoryWaitResource) value.cancel(); this.values.clear();}
+  close() {
+    if (!this.lifetime.signal.aborted) this.lifetime.abort();
+    for (const value of this.values.values()) if (value instanceof HistoryWaitResource) value.cancel();
+    this.values.clear();
+  }
 }
 interface Pending {resolve(value: unknown): void; reject(cause: unknown): void}
 
@@ -69,7 +74,7 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
   private commandContext(app: StartupApplication, resources: WindowResources): CommandContext {
     const platform = this;
     const webview: HistoryWaitWebview = {resources, windowResources: this.windowResources};
-    return {...this.commandPorts, application: app, webview,
+    return {...this.commandPorts, application: app, webview, webviewLifetime: resources.lifetime.signal,
       get updates() {
         if (platform.updater === undefined) throw Object.assign(new Error('CORE_UPDATER_PLATFORM_NOT_CONNECTED'), {code: 'CORE_UPDATER_PLATFORM_NOT_CONNECTED'});
         return platform.updater;

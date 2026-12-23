@@ -130,9 +130,10 @@ export class PluginBackend implements AsyncDisposable {
     const bytes = (await catalog.resource(data.packageKey, data.backend)).bytes;
     const expectedDigest = digest(bytes);
     const nodeScript = isNodeShebang(bytes);
-    const session = await forCatalog(catalog);
-    let directory: TemporaryDirectory | undefined, backend: PluginBackend | undefined, stagingOwner: BackendStagingOwner | undefined;
+    let session: StagingSession | undefined, directory: TemporaryDirectory | undefined, backend: PluginBackend | undefined, stagingOwner: BackendStagingOwner | undefined;
     try {
+      check();
+      session = await forCatalog(catalog);
       check();
       directory = await TemporaryDirectory.create(session.path(), BACKEND_DIRECTORY_PREFIX);
       await chmod(directory.path(), 0o700);
@@ -157,6 +158,10 @@ export class PluginBackend implements AsyncDisposable {
       if (nodeScript && 'electron' in process.versions) childEnvironment.set('ELECTRON_RUN_AS_NODE', '1');
       if (nodeScript && process.env.NODE_COMPILE_CACHE !== undefined && process.env.NODE_COMPILE_CACHE.length > 0) {
         childEnvironment.set('NODE_COMPILE_CACHE', process.env.NODE_COMPILE_CACHE);
+      }
+      const packageDir = await catalog.packageDirectory(data.packageKey);
+      if (packageDir !== null) {
+        childEnvironment.set('RA_PLUGIN_PACKAGE_DIR', packageDir);
       }
       for (const [key, value] of environment) childEnvironment.set(key, value);
       const useWorkerHost = isEsmNodeBackend && resolvePluginBackendMode() === 'worker';
@@ -191,10 +196,18 @@ export class PluginBackend implements AsyncDisposable {
       // release. This branch only cleans up failures before possible spawn.
       if (backend === undefined) {
         await stagingOwner?.detach().catch(() => undefined);
-        try {await directory?.[Symbol.asyncDispose]();} finally {await session[Symbol.asyncDispose]();}
+        try {await directory?.[Symbol.asyncDispose]();} finally {await session?.[Symbol.asyncDispose]();}
       }
       if (cause instanceof PluginDataError) throw cause;
-      throw new PluginDataError('plugin_backend_start_failed', '插件后台进程无法启动。', 'notStarted', {pluginId: data.pluginId, packageKey: data.packageKey}, {cause});
+      const rawCode = typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string' ? cause.code : undefined;
+      const causeCode = rawCode !== undefined && /^[A-Za-z0-9_.-]{1,64}$/u.test(rawCode) ? rawCode : undefined;
+      throw new PluginDataError(
+        'plugin_backend_start_failed',
+        causeCode !== undefined ? `插件后台进程无法启动（${causeCode}）。` : '插件后台进程无法启动。',
+        'notStarted',
+        {pluginId: data.pluginId, packageKey: data.packageKey, ...(causeCode === undefined ? {} : {causeCode})},
+        {cause},
+      );
     }
   }
 

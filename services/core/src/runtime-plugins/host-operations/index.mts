@@ -42,13 +42,23 @@ function decode(bytes: Uint8Array): PluginOperationRequest {
     ...(valueFormat === undefined ? {} : {valueFormat})};
 }
 
+function sanitizedCauseTag(cause: unknown): string | null {
+  if (typeof cause === 'object' && cause !== null && 'code' in cause && typeof cause.code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/u.test(cause.code)) {
+    return cause.code;
+  }
+  if (cause instanceof Error && /^[A-Za-z0-9_.-]{1,64}$/u.test(cause.name) && cause.name !== 'Error') {
+    return cause.name;
+  }
+  return null;
+}
+
 /** Selects the operation by capability, then checks the discovered package's
  * own declaration. Domain results and errors keep their original encoding. */
 export async function dispatchPluginOperation(context: CommandContext, requestId: string, bytes: Uint8Array,
 ): Promise<CommandReply> {
   const identity = {requestId, command: PLUGIN_OPERATION_COMMAND};
   const declared = (error: JsonValue): CommandReply => ({...identity, ok: false, error: {kind: 'declared', bytes: encodeJsonValue(error)}});
-  let request: PluginOperationRequest;
+  let request: PluginOperationRequest | undefined;
   try {
     request = decode(bytes);
     // Core's own cache of a package (ADR 0018). It is selected before any
@@ -85,6 +95,16 @@ export async function dispatchPluginOperation(context: CommandContext, requestId
     if (cause instanceof PluginOperationError || cause instanceof RuntimePluginError || cause instanceof PluginDataError
       || cause instanceof PluginCacheError) return declared(cause.toJSON());
     if (cause instanceof ApplicationHandleError) return {...identity, ok: false, error: {kind: 'runtime', failure: {code: cause.code, message: cause.message, phase: 'execute'}}};
-    return {...identity, ok: false, error: {kind: 'runtime', failure: {code: 'CORE_PLUGIN_OPERATION_FAILED', message: 'Core plugin operation failed', phase: 'execute'}}};
+    const causeTag = sanitizedCauseTag(cause);
+    console.error('[plugin-operation] unexpected failure:', {
+      requestId,
+      packageKey: request?.packageKey,
+      capability: request?.capability,
+      operation: request?.operation,
+      errorName: cause instanceof Error ? cause.name : typeof cause,
+      errorCode: causeTag,
+    });
+    const message = causeTag === null ? 'Core plugin operation failed' : `Core plugin operation failed (${causeTag})`;
+    return {...identity, ok: false, error: {kind: 'runtime', failure: {code: 'CORE_PLUGIN_OPERATION_FAILED', message, phase: 'execute'}}};
   }
 }

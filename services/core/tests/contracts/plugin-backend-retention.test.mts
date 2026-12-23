@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import type {Stats, BigIntStats, StatOptions} from 'node:fs';
-import {open, access, mkdtemp, realpath, rm, writeFile, readFile, type FileHandle} from 'node:fs/promises';
+import {open, access, mkdtemp, realpath, rm, unlink, writeFile, readFile, type FileHandle} from 'node:fs/promises';
 import os from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -37,7 +37,7 @@ if (process.env[CHILD] !== '1') {
     const code = await closed;
     assert.equal(code, 0, stderr || stdout);
     assert.match(stdout, /the actual service retains a startup owner when handshake and child cleanup both fail/u);
-    assert.match(stdout, /^# tests 14$/mu);
+    assert.match(stdout, /^# tests 17$/mu);
     assert.match(stdout, /^# fail 0$/mu);
     t.diagnostic(stdout);
   });
@@ -264,5 +264,62 @@ if (process.env[CHILD] !== '1') {
     await backend[Symbol.asyncDispose](); assert.notEqual(observed.child.exit(), null);
     const deadCollector = await StagingSession.openIn(root);
     try {await assert.rejects(access(directory.path()), {code: 'ENOENT'});} finally {await deadCollector[Symbol.asyncDispose]();}
+  });
+
+  test('an abandoned session missing owner.lock with an empty backend directory is retained without throwing ENOTEMPTY', async () => {
+    const root = await realpath(os.tmpdir()), session = await StagingSession.openIn(root);
+    const directory = await TemporaryDirectory.create(session.path(), BACKEND_DIRECTORY_PREFIX);
+    await session[Symbol.asyncDispose]();
+    await unlink(join(session.path(), 'owner.lock'));
+    const collector = await StagingSession.openIn(root);
+    try {
+      await access(directory.path());
+      assert.equal(await backendDirectoryMayBeInUse(directory.path()), true);
+    } finally {await collector[Symbol.asyncDispose]();}
+  });
+
+  test('an abandoned session missing owner.lock with a closed backend directory is cleanly collected', async () => {
+    const root = await realpath(os.tmpdir()), session = await StagingSession.openIn(root);
+    const directory = await TemporaryDirectory.create(session.path(), BACKEND_DIRECTORY_PREFIX);
+    const owner = await BackendStagingOwner.create(directory.path());
+    await owner.markClosed();
+    await session[Symbol.asyncDispose]();
+    await unlink(join(session.path(), 'owner.lock'));
+    const collector = await StagingSession.openIn(root);
+    try {
+      await assert.rejects(access(directory.path()), {code: 'ENOENT'});
+      await assert.rejects(access(session.path()), {code: 'ENOENT'});
+    } finally {await collector[Symbol.asyncDispose]();}
+  });
+
+  test('an abandoned session missing owner.lock with a live backend group is retained without throwing or signalling', async t => {
+    const {f, catalog, data, heartbeat} = await backendFixture(t);
+    const {backend, process: observed} = await captureBackend(t, () => PluginBackend.start(catalog, data));
+    f.closers.push(async () => {await backend[Symbol.asyncDispose]();});
+    await advancing(heartbeat);
+    const root = await realpath(os.tmpdir()), session = await StagingSession.openIn(root);
+    const directory = await TemporaryDirectory.create(session.path(), BACKEND_DIRECTORY_PREFIX);
+    const owner = await BackendStagingOwner.create(directory.path());
+    await owner.markRunning(observed.child.processId());
+    await owner.detach();
+    await session[Symbol.asyncDispose]();
+    await unlink(join(session.path(), 'owner.lock'));
+    const kill = process.kill, signals: (string | number | undefined)[] = [];
+    const probing = t.mock.method(process, 'kill', (pid: number, signal?: NodeJS.Signals | number) => {signals.push(signal); return kill(pid, signal);});
+    try {
+      const collector = await StagingSession.openIn(root);
+      try {
+        await access(directory.path());
+        await advancing(heartbeat);
+        assert.equal(signals.every(signal => signal === 0), true);
+      } finally {await collector[Symbol.asyncDispose]();}
+    } finally {probing.mock.restore();}
+    await backend[Symbol.asyncDispose]();
+    assert.notEqual(observed.child.exit(), null);
+    const deadCollector = await StagingSession.openIn(root);
+    try {
+      await assert.rejects(access(directory.path()), {code: 'ENOENT'});
+      await assert.rejects(access(session.path()), {code: 'ENOENT'});
+    } finally {await deadCollector[Symbol.asyncDispose]();}
   });
 }

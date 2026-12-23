@@ -152,6 +152,7 @@ type CommandResult<C extends keyof typeof commandExecutors> = Awaited<ReturnType
 import {WebAccessPolicySerde as codec226} from "../../agent/web-access-policy.mts";
 import {PluginToolApprovalRequestSerde as codec227} from "../../agent/plugin-tool-approvals.mts";
 import {ConversationGoalRecordSerde as codec228, ConversationGoalPolicySerde as codec229, ConversationGoalHistoryRecordSerde as codec230} from "../../agent/goal-state.mts";
+import {ListFontsResultSerde as codec231, FontFaceCssResultSerde as codec232, EmbedSvgFontsResultSerde as codec233} from "../../fonts/types.mts";
 export const commandResultCodecs = {
   "list_runtime_plugin_packages": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_plugin_packages">>({kind: 'ref', resolve: () => codec0.shape})},
   "list_managed_plugins": {kind: 'json', codec: defineSerde<CommandResult<"list_managed_plugins">>({kind: 'ref', resolve: () => codec1.shape})},
@@ -458,4 +459,7 @@ export const commandResultCodecs = {
   "agent_get_conversation_goal_policy": {kind: 'json', codec: defineSerde<CommandResult<"agent_get_conversation_goal_policy">>({kind: 'ref', resolve: () => codec229.shape})},
   "agent_set_conversation_goal_policy": {kind: 'json', codec: defineSerde<CommandResult<"agent_set_conversation_goal_policy">>({kind: 'ref', resolve: () => codec229.shape})},
   "agent_list_conversation_goal_history": {kind: 'json', codec: defineSerde<CommandResult<"agent_list_conversation_goal_history">>({kind: 'array', item: {kind: 'ref', resolve: () => codec230.shape}})},
+  "core_list_fonts": {kind: 'json', codec: defineSerde<CommandResult<"core_list_fonts">>({kind: 'ref', resolve: () => codec231.shape})},
+  "core_font_face_css": {kind: 'json', codec: defineSerde<CommandResult<"core_font_face_css">>({kind: 'ref', resolve: () => codec232.shape})},
+  "core_embed_svg_fonts": {kind: 'json', codec: defineSerde<CommandResult<"core_embed_svg_fonts">>({kind: 'ref', resolve: () => codec233.shape})},
 } as const;

@@ -47,7 +47,16 @@ export async function validateContents(directory: string): Promise<void> {
 }
 export async function removeAbandoned(directory: string): Promise<void> {
   for (const entry of await entries(directory)) {if (entry.filename === OWNER) continue; if (entry.isDirectory) await rm(entry.absolute, {recursive: true}); else await unlink(entry.absolute);}
-  await unlink(path.join(directory, OWNER)); await rmdir(directory);
+  try {await unlink(path.join(directory, OWNER));} catch (cause) {if (code(cause) !== 'ENOENT') throw cause;}
+  await rmdir(directory);
+}
+async function collectAbandonedSession(directory: string): Promise<void> {
+  for (const child of await entries(directory)) {
+    if (child.isDirectory && child.filename?.startsWith(BACKEND_DIRECTORY_PREFIX)
+      && await backendDirectoryMayBeInUse(path.join(directory, child.filename))) {return;}
+  }
+  await validateContents(directory);
+  await removeAbandoned(directory);
 }
 async function collectAbandoned(root: string): Promise<void> {
   for (const entry of await entries(root)) {
@@ -56,16 +65,10 @@ async function collectAbandoned(root: string): Promise<void> {
     try {canonical = readShape({kind: 'uuid'}, id);} catch {continue;} if (canonical !== id) continue;
     const directory = path.join(root, entry.filename); await privateDirectory(directory); let lock: FileHandle;
     try {lock = await existingLock(path.join(directory, OWNER));}
-    catch (cause) {if (code(cause) === 'ENOENT') {await rmdir(directory); continue;} throw cause;}
+    catch (cause) {if (code(cause) === 'ENOENT') {await collectAbandonedSession(directory); continue;} throw cause;}
     try {
       try {await locked(lock, 'exnb');} catch (cause) {if (code(cause) === 'EWOULDBLOCK' || code(cause) === 'EAGAIN') continue; throw cause;}
-      let liveBackend = false;
-      for (const child of await entries(directory)) {
-        if (child.isDirectory && child.filename?.startsWith(BACKEND_DIRECTORY_PREFIX)
-          && await backendDirectoryMayBeInUse(path.join(directory, child.filename))) {liveBackend = true; break;}
-      }
-      if (liveBackend) continue;
-      await validateContents(directory); await removeAbandoned(directory);
+      await collectAbandonedSession(directory);
     } finally {await lock.close();}
   }
 }
