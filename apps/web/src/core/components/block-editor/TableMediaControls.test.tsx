@@ -35,9 +35,13 @@ it("aligns the table shell through native history without replacing its table, c
   const editor = createEditor();
   await act(async () => root.render(<NoteEditorSurface editor={editor} onChange={() => undefined}/>));
   await vi.waitFor(() => expect(host.querySelector('[aria-label="表格操作"]')).not.toBeNull());
-  const table = host.querySelector("table"), cell = table?.querySelector("td"), wrapper = table?.closest(".tableWrapper");
+  const table = host.querySelector("table"), cell = table?.querySelector("td");
+  const surface = table?.closest(".note-table-block-surface"), wrapper = table?.closest(".tableWrapper");
   const toolbar = host.querySelector('[aria-label="表格操作"]');
-  expect(toolbar?.closest(".block-media-surface")).toBe(wrapper);
+  expect(surface).not.toBeNull();
+  expect(wrapper).not.toBeNull();
+  expect(toolbar?.closest(".block-media-surface")).toBe(surface);
+  expect(toolbar?.closest(".tableWrapper")).toBeNull();
   expect(toolbar?.closest(".tableWrapper-inner")).toBeNull();
   expect(host.querySelector(".note-table-caption-slot .block-caption")).toBeNull();
   await act(async () => button("表格对齐方式").click());
@@ -56,6 +60,43 @@ it("aligns the table shell through native history without replacing its table, c
   await act(async () => {expect(editor.redo()).toBe(true);});
   expect(alignment(editor)).toBe("right");
   expect(host.querySelector("table")).toBe(table);
+});
+
+it("keeps the floating table toolbar outside the horizontal scroll wrapper when a wide table scrolls", async () => {
+  const editor = BlockNoteEditor.create({schema: baseBlockEditorSchema, initialContent: [{
+    id: "wide-table", type: "table", props: {caption: ""},
+    content: {type: "tableContent", headerRows: 1, rows: [
+      {cells: ["标准术语", "中英对照", "禁用别名", "语境与定义", "缩写规则", "LaTeX宏"]},
+      {cells: ["A", "B", "C", "D", "E", "F"]},
+    ]},
+  }]}) as unknown as typeof baseBlockEditorSchema.BlockNoteEditor;
+  await act(async () => root.render(<NoteEditorSurface editor={editor} onChange={() => undefined}/>));
+  await vi.waitFor(() => expect(host.querySelector('[aria-label="表格操作"]')).not.toBeNull());
+  const surface = host.querySelector<HTMLElement>(".note-table-block-surface")!;
+  const wrapper = host.querySelector<HTMLElement>(".tableWrapper")!;
+  const slot = host.querySelector<HTMLElement>(".note-table-controls-slot")!;
+  const toolbar = host.querySelector<HTMLElement>('[aria-label="表格操作"]')!;
+
+  // Controls slot must be mounted on the non-scrolling surface as a sibling of `.tableWrapper`,
+  // never inside `.tableWrapper`, otherwise horizontal scrolling shifts the toolbar with the table.
+  expect(slot.parentElement).toBe(surface);
+  expect(wrapper.parentElement).toBe(surface);
+  expect(wrapper.contains(slot)).toBe(false);
+  expect(wrapper.contains(toolbar)).toBe(false);
+  expect(surface.classList.contains("block-media-surface")).toBe(true);
+  expect(wrapper.classList.contains("block-media-surface")).toBe(false);
+
+  // Horizontal scroll on `.tableWrapper` leaves the toolbar intact and interactive.
+  wrapper.scrollLeft = 180;
+  await act(async () => {wrapper.dispatchEvent(new Event("scroll"));});
+  expect(wrapper.scrollLeft).toBe(180);
+  expect(slot.parentElement).toBe(surface);
+  expect(host.querySelector('[aria-label="表格操作"]')).toBe(toolbar);
+  await act(async () => button("表格对齐方式").click());
+  await vi.waitFor(() => expect(document.querySelector('button[aria-label="居中对齐"]')).not.toBeNull());
+  await act(async () => button("居中对齐", document).click());
+  const block = editor.getBlock("wide-table");
+  expect(block?.type === "table" ? block.props.textAlignment : undefined).toBe("center");
 });
 
 it("preserves whole-table alignment in the portable document and exported HTML", async () => {

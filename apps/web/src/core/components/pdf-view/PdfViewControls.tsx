@@ -43,7 +43,7 @@ export function PdfViewControls({ controller, state, scopeRef, onShowPdf }: {
   const close = (): void => { setOpen(false); controller.closeFind(); controller.focus(); };
   useEffect(() => { setOpen(false); setQuery(""); }, [state.source?.key]);
   useEffect(() => setPageInput(String(state.pageIndex + 1)), [state.pageIndex]);
-  useEffect(() => { if (open) searchRef.current?.focus(); }, [open]);
+  useEffect(() => { if (open) { searchRef.current?.focus(); searchRef.current?.select(); } }, [open]);
   useEffect(() => { if (open && state.ready && !state.loading) find(false, "find"); }, [query, caseSensitive, entireWord, open, state.source, state.loading]);
   useEffect(() => {
     const scope = scopeRef.current;
@@ -56,7 +56,7 @@ export function PdfViewControls({ controller, state, scopeRef, onShowPdf }: {
       if (event.isComposing || event.repeat || document.querySelector('dialog[open],[aria-modal="true"]')) return;
       if (isPdfEditable(event.target) && event.target !== searchRef.current) return;
       const key = event.key.toLowerCase();
-      if ((event.metaKey || event.ctrlKey) && key === "f") { event.preventDefault(); event.stopPropagation(); onShowPdf(); setOpen(true); searchRef.current?.focus(); }
+      if ((event.metaKey || event.ctrlKey) && key === "f") { event.preventDefault(); event.stopPropagation(); onShowPdf(); setOpen(true); searchRef.current?.focus(); searchRef.current?.select(); }
       else if ((event.metaKey || event.ctrlKey) && key === "g" && open) { event.preventDefault(); event.stopPropagation(); find(event.shiftKey); }
       else if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); close(); }
   }

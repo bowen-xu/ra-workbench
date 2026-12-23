@@ -1,4 +1,4 @@
-import { useCallback, useRef, type ChangeEvent, type FormEvent, type KeyboardEvent, type Ref } from "react";
+import { useCallback, useRef, type ChangeEvent, type CompositionEvent, type FormEvent, type KeyboardEvent, type Ref } from "react";
 import { ArrowDown, ArrowUp, ChevronRight, CircleAlert, ListFilter, Replace, ReplaceAll, SearchX, X } from "lucide-react";
 import { ControlHint } from "../ControlHint";
 import {
@@ -160,6 +160,13 @@ export function EditorSearchBar({
     const native = event.nativeEvent as InputEvent;
     handleQueryInput(event.currentTarget.value, Boolean(native.isComposing));
   }, [handleQueryInput]);
+
+  const onSearchCompositionEnd = useCallback((event: CompositionEvent<HTMLInputElement>) => {
+    const nextValue = event.currentTarget.value;
+    lastQueryRef.current = nextValue;
+    resetHistoryCursor(historyCursorRef.current);
+    onQueryChange(nextValue, { isComposing: false });
+  }, [onQueryChange]);
 
   const onReplaceInput = useCallback((event: FormEvent<HTMLInputElement>) => {
     handleReplacementInput(event.currentTarget.value);
@@ -339,6 +346,7 @@ export function EditorSearchBar({
             value={query}
             onInput={onSearchInput}
             onChange={onSearchChange}
+            onCompositionEnd={onSearchCompositionEnd}
             onFocus={handleFieldFocus}
             {...searchInputExtras}
           />

@@ -2,7 +2,7 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import type {GlobalWindow} from "happy-dom";
 import {decodePluginManifest, WORKBENCH_UI_RUNTIME} from "@research-assistant/workbench-sdk";
-import type {LoadedRuntimePlugin, RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
+import type {DeferredRuntimePlugin, LoadedRuntimePlugin, RuntimePluginLoadResult} from "../../../core/runtime/plugins/loader";
 import {installRuntimePluginLoading, RuntimePluginLoadingError} from "./installRuntimePluginLoading";
 import {RuntimePluginFailures} from "./runtimePluginLifecycle";
 import type {InstalledRuntimePluginLoading, RuntimePluginLoadingSummary, RuntimePluginLoadingOptions} from "./installRuntimePluginLoading";
@@ -629,4 +629,187 @@ it("dispatches runtime-plugins-loaded after on-demand deferred activation so cap
   expect(onError).not.toHaveBeenCalled();
   expect(broadcastIds(received)).toEqual(["lazy_writer"]);
   installed.dispose();
+});
+
+function deferredEntry(loaded: LoadedRuntimePlugin, index: number): DeferredRuntimePlugin {
+  return {
+    packageKey: index.toString(16).padStart(64, "0"),
+    manifest: loaded.manifest,
+    entryUrl: loaded.entryUrl,
+    styles: loaded.styles,
+    activationEvents: [`onView:${loaded.manifest.id}`],
+  };
+}
+
+it("retains an activated deferred plugin's stylesheet and ownership across full rescans and releases it on deactivate", async () => {
+  const eager = plugin("eager_home", 1);
+  const lazy = plugin("lazy_writer", 2);
+  const lazyDeferred = deferredEntry(lazy, 2);
+  const active = new Set<string>();
+  const scanResult = (): RuntimePluginLoadResult => ({...result(eager), deferred: [lazyDeferred]});
+  const installed = installRuntimePluginLoading({
+    loader: {
+      load: vi.fn(async () => scanResult()),
+      loadPlugin: vi.fn(async () => result(lazy)),
+    },
+    isolateFailures: true,
+    onLoaded: async loaded => { for (const item of loaded.plugins) active.add(item.entryUrl); },
+    onDeferredLoaded: async loaded => { for (const item of loaded.plugins) active.add(item.entryUrl); },
+    onDeactivate: async pluginId => {
+      if (pluginId === lazy.manifest.id) active.delete(lazy.entryUrl);
+    },
+    retainPluginStyles: entryUrl => active.has(entryUrl),
+    onError: vi.fn(),
+    target: window,
+    document,
+  });
+  cleanups.push(() => installed.dispose());
+
+  await finishStyles(installed);
+  expect(links().map(link => link.getAttribute("href"))).toEqual(eager.styles);
+
+  const activating = installed.activatePlugin("lazy_writer");
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  await activating;
+  expect(links().map(link => link.getAttribute("href"))).toEqual([...eager.styles, ...lazy.styles]);
+  const lazyLink = links().find(link => link.getAttribute("href") === lazy.styles[0]);
+  expect(lazyLink?.isConnected).toBe(true);
+
+  // Full rescans must preserve the active deferred plugin's stylesheet link and owner record.
+  await installed.load();
+  await installed.load();
+  expect(lazyLink?.isConnected).toBe(true);
+  expect(links().map(link => link.getAttribute("href"))).toEqual([...eager.styles, ...lazy.styles]);
+
+  // Ownership survived the rescans, so deactivation succeeds and removes only the deactivated CSS.
+  await installed.deactivate("lazy_writer");
+  expect(lazyLink?.isConnected).toBe(false);
+  expect(links().map(link => link.getAttribute("href"))).toEqual(eager.styles);
+});
+
+it("cleans up old deferred stylesheets on rescan when deactivated, uninstalled, or upgraded to a new package key", async () => {
+  const eager = plugin("eager_home", 1);
+  const lazyV1 = plugin("lazy_writer", 2);
+  const lazyV2 = plugin("lazy_writer", 3);
+  const lazyV1Deferred = deferredEntry(lazyV1, 2);
+  const lazyV2Deferred = deferredEntry(lazyV2, 3);
+
+  // 1) With retainPluginStyles: once App no longer retains the old entry, rescan removes its CSS.
+  const active = new Set<string>();
+  let nextScan: RuntimePluginLoadResult = {...result(eager), deferred: [lazyV1Deferred]};
+  const withRetention = installRuntimePluginLoading({
+    loader: {
+      load: vi.fn(async () => nextScan),
+      loadPlugin: vi.fn(async () => result(lazyV1)),
+    },
+    isolateFailures: true,
+    onLoaded: async loaded => { for (const item of loaded.plugins) active.add(item.entryUrl); },
+    onDeferredLoaded: async loaded => { for (const item of loaded.plugins) active.add(item.entryUrl); },
+    retainPluginStyles: entryUrl => active.has(entryUrl),
+    onError: vi.fn(),
+    target: window,
+    document,
+  });
+  cleanups.push(() => withRetention.dispose());
+  await finishStyles(withRetention);
+  const act1 = withRetention.activatePlugin("lazy_writer");
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  await act1;
+  expect(links().map(link => link.getAttribute("href"))).toEqual([...eager.styles, ...lazyV1.styles]);
+
+  // App drops retention (deactivated/uninstalled) and catalog upgrades to v2.
+  active.delete(lazyV1.entryUrl);
+  nextScan = {...result(eager), deferred: [lazyV2Deferred]};
+  await withRetention.load();
+  expect(links().map(link => link.getAttribute("href"))).toEqual(eager.styles);
+  withRetention.dispose();
+
+  // 2) Without retainPluginStyles: keeps matching deferred entryUrl, prunes upgraded or removed entries.
+  let scanNoRetention: RuntimePluginLoadResult = {...result(eager), deferred: [lazyV1Deferred]};
+  let nextDeferredLoad = lazyV1;
+  const withoutRetention = installRuntimePluginLoading({
+    loader: {
+      load: vi.fn(async () => scanNoRetention),
+      loadPlugin: vi.fn(async () => result(nextDeferredLoad)),
+    },
+    onError: vi.fn(),
+    target: window,
+    document,
+  });
+  cleanups.push(() => withoutRetention.dispose());
+  await finishStyles(withoutRetention);
+  const act2 = withoutRetention.activatePlugin("lazy_writer");
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  await act2;
+  expect(links().map(link => link.getAttribute("href"))).toEqual([...eager.styles, ...lazyV1.styles]);
+
+  // Same packageKey/entryUrl in deferred catalog keeps the stylesheet.
+  await withoutRetention.load();
+  expect(links().map(link => link.getAttribute("href"))).toEqual([...eager.styles, ...lazyV1.styles]);
+
+  // Package upgrade changes entryUrl in deferred catalog -> old stylesheet is cleaned up.
+  scanNoRetention = {...result(eager), deferred: [lazyV2Deferred]};
+  await withoutRetention.load();
+  expect(links().map(link => link.getAttribute("href"))).toEqual(eager.styles);
+
+  // Activate v2, then uninstall (absent from deferred) -> v2 stylesheet is cleaned up.
+  nextDeferredLoad = lazyV2;
+  const act3 = withoutRetention.activatePlugin("lazy_writer");
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  await act3;
+  expect(links().map(link => link.getAttribute("href"))).toEqual([...eager.styles, ...lazyV2.styles]);
+  scanNoRetention = result(eager);
+  await withoutRetention.load();
+  expect(links().map(link => link.getAttribute("href"))).toEqual(eager.styles);
+});
+
+it("keeps an active deferred plugin's stylesheet when an isolated full rescan fails an eager plugin", async () => {
+  const eager = plugin("eager_home", 1);
+  const failing = plugin("broken_eager", 2);
+  const lazy = plugin("lazy_writer", 3);
+  const lazyDeferred = deferredEntry(lazy, 3);
+  const active = new Set<string>();
+  const failure = new Error("plugin_activation_failed: broken_eager");
+  let firstScan = true;
+  const onError = vi.fn();
+  const installed = installRuntimePluginLoading({
+    loader: {
+      load: vi.fn(async () => firstScan
+        ? {...result(eager), deferred: [lazyDeferred]}
+        : {...result(eager, failing), deferred: [lazyDeferred]}),
+      loadPlugin: vi.fn(async () => result(lazy)),
+    },
+    isolateFailures: true,
+    onLoaded: async loaded => {
+      for (const item of loaded.plugins) {
+        if (item.manifest.id !== "broken_eager") active.add(item.entryUrl);
+      }
+      if (!firstScan) throw new RuntimePluginFailures([{pluginId: "broken_eager", error: failure}]);
+    },
+    onDeferredLoaded: async loaded => { for (const item of loaded.plugins) active.add(item.entryUrl); },
+    retainPluginStyles: entryUrl => active.has(entryUrl),
+    onError,
+    target: window,
+    document,
+  });
+  cleanups.push(() => installed.dispose());
+
+  await finishStyles(installed);
+  const activating = installed.activatePlugin("lazy_writer");
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  await activating;
+  expect(links().map(link => link.getAttribute("href"))).toEqual([...eager.styles, ...lazy.styles]);
+
+  firstScan = false;
+  const rescan = installed.load();
+  await Promise.resolve();
+  for (const link of links()) link.dispatchEvent(new Event("load"));
+  await rescan;
+  expect(links().map(link => link.getAttribute("href"))).toEqual([...eager.styles, ...lazy.styles]);
+  expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
 });

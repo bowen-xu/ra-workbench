@@ -1,7 +1,6 @@
-import { StreamLanguage } from "@codemirror/language";
+import { StreamLanguage, type Language } from "@codemirror/language";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
-import type { Extension } from "@codemirror/state";
 
-export function latexLanguage(): Extension {
+export function latexLanguage(): Language {
   return StreamLanguage.define(stex);
 }

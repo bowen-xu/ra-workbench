@@ -7,6 +7,8 @@ import {
 } from "../../../core/runtime/plugins/capabilityServices";
 import {selectAppRuntime} from "../../../core/runtime/appRuntime";
 import {createRuntimePluginWorkbench} from "./runtimePluginWorkbench";
+import {installRuntimePluginLoading} from "./installRuntimePluginLoading";
+import type {GlobalWindow} from "happy-dom";
 import {workbenchNavigationItems} from "../../navigation/workbenchNavigation";
 import {createPluginManagementGateway} from "../../../core/services/pluginManagementGateway";
 
@@ -414,6 +416,106 @@ describe("VS Code-style static contributes.views and lazy activation", () => {
       releaseActivator();
       await workbench.dispose();
       releaseNav();
+    }
+  });
+
+  it("preserves an active deferred plugin's stylesheet across full rescans and cleans up after deactivation/upgrade", async () => {
+    const browser = window as unknown as GlobalWindow;
+    const originalInterceptor = browser.happyDOM.settings.fetch.interceptor;
+    document.head.replaceChildren();
+    browser.happyDOM.settings.fetch.interceptor = {
+      beforeAsyncRequest: ({window: win}) => Promise.resolve(new win.Response("")),
+    };
+    const eagerPkg = pkg("eager_home", "a", {
+      contributes: {views: [{id: "home", title: "Home", priority: 300}]},
+      activationEvents: ["onView:home"],
+    });
+    const lazyV1 = pkg("lazy_writer", "b", {
+      version: "1.0.0",
+      contributes: {views: [{id: "writer", title: "Writer", priority: 200}]},
+      activationEvents: ["onView:writer"],
+    });
+    const lazyV2 = pkg("lazy_writer", "c", {
+      version: "2.0.0",
+      contributes: {views: [{id: "writer", title: "Writer", priority: 200}]},
+      activationEvents: ["onView:writer"],
+    });
+    let catalog = [eagerPkg, lazyV1];
+    const loader = createRuntimePluginLoader({
+      gateway: {discover: async () => ({packages: catalog})},
+      coreCapabilities: [],
+      isolateFailures: true,
+      isDeferred: item => item.manifest.id === "lazy_writer",
+      importModule: async url => {
+        if (url.includes(eagerPkg.packageKey)) {
+          return {
+            activate(ctx: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
+              ctx.registerView({id: "home", title: "Home", priority: 300, render: () => null});
+            },
+          };
+        }
+        return {
+          activate(ctx: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
+            ctx.registerView({id: "writer", title: "Writer", priority: 200, render: () => null});
+          },
+        };
+      },
+    });
+    selectAppRuntime({mode: "desktop", storage: localStorage, gateways: {}, dispose() {}});
+    const workbench = createRuntimePluginWorkbench({storage: localStorage, isolateActivationFailures: true});
+    const releaseNav = workbench.attachNavigation({open: async () => undefined, prepareClose: async () => true});
+    const onError = vi.fn();
+    const loading = installRuntimePluginLoading({
+      loader,
+      isolateFailures: true,
+      onLoaded: result => workbench.activate(result),
+      onDeferredLoaded: result => workbench.activateDeferred(result),
+      onDeactivate: pluginId => workbench.deactivate(pluginId),
+      retainPluginStyles: entryUrl => workbench.retainPluginStyles(entryUrl),
+      onError,
+      target: window,
+      document,
+    });
+    const releaseActivator = workbench.attachDeferredActivator(pluginId => loading.activatePlugin(pluginId));
+    const styleHrefs = () => [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+      .map(link => link.getAttribute("href"));
+    const eagerHref = `ra-workbench://app/plugins/${eagerPkg.packageKey}/style.css`;
+    const lazyV1Href = `ra-workbench://app/plugins/${lazyV1.packageKey}/style.css`;
+    const lazyV2Href = `ra-workbench://app/plugins/${lazyV2.packageKey}/style.css`;
+    try {
+      await loading.load();
+      expect(styleHrefs()).toEqual([eagerHref]);
+
+      await workbench.ensureViewActivated("writer");
+      expect(workbench.getSnapshot().find(s => s.pluginId === "lazy_writer")?.state).toBe("ready");
+      expect(styleHrefs()).toEqual([eagerHref, lazyV1Href]);
+      const lazyLink = document.head.querySelector<HTMLLinkElement>(`link[href="${lazyV1Href}"]`);
+
+      // Full rescan (e.g. plugin refresh) must keep the already-active deferred plugin's <link>.
+      await loading.load();
+      expect(lazyLink?.isConnected).toBe(true);
+      expect(styleHrefs()).toEqual([eagerHref, lazyV1Href]);
+      expect(workbench.getSnapshot().find(s => s.pluginId === "lazy_writer")?.state).toBe("ready");
+
+      // Deactivating releases v1 stylesheet; upgrading catalog to v2 and reactivating mounts only v2.
+      await loading.deactivate("lazy_writer");
+      expect(lazyLink?.isConnected).toBe(false);
+      expect(styleHrefs()).toEqual([eagerHref]);
+
+      catalog = [eagerPkg, lazyV2];
+      await loading.load();
+      expect(styleHrefs()).toEqual([eagerHref]);
+      await workbench.ensureViewActivated("writer");
+      expect(styleHrefs()).toEqual([eagerHref, lazyV2Href]);
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      releaseActivator();
+      loading.dispose();
+      await workbench.dispose();
+      releaseNav();
+      await browser.happyDOM.waitUntilComplete();
+      browser.happyDOM.settings.fetch.interceptor = originalInterceptor;
+      document.head.replaceChildren();
     }
   });
 });

@@ -2,6 +2,7 @@ import {useLayoutEffect} from "react";
 import {BLOCK_CAPTION, captionBlockId} from "./captionBlockProjection";
 import type {BlockEditorInstance} from "./BlockEditor";
 import type {BlockTreeNode} from "./blockSelectionRoots";
+import {visibleTableRect} from "./tableViewportGeometry";
 import "./BlockCaption.css";
 
 /** Geometry only: native text remains in the editor's own contentDOM. */
@@ -26,15 +27,21 @@ export function CaptionBlockLayout<Block extends BlockTreeNode>({editor}: {reado
         if (!media) continue;
         // The caption's own container is display:none until focused. Its group
         // stays laid out, so both hidden and visible captions use the same origin.
-        const rect = media.getBoundingClientRect(), base = group.getBoundingClientRect();
+        const isTable = media.matches("table");
+        const rect = isTable ? visibleTableRect(media) : media.getBoundingClientRect(), base = group.getBoundingClientRect();
         const width = `${rect.width}px`, left = `${rect.left - base.left}px`;
-        const captionGap = media.matches("table") ? 10 : 2;
+        const captionGap = isTable ? 10 : 2;
         const gap = `${captionGap - (surface!.getBoundingClientRect().bottom - rect.bottom)}px`;
         if (content.style.width !== width) content.style.width = width;
         if (content.style.marginLeft !== left) content.style.marginLeft = left;
         if (content.style.marginTop !== gap) content.style.marginTop = gap;
         next.add(media);
         if (!observed.has(media)) resize.observe(media);
+        const wrapper = isTable ? media.closest<HTMLElement>(".tableWrapper") : null;
+        if (wrapper) {
+          next.add(wrapper);
+          if (!observed.has(wrapper)) resize.observe(wrapper);
+        }
         next.add(group);
         if (!observed.has(group)) resize.observe(group);
       }

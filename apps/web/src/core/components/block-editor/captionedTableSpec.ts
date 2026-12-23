@@ -52,9 +52,11 @@ export const captionedTableSpec = {
         if (!createView) throw new Error("table_caption_view_unavailable：原生表格视图不可用。");
         const view = createView(props);
         const surface = document.createElement("div");
-        surface.className = "note-table-block-surface";
+        surface.className = "note-table-block-surface block-media-surface";
         // TableView retains its own table, contentDOM and column-resize engine.
-        // The surrounding content slots remain outside the clipped cell view.
+        // Mount the controls slot on the non-scrolling surface outside `.tableWrapper`
+        // (`overflow-x: auto`) so horizontal scrolling on wide tables never scrolls
+        // the floating table toolbar away from the visible table viewport.
         surface.append(...Array.from(view.dom.childNodes));
         view.dom.classList.add("note-table-block");
         view.dom.appendChild(surface);
@@ -63,8 +65,7 @@ export const captionedTableSpec = {
         controls.contentEditable = "false";
         const media = surface.querySelector<HTMLElement>(".tableWrapper");
         if (!media) throw new Error("table_media_view_unavailable：原生表格容器不可用。");
-        media.classList.add("block-media-surface");
-        media.appendChild(controls);
+        surface.appendChild(controls);
         const align = (value: unknown) => {
           view.dom.setAttribute("data-text-alignment", value === "center" || value === "right" ? value : "left");
         };

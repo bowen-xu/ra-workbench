@@ -16,6 +16,17 @@ function setup(content: string, selection?: { from: number; to: number }, readOn
 function button(label: string) { return document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!; }
 function field(label: string) { return document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!; }
 function type(label: string, value: string) { const input = field(label); input.value = value; input.dispatchEvent(new Event("input", { bubbles: true })); }
+/** Simulate real browser single-keystroke insertion at the current input selection range. */
+function typeChar(input: HTMLInputElement, ch: string) {
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? input.value.length;
+  const next = input.value.slice(0, start) + ch + input.value.slice(end);
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setter?.call(input, next);
+  const caret = start + ch.length;
+  input.setSelectionRange(caret, caret);
+  input.dispatchEvent(new InputEvent("input", { bubbles: true, data: ch, inputType: "insertText" }));
+}
 function key(label: string, key: string, options = {}) { field(label).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options })); }
 const status = () => document.querySelector(".editor-search-status")?.textContent;
 it("uses shared hints while retaining native search buttons and their commands", async () => {
@@ -89,4 +100,99 @@ it("supports option shortcuts and maps selection scope through replacements", ()
   expect(view.state.doc.toString()).toBe("longer CAT cat");
   type("查找内容", "CAT"); expect(status()).toBe("1 / 1"); button("全部替换").click();
   expect(view.state.doc.toString()).toBe("longer longer cat");
+});
+
+it("keeps caret uncollapsed/unselected across sequential character input, navigation, and option toggles while selecting on Cmd/Ctrl+F", async () => {
+  setup("cat dog cat cats");
+  await Promise.resolve();
+  const searchInput = field("查找内容");
+  expect(document.activeElement).toBe(searchInput);
+  expect(searchInput.selectionStart).toBe(0);
+  expect(searchInput.selectionEnd).toBe(0);
+
+  // Type "c", "a", "t" one character at a time while focused in the search input.
+  // Before the fix, @codemirror/search findNext() called input.select() after every character,
+  // causing "a" to overwrite "c" and "t" to overwrite "a".
+  typeChar(searchInput, "c");
+  expect(searchInput.value).toBe("c");
+  expect(searchInput.selectionStart).toBe(1);
+  expect(searchInput.selectionEnd).toBe(1);
+  expect(view.state.selection.main.from).toBe(0);
+  expect(view.state.selection.main.to).toBe(1);
+
+  typeChar(searchInput, "a");
+  expect(searchInput.value).toBe("ca");
+  expect(searchInput.selectionStart).toBe(2);
+  expect(searchInput.selectionEnd).toBe(2);
+  // Standard incremental search stays anchored on the first match instead of jumping past it.
+  expect(view.state.selection.main.from).toBe(0);
+  expect(view.state.selection.main.to).toBe(2);
+
+  typeChar(searchInput, "t");
+  expect(searchInput.value).toBe("cat");
+  expect(searchInput.selectionStart).toBe(3);
+  expect(searchInput.selectionEnd).toBe(3);
+  expect(view.state.selection.main.from).toBe(0);
+  expect(view.state.selection.main.to).toBe(3);
+  expect(status()).toBe("1 / 3");
+
+  // Explicit navigation (Enter, Shift+Enter, F3) and option shortcuts must not select-all the input.
+  key("查找内容", "Enter");
+  expect(status()).toBe("2 / 3");
+  expect(searchInput.selectionStart).toBe(3);
+  expect(searchInput.selectionEnd).toBe(3);
+
+  key("查找内容", "F3");
+  expect(status()).toBe("3 / 3");
+  expect(searchInput.selectionStart).toBe(3);
+  expect(searchInput.selectionEnd).toBe(3);
+
+  key("查找内容", "c", { altKey: true, metaKey: true });
+  expect(searchInput.selectionStart).toBe(3);
+  expect(searchInput.selectionEnd).toBe(3);
+
+  // Continuing to type appends "s" instead of overwriting "cat".
+  typeChar(searchInput, "s");
+  expect(searchInput.value).toBe("cats");
+  expect(searchInput.selectionStart).toBe(4);
+  expect(searchInput.selectionEnd).toBe(4);
+  expect(status()).toBe("1 / 1");
+
+  // Intentional Mod+F while inside the search panel selects the entire query for replacement.
+  const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+  key("查找内容", "f", isMac ? { metaKey: true } : { ctrlKey: true });
+  expect(document.activeElement).toBe(searchInput);
+  expect(searchInput.selectionStart).toBe(0);
+  expect(searchInput.selectionEnd).toBe(4);
+
+  // Moving focus out of the search input and calling openSearchPanel selects the query as standard editors do.
+  searchInput.blur();
+  expect(document.activeElement).not.toBe(searchInput);
+  openSearchPanel(view);
+  expect(document.activeElement).toBe(searchInput);
+  expect(searchInput.selectionStart).toBe(0);
+  expect(searchInput.selectionEnd).toBe(4);
+
+  // Typing after intentional Cmd/Ctrl+F replaces the selected query cleanly, then subsequent chars append.
+  typeChar(searchInput, "d");
+  typeChar(searchInput, "o");
+  typeChar(searchInput, "g");
+  expect(searchInput.value).toBe("dog");
+  expect(searchInput.selectionStart).toBe(3);
+  expect(searchInput.selectionEnd).toBe(3);
+  expect(status()).toBe("1 / 1");
+
+  // Closing and reopening with an existing query focuses and selects it on mount.
+  // Blur first in happy-dom because closeSearchPanel's view.focus() + dispatch triggers
+  // happy-dom's synchronous selectionchange inside EditorView.update.
+  searchInput.blur();
+  closeSearchPanel(view);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  openSearchPanel(view);
+  await Promise.resolve();
+  const reopenedInput = field("查找内容");
+  expect(document.activeElement).toBe(reopenedInput);
+  expect(reopenedInput.value).toBe("dog");
+  expect(reopenedInput.selectionStart).toBe(0);
+  expect(reopenedInput.selectionEnd).toBe(3);
 });

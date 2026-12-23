@@ -2,13 +2,28 @@ import "./EditorSearchPanel.css";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { closeSearchPanel, findNext, findPrevious, getSearchQuery, replaceAll, replaceNext, SearchQuery, setSearchQuery } from "@codemirror/search";
+import { closeSearchPanel, getSearchQuery, replaceAll, replaceNext, SearchQuery, setSearchQuery } from "@codemirror/search";
+import { EditorSelection } from "@codemirror/state";
 import { EditorView, type Panel } from "@codemirror/view";
 import { EditorSearchBar } from "../editor-search/EditorSearchBar";
 import { createEditorSearchHistory, type EditorSearchHistory } from "../editor-search/editorSearchHistory";
-import { editorSearchScope, inSearchScope, preserveReplacementCase, replacementFor, setSearchScope, type SearchRange } from "./editorSearchBehavior";
+import {
+  collectSearchMatches,
+  editorSearchScope,
+  findIncrementalMatch,
+  findSteppedMatch,
+  inSearchScope,
+  preserveReplacementCase,
+  replacementFor,
+  setSearchScope,
+  type SearchRange,
+} from "./editorSearchBehavior";
 
 const histories = new WeakMap<EditorView, EditorSearchHistory>();
+
+function isMacPlatform(): boolean {
+  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
+}
 
 export function createEditorSearchPanel(view: EditorView): Panel {
   const dom = document.createElement("div");
@@ -32,14 +47,23 @@ export function createEditorSearchPanel(view: EditorView): Panel {
     .map(({ from, to }) => ({ from, to }));
   let searchInputEl: HTMLInputElement | null = null;
   let destroyed = false;
+  let batchDepth = 0;
+  let userEditedSearch = false;
 
-  function collectMatches(query: SearchQuery, limit = Infinity): SearchRange[] {
-    const matches: SearchRange[] = [];
-    const cursor = query.getCursor(view.state);
-    for (let match = cursor.next(); !match.done && matches.length < limit; match = cursor.next()) {
-      matches.push(match.value);
+  function focusSearchInput(selectAll: boolean): void {
+    if (!dom.isConnected || !searchInputEl) return;
+    searchInputEl.focus();
+    if (selectAll) searchInputEl.select();
+  }
+
+  function runBatched(action: () => void): void {
+    batchDepth += 1;
+    try {
+      action();
+    } finally {
+      batchDepth -= 1;
+      if (batchDepth === 0) render();
     }
-    return matches;
   }
 
   function commit(): void {
@@ -56,17 +80,29 @@ export function createEditorSearchPanel(view: EditorView): Panel {
     });
   }
 
-  function focusNearestIfNeeded(): void {
+  /** Select a match in the document without disturbing the search input's caret/selection. */
+  function selectSearchMatch(range: SearchRange | null): void {
+    if (!range) return;
+    const current = view.state.selection.main;
+    if (current.from === range.from && current.to === range.to) return;
+    const selection = EditorSelection.single(range.from, range.to);
+    view.dispatch({
+      selection,
+      effects: EditorView.scrollIntoView(selection.main),
+      userEvent: "select.search",
+    });
+  }
+
+  function focusMatchFromAnchor(): void {
     const current = getSearchQuery(view.state);
-    const selection = view.state.selection.main;
-    const matches = current.valid ? collectMatches(current, 10001) : [];
-    if (matches.length && !matches.some(range => range.from === selection.from && range.to === selection.to)) {
-      findNext(view);
-    }
+    if (!current.valid) return;
+    selectSearchMatch(findIncrementalMatch(view.state, current, view.state.selection.main.from));
   }
 
   function navigate(forward: boolean): void {
-    (forward ? findNext : findPrevious)(view);
+    const current = getSearchQuery(view.state);
+    if (!current.valid) return;
+    selectSearchMatch(findSteppedMatch(view.state, current, view.state.selection.main, forward));
   }
 
   function replaceMatches(all: boolean): void {
@@ -76,7 +112,7 @@ export function createEditorSearchPanel(view: EditorView): Panel {
       return;
     }
     const current = getSearchQuery(view.state);
-    const matches = collectMatches(current);
+    const matches = collectSearchMatches(view.state, current);
     const selection = view.state.selection.main;
     const ranges = all ? matches : matches.filter(range => range.from === selection.from && range.to === selection.to);
     if (!ranges.length) {
@@ -91,15 +127,35 @@ export function createEditorSearchPanel(view: EditorView): Panel {
         : preserveReplacementCase(expanded, doc.slice(range.from, range.to));
       return { ...range, insert };
     });
-    view.dispatch({ changes, userEvent: "input.replace" });
-    if (!all) navigate(true);
+    runBatched(() => {
+      view.dispatch({ changes, userEvent: "input.replace" });
+      if (!all) navigate(true);
+    });
   }
+
+  dom.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
+    const key = event.key.toLowerCase();
+    const mod = isMacPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    if (mod && !event.altKey && !event.shiftKey && key === "f") {
+      event.preventDefault();
+      event.stopPropagation();
+      focusSearchInput(true);
+      return;
+    }
+    if ((mod && !event.altKey && key === "g") || (!event.metaKey && !event.ctrlKey && !event.altKey && event.key === "F3")) {
+      event.preventDefault();
+      event.stopPropagation();
+      history.rememberBoth(searchText, replaceText);
+      navigate(!event.shiftKey);
+    }
+  });
 
   function render(): void {
     if (destroyed) return;
     const current = getSearchQuery(view.state);
     searchText = current.search;
-    const matches = current.valid ? collectMatches(current, 10001) : [];
+    const matches = current.valid ? collectSearchMatches(view.state, current, 10001) : [];
     const selection = view.state.selection.main;
     const index = matches.findIndex(range => range.from === selection.from && range.to === selection.to);
     const queryInvalid = Boolean(current.search && !current.valid);
@@ -120,47 +176,53 @@ export function createEditorSearchPanel(view: EditorView): Panel {
       searchMainField: true,
       searchInputRef: (node: HTMLInputElement | null) => { searchInputEl = node; },
       onQueryChange: (value: string, options?: { readonly isComposing?: boolean }) => {
-        searchText = value;
-        commit();
-        if (!options?.isComposing && getSearchQuery(view.state).valid) findNext(view);
-        render();
+        userEditedSearch = true;
+        runBatched(() => {
+          searchText = value;
+          commit();
+          if (!options?.isComposing) focusMatchFromAnchor();
+        });
       },
       caseSensitive: {
         active: caseSensitive,
         onToggle: () => {
-          caseSensitive = !caseSensitive;
-          commit();
-          focusNearestIfNeeded();
-          render();
+          runBatched(() => {
+            caseSensitive = !caseSensitive;
+            commit();
+            focusMatchFromAnchor();
+          });
         },
       },
       wholeWord: {
         active: wholeWord,
         onToggle: () => {
-          wholeWord = !wholeWord;
-          commit();
-          focusNearestIfNeeded();
-          render();
+          runBatched(() => {
+            wholeWord = !wholeWord;
+            commit();
+            focusMatchFromAnchor();
+          });
         },
       },
       regexp: {
         active: regexp,
         onToggle: () => {
-          regexp = !regexp;
-          commit();
-          focusNearestIfNeeded();
-          render();
+          runBatched(() => {
+            regexp = !regexp;
+            commit();
+            focusMatchFromAnchor();
+          });
         },
       },
       searchInSelection: {
         active: scoped,
         disabled: !selected.length && !scoped,
         onToggle: () => {
-          scoped = !scoped;
-          view.dispatch({ effects: setSearchScope.of(scoped ? selected : null) });
-          commit();
-          focusNearestIfNeeded();
-          render();
+          runBatched(() => {
+            scoped = !scoped;
+            view.dispatch({ effects: setSearchScope.of(scoped ? selected : null) });
+            commit();
+            focusMatchFromAnchor();
+          });
         },
       },
       statusText,
@@ -181,9 +243,10 @@ export function createEditorSearchPanel(view: EditorView): Panel {
       },
       replacement: replaceText,
       onReplacementChange: (value: string) => {
-        replaceText = value;
-        commit();
-        render();
+        runBatched(() => {
+          replaceText = value;
+          commit();
+        });
       },
       preserveCase: {
         active: preserveCase,
@@ -211,7 +274,8 @@ export function createEditorSearchPanel(view: EditorView): Panel {
     dom,
     top: true,
     mount: () => queueMicrotask(() => {
-      if (dom.isConnected) searchInputEl?.focus();
+      if (destroyed || !dom.isConnected || !searchInputEl) return;
+      focusSearchInput(!userEditedSearch);
     }),
     destroy: () => {
       destroyed = true;
@@ -229,7 +293,7 @@ export function createEditorSearchPanel(view: EditorView): Panel {
           .filter(range => !range.empty)
           .map(({ from, to }) => ({ from, to }));
       }
-      if (update.docChanged || update.selectionSet || update.transactions.some(transaction => transaction.effects.length)) {
+      if (batchDepth === 0 && (update.docChanged || update.selectionSet || update.transactions.some(transaction => transaction.effects.length))) {
         render();
       }
     },

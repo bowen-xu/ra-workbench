@@ -50,7 +50,7 @@ it("desktop stores through Core over the plugin transport, under the discovered 
   await expect(cache.get("absent")).resolves.toBeUndefined();
   await cache.remove("known");
   expect(native.invoke.mock.calls).toEqual([
-    ["request_plugin_operation", {packageKey: key, capability: "core.cache", operation: "put", payload: {key: "known", type: "image/webp", bytes: [3, 1, 4]}}],
+    ["request_plugin_operation", {packageKey: key, capability: "core.cache", operation: "put", payload: {key: "known", type: "image/webp", base64: "AwEE"}}],
     ["request_plugin_operation", {packageKey: key, capability: "core.cache", operation: "get", payload: {key: "known"}}],
     ["request_plugin_operation", {packageKey: key, capability: "core.cache", operation: "get", payload: {key: "absent"}}],
     ["request_plugin_operation", {packageKey: key, capability: "core.cache", operation: "remove", payload: {key: "known"}}],
@@ -64,9 +64,10 @@ it("the same limits Core enforces are refused before any transport", async () =>
   await expect(cache.put("k", new Blob([]))).rejects.toMatchObject({code: "plugin_cache_entry_invalid"});
   await expect(cache.put("k", new Blob([new Uint8Array(8 * 1024 * 1024 + 1)]))).rejects.toMatchObject({code: "plugin_cache_entry_invalid"});
   await expect(cache.put("k", picture([1], "t".repeat(129)))).rejects.toMatchObject({code: "plugin_cache_entry_invalid"});
-  // The largest value is accepted.
+  // The largest value is accepted and base64-encoded without stack overflow.
   await expect(cache.put("k", new Blob([new Uint8Array(8 * 1024 * 1024)], {type: "image/webp"}))).resolves.toBeUndefined();
-  expect((native.invoke.mock.calls[0] as {payload: {bytes: number[]}})[1].payload.bytes).toHaveLength(8 * 1024 * 1024);
+  const sentBase64 = (native.invoke.mock.calls[0] as [string, {payload: {base64: string}}])[1].payload.base64;
+  expect(sentBase64.length).toBe(Math.ceil((8 * 1024 * 1024) / 3) * 4);
 });
 
 it("Core failures become Errors with their code, and a malformed answer is not a miss", async () => {
@@ -155,4 +156,193 @@ it("the browser storage drops idle entries, then the least recently used ones ab
   expect(await cache.get("x")).toBeUndefined();
   expect(await cache.get("z")).toBeUndefined();
   expect(await cache.get("fresh")).toEqual(picture([7]));
+});
+
+it("desktop resolveUrls resolves 18 keys in one hasMany IPC and omits resolveUrls on browser hosts", async () => {
+  desktop();
+  const cache = standalone();
+  expect(typeof cache.resolveUrls).toBe("function");
+  const keys = Array.from({length: 18}, (_, i) => `thumb:${i}`);
+  const hashOf = (i: number): string => i.toString(16).padStart(64, "0");
+  native.invoke.mockResolvedValueOnce({
+    found: Object.fromEntries(keys.filter((_, i) => i % 2 === 0).map((k, idx) => [k, hashOf(idx * 2)])),
+  });
+  const urls = await cache.resolveUrls!(keys);
+  expect(native.invoke).toHaveBeenCalledTimes(1);
+  expect(native.invoke).toHaveBeenCalledWith("request_plugin_operation", {
+    packageKey: key, capability: "core.cache", operation: "hasMany", payload: {keys},
+  });
+  expect(urls.size).toBe(9);
+  expect(urls.get("thumb:0")).toBe(`ra-workbench://app/plugin-cache/${key}/${hashOf(0)}`);
+  expect(urls.has("thumb:1")).toBe(false);
+
+  // Empty keys make zero IPC calls.
+  await expect(cache.resolveUrls!([])).resolves.toEqual(new Map());
+  expect(native.invoke).toHaveBeenCalledTimes(1);
+
+  // Malformed hash from Core is rejected.
+  native.invoke.mockResolvedValueOnce({found: {"thumb:0": "../escape"}});
+  await expect(cache.resolveUrls!(["thumb:0"])).rejects.toMatchObject({code: "plugin_cache_unavailable"});
+
+  // Browser/preview host does not expose resolveUrls so callers use getMany directly.
+  selectAppRuntime(browser());
+  const previewCache = standalone(undefined);
+  expect(previewCache.resolveUrls).toBeUndefined();
+});
+
+it("desktop getMany batches 18 keys in one IPC and auto-continues when truncated", async () => {
+  desktop();
+  const cache = standalone();
+  const keys = Array.from({length: 18}, (_, i) => `k${i}`);
+  native.invoke.mockResolvedValueOnce({
+    entries: Object.fromEntries(keys.map((k, i) => [k, {type: "image/webp", base64: btoa(String.fromCharCode(i))}])),
+  });
+  const all = await cache.getMany(keys);
+  expect(native.invoke).toHaveBeenCalledTimes(1);
+  expect(all.size).toBe(18);
+  expect(new Uint8Array(await all.get("k5")!.arrayBuffer())).toEqual(Uint8Array.of(5));
+  expect(all.get("k5")!.type).toBe("image/webp");
+
+  // Truncated response automatically continues from the key after the last returned hit.
+  native.invoke.mockReset();
+  native.invoke
+    .mockResolvedValueOnce({
+      entries: {k1: {type: "image/webp", base64: btoa("A")}},
+      truncated: true,
+    })
+    .mockResolvedValueOnce({
+      entries: {k2: {type: "image/png", base64: btoa("BC")}, k3: {type: "image/webp", base64: btoa("D")}},
+    });
+  const resumed = await cache.getMany(["k0", "k1", "k2", "k3"]);
+  expect(native.invoke).toHaveBeenCalledTimes(2);
+  expect(native.invoke.mock.calls[0]).toEqual(["request_plugin_operation", {
+    packageKey: key, capability: "core.cache", operation: "getMany", payload: {keys: ["k0", "k1", "k2", "k3"]},
+  }]);
+  expect(native.invoke.mock.calls[1]).toEqual(["request_plugin_operation", {
+    packageKey: key, capability: "core.cache", operation: "getMany", payload: {keys: ["k2", "k3"]},
+  }]);
+  expect([...resumed.keys()]).toEqual(["k1", "k2", "k3"]);
+  expect(await resumed.get("k2")!.text()).toBe("BC");
+
+  // Truncated with zero entries cannot make progress and fails cleanly instead of looping.
+  native.invoke.mockResolvedValueOnce({entries: {}, truncated: true});
+  await expect(cache.getMany(["k0"])).rejects.toMatchObject({code: "plugin_cache_unavailable"});
+
+  // Invalid base64 is rejected.
+  native.invoke.mockResolvedValueOnce({entries: {k0: {type: "image/webp", base64: "not*base64"}}});
+  await expect(cache.getMany(["k0"])).rejects.toMatchObject({code: "plugin_cache_unavailable"});
+});
+
+it("browserPluginCache getMany reads 18 keys in a single IndexedDB transaction and updates accessedAt", async () => {
+  type Row = Record<string, unknown>;
+  const stores = {meta: new Map<string, Row>(), objects: new Map<string, Row>()};
+  let transactionCount = 0;
+  const keyOf = (raw: unknown): string => JSON.stringify(raw);
+  const makeRequest = <T>(run: () => T): IDBRequest<T> => {
+    const req: Record<string, unknown> = {onsuccess: null, onerror: null, result: undefined, error: null};
+    queueMicrotask(() => {
+      try {
+        req.result = run();
+        (req.onsuccess as (() => void) | null)?.();
+      } catch (cause) {
+        req.error = cause;
+        (req.onerror as (() => void) | null)?.();
+      }
+    });
+    return req as unknown as IDBRequest<T>;
+  };
+  const fakeDb = {
+    objectStoreNames: {contains: () => true},
+    transaction() {
+      transactionCount++;
+      let onCompleteHandler: (() => void) | null = null;
+      let completed = false;
+      let pending = 0;
+      const maybeComplete = () => {
+        if (completed || pending > 0 || onCompleteHandler === null) return;
+        completed = true;
+        const handler = onCompleteHandler;
+        queueMicrotask(() => handler());
+      };
+      const tx: Record<string, unknown> = {onabort: null, onerror: null, error: null};
+      Object.defineProperty(tx, "oncomplete", {
+        get: () => onCompleteHandler,
+        set: (fn: (() => void) | null) => {onCompleteHandler = fn; maybeComplete();},
+        enumerable: true, configurable: true,
+      });
+      const track = <T>(run: () => T): IDBRequest<T> => {
+        pending++;
+        return makeRequest(() => {
+          try {return run();} finally {
+            pending--;
+            maybeComplete();
+          }
+        });
+      };
+      const store = (name: "meta" | "objects") => ({
+        get: (path: unknown) => track(() => stores[name].get(keyOf(path))),
+        put: (value: Row) => track(() => {stores[name].set(keyOf([value.pluginId, value.key]), value); return undefined;}),
+        delete: (path: unknown) => track(() => {stores[name].delete(keyOf(path)); return undefined;}),
+        index: () => ({
+          openCursor: () => {
+            pending++;
+            const entries = [...stores.meta.values()];
+            let index = 0;
+            const req: Record<string, unknown> = {onsuccess: null, onerror: null, result: null};
+            const advance = () => {
+              queueMicrotask(() => {
+                if (index >= entries.length) {
+                  req.result = null;
+                  pending--;
+                  (req.onsuccess as (() => void) | null)?.();
+                  maybeComplete();
+                  return;
+                }
+                const value = entries[index++]!;
+                req.result = {value, continue: advance};
+                (req.onsuccess as (() => void) | null)?.();
+              });
+            };
+            advance();
+            return req as unknown as IDBRequest;
+          },
+        }),
+      });
+      tx.objectStore = (name: "meta" | "objects") => store(name);
+      return tx as unknown as IDBTransaction;
+    },
+  } as unknown as IDBDatabase;
+  const fakeFactory = {
+    open() {
+      const req: Record<string, unknown> = {onsuccess: null, onerror: null, onblocked: null, onupgradeneeded: null, result: fakeDb};
+      queueMicrotask(() => (req.onsuccess as (() => void) | null)?.());
+      return req as unknown as IDBOpenDBRequest;
+    },
+  } as unknown as IDBFactory;
+
+  let clock = 10_000;
+  const hadKeyRange = "IDBKeyRange" in globalThis;
+  const priorKeyRange = (globalThis as Record<string, unknown>).IDBKeyRange;
+  if (!hadKeyRange) (globalThis as Record<string, unknown>).IDBKeyRange = {only: (value: unknown) => value};
+  try {
+    const cache = createBrowserPluginCache("example", {factory: fakeFactory, now: () => clock});
+    const keys = Array.from({length: 18}, (_, i) => `k${i}`);
+    for (let i = 0; i < 18; i++) {
+      await cache.put(keys[i]!, picture([i, i + 1]));
+    }
+    // Seed an orphan meta record (no corresponding object bytes) to verify cleanup.
+    stores.meta.set(keyOf(["example", "orphan"]), {pluginId: "example", key: "orphan", type: "image/webp", size: 2, accessedAt: clock});
+    transactionCount = 0;
+    clock = 25_000;
+
+    const hits = await cache.getMany([...keys, "missing", "orphan"]);
+    expect(transactionCount).toBe(1);
+    expect(hits.size).toBe(18);
+    expect(new Uint8Array(await hits.get("k17")!.arrayBuffer())).toEqual(Uint8Array.of(17, 18));
+    expect((stores.meta.get(keyOf(["example", "k17"])) as {accessedAt: number}).accessedAt).toBe(25_000);
+    expect(stores.meta.has(keyOf(["example", "orphan"]))).toBe(false);
+  } finally {
+    if (!hadKeyRange) delete (globalThis as Record<string, unknown>).IDBKeyRange;
+    else (globalThis as Record<string, unknown>).IDBKeyRange = priorKeyRange;
+  }
 });

@@ -10,11 +10,15 @@ export const PLUGIN_CACHE_LIMITS = Object.freeze({
 const DATABASE = "research-assistant.plugin-cache";
 const META = "meta", OBJECTS = "objects";
 
+export interface BrowserPluginCache extends PluginCache {
+  getMany(keys: readonly string[]): Promise<ReadonlyMap<string, Blob>>;
+}
 interface EntryMeta {readonly key: string; readonly size: number; readonly accessedAt: number}
 interface Stored {readonly type: string; readonly bytes: Uint8Array<ArrayBuffer>}
 interface Backend {
   /** Reading counts as use. */
   get(key: string, now: number): Promise<Stored | undefined>;
+  getMany(keys: readonly string[], now: number): Promise<ReadonlyMap<string, Stored>>;
   put(key: string, value: Stored, now: number): Promise<void>;
   remove(key: string): Promise<void>;
 }
@@ -45,6 +49,16 @@ function memoryBackend(limits: PluginCacheLimits): Backend {
     async get(key, now) {
       const entry = entries.get(key); if (!entry) return undefined;
       entries.set(key, {...entry, accessedAt: now}); return entry.value;
+    },
+    async getMany(keys, now) {
+      const result = new Map<string, Stored>();
+      for (const key of keys) {
+        if (result.has(key)) continue;
+        const entry = entries.get(key); if (!entry) continue;
+        entries.set(key, {...entry, accessedAt: now});
+        result.set(key, entry.value);
+      }
+      return result;
     },
     async put(key, value, now) {
       entries.set(key, {key, size: value.bytes.byteLength, accessedAt: now, value});
@@ -94,6 +108,39 @@ function indexedDbBackend(database: IDBDatabase, pluginId: string, limits: Plugi
       await settled(meta.put({...record, accessedAt: now}));
       return {type: record.type, bytes: new Uint8Array(stored.bytes)};
     }),
+    getMany: (keys, now) => {
+      const unique = [...new Set(keys)];
+      if (unique.length === 0) return Promise.resolve(new Map<string, Stored>());
+      return transact(async (meta, objects) => {
+        const records = await Promise.all(
+          unique.map(key => settled(meta.get([pluginId, key])) as Promise<(EntryMeta & {readonly type: string}) | undefined>),
+        );
+        const hits: {readonly key: string; readonly record: EntryMeta & {readonly type: string}}[] = [];
+        for (let i = 0; i < unique.length; i++) {
+          const record = records[i];
+          if (record !== undefined) hits.push({key: unique[i]!, record});
+        }
+        if (hits.length === 0) return new Map<string, Stored>();
+        const storedList = await Promise.all(
+          hits.map(hit => settled(objects.get([pluginId, hit.key])) as Promise<{readonly bytes: Uint8Array} | undefined>),
+        );
+        const result = new Map<string, Stored>();
+        const updates: Promise<unknown>[] = [];
+        for (let i = 0; i < hits.length; i++) {
+          const hit = hits[i]!;
+          const stored = storedList[i];
+          const path = [pluginId, hit.key];
+          if (stored === undefined) {
+            updates.push(settled(meta.delete(path)));
+            continue;
+          }
+          updates.push(settled(meta.put({...hit.record, accessedAt: now})));
+          result.set(hit.key, {type: hit.record.type, bytes: new Uint8Array(stored.bytes)});
+        }
+        await Promise.all(updates);
+        return result;
+      });
+    },
     put: (key, value, now) => transact(async (meta, objects) => {
       const path = [pluginId, key];
       await settled(objects.put({pluginId, key, bytes: new Uint8Array(value.bytes)}));
@@ -126,7 +173,7 @@ function indexedDbBackend(database: IDBDatabase, pluginId: string, limits: Plugi
  * `factory`, `now` and `limits`; tests pass their own. */
 export function createBrowserPluginCache(pluginId: string, options: {
   readonly factory?: IDBFactory | undefined; readonly now?: () => number; readonly limits?: PluginCacheLimits;
-} = {}): PluginCache {
+} = {}): BrowserPluginCache {
   const now = options.now ?? Date.now;
   const factory = options.factory === undefined ? globalThis.indexedDB : options.factory;
   const limits = options.limits ?? PLUGIN_CACHE_LIMITS;
@@ -141,10 +188,17 @@ export function createBrowserPluginCache(pluginId: string, options: {
       const stored = await call(backend => backend.get(key, now()));
       return stored === undefined ? undefined : new Blob([stored.bytes], {type: stored.type});
     },
+    getMany: async keys => {
+      if (keys.length === 0) return new Map<string, Blob>();
+      const stored = await call(backend => backend.getMany(keys, now()));
+      const result = new Map<string, Blob>();
+      for (const [key, value] of stored) result.set(key, new Blob([value.bytes], {type: value.type}));
+      return result;
+    },
     put: async (key, value) => {
       const bytes = new Uint8Array(await value.arrayBuffer());
       await call(backend => backend.put(key, {type: value.type, bytes}, now()));
     },
     remove: key => call(backend => backend.remove(key)),
-  } satisfies PluginCache);
+  } satisfies BrowserPluginCache);
 }

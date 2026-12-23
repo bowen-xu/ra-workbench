@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../runtime/platformCore", () => ({ invoke: vi.fn(), isDesktopRuntime: vi.fn(() => false) }));
 import { selectAppRuntime } from "../runtime/appRuntime";
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
-import { createDictionaryGateway } from "./dictionaryGateway";
+import { createDictionaryGateway, createUserDictionaryGateway } from "./dictionaryGateway";
 
 function lexicon(words: Record<string, unknown>, spelling: readonly (readonly [string,number])[] = []) {
   const assets = new Map<string, string>();
@@ -141,5 +141,119 @@ describe("local ECDICT gateway", () => {
     } finally {
       selectAppRuntime({ mode: "browser", storage, gateways: {}, dispose() {} });
     }
+  });
+
+  it("batch-checks words on desktop via check_dictionary_words and suggests on demand via suggest_dictionary_word", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "check_dictionary_words") {
+        const words = (args?.words as string[]) ?? [];
+        return {
+          unknown: words.filter(w => w === "algoritm"),
+          extended: words.filter(w => w === "tba"),
+          available: true,
+        };
+      }
+      if (command === "suggest_dictionary_word") {
+        return { word: String(args?.word ?? ""), suggestions: [{ word: "algorithm", kind: "spelling" }], available: true };
+      }
+      throw new Error(`unexpected command: ${command}`);
+    });
+    const gw = createDictionaryGateway();
+    expect(await gw.checkWords(["Algorithm", "tba", "algoritm", "ALGORITM"])).toEqual({
+      unknown: ["algoritm"],
+      extended: ["tba"],
+      available: true,
+    });
+    expect(invoke).toHaveBeenCalledWith("check_dictionary_words", { words: ["algorithm", "tba", "algoritm"] });
+
+    expect(await gw.suggestWord("Algoritm", { limit: 4 })).toEqual({
+      word: "algoritm",
+      suggestions: [{ word: "algorithm", kind: "spelling" }],
+      available: true,
+    });
+    expect(invoke).toHaveBeenCalledWith("suggest_dictionary_word", { word: "algoritm", limit: 4 });
+  });
+
+  it("batch-checks and suggests in browser preview with shard key-set caching and graceful missing-manifest fallback", async () => {
+    const { gateway, fetchAsset } = lexicon({
+      algorithm: { e: [["algorithm", "", "算法", "", ""]], l: [] },
+      algorithms: { e: [], l: ["algorithm"] },
+      "end-to-end": { e: [["end-to-end", "", "端到端", "", ""]], l: [] },
+      endtoend: { e: [], l: [], s: ["end-to-end"] },
+      teh: { e: [["teh", "", "", "", ""]], l: [] },
+    }, [["algorithm", 100], ["the", 1]]);
+
+    const first = await gateway.checkWords(["Algorithm", "algorithms", "end-to-end", "endtoend", "algoritm", "teh"]);
+    expect(first).toEqual({ unknown: ["endtoend", "algoritm", "teh"], extended: ["end-to-end"], available: true });
+    const fetchCountAfterFirst = fetchAsset.mock.calls.length;
+
+    // Warmed shards hit keySetCache without re-fetching.
+    const second = await gateway.checkWords(["algorithm", "algoritm"]);
+    expect(second).toEqual({ unknown: ["algoritm"], extended: [], available: true });
+    expect(fetchAsset.mock.calls.length).toBe(fetchCountAfterFirst);
+
+    expect(await gateway.suggestWord("algoritm", { limit: 6 })).toEqual({
+      word: "algoritm",
+      suggestions: [{ word: "algorithm", kind: "spelling" }],
+      available: true,
+    });
+    expect(await gateway.suggestWord("end--to--end", { limit: 6 })).toEqual({
+      word: "end--to--end",
+      suggestions: [{ word: "end-to-end", kind: "form" }],
+      available: true,
+    });
+
+    // Missing manifest degrades silently with available: false.
+    const missingFetch = vi.fn(async () => new Response("not found", { status: 404 }));
+    const missingGw = createDictionaryGateway(missingFetch, "/missing/");
+    expect(await missingGw.checkWords(["algorithm"])).toEqual({ unknown: [], extended: [], available: false });
+    expect(await missingGw.suggestWord("algoritm")).toEqual({ word: "algoritm", suggestions: [], available: false });
+  });
+
+  it("persists user personal dictionary via Core IPC on desktop and Storage in browser preview", async () => {
+    // 1) Browser preview Storage persistence across fresh gateway instances.
+    const backing = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => backing.get(key) ?? null,
+      setItem: (key: string, value: string) => { backing.set(key, value); },
+      removeItem: (key: string) => { backing.delete(key); },
+      clear: () => { backing.clear(); },
+      key: () => null,
+      length: 0,
+    } as Storage;
+
+    const browserGw = createUserDictionaryGateway(storage);
+    expect(await browserGw.list()).toEqual([]);
+    const added = await browserGw.add("  PyTorch  ");
+    expect(added.word).toBe("PyTorch");
+    expect(added.normalized).toBe("pytorch");
+    await browserGw.add("Ablation");
+
+    // Reopen fresh instance against the same storage (simulates reload).
+    const reopened = createUserDictionaryGateway(storage);
+    expect((await reopened.list()).map(e => [e.normalized, e.word])).toEqual([
+      ["ablation", "Ablation"],
+      ["pytorch", "PyTorch"],
+    ]);
+    expect(await reopened.remove("PYTORCH")).toBe(true);
+    expect(await reopened.remove("pytorch")).toBe(false);
+    expect((await reopened.list()).map(e => e.normalized)).toEqual(["ablation"]);
+
+    // 2) Desktop IPC routing.
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "list_user_dictionary_words") return [{ word: "LaTeX", normalized: "latex", createdAt: "2026-01-01T00:00:00.000Z" }];
+      if (command === "add_user_dictionary_word") return { word: String(args?.word), normalized: String(args?.word).toLowerCase(), createdAt: "2026-01-01T00:00:00.000Z" };
+      if (command === "remove_user_dictionary_word") return true;
+      throw new Error(`unexpected command: ${command}`);
+    });
+    const desktopGw = createUserDictionaryGateway();
+    expect((await desktopGw.list())[0]?.word).toBe("LaTeX");
+    expect((await desktopGw.add("BibTeX")).normalized).toBe("bibtex");
+    expect(await desktopGw.remove("BibTeX")).toBe(true);
+    expect(invoke).toHaveBeenCalledWith("list_user_dictionary_words", {});
+    expect(invoke).toHaveBeenCalledWith("add_user_dictionary_word", { word: "BibTeX" });
+    expect(invoke).toHaveBeenCalledWith("remove_user_dictionary_word", { word: "bibtex" });
   });
 });

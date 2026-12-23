@@ -136,10 +136,12 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
   const document = options.document ?? target.document;
   const styles = new Map<string, OwnedStylesheet>();
   const owners = new Map<string, {readonly pluginId: string; readonly hrefs: readonly string[]}>();
+  const inFlightDeferredStyles = new Map<string, number>();
   const stopping = new Map<string, Promise<void>>();
   const activating = new Map<string, Promise<void>>();
   const reportedStopFailures = new WeakSet<Promise<void>>();
   let disposed = false;
+  let activeLoads = 0;
   let pending: Promise<RuntimePluginLoadResult> | undefined;
   let generation = 0;
   let pendingGeneration = 0;
@@ -157,6 +159,7 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
   };
   const performLoad = async (): Promise<RuntimePluginLoadResult> => {
     if (disposed) throw disposedError();
+    activeLoads += 1;
     const added = new Map<string, OwnedStylesheet>();
     const addedOwners = new Map<string, Set<string>>();
     let attempted: RuntimePluginLoadResult["plugins"] = [];
@@ -272,13 +275,29 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
       // Commit only after the entire replacement is ready. Failed replacements
       // leave the prior catalog intact; removed/replaced packages cannot leave
       // old CSS active or grow this owner's cache across successful scans.
+      // Previously activated deferred plugins (or any exact entry still
+      // retained by App) survive a full rescan with their styles and ownership
+      // intact, while deactivated/uninstalled/replaced packages are pruned.
+      const nextOwners = new Map<string, {readonly pluginId: string; readonly hrefs: readonly string[]}>();
+      for (const plugin of result.plugins) {
+        nextOwners.set(plugin.entryUrl, {pluginId: plugin.manifest.id, hrefs: [...plugin.styles]});
+      }
+      const deferredEntryUrls = new Set((result.deferred ?? []).map(plugin => plugin.entryUrl));
+      for (const [entryUrl, owner] of owners) {
+        if (nextOwners.has(entryUrl)) continue;
+        const retained = options.retainPluginStyles
+          ? options.retainPluginStyles(entryUrl)
+          : deferredEntryUrls.has(entryUrl);
+        if (!retained) continue;
+        nextOwners.set(entryUrl, owner);
+        for (const href of owner.hrefs) currentHrefs.add(href);
+      }
       for (const [href, style] of styles) {
-        if (currentHrefs.has(href)) continue;
+        if (currentHrefs.has(href) || inFlightDeferredStyles.has(href)) continue;
         styles.delete(href); style.dispose();
       }
       owners.clear();
-      for (const plugin of result.plugins)
-        owners.set(plugin.entryUrl, {pluginId: plugin.manifest.id, hrefs: [...plugin.styles]});
+      for (const [entryUrl, owner] of nextOwners) owners.set(entryUrl, owner);
       const Event = document.defaultView?.CustomEvent ?? CustomEvent;
       target.dispatchEvent(new Event(LOADED_EVENT, {detail: summarize(result)}));
       // The healthy peers are mounted; each dropped plugin keeps its own report.
@@ -297,6 +316,8 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
       if (!disposed) for (const plugin of attempted) if (options.retainPluginStyles?.(plugin.entryUrl))
         owners.set(plugin.entryUrl, {pluginId: plugin.manifest.id, hrefs: [...plugin.styles]});
       throw reason;
+    } finally {
+      activeLoads -= 1;
     }
   };
   const load = (): Promise<RuntimePluginLoadResult> => {
@@ -325,15 +346,20 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
       await options.onDeactivate(pluginId);
       if (disposed) throw disposedError();
       const retainedHrefs = new Set<string>();
+      const prunedOwners: string[] = [];
       for (const [entryUrl, owner] of owners) {
-        if (!options.retainPluginStyles(entryUrl)) continue;
+        if (!options.retainPluginStyles(entryUrl)) {
+          prunedOwners.push(entryUrl);
+          continue;
+        }
         if (owner.pluginId === pluginId)
           throw new RuntimePluginLoadingError({code: "plugin_deactivation_incomplete", pluginId});
         for (const href of owner.hrefs) retainedHrefs.add(href);
       }
+      for (const entryUrl of prunedOwners) owners.delete(entryUrl);
       // A shared href remains while any exact entry still owns it. This also
       // releases dependents stopped by App without touching unrelated owners.
-      for (const [href, style] of styles) if (!retainedHrefs.has(href)) {
+      for (const [href, style] of styles) if (!retainedHrefs.has(href) && !inFlightDeferredStyles.has(href)) {
         styles.delete(href); style.dispose();
       }
       const Event = document.defaultView?.CustomEvent ?? CustomEvent;
@@ -395,6 +421,12 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
       for (const failure of loaded.failures ?? []) isolatedFailures.set(failure.pluginId, failure);
       const added = new Map<string, OwnedStylesheet>();
       const addedOwners = new Map<string, Set<string>>();
+      const trackedHrefs = new Set<string>();
+      const trackDeferredHref = (href: string): void => {
+        if (trackedHrefs.has(href)) return;
+        trackedHrefs.add(href);
+        inFlightDeferredStyles.set(href, (inFlightDeferredStyles.get(href) ?? 0) + 1);
+      };
       let runnable: readonly LoadedRuntimePlugin[] = loaded.plugins;
       try {
         if (loaded.plugins.length > 0) {
@@ -402,6 +434,7 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
             const ready: Promise<void>[] = [];
             for (const plugin of loaded.plugins) {
               for (const href of plugin.styles) {
+                trackDeferredHref(href);
                 let style = styles.get(href);
                 if (!style) {
                   style = installStylesheet(document, target, plugin.manifest.id, href);
@@ -417,6 +450,7 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
             const checked = await Promise.all(loaded.plugins.map(async plugin => {
               const perPlugin: Promise<void>[] = [];
               for (const href of plugin.styles) {
+                trackDeferredHref(href);
                 let style = styles.get(href);
                 if (!style) {
                   style = installStylesheet(document, target, plugin.manifest.id, href);
@@ -492,6 +526,21 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
           style.dispose();
         }
         options.onError(reason);
+      } finally {
+        for (const href of trackedHrefs) {
+          const remaining = (inFlightDeferredStyles.get(href) ?? 1) - 1;
+          if (remaining <= 0) {
+            inFlightDeferredStyles.delete(href);
+            if (!disposed && activeLoads === 0 && styles.has(href)
+              && ![...owners.values()].some(owner => owner.hrefs.includes(href))) {
+              const orphan = styles.get(href);
+              styles.delete(href);
+              orphan?.dispose();
+            }
+          } else {
+            inFlightDeferredStyles.set(href, remaining);
+          }
+        }
       }
     })().finally(() => { activating.delete(pluginId); });
     activating.set(pluginId, operation);
@@ -509,6 +558,7 @@ export function installRuntimePluginLoading(options: RuntimePluginLoadingOptions
       for (const style of styles.values()) style.dispose();
       styles.clear();
       owners.clear();
+      inFlightDeferredStyles.clear();
       activating.clear();
     },
   };

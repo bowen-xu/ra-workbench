@@ -1,4 +1,6 @@
 /** @vitest-environment happy-dom */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
@@ -142,4 +144,30 @@ it("returns focus to the chat input when its annotation badge is cleared",async(
     expect(document.activeElement).toBe(view.host.querySelector("textarea"));
     expect(view.draft().text).toBe("保留问题");expect(view.draft().evidence).toEqual([]);
   }finally{await view.close();}
+});
+
+it("prevents long pasted inline references from triggering a horizontal scrollbar in the rich composer", async () => {
+  const longPdf: AgentReferenceInput = {
+    type: "mention",
+    name: "Vision by\u00a0Logic: A Naïve Visual Recognition Model with\u00a0Non-axiomatic Logic · Xu et al. - 2026 - Vision by\u00a0Logic A Naïve Visual Recognition Model with\u00a0Non-axiomatic Logic.pdf",
+    target: { kind: "file", sourceId: "literature:test", resourceId: "paper-1", revision: "v1" },
+  };
+  const draft = insertAgentReference({ text: "", bindings: [] }, longPdf);
+  const view = await mount({ text: `${draft.text} 绘制架构图（新diagram）`, bindings: draft.bindings });
+  try {
+    const chip = view.host.querySelector<HTMLAnchorElement>(".agent-composer-reference");
+    expect(chip).not.toBeNull();
+    expect(chip?.querySelector(".agent-composer-reference-label")?.textContent).toBe(longPdf.name);
+    const inlineCss = readFileSync(resolve(import.meta.dirname, "../../components/InlineReference.css"), "utf8");
+    const chipRule = inlineCss.match(/:is\(\.inline-reference,\s*\.agent-composer-reference\)\s*\{([^}]+)\}/)?.[1] ?? "";
+    expect(chipRule).toMatch(/max-width:\s*128px\s*;/);
+    expect(chipRule).not.toContain("%");
+    const composerCss = readFileSync(resolve(import.meta.dirname, "AgentComposerTextInput.css"), "utf8");
+    const scrollerRule = composerCss.match(/\.agent-composer-inline-input\s+\.cm-scroller\s*\{([^}]+)\}/)?.[1] ?? "";
+    const contentRule = composerCss.match(/\.agent-composer-inline-input\s+\.cm-content\s*\{([^}]+)\}/)?.[1] ?? "";
+    expect(scrollerRule).toMatch(/overflow-x:\s*hidden\s*;/);
+    expect(scrollerRule).toMatch(/overflow-y:\s*auto\s*;/);
+    expect(contentRule).toMatch(/min-width:\s*0\s*;/);
+    expect(contentRule).toMatch(/max-width:\s*100%\s*;/);
+  } finally { await view.close(); }
 });

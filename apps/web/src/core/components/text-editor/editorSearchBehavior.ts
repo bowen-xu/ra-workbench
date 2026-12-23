@@ -14,6 +14,73 @@ export function inSearchScope(_match: string, state: EditorState, from: number, 
   const ranges = state.field(editorSearchScope, false);
   return !ranges || ranges.some(range => from >= range.from && to <= range.to);
 }
+
+/** Collect non-overlapping matches using the SearchQuery cursor (respecting scope & flags). */
+export function collectSearchMatches(state: EditorState, query: SearchQuery, limit = Infinity): SearchRange[] {
+  if (!query.valid) return [];
+  const matches: SearchRange[] = [];
+  const cursor = query.getCursor(state);
+  for (let match = cursor.next(); !match.done && matches.length < limit; match = cursor.next()) {
+    matches.push(match.value);
+  }
+  return matches;
+}
+
+/** Standard incremental search: find the first match at or after `anchor`, wrapping to document start. */
+export function findIncrementalMatch(state: EditorState, query: SearchQuery, anchor: number): SearchRange | null {
+  if (!query.valid) return null;
+  const clampedAnchor = Math.max(0, Math.min(anchor, state.doc.length));
+  const cursorStart = query.regexp ? state.doc.lineAt(clampedAnchor).from : clampedAnchor;
+  const forward = query.getCursor(state, cursorStart);
+  for (let step = forward.next(); !step.done; step = forward.next()) {
+    if (step.value.from >= clampedAnchor) return step.value;
+  }
+  const wrapped = query.getCursor(state, 0).next();
+  return wrapped.done ? null : wrapped.value;
+}
+
+/** Standard explicit navigation: step forward after `selection.to` or backward before `selection.from`, wrapping around. */
+export function findSteppedMatch(
+  state: EditorState,
+  query: SearchQuery,
+  selection: SearchRange,
+  forward: boolean,
+): SearchRange | null {
+  if (!query.valid) return null;
+  if (forward) {
+    const clampedTo = Math.max(0, Math.min(selection.to, state.doc.length));
+    const cursorStart = query.regexp ? state.doc.lineAt(clampedTo).from : clampedTo;
+    const after = query.getCursor(state, cursorStart);
+    for (let step = after.next(); !step.done; step = after.next()) {
+      const match = step.value;
+      const isSame = match.from === selection.from && match.to === selection.to;
+      if (match.from >= clampedTo && !isSame) return match;
+    }
+    const wrapped = query.getCursor(state, 0).next();
+    if (!wrapped.done && (wrapped.value.from !== selection.from || wrapped.value.to !== selection.to)) {
+      return wrapped.value;
+    }
+    return null;
+  }
+  let prevBefore: SearchRange | null = null;
+  let lastOverall: SearchRange | null = null;
+  const cursor = query.getCursor(state, 0);
+  for (let step = cursor.next(); !step.done; step = cursor.next()) {
+    const match = step.value;
+    const isSame = match.from === selection.from && match.to === selection.to;
+    if (match.to <= selection.from && !isSame) {
+      prevBefore = match;
+    } else if (prevBefore) {
+      return prevBefore;
+    }
+    lastOverall = match;
+  }
+  if (prevBefore) return prevBefore;
+  if (lastOverall && (lastOverall.from !== selection.from || lastOverall.to !== selection.to)) {
+    return lastOverall;
+  }
+  return null;
+}
 export function preserveReplacementCase(value: string, original: string): string {
   if (!original) return value;
   for (const separator of ["-", "_"]) {

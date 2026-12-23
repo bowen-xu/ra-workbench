@@ -1,6 +1,7 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, type ReactNode, type MouseEventHandler } from "react";
-import { BlockNoteViewRaw, ComponentsContext, TableHandlesController } from "@blocknote/react";
+import { BlockNoteViewRaw, ComponentsContext } from "@blocknote/react";
 import {NoteTableHandle} from "./TableHandleMenu";
+import { NoteTableHandlesController } from "./NoteTableHandlesController";
 import { LinkToolbarController } from "./LinkToolbarController";
 import { BrowserLinkToolbar } from "./BrowserLinkToolbar";
 import { blockEditorComponents } from "./blockEditorComponents";
@@ -163,7 +164,7 @@ export function BlockEditor<Block extends BlockTreeNode>({
             linkToolbar={false}
           >
             {children}
-            {!readOnly && <TableHandlesController tableHandle={NoteTableHandle}/>}
+            {!readOnly && <NoteTableHandlesController tableHandle={NoteTableHandle}/>}
             {defaultLinkToolbar && <LinkToolbarController linkToolbar={BrowserLinkToolbar} />}
             {!readOnly && defaultSlashMenu && <EditorSuggestionMenu triggerCharacter="/" suggestionMenuComponent={SlashSuggestionMenu} />}
             {!readOnly && <FormulaSelectionShortcut />}
