@@ -6,7 +6,14 @@ import type { AgentContextGateway } from "../../../services/agentContextGateway"
 import { selectAppStorage } from "../../../runtime/appStorage";
 import { DemoAgentHistory } from "../../../../app/previews/agent/DemoAgentHistory";
 import { resetAgentConversationProjectionCacheForTests } from "../useAgentConversation";
-import { agentGoalGateway, type AgentConversationGoalRecord } from "../../../public/agent";
+import {
+  agentConversationBootstrapGateway,
+  agentGoalGateway,
+  agentPluginToolApprovalGateway,
+  agentSubtaskGateway,
+  agentWebAccessGateway,
+  type AgentConversationGoalRecord,
+} from "../../../public/agent";
 import { OPEN_TEXT_DOCUMENT, type TextDocumentRequest } from "../../../components/text-editor/textDocumentEvents";
 import { notify } from "../../../services/notifications";
 import type { AgentCanvasMessage } from "../AgentCanvasMessage";
@@ -529,5 +536,75 @@ describe("IndependentAgentSession Goal Mode lifecycle", () => {
       expect(start).toHaveBeenCalledTimes(1);
     });
     expect(setGoalSpy).not.toHaveBeenCalledWith({ conversationId, action: "pause" });
+  });
+
+  it("populates mount-time state from a single bootstrap read without firing redundant individual IPCs", async () => {
+    selectAppStorage(localStorage);
+    const goal = makeGoalRecord(conversationId, { status: "paused", objective: "聚合启动测试目标" });
+    const historyItem = {
+      id: "boot-history-1",
+      conversationId,
+      objective: "已完成历史目标",
+      summary: "完成摘要",
+      tokensUsed: 4200,
+      timeUsedSeconds: 65,
+      continuationCount: 1,
+      createdAtMs: 1_700_000_000_000,
+      completedAtMs: 1_700_000_065_000,
+    };
+    const bootstrapSpy = vi.spyOn(agentConversationBootstrapGateway, "read").mockResolvedValue({
+      schemaVersion: 1,
+      conversationId,
+      goalPolicy: { allowed: true, source: "default" },
+      goal,
+      goalHistory: [historyItem],
+      webAccessPolicy: { globalEnabled: true, conversationOverride: "deny", effectiveEnabled: false },
+      subtasks: [],
+      pendingPluginToolApprovals: [],
+      pendingSystemDocumentApprovals: [],
+    });
+    const goalPolicySpy = vi.spyOn(agentGoalGateway, "getPolicy");
+    const goalGetSpy = vi.spyOn(agentGoalGateway, "get");
+    const goalHistorySpy = vi.spyOn(agentGoalGateway, "listHistory");
+    const webAccessSpy = vi.spyOn(agentWebAccessGateway, "getPolicy");
+    const subtasksSpy = vi.spyOn(agentSubtaskGateway, "list");
+    const pluginApprovalSpy = vi.spyOn(agentPluginToolApprovalGateway, "pending");
+
+    const { gateway, history } = createGateway();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    close = async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      history.dispose();
+    };
+
+    await act(async () => {
+      root.render(
+        <IndependentAgentSession
+          id={conversationId}
+          title="聚合启动对话"
+          gateway={gateway}
+          open
+          onOpenChange={() => undefined}
+          headerControls={null}
+          onStarted={() => undefined}
+        />,
+      );
+    });
+
+    await vi.waitFor(() => {
+      expect(container.querySelector(".agent-goal-label")?.textContent).toBe("聚合启动测试目标");
+      expect(container.querySelector('button[aria-label="概览面板"]')).not.toBeNull();
+    });
+
+    expect(bootstrapSpy).toHaveBeenCalledExactlyOnceWith(conversationId);
+    expect(goalPolicySpy).not.toHaveBeenCalled();
+    expect(goalGetSpy).not.toHaveBeenCalled();
+    expect(goalHistorySpy).not.toHaveBeenCalled();
+    expect(webAccessSpy).not.toHaveBeenCalled();
+    expect(subtasksSpy).not.toHaveBeenCalled();
+    expect(pluginApprovalSpy).not.toHaveBeenCalled();
   });
 });

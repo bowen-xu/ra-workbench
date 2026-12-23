@@ -88,7 +88,7 @@ describe("production conversation rollback replay", () => {
       vi.mocked(gateway.waitForHistory).mockImplementation(() => { resumed.resolve(); return new Promise(() => undefined); });
       await controller.resume();
       await resumed.promise;
-      expect(gateway.readHistory).toHaveBeenLastCalledWith({ conversationId, afterSeq: firstRollback.seq, limit: 100 });
+      expect(gateway.readHistory).toHaveBeenLastCalledWith({ conversationId, afterSeq: firstRollback.seq, limit: 500 });
       expect(controller.getSnapshot().projection?.turnOrder).toEqual([id(50)]);
       expect(controller.getSnapshot().projection?.seq).toBe(events.length);
       expect(rolledBack.turnOrder).toEqual([id(10), id(20)]);

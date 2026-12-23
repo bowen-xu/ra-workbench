@@ -21,13 +21,26 @@ export type BubbledSystemDocumentApproval = SystemDocumentApproval & {
     readonly sourceSubagentTitle?: string | null;
     readonly createdAtMs?: number;
 };
+export function decodeBubbledSystemDocumentApprovals(rows: unknown, conversationId: string): readonly BubbledSystemDocumentApproval[] {
+    if (!Array.isArray(rows) || rows.length > 16)
+        throw new Error("写入授权列表无效");
+    return rows.map(value => {
+        const row = object(value);
+        const reqConversationId = text(row.conversationId, 128);
+        const rootConversationId = typeof row.rootConversationId === "string" && row.rootConversationId.length > 0 ? text(row.rootConversationId, 128) : reqConversationId;
+        const sourceSubagentTitle = typeof row.sourceSubagentTitle === "string" && row.sourceSubagentTitle.length > 0 ? text(row.sourceSubagentTitle, 256) : null;
+        const createdAtMs = typeof row.createdAtMs === "number" && Number.isFinite(row.createdAtMs) ? row.createdAtMs : 0;
+        const request: BubbledSystemDocumentApproval = { id: text(row.id, 128), conversationId: reqConversationId, rootConversationId, sourceSubagentTitle, createdAtMs, documentId: text(row.documentId, 128), name: text(row.name, 256), path: text(row.path, 512), before: text(row.before), after: text(row.after) };
+        if ((request.conversationId !== conversationId && rootConversationId !== conversationId) || request.path !== systemDocumentPath(request.documentId))
+            throw new Error("写入授权身份无效");
+        return request;
+    });
+}
 export const systemDocumentGateway: SystemDocumentGateway = {
     async list() { const rows = await documentInvoke<unknown>("system_documents_list"); if (!Array.isArray(rows) || rows.length > 32)
         throw new Error("内置文档目录无效"); return rows.map(decodeSystemDocument); },
     async read(id) { return decodeSystemDocument(await documentInvoke("system_documents_read", { id })); },
     async write(input: SystemDocumentWrite) { return decodeSystemDocument(await documentInvoke("system_documents_write", { input })); },
-    async pending(conversationId) { const rows = await documentInvoke<unknown>("system_documents_pending", { conversationId }); if (!Array.isArray(rows) || rows.length > 16)
-        throw new Error("写入授权列表无效"); return rows.map(value => { const row = object(value); const reqConversationId = text(row.conversationId, 128); const rootConversationId = typeof row.rootConversationId === "string" && row.rootConversationId.length > 0 ? text(row.rootConversationId, 128) : reqConversationId; const sourceSubagentTitle = typeof row.sourceSubagentTitle === "string" && row.sourceSubagentTitle.length > 0 ? text(row.sourceSubagentTitle, 256) : null; const createdAtMs = typeof row.createdAtMs === "number" && Number.isFinite(row.createdAtMs) ? row.createdAtMs : 0; const request: BubbledSystemDocumentApproval = { id: text(row.id, 128), conversationId: reqConversationId, rootConversationId, sourceSubagentTitle, createdAtMs, documentId: text(row.documentId, 128), name: text(row.name, 256), path: text(row.path, 512), before: text(row.before), after: text(row.after) }; if ((request.conversationId !== conversationId && rootConversationId !== conversationId) || request.path !== systemDocumentPath(request.documentId))
-        throw new Error("写入授权身份无效"); return request; }); },
+    async pending(conversationId) { return decodeBubbledSystemDocumentApprovals(await documentInvoke<unknown>("system_documents_pending", { conversationId }), conversationId); },
     async decide(conversationId, requestId, allow) { await documentInvoke("system_documents_decide", { conversationId, requestId, allow }); },
 };

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import type { LlmModelSelection } from "@research-assistant/core/ai";
 import type { AgentUserInput, AgentResourceScope, AgentChildTaskSummary, AgentTaskKind } from "@research-assistant/core/agent";
-import type { AgentConversationGoalHistoryRecord, ConversationWebAccessMode, PluginToolApprovalGateway } from "../../../public/agent";
+import type { AgentConversationGoalHistoryRecord, AgentWebAccessPolicy, ConversationWebAccessMode, PluginToolApprovalGateway, PluginToolApprovalRequest } from "../../../public/agent";
+import type { BubbledSystemDocumentApproval } from "../../../public/settings";
 import type { ReadMessageData } from "../../../public/agentPresentation/AgentMessageData";
 import type { AgentComposerDraftAccess } from "../../../public/agentSubmission/useAgentComposerInput";
 import type { AgentCommandGateway } from "../../../public/agentSubmission/agentCommandGateway";
@@ -26,6 +27,12 @@ export interface AgentSubmitOptions {
 export interface AgentPanelProps {
   readonly approvalConversationId?: string;
   readonly pluginToolApprovalGateway?: PluginToolApprovalGateway;
+  readonly conversationBootstrap?: {
+    readonly skipInitialFetch: boolean;
+    readonly webAccessPolicy?: AgentWebAccessPolicy | null;
+    readonly pendingPluginToolApprovals?: readonly PluginToolApprovalRequest[] | undefined;
+    readonly pendingSystemDocumentApprovals?: readonly BubbledSystemDocumentApproval[] | undefined;
+  } | undefined;
   /** True when approvalConversationId is a client-generated ID not yet persisted in SQLite. */
   readonly conversationPending?: boolean;
   /** Independent hosts own context selection outside the writing composer. */

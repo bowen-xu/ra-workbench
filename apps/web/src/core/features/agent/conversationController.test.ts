@@ -152,7 +152,7 @@ describe("shared conversation controller", () => {
     expect(resumed.getSnapshot().status).toBe("paused");
     expect(resumed.getSnapshot().projection).toBe(cached);
     await resumed.open(id);
-    expect(gateway.readHistory).toHaveBeenCalledWith({ conversationId: id, afterSeq: 0, limit: 100 });
+    expect(gateway.readHistory).toHaveBeenCalledWith({ conversationId: id, afterSeq: 0, limit: 500 });
     resumed.dispose(); controller.dispose();
   });
   it("opens, projects durable history and resumes without replaying accepted text", async () => {
@@ -170,7 +170,8 @@ describe("shared conversation controller", () => {
     expect(controller.getSnapshot().projection).toBe(complete);
     vi.mocked(gateway.readHistory).mockResolvedValue(page(21, 21));
     await controller.resume();
-    expect(gateway.readHistory).toHaveBeenLastCalledWith({ conversationId: id, afterSeq: 21, limit: 100 });
+    expect(gateway.readHistory).toHaveBeenCalledTimes(1);
+    expect(gateway.waitForHistory).toHaveBeenLastCalledWith(expect.objectContaining({ conversationId: id, afterSeq: 21 }), expect.any(AbortSignal));
     expect(controller.getSnapshot().projection).toBe(complete);
     unsubscribe();
     const calls = listener.mock.calls.length;
@@ -188,7 +189,7 @@ describe("shared conversation controller", () => {
     expect(controller.getSnapshot().projection?.conversationId).toBe(otherId);
     old.resolve(session());
     await first;
-    expect(gateway.readHistory).toHaveBeenCalledTimes(1);
+    expect(gateway.readHistory).not.toHaveBeenCalled();
     expect(controller.getSnapshot().projection?.conversationId).toBe(otherId);
     controller.dispose();
   });

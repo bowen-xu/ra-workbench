@@ -33,6 +33,9 @@ export interface AgentApprovalQueueProps {
   readonly includePluginTools?: boolean;
   readonly pluginToolGateway?: PluginToolApprovalGateway;
   readonly systemDocumentGateway?: SystemDocumentGateway;
+  readonly initialPluginToolApprovals?: readonly PluginToolApprovalRequest[] | undefined;
+  readonly initialSystemDocumentApprovals?: readonly BubbledSystemDocumentApproval[] | undefined;
+  readonly skipInitialFetch?: boolean;
 }
 
 type QueueItem =
@@ -64,9 +67,12 @@ export function AgentApprovalQueue({
   includePluginTools = true,
   pluginToolGateway = agentPluginToolApprovalGateway,
   systemDocumentGateway = defaultSystemDocumentGateway,
+  initialPluginToolApprovals,
+  initialSystemDocumentApprovals,
+  skipInitialFetch = false,
 }: AgentApprovalQueueProps): React.JSX.Element | null {
-  const [pluginRequests, setPluginRequests] = useState<readonly PluginToolApprovalRequest[]>([]);
-  const [docRequests, setDocRequests] = useState<readonly BubbledSystemDocumentApproval[]>([]);
+  const [pluginRequests, setPluginRequests] = useState<readonly PluginToolApprovalRequest[]>(() => initialPluginToolApprovals ?? []);
+  const [docRequests, setDocRequests] = useState<readonly BubbledSystemDocumentApproval[]>(() => initialSystemDocumentApprovals ?? []);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [applyToAllSubagents, setApplyToAllSubagents] = useState(true);
@@ -97,16 +103,30 @@ export function AgentApprovalQueue({
   }, [conversationId, includePluginTools, pluginToolGateway, systemDocumentGateway]);
 
   useEffect(() => {
+    if (initialPluginToolApprovals !== undefined) {
+      setPluginRequests(initialPluginToolApprovals);
+    }
+  }, [initialPluginToolApprovals]);
+
+  useEffect(() => {
+    if (initialSystemDocumentApprovals !== undefined) {
+      setDocRequests(initialSystemDocumentApprovals);
+    }
+  }, [initialSystemDocumentApprovals]);
+
+  useEffect(() => {
     mountedRef.current = true;
     arrivalSeqRef.current.clear();
     nextSeqRef.current = 1;
-    setPluginRequests([]);
-    setDocRequests([]);
+    if (initialPluginToolApprovals === undefined) setPluginRequests([]);
+    if (initialSystemDocumentApprovals === undefined) setDocRequests([]);
     setActiveKey(null);
     setBusyKey(null);
     setApplyToAllSubagents(true);
 
-    void refresh();
+    if (!skipInitialFetch) {
+      void refresh();
+    }
     let disposeEvent: (() => void) | undefined;
     try {
       void Promise.resolve(
@@ -129,7 +149,7 @@ export function AgentApprovalQueue({
       clearInterval(timer);
       disposeEvent?.();
     };
-  }, [refresh]);
+  }, [refresh, skipInitialFetch]);
 
   const items = useMemo<readonly QueueItem[]>(() => {
     const map = arrivalSeqRef.current;

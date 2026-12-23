@@ -1,6 +1,8 @@
+import { decodeAgentChildTaskSummaries, type AgentChildTaskSummary } from "@research-assistant/core/agent";
 import { hasPlatformCapabilities } from "../runtime/appRuntime";
 import { invoke } from "../runtime/platformCore";
 import { open } from "../runtime/platformDialog";
+import { decodeBubbledSystemDocumentApprovals, type BubbledSystemDocumentApproval } from "./systemDocumentGateway";
 
 export type AgentSkillImportSource =
   | {readonly kind: "local"; readonly directory: string}
@@ -180,6 +182,17 @@ export interface AgentConversationGoalHistoryRecord {
   readonly createdAtMs: number;
   readonly completedAtMs: number;
 }
+export interface AgentConversationBootstrap {
+  readonly schemaVersion: 1;
+  readonly conversationId: string;
+  readonly goalPolicy: AgentConversationGoalPolicy;
+  readonly goal: AgentConversationGoalRecord | null;
+  readonly goalHistory: readonly AgentConversationGoalHistoryRecord[];
+  readonly webAccessPolicy: AgentWebAccessPolicy;
+  readonly subtasks: readonly AgentChildTaskSummary[];
+  readonly pendingPluginToolApprovals: readonly PluginToolApprovalRequest[];
+  readonly pendingSystemDocumentApprovals: readonly BubbledSystemDocumentApproval[];
+}
 
 export function decodeConversationGoal(value: unknown): AgentConversationGoalRecord | null {
   if (value === null || value === undefined) return null;
@@ -250,6 +263,34 @@ export function decodeConversationGoalHistory(value: unknown): readonly AgentCon
   });
 }
 
+export function decodeConversationBootstrap(
+  value: unknown,
+  expectedConversationId: string,
+): AgentConversationBootstrap {
+  const row = object(value);
+  const conversationId = text(row.conversationId);
+  if (conversationId.toLowerCase() !== expectedConversationId.toLowerCase()) {
+    throw new Error("对话启动快照身份不匹配");
+  }
+  return {
+    schemaVersion: 1,
+    conversationId,
+    goalPolicy: decodeConversationGoalPolicy(row.goalPolicy),
+    goal: decodeConversationGoal(row.goal),
+    goalHistory: decodeConversationGoalHistory(row.goalHistory),
+    webAccessPolicy: decodeWebAccessPolicy(row.webAccessPolicy),
+    subtasks: decodeAgentChildTaskSummaries(row.subtasks),
+    pendingPluginToolApprovals: decodePluginToolApprovalRequests(
+      row.pendingPluginToolApprovals,
+      conversationId,
+    ),
+    pendingSystemDocumentApprovals: decodeBubbledSystemDocumentApprovals(
+      row.pendingSystemDocumentApprovals,
+      conversationId,
+    ),
+  };
+}
+
 async function call(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   if (!hasPlatformCapabilities()) throw new Error("资源管理需要桌面应用");
   return invoke<unknown>(command, args);
@@ -304,6 +345,10 @@ export const agentResourceManagementGateway = {
     if (!hasPlatformCapabilities() || !conversationId) return [];
     return decodeConversationGoalHistory(await call("agent_list_conversation_goal_history", {conversationId}));
   },
+  readConversationBootstrap: async (conversationId: string): Promise<AgentConversationBootstrap | null> => {
+    if (!hasPlatformCapabilities() || !conversationId) return null;
+    return decodeConversationBootstrap(await call("agent_read_conversation_bootstrap", {conversationId}), conversationId);
+  },
 };
 export const agentWebAccessGateway = {
   getPolicy: agentResourceManagementGateway.getWebAccessPolicy,
@@ -320,4 +365,7 @@ export const agentGoalGateway = {
   getPolicy: agentResourceManagementGateway.getConversationGoalPolicy,
   setPolicy: agentResourceManagementGateway.setConversationGoalPolicy,
   listHistory: agentResourceManagementGateway.listConversationGoalHistory,
+};
+export const agentConversationBootstrapGateway = {
+  read: agentResourceManagementGateway.readConversationBootstrap,
 };

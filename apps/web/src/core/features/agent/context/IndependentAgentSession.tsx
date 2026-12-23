@@ -7,8 +7,10 @@ import { AGENT_START_FAILURE, isAgentStartRejection, recoverAgentPreparationFail
 import { notify } from "../../../services/notifications";
 import { openTextDocument } from "../../../public/textEditor";
 import {
+  agentConversationBootstrapGateway,
   agentGoalGateway,
   agentWebAccessGateway,
+  type AgentConversationBootstrap,
   type AgentConversationGoalHistoryRecord,
   type AgentConversationGoalRecord,
   type AgentConversationGoalStatus,
@@ -293,6 +295,10 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
   const [goalPolicySaving, setGoalPolicySaving] = useState(false);
   const [goalRecord, setGoalRecord] = useState<AgentConversationGoalRecord | null>(null);
   const [completedGoals, setCompletedGoals] = useState<readonly AgentConversationGoalHistoryRecord[]>([]);
+  const [bootstrapState, setBootstrapState] = useState<{
+    readonly status: "idle" | "loading" | "ready" | "fallback";
+    readonly data: AgentConversationBootstrap | null;
+  }>(() => (pending ? { status: "idle", data: null } : { status: "loading", data: null }));
   const draftGoalModeRef = useRef(storage.getItem(goalDraftKey) === "1");
   const [goalMode, setGoalMode] = useState(() => draftGoalModeRef.current);
   const goalActiveInStoreRef = useRef(false);
@@ -420,42 +426,77 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       goalActiveInStoreRef.current = false;
       setGoalRecord(null);
       setCompletedGoals([]);
+      setBootstrapState({ status: "idle", data: null });
       return;
     }
     const readEpoch = goalRequestEpochRef.current;
-    void agentGoalGateway
-      .getPolicy(id)
-      .then(policy => {
+    setBootstrapState({ status: "loading", data: null });
+
+    const runFallbackGoalReads = (): void => {
+      void agentGoalGateway
+        .getPolicy(id)
+        .then(policy => {
+          if (cancelled || currentId.current !== id) return;
+          if (pendingGoalPolicyRef.current !== null) return;
+          goalModeAllowedRef.current = policy.allowed;
+          setGoalModeAllowed(policy.allowed);
+          if (!policy.allowed) {
+            setDraftGoalMode(false);
+            setGoalMode(false);
+          }
+        })
+        .catch(() => undefined);
+      void agentGoalGateway
+        .get(id)
+        .then(goal => {
+          if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
+          applyGoalRecord(goal);
+        })
+        .catch(() => {
+          if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
+          goalActiveInStoreRef.current = false;
+        });
+      void agentGoalGateway
+        .listHistory(id)
+        .then(items => {
+          if (cancelled || currentId.current !== id) return;
+          setCompletedGoals(items);
+        })
+        .catch(() => {
+          if (cancelled || currentId.current !== id) return;
+          setCompletedGoals([]);
+        });
+    };
+
+    void agentConversationBootstrapGateway
+      .read(id)
+      .then(bootstrap => {
         if (cancelled || currentId.current !== id) return;
-        if (pendingGoalPolicyRef.current !== null) return;
-        goalModeAllowedRef.current = policy.allowed;
-        setGoalModeAllowed(policy.allowed);
-        if (!policy.allowed) {
-          setDraftGoalMode(false);
-          setGoalMode(false);
+        if (!bootstrap) {
+          setBootstrapState({ status: "fallback", data: null });
+          runFallbackGoalReads();
+          return;
         }
-      })
-      .catch(() => undefined);
-    void agentGoalGateway
-      .get(id)
-      .then(goal => {
-        if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
-        applyGoalRecord(goal);
-      })
-      .catch(() => {
-        if (cancelled || currentId.current !== id || goalRequestEpochRef.current !== readEpoch) return;
-        goalActiveInStoreRef.current = false;
-      });
-    void agentGoalGateway
-      .listHistory(id)
-      .then(items => {
-        if (cancelled || currentId.current !== id) return;
-        setCompletedGoals(items);
+        setBootstrapState({ status: "ready", data: bootstrap });
+        if (pendingGoalPolicyRef.current === null) {
+          goalModeAllowedRef.current = bootstrap.goalPolicy.allowed;
+          setGoalModeAllowed(bootstrap.goalPolicy.allowed);
+          if (!bootstrap.goalPolicy.allowed) {
+            setDraftGoalMode(false);
+            setGoalMode(false);
+          }
+        }
+        if (goalRequestEpochRef.current === readEpoch) {
+          applyGoalRecord(bootstrap.goal);
+        }
+        setCompletedGoals(bootstrap.goalHistory);
       })
       .catch(() => {
         if (cancelled || currentId.current !== id) return;
-        setCompletedGoals([]);
+        setBootstrapState({ status: "fallback", data: null });
+        runFallbackGoalReads();
       });
+
     return () => {
       cancelled = true;
     };
@@ -1515,7 +1556,17 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
     ...(typeof taskDetail?.sqliteExtendedCode === "number" ? [`sqlite=${taskDetail.sqliteExtendedCode}`] : []),
   ];
   const messages = useMemo(() => projectConversationMessages(projection), [projection]);
-  const { tasks: childTasks, reload: reloadChildTasks } = useAgentChildTasks(pending ? null : id, history.status);
+  const skipInitialBootstrapFetch = !pending && (bootstrapState.status === "loading" || bootstrapState.status === "ready");
+  const { tasks: childTasks, reload: reloadChildTasks } = useAgentChildTasks(
+    pending ? null : id,
+    history.status,
+    undefined,
+    undefined,
+    {
+      initialTasks: bootstrapState.data?.subtasks,
+      skipInitialFetch: skipInitialBootstrapFetch,
+    },
+  );
   function handleReconcileChildTask(childConversationId: string): void {
     void agentSubtaskGateway.reconcile(id, childConversationId)
       .then(() => reloadChildTasks())
@@ -1745,7 +1796,14 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       window.clearInterval(timer);
     };
   }, [pending, running, id, goalRecord?.status, goalMode]);
-  return <AgentPanel approvalConversationId={id} childTasks={childTasks} completedGoals={completedGoals} goalMode={goalModeAllowed && goalMode} goalModeAllowed={goalModeAllowed} onGoalModeChange={handleGoalModeChange} onGoalAction={handleGoalAction} {...(onOpenChildTask ? { onOpenChildTask } : {})} onReconcileChildTask={handleReconcileChildTask} {...(historyHeader ? { historyHeader } : {})} conversationPending={pending} turnFeedback={turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null} isSubmitting={busy} composerAccessory={queueControls} {...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {})} {...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
+  return <AgentPanel approvalConversationId={id} {...(!pending ? {
+    conversationBootstrap: {
+      skipInitialFetch: skipInitialBootstrapFetch,
+      webAccessPolicy: bootstrapState.data?.webAccessPolicy ?? null,
+      pendingPluginToolApprovals: bootstrapState.data?.pendingPluginToolApprovals,
+      pendingSystemDocumentApprovals: bootstrapState.data?.pendingSystemDocumentApprovals,
+    },
+  } : {})} childTasks={childTasks} completedGoals={completedGoals} goalMode={goalModeAllowed && goalMode} goalModeAllowed={goalModeAllowed} onGoalModeChange={handleGoalModeChange} onGoalAction={handleGoalAction} {...(onOpenChildTask ? { onOpenChildTask } : {})} onReconcileChildTask={handleReconcileChildTask} {...(historyHeader ? { historyHeader } : {})} conversationPending={pending} turnFeedback={turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null} isSubmitting={busy} composerAccessory={queueControls} {...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {})} {...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
     queuePreparation: {
       status: queuePreparationStatus,
       onRecover: recoverQueue,

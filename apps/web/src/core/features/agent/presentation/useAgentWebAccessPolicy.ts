@@ -18,15 +18,26 @@ export function useAgentWebAccessPolicy(options: {
   readonly activeConversationId: string | null;
   readonly persistedConversationId: string | null;
   readonly open: boolean;
+  readonly initialPolicy?: AgentWebAccessPolicy | null;
+  readonly skipInitialFetch?: boolean;
 }): AgentWebAccessControlState {
-  const { activeConversationId, persistedConversationId, open } = options;
-  const [webAccessPolicy, setWebAccessPolicy] = useState<AgentWebAccessPolicy>({
+  const { activeConversationId, persistedConversationId, open, initialPolicy, skipInitialFetch = false } = options;
+  const [webAccessPolicy, setWebAccessPolicy] = useState<AgentWebAccessPolicy>(() => initialPolicy ?? {
     globalEnabled: true,
     conversationOverride: "inherit",
     effectiveEnabled: true,
   });
   const [pendingOverride, setPendingOverride] = useState<ConversationWebAccessMode | null>(null);
   const previousConversationScope = useRef<string | null>(activeConversationId);
+
+  useEffect(() => {
+    if (initialPolicy) {
+      setWebAccessPolicy(initialPolicy);
+      if (persistedConversationId !== null) {
+        setPendingOverride(null);
+      }
+    }
+  }, [initialPolicy, persistedConversationId]);
 
   useEffect(() => {
     if (previousConversationScope.current !== activeConversationId) {
@@ -36,6 +47,9 @@ export function useAgentWebAccessPolicy(options: {
   }, [activeConversationId]);
 
   useEffect(() => {
+    if (skipInitialFetch) {
+      return;
+    }
     let live = true;
     void agentWebAccessGateway
       .getPolicy(persistedConversationId)
@@ -51,7 +65,7 @@ export function useAgentWebAccessPolicy(options: {
     return () => {
       live = false;
     };
-  }, [persistedConversationId, open]);
+  }, [persistedConversationId, open, skipInitialFetch]);
 
   const effectiveOverride: ConversationWebAccessMode = persistedConversationId
     ? webAccessPolicy.conversationOverride

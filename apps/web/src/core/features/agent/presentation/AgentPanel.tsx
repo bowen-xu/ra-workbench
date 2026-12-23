@@ -126,7 +126,7 @@ function AgentComposerActiveOptions({ goalMode, includeSourceRetrieval, onClearG
   </div>;
 }
 
-export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversationId, pluginToolApprovalGateway, conversationPending = false, conversationLastModel, goalMode: controlledGoalMode, onGoalModeChange, goalModeAllowed, onGoalAction, independentContext = false, headerControls, showLauncher = true, dismissOnOutsideClick = true, inputDisabled = false, suppressPreparing = false, isSubmitting: sending = false, queuePreparation, hasPendingSubmission = false, submittingText = "正在核对请求……", turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, readMessageData, messageActions, historyActions, historyHeader, searchTarget, historyReady = true, historyError = false, activePath, contextUsage, modelGateway, sourceRetrievalAvailable: controlledSourceRetrievalAvailable, resourceGateways, commandGateway, commandExecution, onQueueCommand, draftResources, resourceScope, disabledReason, isRunning = false, thinkingStartedAtMs, conversationTitle, conversationRename, messages = [], childTasks = [], completedGoals = [], onOpenChildTask, onCancel, onCancelSending, cancelSendingPending = false, onSteer, steeringPending = false, onOpenChange, onSubmit, onModelSelectionChange, open: controlledOpen, defaultSize, draft: controlledDraft, onDraftChange, submissionControls, composerAccessory, contextControls, onQueue, queueDraftEditing = false, queueDisabled = false, }: AgentPanelProps): React.JSX.Element {
+export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversationId, pluginToolApprovalGateway, conversationBootstrap, conversationPending = false, conversationLastModel, goalMode: controlledGoalMode, onGoalModeChange, goalModeAllowed, onGoalAction, independentContext = false, headerControls, showLauncher = true, dismissOnOutsideClick = true, inputDisabled = false, suppressPreparing = false, isSubmitting: sending = false, queuePreparation, hasPendingSubmission = false, submittingText = "正在核对请求……", turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, readMessageData, messageActions, historyActions, historyHeader, searchTarget, historyReady = true, historyError = false, activePath, contextUsage, modelGateway, sourceRetrievalAvailable: controlledSourceRetrievalAvailable, resourceGateways, commandGateway, commandExecution, onQueueCommand, draftResources, resourceScope, disabledReason, isRunning = false, thinkingStartedAtMs, conversationTitle, conversationRename, messages = [], childTasks = [], completedGoals = [], onOpenChildTask, onCancel, onCancelSending, cancelSendingPending = false, onSteer, steeringPending = false, onOpenChange, onSubmit, onModelSelectionChange, open: controlledOpen, defaultSize, draft: controlledDraft, onDraftChange, submissionControls, composerAccessory, contextControls, onQueue, queueDraftEditing = false, queueDisabled = false, }: AgentPanelProps): React.JSX.Element {
   const isSubmitting = sending || !!queuePreparation || cancelSendingPending;
   const panelId = useId();
   const shortcuts = useShortcutBindings();
@@ -177,6 +177,8 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     activeConversationId,
     persistedConversationId,
     open,
+    ...(conversationBootstrap?.webAccessPolicy !== undefined ? { initialPolicy: conversationBootstrap.webAccessPolicy } : {}),
+    ...(conversationBootstrap ? { skipInitialFetch: conversationBootstrap.skipInitialFetch } : {}),
   });
   const [speechInputState, setSpeechInputState] = useState<SpeechInputState>("idle");
   const contextScopeWasChosenRef = useRef(false);
@@ -831,6 +833,11 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
       includePluginTools={!conversationPending}
       {...(pluginToolApprovalGateway === undefined ? {} : { pluginToolGateway: pluginToolApprovalGateway })}
       {...(resourceGateways?.systemDocuments ? { systemDocumentGateway: resourceGateways.systemDocuments } : {})}
+      {...(conversationBootstrap ? {
+        skipInitialFetch: conversationBootstrap.skipInitialFetch,
+        initialPluginToolApprovals: conversationBootstrap.pendingPluginToolApprovals,
+        initialSystemDocumentApprovals: conversationBootstrap.pendingSystemDocumentApprovals,
+      } : {})}
     />
   )}
   <form className="agent-composer agent-reference-anchor" onSubmit={submit} onKeyDownCapture={event => {

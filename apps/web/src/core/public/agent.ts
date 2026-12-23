@@ -3,9 +3,11 @@ export { agentSessionGateway, agentTurnGateway, agentTaskObservationGateway } fr
 export type { AgentSessionGateway, AgentTurnGateway, AgentTaskObservationGateway } from "@research-assistant/data/agent";
 export { agentCatalogGateway, agentSubtaskGateway, agentArchiveGateway, agentMetadataGateway, agentCreationGateway, agentInputQueueGateway, agentSteeringGateway, invokeAgentCommand, createRuntimeAgentGateway, resolveRuntimeAgentGateway, invokePlatformCommand, listenPlatformEvent } from "../services/agentGateway";
 export {
+  agentConversationBootstrapGateway,
   agentGoalGateway,
   agentWebAccessGateway,
   agentPluginToolApprovalGateway,
+  type AgentConversationBootstrap,
   type AgentConversationGoalAction,
   type AgentConversationGoalHistoryRecord,
   type AgentConversationGoalPolicy,
