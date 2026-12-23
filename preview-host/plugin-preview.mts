@@ -36,6 +36,7 @@ const DEFAULT_PREVIEW_PORT = 5173;
 const REACT_ENTRIES = /^react(?:-dom)?\//u;
 const PDFJS_ASSET_PREFIX = "/pdfjs/";
 const PDFJS_ASSET_DIRS = new Set(["wasm", "cmaps", "standard_fonts", "iccs"]);
+const CORE_FONT_RESOURCE_PREFIXES = ["/resources/fonts/", "/resources/note-pdf-fonts/"] as const;
 const PDFJS_ASSET_MIME: Readonly<Record<string, string>> = {
   ".wasm": "application/wasm",
   ".js": "text/javascript; charset=utf-8",
@@ -45,7 +46,53 @@ const PDFJS_ASSET_MIME: Readonly<Record<string, string>> = {
   ".icc": "application/octet-stream",
   ".ttf": "font/ttf",
   ".otf": "font/otf",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".json": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
 };
+
+function createPreviewFontAssetsPlugin(publicRoot: string) {
+  const middleware = (
+    request: {readonly url?: string; readonly method?: string},
+    response: {statusCode: number; setHeader(name: string, value: string): void; end(body?: Uint8Array | string): void},
+    next: (error?: unknown) => void,
+  ): void => {
+    const url = request.url;
+    if (url === undefined || !CORE_FONT_RESOURCE_PREFIXES.some(prefix => url.startsWith(prefix))) { next(); return; }
+    if (request.method !== "GET" && request.method !== "HEAD") { response.statusCode = 405; response.end(); return; }
+    let pathname: string;
+    try { pathname = decodeURIComponent(new URL(url, "http://127.0.0.1").pathname); }
+    catch { response.statusCode = 403; response.end("FONT_ASSET_DENIED"); return; }
+    const relative = pathname.replace(/^\/+/u, "");
+    const resourcesRoot = path.resolve(publicRoot, "resources");
+    const target = path.resolve(publicRoot, relative);
+    if (!target.startsWith(resourcesRoot + path.sep)) { response.statusCode = 403; response.end("FONT_ASSET_DENIED"); return; }
+    void fs.readFile(target).then(
+      bytes => {
+        response.statusCode = 200;
+        response.setHeader("Content-Type", PDFJS_ASSET_MIME[path.extname(target).toLowerCase()] ?? "application/octet-stream");
+        response.setHeader("Content-Length", String(bytes.byteLength));
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.end(request.method === "HEAD" ? undefined : bytes);
+      },
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT" || error.code === "EISDIR") { next(); return; }
+        next(error);
+      },
+    );
+  };
+  return {
+    name: "preview-font-assets",
+    configureServer(server: {readonly middlewares: {use(handler: typeof middleware): void}}): void {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server: {readonly middlewares: {use(handler: typeof middleware): void}}): void {
+      server.middlewares.use(middleware);
+    },
+  };
+}
 
 function createPreviewPdfjsAssetsPlugin(pdfjsRoot: string) {
   const middleware = (
@@ -493,7 +540,7 @@ export async function createPluginPreviewConfig({root, previewDirectory = path.j
   return {
     root: preview, publicDir: path.join(host, "public"), clearScreen: false,
     define: {__APP_VERSION__: JSON.stringify(metadata.version), __RUNTIME_PLUGINS__: false},
-    plugins: [react(), portNotice, createPreviewPdfjsAssetsPlugin(pdfjsRoot), {name: "dependency-preview-bindings", enforce: "pre", resolveId(id: string) {
+    plugins: [react(), portNotice, createPreviewPdfjsAssetsPlugin(pdfjsRoot), createPreviewFontAssetsPlugin(path.join(host, "public")), {name: "dependency-preview-bindings", enforce: "pre", resolveId(id: string) {
       // React ships CommonJS. Bound to its file, a named import has nothing to
       // bind to and the page stays blank; the dependency optimizer wraps it.
       if (REACT_ENTRIES.test(id)) return undefined;

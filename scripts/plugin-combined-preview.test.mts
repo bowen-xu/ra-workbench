@@ -59,7 +59,13 @@ test("writes a page whose module reaches every plugin and the Workbench from the
   // the preview host; the page itself names no file of the Workbench.
   for (const [name, exported] of [["app-runtime", "selectAppRuntime"], ["preview-workbench", "PreviewWorkbench"], ["core-capabilities", "coreCapabilities"]])
     assert.ok(main.includes(`import {${exported}} from "@research-assistant/workbench-preview/${name}";`), name);
+  assert.ok(main.includes('import "@research-assistant/workbench-preview/styles/tailwind";'));
   assert.ok(main.includes('import "@research-assistant/workbench-preview/styles/global";'));
+  assert.ok(
+    main.indexOf('import "@research-assistant/workbench-preview/styles/tailwind";')
+      < main.indexOf('import "@research-assistant/workbench-preview/styles/global";'),
+    "tailwind stylesheet must load before global styles",
+  );
   assert.ok(!main.includes("/apps/web/"), "no source path of the Workbench is written into the page");
   assert.ok(main.includes('version: "0.1.0"'));
   assert.ok(!main.includes("initialLocation"), "the application chooses the first view unless one is asked for");
@@ -77,4 +83,25 @@ test("finds the source of every preview host entry the page imports", async () =
     assert.ok((await fs.stat(surface.modules[name]!)).isFile(), name);
   assert.ok((await fs.stat(surface.styles["global"]!)).isFile());
   assert.equal(surface.modules["preview-workbench"], path.join(project, "apps/web/src/app/previews/PreviewWorkbench.tsx"));
+});
+
+test("selects the browser preview manifest when a plugin also exports a *PackageManifest variant", () => {
+  const plugins: PreviewPlugin[] = [path.join(tmpdir(), "notes"), path.join(tmpdir(), "literature")]
+    .map(directory => ({directory, name: `@research-assistant/${path.basename(directory)}-plugin`, version: "0.1.0"}));
+  const main = combinedPreviewMain({directory: path.join(tmpdir(), "page"), plugins});
+  const match = main.match(/const declarationOf = item => \{[\s\S]*?\n\};/u);
+  assert.ok(match, "generated module defines declarationOf");
+  const declarationOf = new Function(`${match[0]}\nreturn declarationOf;`)() as (item: {name: string; declaration: Record<string, unknown>}) => unknown;
+
+  const browserManifest = {id: "literature_library", consumes: {required: []}};
+  const packageManifest = {id: "literature_library", consumes: {required: [{id: "core.plugin-background-work", version: 1, provider: "core"}]}};
+  assert.equal(declarationOf({
+    name: "@research-assistant/literature-library-plugin",
+    declaration: {literatureLibraryManifest: browserManifest, literatureLibraryPackageManifest: packageManifest},
+  }), browserManifest);
+
+  assert.throws(() => declarationOf({
+    name: "@research-assistant/ambiguous-plugin",
+    declaration: {firstManifest: {id: "a"}, secondManifest: {id: "b"}},
+  }), /plugin_preview_declaration_invalid/u);
 });

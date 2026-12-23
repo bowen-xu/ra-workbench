@@ -26,7 +26,9 @@ const PAGE_HOST_MODULES: readonly (readonly [string, string])[] = [
   ["application-scrollbars", "ApplicationScrollbars"], ["preview-workbench", "PreviewWorkbench"],
   ["core-capabilities", "coreCapabilities"],
 ];
+const PAGE_HOST_TAILWIND_STYLE = "tailwind";
 const PAGE_HOST_STYLE = "global";
+const WORKBENCH_TAILWIND_STYLE = path.join(web, "src", "core", "styles", "tailwind.css");
 
 export interface PreviewPlugin {
   readonly directory: string;
@@ -104,7 +106,7 @@ export async function readPreviewSurface(): Promise<PreviewSurface> {
   try { listed = JSON.parse(await fs.readFile(file, "utf8")) as typeof listed; }
   catch { throw new Error(`plugin_preview_surface_missing: ${file} cannot be read`); }
   const surface: PreviewSurface = {modules: table(listed.modules, "modules"), styles: table(listed.styles, "styles")};
-  for (const source of [...PAGE_HOST_MODULES.map(([name]) => surface.modules[name]), surface.styles[PAGE_HOST_STYLE]])
+  for (const source of [...PAGE_HOST_MODULES.map(([name]) => surface.modules[name]), WORKBENCH_TAILWIND_STYLE, surface.styles[PAGE_HOST_STYLE]])
     if (source === undefined || !existsSync(source)) throw new Error(`plugin_preview_surface_missing: ${file} names no source for a module the page imports`);
   return surface;
 }
@@ -143,18 +145,24 @@ import {decodePluginManifest, WORKBENCH_UI_RUNTIME} from "@research-assistant/wo
 import {resolveBuiltinPlugins} from "@research-assistant/workbench-sdk/composition";
 ${PAGE_HOST_MODULES.map(([name, exported]) => `import {${exported}} from "${PREVIEW_HOST}/${name}";`).join("\n")}
 ${imports.join("\n")}
+import "${PREVIEW_HOST}/styles/${PAGE_HOST_TAILWIND_STYLE}";
 import "${PREVIEW_HOST}/styles/${PAGE_HOST_STYLE}";
 
 const catalog = [
 ${catalog}
 ];
 
-// A declaration module exports one manifest: the export that has an id.
+// A declaration module exports one preview manifest (plus an optional
+// *PackageManifest variant that adds desktop-packaged backend capabilities).
 const declarationOf = item => {
-  const found = Object.values(item.declaration).filter(value => value !== null && typeof value === "object" && typeof value.id === "string");
+  const entries = Object.entries(item.declaration)
+    .filter(([, value]) => value !== null && typeof value === "object" && typeof value.id === "string");
+  const found = entries.length > 1
+    ? entries.filter(([name]) => !name.endsWith("PackageManifest"))
+    : entries;
   if (found.length !== 1)
-    throw new Error(\`plugin_preview_declaration_invalid: \${item.name}: src/public/manifest.ts exports \${found.length} objects with an id, and has to export one\`);
-  return found[0];
+    throw new Error(\`plugin_preview_declaration_invalid: \${item.name}: src/public/manifest.ts exports \${entries.length} objects with an id, and has to export one preview manifest\`);
+  return found[0][1];
 };
 
 async function loadPlugins() {
@@ -185,7 +193,9 @@ function workbenchSource(surface: PreviewSurface): Plugin {
     if (id === PREVIEW_HOST) return path.join(workbench, "preview-host", "index.ts");
     if (!id.startsWith(PREVIEW_HOST + "/")) return undefined;
     const [group, name] = id.slice(PREVIEW_HOST.length + 1).split("/");
-    const source = group === "styles" && name !== undefined ? surface.styles[name] : name === undefined ? surface.modules[group!] : undefined;
+    const source = group === "styles" && name === PAGE_HOST_TAILWIND_STYLE
+      ? WORKBENCH_TAILWIND_STYLE
+      : group === "styles" && name !== undefined ? surface.styles[name] : name === undefined ? surface.modules[group!] : undefined;
     if (source === undefined) this.error(`plugin_preview_surface_missing: the preview host publishes no ${id.slice(PREVIEW_HOST.length + 1)}`);
     return source;
   }};

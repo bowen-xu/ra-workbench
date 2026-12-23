@@ -55,7 +55,9 @@ try {
   const source = (file: string): string => `/src/${file}`;
   assert.ok(main.includes(`import { PreviewWorkbench } from "${source('app/previews/PreviewWorkbench.tsx')}"`), 'the page takes the Workbench from its source'); checks++;
   assert.ok(!main.includes('artifacts/preview-host'), 'no published host is involved'); checks++;
+  assert.ok(main.includes(`${source('core/styles/tailwind.css')}`), 'the tailwind stylesheet'); checks++;
   assert.ok(main.includes(`${source('core/styles.css')}`), 'the global stylesheet'); checks++;
+  assert.ok((await text(`${preview.url}src/core/styles/tailwind.css`)).includes('@layer utilities'), 'tailwind utilities are compiled'); checks++;
   assert.ok((await text(`${preview.url}@fs${path.join(workbench, 'apps/web/src/app/previews/PreviewWorkbench.tsx')}`)).includes('createRuntimePluginWorkbench')); checks++;
   assert.ok((await text(`${preview.url}src/app/previews/PreviewWorkbench.tsx`)).includes('createRuntimePluginWorkbench'), 'the Workbench source as the page imports it'); checks++;
   // The SDK the page and the plugins share is resolved from the Workbench.

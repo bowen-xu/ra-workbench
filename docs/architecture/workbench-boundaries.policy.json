@@ -122,6 +122,7 @@
     "apps/web/src/core/public/domainCapabilities.ts",
     "apps/web/src/core/public/editorReview.ts",
     "apps/web/src/core/public/feedback.ts",
+    "apps/web/src/core/public/fonts.ts",
     "apps/web/src/core/public/hbs.ts",
     "apps/web/src/core/public/layout.ts",
     "apps/web/src/core/public/libraryCapture.ts",
