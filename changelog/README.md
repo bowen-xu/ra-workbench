@@ -1,6 +1,7 @@
 # 版本更新日志
 
-- [待发布](unreleased.md)：后续开发与待实现约定（当前应用版本为 0.8.13）。
+- [待发布](unreleased.md)：后续开发与待实现约定（当前应用版本为 0.8.14）。
+- [v0.8.14](v0.8.14.md)：2026-12-24，快速部署，本地模拟发布；新增块编辑器原生目录悬浮面板（`BlockEditorTocPanel`）、领域中立笔记通用扩展（`note.editor-extensions@1`）、`source://tmp/` 临时媒体目录、Core 多字体服务与 `/sdk/v1/fonts`、共享 `Breadcrumb`/`PathBreadcrumb` 与批注组件，改进 `desktop:export-svg-pdf` 临时文件导出，并修复后台暂存目录清理 `ENOTEMPTY`、刷新重激活锁死、`source://assets/` 解析与联合预览多项问题。
 - [v0.8.13](v0.8.13.md)：2026-12-21，快速部署，本地模拟发布；工作台视图切换与关闭边界作用域化（`leaveView` / `prepareScope`）、懒加载激活隔离与错误恢复、Core 锁层级与 `PluginBackendScheduler` 统一调度及 `publishStagedChanges` 防自死锁加固、笔记编辑器 `@tiptap/react@3.29.2` 选区位置补丁及多项稳定性修复。
 - [v0.8.12](v0.8.12.md)：2026-12-21，快速部署，本地模拟发布；桌面端新增 `desktop:export-svg-pdf` 离屏 SVG 转 PDF 能力，修复生产包 Core 运行时 `ModelSelectionSerde.shape` 顶层求值循环依赖导致的 `0.8.11` 启动闪退，以及 macOS 应用内更新重启时的瞬态报错弹窗与新版未能自动拉起问题。
 - [v0.8.11](v0.8.11.md)：2026-12-21，快速部署，本地模拟发布；全面落地宿主 `shadcn/ui` 骨架屏与笔记/BlockNote/编辑器 Diff 风格对齐、统一单卡审批队列与多子智能体冒泡审批、目标模式历史持久化（迁移 8）、子智能体引用式上下文继承（迁移 9）、Core 远程内容导入与执行工作副本源装配，并修复 `PluginDataService` AB-BA 死锁及多项上下文/流式/浮窗缺陷。
