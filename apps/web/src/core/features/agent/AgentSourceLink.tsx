@@ -1,4 +1,4 @@
-import { File, FileCodeCorner, Folder, FolderPen, Highlighter, Image, Link2, Newspaper, StickyNote } from "lucide-react";
+import { File, FileCodeCorner, Folder, FolderPen, Highlighter, Image, Layers, Link2, Newspaper, StickyNote } from "lucide-react";
 import type { ComponentPropsWithoutRef } from "react";
 import { InlineReference } from "../../components/InlineReference";
 import { ControlHint } from "../../components/ControlHint";
@@ -18,6 +18,7 @@ function sourceIcon(object: SourceObject) {
     case "project": return FolderPen;
     case "folder": return Folder;
     case "projectFile": return object.file.kind === "image" ? Image : FileCodeCorner;
+    case "asset": return Layers;
     case "structuredObject": return FileCodeCorner;
     case "structuredCatalog": return Folder;
     case "directory": return Folder;

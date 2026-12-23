@@ -363,4 +363,57 @@ describe("VS Code-style static contributes.views and lazy activation", () => {
       releaseNav();
     }
   });
+
+  it("notifies capability subscribers when initial discovery registers deferred capability providers", async () => {
+    const packages = [
+      pkg("lazy_ext", "d", {
+        provides: [{id: "note.editor-extensions", version: 1}],
+        activationEvents: ["onCapability:note.editor-extensions"],
+      }),
+    ];
+    const loader = createRuntimePluginLoader({
+      gateway: {discover: async () => ({packages})},
+      coreCapabilities: [],
+      isolateFailures: true,
+      isDeferred: () => true,
+      importModule: async () => ({
+        activate(ctx: import("@research-assistant/workbench-sdk/activation").PluginActivationContext) {
+          ctx.provideCapability({
+            id: "note.editor-extensions",
+            version: 1,
+            service: {loadExtensionPack: async () => ({packId: "lazy_ext"})},
+          });
+        },
+      }),
+    });
+
+    selectAppRuntime({mode: "desktop", storage: localStorage, gateways: {}, dispose() {}});
+    const workbench = createRuntimePluginWorkbench({storage: localStorage, isolateActivationFailures: true});
+    const releaseNav = workbench.attachNavigation({open: async () => undefined, prepareClose: async () => true});
+    const releaseActivator = workbench.attachDeferredActivator(async pluginId => {
+      const loaded = await loader.loadPlugin!(pluginId);
+      await workbench.activateDeferred(loaded);
+    });
+    const releaseCap = setCapabilityActivationTrigger(capId => {
+      void workbench.ensureCapabilityActivated(capId);
+    });
+    try {
+      // Consumer mounts and queries before initial discovery completes.
+      expect(getCapabilityProviders("note.editor-extensions", 1)).toEqual([]);
+      const revBeforeDiscovery = getCapabilityServiceRevision();
+
+      await workbench.activate(await loader.load());
+      expect(getCapabilityServiceRevision()).toBeGreaterThan(revBeforeDiscovery);
+
+      // Re-reading after discovery notification now triggers lazy activation.
+      expect(getCapabilityProviders("note.editor-extensions", 1)).toEqual([]);
+      await workbench.ensureCapabilityActivated("note.editor-extensions");
+      expect(getCapabilityProviders("note.editor-extensions", 1)).toHaveLength(1);
+    } finally {
+      releaseCap();
+      releaseActivator();
+      await workbench.dispose();
+      releaseNav();
+    }
+  });
 });

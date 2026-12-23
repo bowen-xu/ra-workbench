@@ -80,8 +80,12 @@
 .block-editor[data-block-selecting="true"] .bn-side-menu, .block-editor[data-block-selecting="true"] .bn-formatting-toolbar { visibility: hidden; pointer-events: none !important; }
 .block-editor[data-block-selecting="true"], .block-editor[data-block-selecting="true"] * { user-select: none !important; -webkit-user-select: none !important; }
 .note-block-selection-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Unify click-selected blocks (ProseMirror NodeSelection) with marquee-selected
+   blocks (BlockHighlight) by painting the outer .bn-block-outer wrapper. Direct
+   child combinators keep inline node selections and ancestor blocks unaffected. */
+.block-editor .bn-block-outer:has(> .bn-block.ProseMirror-selectednode, > .bn-block > .ProseMirror-selectednode, > .bn-block > .react-renderer > .bn-block-content.ProseMirror-selectednode) { --block-selected-content-overlay: color-mix(in oklch, var(--primary) 8%, transparent); --block-selected-image-surface: var(--note-page-surface, var(--card)); border-radius: var(--radius-lg, 10px); background: var(--accent); }
 .block-editor .bn-block-content.ProseMirror-selectednode,
-.block-editor .ProseMirror-selectednode > .bn-block-content { --block-selected-content-overlay: color-mix(in oklch, var(--primary) 8%, transparent); --block-selected-image-surface: var(--note-page-surface, var(--card)); border-radius: var(--radius-lg, 10px); background: var(--accent); box-shadow: none; outline: 0; }
+.block-editor .ProseMirror-selectednode > .bn-block-content { background: transparent; box-shadow: none; outline: 0; }
 .block-editor .bn-block-content.ProseMirror-selectednode > *,
 .block-editor .ProseMirror-selectednode > .bn-block-content > * { outline: 0; box-shadow: none; }
 /* Opaque image pixels must participate in the existing whole-block tint too.

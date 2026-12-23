@@ -4,7 +4,7 @@ import type { StructuredResourceGateway } from "../../services/structuredResourc
 import { noteBlockId, notePageId, type ReadingNoteBlock } from "@research-assistant/core/notes";
 import type { NotesGateway, NoteDocumentSnapshot } from "@research-assistant/data/notes";
 import type { SourceDirectoryNode } from "@research-assistant/core/source";
-import type { SourceCatalogAccess, SourceCatalogAttachment, SourceCatalogItem } from "../../services/sourceDomainGateways";
+import type { AssetDirectoryAccess, AssetDirectoryObject, SourceCatalogAccess, SourceCatalogAttachment, SourceCatalogItem } from "../../services/sourceDomainGateways";
 import type { ProjectSourceAccess, ProjectSourceFile, ProjectSourceSummary } from "@research-assistant/workbench-sdk/domain-capabilities";
 
 export type SourceObject = {
@@ -47,6 +47,9 @@ export type SourceObject = {
   readonly project: ProjectSourceSummary;
   readonly file: ProjectSourceFile;
   readonly access?: ProjectSourceAccess;
+} | {
+  readonly kind: "asset";
+  readonly asset: AssetDirectoryObject;
 };
 
 export interface SourceDirectoryGateways {
@@ -58,6 +61,7 @@ export interface SourceDirectoryGateways {
   readonly projects: Pick<ProjectSourceAccess, "listProjects" | "listFiles"> & {
     readonly owner?: (projectId: string) => Promise<ProjectSourceAccess | undefined>;
   };
+  readonly assets?: AssetDirectoryAccess;
 }
 type Node = SourceDirectoryNode<SourceObject>;
 const leaf = (value: SourceObject): Node => ({ value, child: async () => undefined });
@@ -153,8 +157,17 @@ export function sourceDirectory(gateways: SourceDirectoryGateways): Node {
     child: async (root) => {
       if (root === "agents")
         return agents();
-      if (root === "assets")
-        return directory("通用资产", async () => undefined);
+      if (root === "assets") {
+        return directory("通用资产", async (kind) => {
+          if (!gateways.assets) return undefined;
+          const resolvedKind = await gateways.assets.resolveKind(kind).catch(() => undefined);
+          if (!resolvedKind) return undefined;
+          return directory(resolvedKind.title, async (id) => {
+            const asset = await gateways.assets!.get(kind, id).catch(() => undefined);
+            return asset ? leaf({ kind: "asset", asset }) : undefined;
+          });
+        });
+      }
       if (root === "library") {
         return directory("所有文献", async (id) => {
           const item = await gateways.catalog.get(id).catch(() => undefined);

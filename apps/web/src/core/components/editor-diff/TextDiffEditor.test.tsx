@@ -62,3 +62,29 @@ it("renders vertically centered zero-margin Undo/Keep pill buttons under EditorD
   }
  }finally{style.remove();await view.close();}
 });
+it("keeps EditorDiffControls strictly single-row with progressive container compaction",async()=>{
+ const view=await mount();
+ const controlsCss=readFileSync(resolve(__dirname,"EditorDiffControls.css"),"utf8");
+ const diffEditorCss=readFileSync(resolve(__dirname,"TextDiffEditor.css"),"utf8");
+ const noteWorkspaceCss=readFileSync(resolve(__dirname,"../../features/notes/workspace/CoreNoteWorkspace.css"),"utf8");
+ const style=document.createElement("style");
+ style.textContent=[controlsCss,diffEditorCss].join("\n");
+ document.head.append(style);
+ try{
+  await act(async()=>view.root.render(<TextDiffEditor content={"new text\n"} baseline={"old text\n"} onReview={vi.fn()}/>));
+  const row=view.host.querySelector<HTMLElement>('.editor-diff-controls[aria-label="变更控制"]');
+  expect(row).not.toBeNull();
+  expect(row?.dataset.hasBulk).toBe("true");
+  expect(row?.querySelector(".editor-diff-divider-nav")).not.toBeNull();
+  expect(row?.querySelector(".editor-diff-divider-resolve")).not.toBeNull();
+  expect(getComputedStyle(row!).flexWrap).toBe("nowrap");
+  expect(controlsCss).toContain("container-type: inline-size;");
+  expect(controlsCss).toContain("container-name: editor-diff-controls;");
+  expect(controlsCss).toContain("@container editor-diff-controls (max-width: 344px)");
+  expect(controlsCss).toContain("@container editor-diff-controls (max-width: 284px)");
+  expect(controlsCss).toContain("@container editor-diff-controls (max-width: 228px)");
+  expect(controlsCss).not.toMatch(/\.editor-diff-controls[^{]*\{[^}]*flex-wrap:\s*wrap/);
+  expect(diffEditorCss).not.toMatch(/\.editor-diff-controls[^{]*\{[^}]*flex-wrap:\s*wrap/);
+  expect(noteWorkspaceCss).not.toMatch(/\.editor-diff-control-row[^{]*\{[^}]*flex-wrap:\s*wrap/);
+ }finally{style.remove();await view.close();}
+});

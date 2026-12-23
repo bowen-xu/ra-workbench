@@ -14,7 +14,6 @@
 .text-save-dialog>div { display:flex;justify-content:flex-end;gap:8px;margin-top:20px; }
 .text-save-dialog button { padding:7px 14px;border:1px solid #dce1d7;border-radius:7px;background:#fffefb;color:inherit;font:inherit;font-size:var(--ui-font-label); }
 .text-save-dialog button:last-child { background:#395042;color:white; }
-.text-path-separator { color:#929a92; }
 .text-editor-toolbar-actions { display:flex; align-items:center; gap:10px; flex:none; margin-left:auto; }
 .text-editor-toolbar-actions>button, .text-editor-toolbar .text-editor-file-menu-trigger { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; flex:none; width:32px; height:32px; padding:0; border:1px solid var(--border, #dce1d7); border-radius:50%; background:var(--card, #fffefb); }
 .text-editor-toolbar-actions>button svg, .text-editor-file-menu-trigger svg { display:block; flex:none; }
@@ -22,8 +21,8 @@
 .text-editor-surface[hidden] { display:none; }
 
 .text-editor-toolbar::after { content:""; position:absolute; top:100%; left:0; right:0; height:8px; background:linear-gradient(var(--surface-editor, #fffefb), transparent); pointer-events:none; }
-.text-editor-path { display:flex; align-items:center; gap:8px; flex:0 1 auto; min-width:0; max-width:100%; min-height:32px; padding:0 10px; border:1px solid var(--border, #e3e5de); border-radius:18px; background:var(--card, #fffefb); font-size:var(--ui-font-meta); color:var(--muted-foreground, #667568); white-space:nowrap; }
-.text-editor-path>svg, .text-path-root, .text-path-separator { flex:none; }
+.text-editor-path { display:inline-flex; align-items:center; gap:6px; flex:0 1 auto; min-width:0; max-width:100%; min-height:32px; padding:0 10px; border:1px solid var(--border); border-radius:var(--radius-2xl, 18px); background:var(--card); font-size:var(--ui-font-meta); color:var(--muted-foreground); white-space:nowrap; }
+.text-editor-path > svg, .text-path-root, .text-path-separator { flex:none; }
 .text-path-tail { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; direction:rtl; text-align:left; }
 
 .text-editor-file-menu { flex:none; }

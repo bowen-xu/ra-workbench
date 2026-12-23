@@ -25,17 +25,37 @@ const providers = new Map<string, Provider>();
 /** Inventories Core merges instead of choosing one owner. Each provider keeps its own
  * projects; Core routes a project to the provider that lists it. */
 const mergedProviders = new Map<string, {readonly pluginId: string; readonly provider: Provider}[]>();
-const MERGED_CAPABILITIES: ReadonlySet<string> = new Set(["project.sources@1", "note.embeds@1", "note.catalog-sources@1"]);
+const MERGED_CAPABILITIES: ReadonlySet<string> = new Set(["project.sources@1", "note.embeds@1", "note.catalog-sources@1", "note.editor-extensions@1"]);
 const address = (id: string, version: number): string => `${id}@${version}`;
 const live = (provider: Provider): boolean => provider.runtime === getAppRuntime() && provider.available();
 const listeners = new Set<() => void>();
 let revision = 0;
 let activationTrigger: ((capabilityId: string) => void) | undefined;
+const activationCheckers = new Set<{
+  readonly runtime: ReturnType<typeof getAppRuntime>;
+  readonly isActivating: (capabilityId: string) => boolean;
+}>();
 /** Optional host hook notified when a consumer reads a capability so deferred
  * plugins declaring `onCapability:<id>` can activate on demand. */
 export function setCapabilityActivationTrigger(trigger: ((capabilityId: string) => void) | undefined): () => void {
   activationTrigger = trigger;
   return () => { if (activationTrigger === trigger) activationTrigger = undefined; };
+}
+/** Registers a runtime-scoped predicate reporting whether any plugin providing
+ * or activated by `capabilityId` is currently activating asynchronously. */
+export function registerCapabilityActivationChecker(isActivating: (capabilityId: string) => boolean): () => void {
+  const entry = {runtime: getAppRuntime(), isActivating};
+  activationCheckers.add(entry);
+  return () => { activationCheckers.delete(entry); };
+}
+/** Reports whether a capability consumer should wait for an in-flight plugin
+ * activation instead of immediately presenting a provider-unavailable state. */
+export function isCapabilityActivating(capabilityId: string): boolean {
+  const runtime = getAppRuntime();
+  for (const entry of activationCheckers) {
+    if (entry.runtime === runtime && entry.isActivating(capabilityId)) return true;
+  }
+  return false;
 }
 /** Reports that a capability was offered or withdrawn. Liveness also follows its
  * plugin's state, which callers re-read when they are notified. */
@@ -128,9 +148,13 @@ export interface CapabilityProvider<T extends object> {
   readonly pluginId: string;
   readonly service: T;
 }
+/** Pure read of live providers for a merged capability without triggering lazy activation. */
+export function peekCapabilityProviders<T extends object>(id: string, version: number): readonly CapabilityProvider<T>[] {
+  return (mergedProviders.get(address(id, version)) ?? []).filter(entry => live(entry.provider))
+    .map(entry => ({pluginId: entry.pluginId, service: entry.provider.service as T}));
+}
 /** Every live provider of a merged capability, in activation order. */
 export function getCapabilityProviders<T extends object>(id: string, version: number): readonly CapabilityProvider<T>[] {
   activationTrigger?.(id);
-  return (mergedProviders.get(address(id, version)) ?? []).filter(entry => live(entry.provider))
-    .map(entry => ({pluginId: entry.pluginId, service: entry.provider.service as T}));
+  return peekCapabilityProviders(id, version);
 }

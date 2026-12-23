@@ -9,6 +9,7 @@ export function sourceObjectName(object: SourceObject | undefined): string | und
     case "note": return object.snapshot.page.title || "未命名笔记";
     case "project": return object.project.title;
     case "projectFile": return object.file.relativePath;
+    case "asset": return object.asset.title;
     case "structuredObject": return object.resource.title;
     case "structuredCatalog": return "全局阅读模板库";
     case "directory": return object.title;

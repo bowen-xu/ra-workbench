@@ -1,11 +1,11 @@
 import { systemDocumentGateway } from "../../services/systemDocumentGateway";
 import { getStructuredResourceGateway } from "../../services/structuredResourceGateway";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { notePageId } from "@research-assistant/core/notes";
 import { parseSourceLink, resolveSourcePath } from "@research-assistant/core/source";
-import { getSourceCatalogGateway } from "../../services/sourceDomainGateways";
+import { getCapabilityServiceRevision, subscribeCapabilityServices } from "../../public/domainCapabilities";
+import { getAssetDirectoryGateway, getProjectSourceDirectory, getSourceCatalogGateway } from "../../services/sourceDomainGateways";
 import { getNotesGateway } from "../notes/gateways";
-import { getProjectSourceDirectory } from "../../services/sourceDomainGateways";
 import { useDeveloperMode } from "../settings/DeveloperMode";
 import { sourceDirectory, type SourceObject, type SourceDirectoryGateways } from "./sourceDirectory";
 import { useSourceHintGateways } from "./SourceHintGateways";
@@ -23,6 +23,7 @@ async function resolveSourceLinkInfo(path: string, supplied?: SourceDirectoryGat
     catalog: getSourceCatalogGateway(),
     notes: getNotesGateway(),
     projects: getProjectSourceDirectory(),
+    assets: getAssetDirectoryGateway(),
     documents: systemDocumentGateway,
     structured: getStructuredResourceGateway(),
   };
@@ -35,6 +36,7 @@ async function resolveSourceLinkInfo(path: string, supplied?: SourceDirectoryGat
 /** Resolve a list together so its text-file numbering uses actual source types. */
 export function useSourceLinkInfos(paths: readonly string[]): ReadonlyMap<string, SourceLinkInfo> {
   const gateways = useSourceHintGateways();
+  const capabilityRevision = useSyncExternalStore(subscribeCapabilityServices, getCapabilityServiceRevision, getCapabilityServiceRevision);
   const key = JSON.stringify([...new Set(paths)]);
   const [resolved, setResolved] = useState<{
     key: string;
@@ -56,12 +58,13 @@ export function useSourceLinkInfos(paths: readonly string[]): ReadonlyMap<string
     return () => {
       active = false;
     };
-  }, [key, gateways]);
+  }, [key, gateways, capabilityRevision]);
   return resolved?.key === key ? resolved.values : new Map();
 }
 /** Resolves display metadata without granting access or changing navigation. */
 export function useSourceLinkInfo(path: string | undefined, fallbackTitle?: string): SourceLinkInfo {
   const gateways = useSourceHintGateways();
+  const capabilityRevision = useSyncExternalStore(subscribeCapabilityServices, getCapabilityServiceRevision, getCapabilityServiceRevision);
   const [resolved, setResolved] = useState<{
     path: string;
     object: SourceObject;
@@ -75,6 +78,7 @@ export function useSourceLinkInfo(path: string | undefined, fallbackTitle?: stri
     void Promise.resolve().then(async () => {
       const info = await resolveSourceLinkInfo(path, gateways);
       if (active && info.object) {
+        setUnavailable(current => current === path ? undefined : current);
         setResolved({
           path,
           object: info.object,
@@ -88,7 +92,7 @@ export function useSourceLinkInfo(path: string | undefined, fallbackTitle?: stri
     return () => {
       active = false;
     };
-  }, [path, gateways]);
+  }, [path, gateways, capabilityRevision]);
   return resolved && resolved.path === path ? { object: resolved.object, lines: resolved.lines }
     : { lines: [...(fallbackTitle ? [fallbackTitle] : []), unavailable === path ? "来源不可用" : "正在读取来源…"] };
 }

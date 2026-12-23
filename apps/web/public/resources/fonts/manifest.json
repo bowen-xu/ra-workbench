@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "families": [
+    {
+      "family": "Carlito",
+      "displayName": "Carlito",
+      "category": "sans",
+      "cssStack": "'Carlito', 'Calibri', 'Arimo', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'ResearchAssistantSans', sans-serif",
+      "aliases": ["Calibri"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "Carlito-Regular.ttf", "weight": 400, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/Carlito-Regular.ttf" },
+        { "file": "Carlito-Bold.ttf", "weight": 700, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/Carlito-Bold.ttf" },
+        { "file": "Carlito-Italic.ttf", "weight": 400, "style": "italic", "format": "truetype", "assetPath": "/resources/fonts/Carlito-Italic.ttf" },
+        { "file": "Carlito-BoldItalic.ttf", "weight": 700, "style": "italic", "format": "truetype", "assetPath": "/resources/fonts/Carlito-BoldItalic.ttf" }
+      ]
+    },
+    {
+      "family": "Arimo",
+      "displayName": "Arimo",
+      "category": "sans",
+      "cssStack": "'Arimo', 'Arial', 'Liberation Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'ResearchAssistantSans', sans-serif",
+      "aliases": ["Arial", "Liberation Sans"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "Arimo-Regular.ttf", "weight": 400, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/Arimo-Regular.ttf" },
+        { "file": "Arimo-Bold.ttf", "weight": 700, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/Arimo-Bold.ttf" },
+        { "file": "Arimo-Italic.ttf", "weight": 400, "style": "italic", "format": "truetype", "assetPath": "/resources/fonts/Arimo-Italic.ttf" },
+        { "file": "Arimo-BoldItalic.ttf", "weight": 700, "style": "italic", "format": "truetype", "assetPath": "/resources/fonts/Arimo-BoldItalic.ttf" }
+      ]
+    },
+    {
+      "family": "Inter",
+      "displayName": "Inter",
+      "category": "sans",
+      "cssStack": "'Inter', 'Inter UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'ResearchAssistantSans', sans-serif",
+      "aliases": ["Inter UI"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "Inter-Regular.otf", "weight": 400, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/Inter-Regular.otf" },
+        { "file": "Inter-Bold.otf", "weight": 700, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/Inter-Bold.otf" },
+        { "file": "Inter-Italic.otf", "weight": 400, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/Inter-Italic.otf" },
+        { "file": "Inter-BoldItalic.otf", "weight": 700, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/Inter-BoldItalic.otf" }
+      ]
+    },
+    {
+      "family": "Roboto",
+      "displayName": "Roboto",
+      "category": "sans",
+      "cssStack": "'Roboto', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'ResearchAssistantSans', sans-serif",
+      "aliases": [],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "Roboto-Regular.otf", "weight": 400, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/Roboto-Regular.otf" },
+        { "file": "Roboto-Bold.otf", "weight": 700, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/Roboto-Bold.otf" },
+        { "file": "Roboto-Italic.otf", "weight": 400, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/Roboto-Italic.otf" },
+        { "file": "Roboto-BoldItalic.otf", "weight": 700, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/Roboto-BoldItalic.otf" }
+      ]
+    },
+    {
+      "family": "Source Sans Pro",
+      "displayName": "Source Sans Pro",
+      "category": "sans",
+      "cssStack": "'Source Sans Pro', 'Source Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'ResearchAssistantSans', sans-serif",
+      "aliases": ["Source Sans", "SourceSansPro"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "SourceSansPro-Regular.otf", "weight": 400, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/SourceSansPro-Regular.otf" },
+        { "file": "SourceSansPro-Bold.otf", "weight": 700, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/SourceSansPro-Bold.otf" },
+        { "file": "SourceSansPro-BoldIt.otf", "weight": 700, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/SourceSansPro-BoldIt.otf" }
+      ]
+    },
+    {
+      "family": "DejaVu Sans",
+      "displayName": "DejaVu Sans",
+      "category": "sans",
+      "cssStack": "'DejaVu Sans', 'Verdana', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'ResearchAssistantSans', sans-serif",
+      "aliases": ["DejaVuSans", "Verdana"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "DejaVuSans.ttf", "weight": 400, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/DejaVuSans.ttf" },
+        { "file": "DejaVuSans-Bold.ttf", "weight": 700, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/DejaVuSans-Bold.ttf" },
+        { "file": "DejaVuSans-Oblique.ttf", "weight": 400, "style": "italic", "format": "truetype", "assetPath": "/resources/fonts/DejaVuSans-Oblique.ttf" }
+      ]
+    },
+    {
+      "family": "TeX Gyre Heros",
+      "displayName": "TeX Gyre Heros",
+      "category": "sans",
+      "cssStack": "'TeX Gyre Heros', 'Helvetica', 'Helvetica Neue', 'Nimbus Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'ResearchAssistantSans', sans-serif",
+      "aliases": ["TeXGyreHeros", "Helvetica", "Helvetica Neue", "Nimbus Sans"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "texgyreheros-regular.otf", "weight": 400, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/texgyreheros-regular.otf" },
+        { "file": "texgyreheros-bold.otf", "weight": 700, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/texgyreheros-bold.otf" },
+        { "file": "texgyreheros-italic.otf", "weight": 400, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/texgyreheros-italic.otf" },
+        { "file": "texgyreheros-bolditalic.otf", "weight": 700, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/texgyreheros-bolditalic.otf" }
+      ]
+    },
+    {
+      "family": "Latin Modern Sans",
+      "displayName": "Latin Modern Sans",
+      "category": "sans",
+      "cssStack": "'Latin Modern Sans', 'LM Sans 10', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'ResearchAssistantSans', sans-serif",
+      "aliases": ["LM Sans 10", "lmsans10", "cmss10"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "lmsans10-regular.otf", "weight": 400, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/lmsans10-regular.otf" },
+        { "file": "lmsans10-bold.otf", "weight": 700, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/lmsans10-bold.otf" },
+        { "file": "lmsans10-oblique.otf", "weight": 400, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/lmsans10-oblique.otf" },
+        { "file": "lmsans10-boldoblique.otf", "weight": 700, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/lmsans10-boldoblique.otf" }
+      ]
+    },
+    {
+      "family": "Tinos",
+      "displayName": "Tinos",
+      "category": "serif",
+      "cssStack": "'Tinos', 'Times New Roman', 'Liberation Serif', 'Songti SC', 'SimSun', 'Noto Serif CJK SC', 'ResearchAssistantSans', serif",
+      "aliases": ["Times New Roman", "Liberation Serif"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "Tinos-Regular.ttf", "weight": 400, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/Tinos-Regular.ttf" },
+        { "file": "Tinos-Bold.ttf", "weight": 700, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/Tinos-Bold.ttf" },
+        { "file": "Tinos-Italic.ttf", "weight": 400, "style": "italic", "format": "truetype", "assetPath": "/resources/fonts/Tinos-Italic.ttf" },
+        { "file": "Tinos-BoldItalic.ttf", "weight": 700, "style": "italic", "format": "truetype", "assetPath": "/resources/fonts/Tinos-BoldItalic.ttf" }
+      ]
+    },
+    {
+      "family": "TeX Gyre Termes",
+      "displayName": "TeX Gyre Termes",
+      "category": "serif",
+      "cssStack": "'TeX Gyre Termes', 'Times', 'Nimbus Roman', 'Songti SC', 'SimSun', 'Noto Serif CJK SC', 'ResearchAssistantSans', serif",
+      "aliases": ["TeXGyreTermes", "Times", "Nimbus Roman"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "texgyretermes-regular.otf", "weight": 400, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/texgyretermes-regular.otf" },
+        { "file": "texgyretermes-bold.otf", "weight": 700, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/texgyretermes-bold.otf" },
+        { "file": "texgyretermes-italic.otf", "weight": 400, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/texgyretermes-italic.otf" },
+        { "file": "texgyretermes-bolditalic.otf", "weight": 700, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/texgyretermes-bolditalic.otf" }
+      ]
+    },
+    {
+      "family": "Latin Modern Roman",
+      "displayName": "Latin Modern Roman",
+      "category": "serif",
+      "cssStack": "'Latin Modern Roman', 'LM Roman 10', 'Computer Modern', 'CMU Serif', 'Songti SC', 'SimSun', 'Noto Serif CJK SC', 'ResearchAssistantSans', serif",
+      "aliases": ["LM Roman 10", "lmroman10", "Computer Modern", "CMU Serif", "cmr10"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "lmroman10-regular.otf", "weight": 400, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/lmroman10-regular.otf" },
+        { "file": "lmroman10-bold.otf", "weight": 700, "style": "normal", "format": "opentype", "assetPath": "/resources/fonts/lmroman10-bold.otf" },
+        { "file": "lmroman10-italic.otf", "weight": 400, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/lmroman10-italic.otf" },
+        { "file": "lmroman10-bolditalic.otf", "weight": 700, "style": "italic", "format": "opentype", "assetPath": "/resources/fonts/lmroman10-bolditalic.otf" }
+      ]
+    },
+    {
+      "family": "Inconsolata",
+      "displayName": "Inconsolata",
+      "category": "mono",
+      "cssStack": "'Inconsolata', 'Consolas', 'Courier New', 'Liberation Mono', 'PingFang SC', 'Microsoft YaHei', 'ResearchAssistantSans', monospace",
+      "aliases": ["Inconsolata Bold", "Consolas", "Courier New", "Liberation Mono"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "Inconsolata-Regular.ttf", "weight": 400, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/Inconsolata-Regular.ttf" },
+        { "file": "Inconsolata-Bold.ttf", "weight": 700, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/Inconsolata-Bold.ttf" }
+      ]
+    },
+    {
+      "family": "STIX Two Math",
+      "displayName": "STIX Two Math",
+      "category": "math",
+      "cssStack": "'STIX Two Math', 'STIX General', 'Cambria Math', 'Latin Modern Math', serif",
+      "aliases": ["STIXTwoMath", "STIX General", "Cambria Math", "Latin Modern Math"],
+      "embeddableInSvg": true,
+      "faces": [
+        { "file": "STIXTwoMath-Regular.ttf", "weight": 400, "style": "normal", "format": "truetype", "assetPath": "/resources/fonts/STIXTwoMath-Regular.ttf" }
+      ]
+    },
+    {
+      "family": "ResearchAssistantSans",
+      "displayName": "ResearchAssistantSans (Noto Sans SC)",
+      "category": "cjk",
+      "cssStack": "'ResearchAssistantSans', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif",
+      "aliases": ["Noto Sans SC", "Noto Sans CJK SC", "Research Assistant Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC", "WenQuanYi Micro Hei", "SimHei"],
+      "embeddableInSvg": false,
+      "faces": [
+        { "file": "ResearchAssistantSans-Regular.ttf", "weight": 400, "style": "normal", "format": "truetype", "assetPath": "/resources/note-pdf-fonts/ResearchAssistantSans-Regular.ttf" },
+        { "file": "ResearchAssistantSans-Bold.ttf", "weight": 700, "style": "normal", "format": "truetype", "assetPath": "/resources/note-pdf-fonts/ResearchAssistantSans-Bold.ttf" }
+      ]
+    }
+  ]
+}

@@ -40,14 +40,10 @@
 .workbench-workspace-header.note-page-topline,
 .note-page-topline { position: sticky; z-index: 11; top: 0; width: 100%; min-height: 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; padding: 0 5px; border-bottom: 0; background: var(--note-page-surface, var(--card)); }
 .note-page-topline::after { position: absolute; top: 100%; right: 0; left: 0; height: 18px; background: linear-gradient(var(--note-page-surface, var(--card)), transparent); pointer-events: none; content: ""; }
-.note-page-breadcrumbs { min-width: 0; display: flex; align-items: center; gap: 3px; overflow: hidden; color: var(--muted-foreground); font-size: var(--ui-font-meta); }
-.note-page-breadcrumbs > span { display: flex; align-items: center; gap: 3px; min-width: 0; }
-.note-page-breadcrumbs button { max-width: 150px; height: auto; padding: 3px 8px; overflow: hidden; border-radius: var(--radius-2xl, 18px); color: inherit; font-size: var(--ui-font-meta); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
-.note-page-breadcrumbs button:hover { color: var(--foreground); background: var(--accent); }
 .note-page-diff-controls { flex: 1; min-width: 0; }
 .note-page-diff-controls:empty { display: none; }
 .note-page-diff-controls > .note-editor-diff-controls { margin: 0; }
-.note-page-diff-controls .editor-diff-control-row { flex-wrap: wrap; min-height: 40px; padding: 4px 0; }
+.note-page-diff-controls .editor-diff-control-row { flex-wrap: nowrap; min-height: 40px; padding: 4px 0; }
 .reading-note-document-topline .reading-note-document-actions { margin-left: auto; }
 @keyframes note-saving { to { transform: rotate(360deg); } }
 .note-save-recovery-actions button { min-height: 32px; padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-2xl, 18px); color: var(--foreground); background: var(--card); cursor: pointer; }

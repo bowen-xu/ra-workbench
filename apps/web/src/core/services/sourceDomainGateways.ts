@@ -1,5 +1,5 @@
 import { getOptionalCapability, getOptionalCapabilityProviders } from "../public/domainCapabilities";
-import type {ProjectSourceAccess} from "@research-assistant/workbench-sdk/domain-capabilities";
+import type {NoteEmbedProvider, ProjectSourceAccess} from "@research-assistant/workbench-sdk/domain-capabilities";
 
 export interface SourceCatalogAttachment {
   readonly id: string;
@@ -89,3 +89,62 @@ const projectDirectory: ProjectSourceDirectory = {
   owner: async projectId => (await projectSourceOwner(projectId))?.access,
 };
 export function getProjectSourceDirectory(): ProjectSourceDirectory { return projectDirectory; }
+
+export interface AssetDirectoryKind {
+  readonly kind: string;
+  readonly title: string;
+}
+
+export interface AssetDirectoryObject {
+  readonly assetKind: string;
+  readonly assetTitle: string;
+  readonly id: string;
+  readonly title: string;
+  readonly detail?: string;
+  readonly open: () => Promise<void>;
+}
+
+/** Generic plugin-owned asset directory under `source://assets/<kind>/<id>`,
+ * resolved neutrally through active `note.embeds` v1 capability providers. */
+export interface AssetDirectoryAccess {
+  readonly resolveKind: (kind: string) => Promise<AssetDirectoryKind | undefined>;
+  readonly get: (kind: string, id: string) => Promise<AssetDirectoryObject | undefined>;
+}
+
+async function findAssetProvider(kind: string): Promise<{readonly title: string; readonly provider: NoteEmbedProvider} | undefined> {
+  for (const {service} of getOptionalCapabilityProviders<NoteEmbedProvider>("note.embeds", 1)) {
+    let kinds;
+    try {
+      kinds = await service.kinds();
+    } catch {
+      continue;
+    }
+    const matched = kinds.find(entry => entry.kind === kind && entry.title.trim().length > 0);
+    if (matched) return {title: matched.title, provider: service};
+  }
+  return undefined;
+}
+
+const assets: AssetDirectoryAccess = {
+  resolveKind: async kind => {
+    const found = await findAssetProvider(kind);
+    return found ? {kind, title: found.title} : undefined;
+  },
+  get: async (kind, id) => {
+    const found = await findAssetProvider(kind);
+    if (!found) return undefined;
+    const descriptions = await found.provider.describe(kind, [id]).catch(() => []);
+    const item = descriptions.find(entry => entry.targetId === id);
+    if (!item || item.state !== "available") return undefined;
+    return {
+      assetKind: kind,
+      assetTitle: found.title,
+      id,
+      title: item.title?.trim() || id,
+      ...(item.detail ? {detail: item.detail} : {}),
+      open: () => found.provider.open({kind, targetId: id}),
+    };
+  },
+};
+
+export function getAssetDirectoryGateway(): AssetDirectoryAccess { return assets; }

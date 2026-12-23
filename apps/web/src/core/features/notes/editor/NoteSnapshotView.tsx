@@ -11,5 +11,5 @@ export function NoteSnapshotView({ document }: {
   readonly document: NoteDocumentV1;
 }): React.JSX.Element {
   const editor = useCreateBlockNote({ ...blockEditorDefaults, schema: noteEditorSchema, ...(document.blocks.length ? { initialContent: noteDocumentToBlockNote(document) } : {}) }) as unknown as NoteEditorInstance;
-  return <NoteEditorSurface editor={editor} className="note-editor note-snapshot" onChange={() => {}} readOnly components={noteEditorComponents} ariaLabel="笔记版本正文" />;
+  return <NoteEditorSurface editor={editor} documentId={document.pageId} extensions toc={false} className="note-editor note-snapshot" onChange={() => {}} readOnly components={noteEditorComponents} ariaLabel="笔记版本正文" />;
 }

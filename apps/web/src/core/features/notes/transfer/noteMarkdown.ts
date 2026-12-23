@@ -28,6 +28,7 @@ function inlineMarkdown(items: readonly NoteInlineContentV1[]): string {
   return items.map((item) => {
     if (item.type === "link") return `[${inlineMarkdown(item.content)}](${item.href})`;
     if (item.type === "inlineFormula") return `$${item.source}$`;
+    if (item.type === "inlineExtension") return escapeMarkdown(item.fallbackText || item.extensionLabel);
     if (item.type === "mention") return `@[${escapeMarkdown(item.labelSnapshot)}](${referenceSourcePath(item.targetKind, item.targetId)})`;
     let text = escapeMarkdown(item.text);
     for (const style of item.styles) {
@@ -62,6 +63,8 @@ function blockMarkdown(block: NoteBlockV1, depth: number, assetPaths: ReadonlyMa
   } else if (content.kind === "embed") {
     // The content stays with its plugin; Markdown keeps the reference address.
     line = `> [!embed] ${escapeMarkdown(content.labelSnapshot)}\n> ${escapeMarkdown(`embed://${content.embedKind}/${content.targetId}`)}`;
+  } else if (content.kind === "extension") {
+    line = escapeMarkdown(content.fallbackText || content.extensionLabel);
   } else if (content.kind === "table") {
     const rows = content.rows.map((row) => row.map((cell) => inlineMarkdown(cell.items)));
     const width = Math.max(1, ...rows.map((row) => row.length));

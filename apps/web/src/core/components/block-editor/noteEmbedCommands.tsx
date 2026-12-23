@@ -10,12 +10,13 @@ export const NOTE_EMBED_MENU_GROUP = "嵌入内容";
 /** The `/` entries of a note surface for what was typed: its editing commands,
  * each embed kind that is listed and the host's own, by priority. A kind's
  * provider chooses where its entry stands; without a choice it comes last. */
-export async function noteSurfaceSlashItems({ editor, query, embeds, additional, onChooseEmbed }: {
+export async function noteSurfaceSlashItems({ editor, query, embeds, additional, extensionItems = [], onChooseEmbed }: {
   readonly editor: NoteEditingSource;
   readonly query: string;
   /** Whether plugins' embed content may be inserted from this surface. */
   readonly embeds: boolean;
   readonly additional: readonly DefaultReactSuggestionItem[];
+  readonly extensionItems?: readonly NoteSlashItem[];
   readonly onChooseEmbed: (source: NoteEmbedSource, blockId: string) => void;
 }): Promise<DefaultReactSuggestionItem[]> {
   // Providers are read when the menu opens, so a plugin that became ready
@@ -23,7 +24,7 @@ export async function noteSurfaceSlashItems({ editor, query, embeds, additional,
   const embedItems = embeds ? buildNoteEmbedSlashItems(await loadNoteEmbedSources(), onChooseEmbed) : [];
   // The commands come first, so that an entry of a command's priority stands
   // after that whole group and not before its host's part.
-  return filterSuggestionItems(noteSlashItemsByPriority([buildNoteEditingItems(editor), additional, embedItems]), query);
+  return filterSuggestionItems(noteSlashItemsByPriority([buildNoteEditingItems(editor), additional, extensionItems, embedItems]), query);
 }
 
 /** Puts the entries of several lists by priority, higher first, as the main

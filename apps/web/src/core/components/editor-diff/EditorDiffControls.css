@@ -1,12 +1,16 @@
 .editor-diff-controls.editor-diff-control-row {
+  container-type: inline-size;
+  container-name: editor-diff-controls;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   flex-shrink: 0;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px 8px;
+  gap: 6px;
+  min-width: 0;
   min-height: 38px;
   padding: 4px 8px 6px;
+  overflow: hidden;
   color: var(--muted-foreground);
   font: 500 var(--ui-font-caption)/1 var(--app-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 }
@@ -64,6 +68,7 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  width: 24px;
   min-width: 24px;
   height: 24px;
   margin: 0;
@@ -105,6 +110,7 @@
   background: var(--diff-del-bg);
 }
 .editor-diff-controls.editor-diff-control-row .editor-diff-all {
+  width: auto;
   min-width: auto;
   height: 100%;
   border-radius: 0;
@@ -129,6 +135,81 @@
 .editor-diff-controls.editor-diff-control-row .editor-diff-all-keep:hover:not(:disabled) {
   color: var(--diff-add-fg);
   background: var(--diff-add-bg);
+}
+
+/* Single-row progressive compaction under narrow editor widths */
+@container editor-diff-controls (max-width: 344px) {
+  .editor-diff-controls.editor-diff-control-row .editor-diff-control-icon {
+    display: none;
+  }
+  .editor-diff-controls.editor-diff-control-row .editor-diff-navigation-group {
+    gap: 1px;
+  }
+  .editor-diff-controls.editor-diff-control-row .editor-diff-control-counter {
+    gap: 3px;
+    padding: 0 5px 0 6px;
+  }
+  .editor-diff-controls.editor-diff-control-row .editor-diff-control-divider {
+    margin: 0;
+  }
+  .editor-diff-controls.editor-diff-control-row .editor-diff-navigation-group button {
+    width: 22px;
+    min-width: 22px;
+  }
+  .editor-diff-controls.editor-diff-control-row .editor-diff-all {
+    padding: 0 8px;
+  }
+}
+
+@container editor-diff-controls (max-width: 284px) {
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .editor-diff-divider-resolve,
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .control-hint-anchor:has(.editor-diff-accept),
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .control-hint-anchor:has(.editor-diff-reject),
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .editor-diff-accept,
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .editor-diff-reject {
+    display: none;
+  }
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .editor-diff-all {
+    padding: 0 7px;
+  }
+}
+
+@container editor-diff-controls (max-width: 228px) {
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .editor-diff-divider-nav,
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .control-hint-anchor:has(.editor-diff-nav),
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .editor-diff-nav {
+    display: none;
+  }
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .editor-diff-control-counter {
+    padding: 0 5px;
+  }
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .editor-diff-all {
+    padding: 0 6px;
+  }
+}
+
+@container editor-diff-controls (max-width: 174px) {
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="true"] .editor-diff-navigation-group {
+    display: none;
+  }
+}
+
+@container editor-diff-controls (max-width: 150px) {
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="false"] .editor-diff-divider-resolve,
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="false"] .control-hint-anchor:has(.editor-diff-accept),
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="false"] .control-hint-anchor:has(.editor-diff-reject),
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="false"] .editor-diff-accept,
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="false"] .editor-diff-reject {
+    display: none;
+  }
+}
+
+@container editor-diff-controls (max-width: 98px) {
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="false"] .editor-diff-divider-nav,
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="false"] .control-hint-anchor:has(.editor-diff-nav),
+  .editor-diff-controls.editor-diff-control-row[data-has-bulk="false"] .editor-diff-nav {
+    display: none;
+  }
 }
 .editor-diff-chunk-actions {
   display: flex;

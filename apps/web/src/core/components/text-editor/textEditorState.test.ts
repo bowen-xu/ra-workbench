@@ -44,3 +44,10 @@ it.each(["config.json", "settings.toml", "workflow.yaml", "script.py", "output.l
     expect(undo(view)).toBe(true); expect(view.state.doc.toString()).toBe(source);
   } finally { view.destroy(); }
 });
+it("does not auto-highlight other matching occurrences when text is selected", () => {
+  const view = new EditorView({ state: createTextEditorState({ path: "notes.txt", content: "alpha beta alpha", onChange: () => {} }) });
+  try {
+    view.dispatch({ selection: { anchor: 0, head: 5 } });
+    expect(view.dom.querySelectorAll(".cm-selectionMatch")).toHaveLength(0);
+  } finally { view.destroy(); }
+});

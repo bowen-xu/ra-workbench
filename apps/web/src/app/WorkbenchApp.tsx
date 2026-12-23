@@ -357,6 +357,7 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       runtimeAgentRole.binding ? runtimeAgentRole.registration : undefined),
     ...(libraryContribution?.sourceActions ? {sourceActions: libraryContribution.sourceActions} : {}),
     projectWorkspace: pluginId => [...registeredViews, ...(runtimePlugins?.views.getSnapshot() ?? [])].find(view => view.pluginId === pluginId)?.id,
+    ensureCapabilityActivated: capabilityId => runtimePlugins?.ensureCapabilityActivated(capabilityId) ?? Promise.resolve(),
     note: () => { setOpenNoteRequestKey(key => key + 1); } });
   useNoteDocumentTabHost({ chooseView, openPage: id => { setPinnedNotePageId(id); setOpenNoteRequestKey(key => key + 1); } });
   const [apiSettingsOpen, setApiSettingsOpen] = useState(false);

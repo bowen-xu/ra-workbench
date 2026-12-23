@@ -1,9 +1,6 @@
 .note-formula-block { width: 100%; min-width: 0; }
 .note-formula-disclosure { display: block; width: 100%; min-width: 0; min-height: 68px; padding: 20px 16px; border: 0; border-radius: var(--radius-xl, 14px); color: inherit; background: transparent; font: inherit; text-align: center; cursor: pointer; outline: none; }
 .note-formula-disclosure[data-empty="true"] { display: flex; align-items: center; gap: 12px; min-height: 40px; padding-block: 8px; color: var(--muted-foreground); background-color: var(--muted); background-image: linear-gradient(var(--block-selected-content-overlay, transparent), var(--block-selected-content-overlay, transparent)); font-size: var(--ui-font-body); text-align: left; }
-.block-editor .bn-block-outer:has(> .bn-block.ProseMirror-selectednode > .node-formulaBlock),
-.block-editor .bn-block-outer:has(> .bn-block > .node-formulaBlock.ProseMirror-selectednode),
-.block-editor .bn-block-outer:has(> .bn-block > .node-formulaBlock > .bn-block-content.ProseMirror-selectednode) { --block-selected-content-overlay: color-mix(in oklch, var(--primary) 8%, transparent); border-radius: var(--radius-lg, 10px); background: var(--accent); }
 .note-formula-tex { flex-shrink: 0; font-family: Georgia, "Times New Roman", serif; }
 .note-formula-tex > span { position: relative; top: .2em; margin-inline: -.1em; font-size: .75em; }
 .note-formula-disclosure:disabled { cursor: default; opacity: 1; }

@@ -14,6 +14,8 @@ import { captionedTableSpec } from "./captionedTableSpec";
 import {captionBlockSpec} from "./captionBlock";
 import {noteHeadingSpec} from "./noteHeading";
 import {noteEmbedBlock} from "./noteEmbedBlock";
+import { ExtensionBlockView, InlineExtensionView } from "./NoteExtensionNodes";
+import type { NoteExtensionEditorBridge } from "./noteEditorExtensions";
 
 function FormulaPreview({ source, displayMode }: { readonly source: string; readonly displayMode: boolean }): React.JSX.Element {
   const targetRef = useRef<HTMLSpanElement>(null);
@@ -92,6 +94,95 @@ const inlineFormula = createReactInlineContentSpec(
   },
 );
 
+const extensionBlockSpec = createReactBlockSpec(
+  {
+    type: "extensionBlock",
+    propSchema: {
+      extensionId: { default: "" },
+      extensionLabel: { default: "扩展块" },
+      payloadJson: { default: "{}" },
+      fallbackText: { default: "扩展块" },
+    },
+    content: "none",
+  },
+  {
+    render: ({ block, editor }) => (
+      <ExtensionBlockView
+        blockId={block.id}
+        extensionId={block.props.extensionId}
+        extensionLabel={block.props.extensionLabel}
+        payloadJson={block.props.payloadJson}
+        fallbackText={block.props.fallbackText}
+        editor={editor as unknown as NoteExtensionEditorBridge}
+      />
+    ),
+    toExternalHTML: ({ block }) => (
+      <div
+        data-extension-id={block.props.extensionId}
+        data-extension-label={block.props.extensionLabel}
+        data-extension-payload={block.props.payloadJson}
+      >
+        {block.props.fallbackText || block.props.extensionLabel}
+      </div>
+    ),
+    parse: (element) => {
+      if (!element.hasAttribute("data-extension-id")) return undefined;
+      const extensionId = element.getAttribute("data-extension-id") ?? "";
+      if (!extensionId) return undefined;
+      return {
+        extensionId,
+        extensionLabel: element.getAttribute("data-extension-label") ?? "扩展块",
+        payloadJson: element.getAttribute("data-extension-payload") ?? "{}",
+        fallbackText: element.textContent ?? "",
+      };
+    },
+  },
+);
+
+const inlineExtensionSpec = createReactInlineContentSpec(
+  {
+    type: "inlineExtension",
+    propSchema: {
+      extensionId: { default: "" },
+      extensionLabel: { default: "扩展内容" },
+      payloadJson: { default: "{}" },
+      fallbackText: { default: "扩展内容" },
+    },
+    content: "none",
+  },
+  {
+    render: ({ inlineContent, editor }) => (
+      <InlineExtensionView
+        extensionId={inlineContent.props.extensionId}
+        extensionLabel={inlineContent.props.extensionLabel}
+        payloadJson={inlineContent.props.payloadJson}
+        fallbackText={inlineContent.props.fallbackText}
+        editor={editor as unknown as NoteExtensionEditorBridge}
+      />
+    ),
+    toExternalHTML: ({ inlineContent }) => (
+      <span
+        data-inline-extension-id={inlineContent.props.extensionId}
+        data-extension-label={inlineContent.props.extensionLabel}
+        data-extension-payload={inlineContent.props.payloadJson}
+      >
+        {inlineContent.props.fallbackText || inlineContent.props.extensionLabel}
+      </span>
+    ),
+    parse: (element) => {
+      if (element.tagName !== "SPAN" || !element.hasAttribute("data-inline-extension-id")) return undefined;
+      const extensionId = element.getAttribute("data-inline-extension-id") ?? "";
+      if (!extensionId) return undefined;
+      return {
+        extensionId,
+        extensionLabel: element.getAttribute("data-extension-label") ?? "扩展内容",
+        payloadJson: element.getAttribute("data-extension-payload") ?? "{}",
+        fallbackText: element.textContent ?? "",
+      };
+    },
+  },
+);
+
 /** Standard blocks, formulas and the plugin embed reference. Hosts extend with resource/reference specs. */
 export const baseBlockEditorSchema = BlockNoteSchema.create().extend({
   styleSpecs: {
@@ -100,6 +191,15 @@ export const baseBlockEditorSchema = BlockNoteSchema.create().extend({
       runsBefore: ["link", "underline", "strike"],
     } },
   },
-  blockSpecs: { heading: noteHeadingSpec, formulaBlock: formulaBlock(), codeBlock: blockCodeSpec, quote: quoteBlockSpec, table: captionedTableSpec, blockCaption: captionBlockSpec, embed: noteEmbedBlock() },
-  inlineContentSpecs: { inlineFormula },
+  blockSpecs: {
+    heading: noteHeadingSpec,
+    formulaBlock: formulaBlock(),
+    codeBlock: blockCodeSpec,
+    quote: quoteBlockSpec,
+    table: captionedTableSpec,
+    blockCaption: captionBlockSpec,
+    embed: noteEmbedBlock(),
+    extensionBlock: extensionBlockSpec(),
+  },
+  inlineContentSpecs: { inlineFormula, inlineExtension: inlineExtensionSpec },
 });

@@ -38,6 +38,7 @@ export function sourceLinkHint(object: SourceObject, locator?: SourceLocator, no
     case "projectFile":
       lines = [`写作项目：${object.project.title}`, object.file.relativePath];
       break;
+    case "asset": return [`${object.asset.assetTitle}：${object.asset.title}`, ...(object.asset.detail ? [object.asset.detail] : [])];
     case "structuredCatalog": return ["全局阅读模板库"];
     case "structuredObject": return [object.resource.title, object.resource.revision === 0 ? "待生成" : `v${object.resource.revision}`];
     case "directory": return [object.title];

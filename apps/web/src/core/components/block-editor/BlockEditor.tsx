@@ -23,6 +23,8 @@ import type { Extension, ExtensionFactoryInstance } from "@blocknote/core";
 import type { EditorView } from "@tiptap/pm/view";
 import { blockSelectionExtension } from "./blockSelectionExtension";
 import { blockDeletionMotion } from "./blockDeletionMotion";
+import { BlockEditorTocPanel } from "./BlockEditorTocPanel";
+import type { BlockEditorTocOptions } from "./blockEditorToc";
 
 /** Structural projection of a real BlockNote instance. Retains the host's block
  * type without the pinned release's incompatible optional-heading schema bound.
@@ -50,6 +52,7 @@ export interface BlockEditorProps<Block extends BlockTreeNode> {
   /** Set false when children supply a host-specific FormattingToolbarController. */
   readonly defaultFormattingToolbar?: boolean;
   readonly defaultLinkToolbar?: boolean;
+  readonly toc?: boolean | BlockEditorTocOptions | undefined;
   readonly children?: ReactNode;
   readonly beforeEditor?: ReactNode;
   readonly className?: string;
@@ -80,7 +83,7 @@ const TypedBlockNoteView = BlockNoteViewRaw as unknown as <Block extends BlockTr
  */
 export function BlockEditor<Block extends BlockTreeNode>({
   editor, onChange, readOnly = false, movePolicy, defaultSlashMenu = true, defaultFormattingToolbar = true, defaultLinkToolbar = true,
-  children, beforeEditor, className, ariaLabel = "块编辑器", onCompositionChange, onClickCapture, onAuxClickCapture, components = blockEditorComponents,
+  toc = false, children, beforeEditor, className, ariaLabel = "块编辑器", onCompositionChange, onClickCapture, onAuxClickCapture, components = blockEditorComponents,
 }: BlockEditorProps<Block>): React.JSX.Element {
   const instanceId = useId();
   const surface = useRef<HTMLDivElement>(null);
@@ -166,6 +169,9 @@ export function BlockEditor<Block extends BlockTreeNode>({
             {!readOnly && <FormulaSelectionShortcut />}
             {!readOnly && defaultFormattingToolbar && <BlockEditorFormattingToolbarController formattingToolbar={BlockEditorFormattingToolbar} />}
             {!readOnly && <BlockSideMenuController />}
+            {toc !== false && toc !== undefined && (
+              <BlockEditorTocPanel editor={editor} toc={toc} overlayTarget={overlayTarget} surfaceRef={surface} />
+            )}
           </TypedBlockNoteView>
         </BlockColorHistory>
       </ComponentsContext.Provider>

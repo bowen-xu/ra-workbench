@@ -12,6 +12,7 @@ function category(object: SourceObject | undefined): string | undefined {
     case "project":
     case "folder":
     case "projectFile": return "所有写作项目";
+    case "asset": return "通用资产";
     default: return;
   }
 }

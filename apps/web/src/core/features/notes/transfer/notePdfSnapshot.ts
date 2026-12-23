@@ -12,7 +12,7 @@ export function createNotePdfSnapshot(source: HTMLElement, title: string): HTMLE
   body.removeAttribute("data-note-pdf-page-id");
   // Formula and reference disclosures are document content as well as buttons.
   // Keep their rendered payload; only editing-only buttons are removed below.
-  body.querySelectorAll<HTMLElement>('button:has(.katex), button[role="link"]').forEach(button => {
+  body.querySelectorAll<HTMLElement>('button:has(.katex), button[role="link"], [data-inline-content-type="inlineExtension"] button').forEach(button => {
     const span = owner.createElement("span"); span.className = button.className;
     span.append(...button.childNodes); button.replaceWith(span);
   });
@@ -22,7 +22,8 @@ export function createNotePdfSnapshot(source: HTMLElement, title: string): HTMLE
     ".ProseMirror-widget", "img.ProseMirror-separator", ".note-diff-deleted-blocks", ".note-diff-deleted-content",
     ".hbs-table-row-removed", ".hbs-table-column-removed", ".block-caption-hidden",
     ".block-media-controls", ".note-image-resize-handle", ".code-block-controls",
-    ".bn-table-handle", ".bn-extend-button", "button", "input:not([type=checkbox])",
+    ".bn-table-handle", ".bn-extend-button", ".block-editor-toc-panel", "[data-toc-toggle]",
+    "button", "input:not([type=checkbox])",
   ].join(",")).forEach(node => node.remove());
   for (const node of [body, ...body.querySelectorAll<HTMLElement>("*")]) {
     node.removeAttribute("id");

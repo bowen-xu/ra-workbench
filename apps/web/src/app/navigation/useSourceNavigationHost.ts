@@ -4,7 +4,7 @@ import type {SourceRole} from "../runtime/plugins/sourceWorkspaceContribution";
 import { createElement, useEffect, useRef, useState } from "react";
 import { formatSourceLink, resolveSourcePath } from "@research-assistant/core/source";
 import { notePageId, type NoteLinkTarget, type NotePageId } from "@research-assistant/core/notes";
-import { getSourceCatalogGateway, getProjectSourceDirectory, projectSourceProviderId, type ProjectSourceAccessWithNavigation } from "../../core/services/sourceDomainGateways";
+import { getAssetDirectoryGateway, getSourceCatalogGateway, getProjectSourceDirectory, projectSourceProviderId, type ProjectSourceAccessWithNavigation } from "../../core/services/sourceDomainGateways";
 import { getNotesGateway } from "../../core/features/notes/gateways/index";
 import type {ProjectSourceFile} from "@research-assistant/workbench-sdk/domain-capabilities";
 import {openTextDocument} from "../../core/components/text-editor/textDocumentEvents";
@@ -37,6 +37,8 @@ interface Options {
   readonly note: (id: NotePageId) => void;
   /** The workspace of the plugin that owns a project; undefined leaves the current workspace. */
   readonly projectWorkspace?: (pluginId: string) => WorkspaceView | undefined;
+  /** Lazily activates plugins declaring `onCapability:<id>` before resolving capability-backed source namespaces. */
+  readonly ensureCapabilityActivated?: (capabilityId: string) => Promise<void>;
 }
 export function useSourceNavigationHost(options: Options) {
   const current = useRef(options); current.current = options;
@@ -91,8 +93,19 @@ export function useSourceNavigationHost(options: Options) {
         const writing = request.link.path[0] === "writings";
         const role = request.link.path[0] === "library" ? "reader" : undefined;
         if (role) requireOwner(role);
+        if (request.link.path[0] === "assets") {
+          await current.current.ensureCapabilityActivated?.("note.embeds");
+          assertCurrent();
+        }
         const notes = getNotesGateway();
-        const root = sourceDirectory({ catalog: getSourceCatalogGateway(), notes, projects: getProjectSourceDirectory(), structured:getStructuredResourceGateway(), documents:systemDocumentGateway });
+        const root = sourceDirectory({
+          catalog: getSourceCatalogGateway(),
+          notes,
+          projects: getProjectSourceDirectory(),
+          assets: getAssetDirectoryGateway(),
+          structured: getStructuredResourceGateway(),
+          documents: systemDocumentGateway,
+        });
         const object = (await resolveSourcePath(root, request.link)).value;
         assertCurrent();
         // A project whose provider offers its text files opens in the shared text editor.
@@ -153,6 +166,13 @@ export function useSourceNavigationHost(options: Options) {
           if (locator) throw new Error("内置文档不支持此定位符");
           openResolvedSystemDocument(object.document, systemDocumentGateway, () => active && token === sequence);
           if (active && token === sequence) request.resolve();
+          return;
+        }
+        if (object.kind === "asset") {
+          if (locator) throw new Error("该资产对象不支持此定位符");
+          await object.asset.open();
+          assertCurrent();
+          request.resolve();
           return;
         }
         if (object.kind === "directory" || object.kind === "root") {

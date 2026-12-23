@@ -1,13 +1,10 @@
-import { editorSearchScope } from "./editorSearchBehavior";
 import { Compartment, EditorState, Text } from "@codemirror/state";
-import { defaultKeymap, history, historyField, historyKeymap } from "@codemirror/commands";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { getOriginalDoc, unifiedMergeView } from "@codemirror/merge";
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { drawSelection, EditorView, keymap, lineNumbers, type ViewUpdate } from "@codemirror/view";
+import { EditorView, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import { chunkActionDecorations } from "../editor-diff/codeMirrorChunkActions";
 import { resolveTextChunk } from "../editor-diff/textDiffCommands";
-import { createEditorSearchPanel } from "./editorSearchPanel";
+import { createBaseCodeEditorExtensions } from "./baseCodeEditorExtensions";
 import { hostReviewHistory, textReviewBaseline } from "../editor-diff/textReviewBaseline";
 import { editorActionHistory } from "./textEditorHistory";
 import { allowsReadOnlyHistoryTransaction } from "./readOnlyEditorHistory";
@@ -37,12 +34,8 @@ export function createTextEditorState(options: {
     ...(retained?{selection:retained.selection}:{}), extensions: [
     EditorState.readOnly.of(options.readOnly === true && !historyOnly), EditorView.editable.of(!options.readOnly),
     ...(historyOnly ? [EditorState.transactionFilter.of(transaction=>allowsReadOnlyHistoryTransaction(transaction) ? transaction : [])] : []),
-    ...(options.presentation === "prose" ? [] : [lineNumbers()]), history(), drawSelection(), EditorView.lineWrapping,
-    ...(retained?[historyField.init(()=>retained.field(historyField))]:[]),
-    EditorState.phrases.of({ Find: "查找", Replace: "替换为", next: "下一处", previous: "上一处", all: "全选匹配", "match case": "区分大小写", regexp: "正则表达式", "by word": "全字匹配", replace: "替换", "replace all": "全部替换", close: "关闭查找" }),
-    editorSearchScope,
-    search({ createPanel: createEditorSearchPanel, literal: true }),
-    highlightSelectionMatches(), keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+    ...(options.presentation === "prose" ? [] : [lineNumbers()]), EditorView.lineWrapping,
+    createBaseCodeEditorExtensions(retained ? { retainedState: retained } : {}),
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
     textReviewBaseline, ...(options.historyEnabled ? [editorActionHistory, hostReviewHistory.of(true)] : []),
     unifiedMergeView({ original: retained?getOriginalDoc(retained):Text.of((options.baseline ?? options.content).split("\n")), mergeControls: false,

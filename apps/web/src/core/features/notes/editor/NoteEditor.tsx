@@ -14,7 +14,7 @@ import type { ResearchObjectTarget } from "../links/useResearchObjectTargets";
 import { blockNoteToNoteDocument, noteDocumentToBlockNote, retainNoteProperties } from "./blockNoteAdapter";
 import { createNoteEditorInstallPort, type NoteEditorInstallPort } from "./noteEditorInstallPort";
 import { registerTextInstallPort, useTextEditorHeld, isTextEditorHeld, flushNoteReview } from "./noteTextEditorPorts";
-import { blockEditorDefaults } from "../../../components/block-editor";
+import { blockEditorDefaults, type BlockEditorTocOptions } from "../../../components/block-editor";
 import { noteBlockMovePolicy } from "./noteBlockMovePolicy";
 import { noteEditorSchema, type NoteEditorInstance } from "./noteEditorSchema";
 import { buildNoteDomainSlashItems, buildResearchMentionItems, filterNoteSuggestionItems } from "./noteSlashMenu";
@@ -61,6 +61,7 @@ export interface NoteEditorProps {
   readonly researchTargets?: readonly ResearchObjectTarget[];
   readonly onAssetStatus?: (message: string) => void;
   readonly onInstallPort?: (port: NoteEditorInstallPort | undefined) => void;
+  readonly toc?: boolean | BlockEditorTocOptions | undefined;
 }
 
 export function NoteEditor(props: NoteEditorProps): React.JSX.Element {
@@ -83,6 +84,7 @@ function NoteEditorInstanceView({
   onEditorReady,
   pageTitle,
   autoFocus=false,
+  toc = true,
 }: NoteEditorProps): React.JSX.Element {
   const notesClient = useNotesClient();
   const textHeld = useTextEditorHeld(document.pageId);
@@ -296,6 +298,9 @@ function NoteEditorInstanceView({
 
   return (
     <NoteEditorSurface
+      documentId={document.pageId}
+      extensions
+      toc={toc}
       blockSourcePath={["notes", document.pageId]}
       sourceNavigation={sourceNavigation?.pageId === document.pageId ? sourceNavigation : undefined}
       editor={editor} className={`note-editor${session?.surfaceClassName ? ` ${session.surfaceClassName}` : ""}`} readOnly={isReadOnly || conflictLocked || textHeld || review.locked}

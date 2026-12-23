@@ -1,15 +1,15 @@
 import { useMemo, type ReactNode, type Ref } from "react";
 import {
   Archive,
-  ChevronRight,
   Copy,
   History,
   GitCompareArrows,
   Trash2,
 } from "lucide-react";
+import { PathBreadcrumb } from "@research-assistant/common-components/breadcrumb";
 import type { NotePage, NotePageId } from "@research-assistant/core/notes";
 
-import { Button, UiDropdownMenuItem } from "../../../ui";
+import { UiDropdownMenuItem } from "../../../ui";
 import { NoteExportMenu } from "../transfer/NoteExportMenu";
 import { HbsNoteOperationLogMenu } from "../../../components/hbs/HbsNoteOperationLogMenu";
 import type { NoteSaveStatus } from "../editor/noteSaveController";
@@ -56,12 +56,16 @@ export function NotePageHeader(props: NotePageHeaderProps): React.JSX.Element {
     variant="bar"
     borderless
     className="note-page-topline"
-    leading={breadcrumbs.length > 0 ? <nav aria-label="页面路径" className="note-page-breadcrumbs">
-      {breadcrumbs.map((page, index) => <span key={page.id}>
-        {index > 0 && <ChevronRight aria-hidden="true" size={13} />}
-        <Button variant="ghost" size="xs" onClick={() => props.onOpenPage(page.id)} type="button">{page.title}</Button>
-      </span>)}
-    </nav> : undefined}
+    leading={breadcrumbs.length > 0 ? <PathBreadcrumb
+      ariaLabel="页面路径"
+      variant="inline"
+      items={breadcrumbs.map((page) => ({
+        id: page.id,
+        label: page.title,
+        title: page.title,
+        onClick: () => props.onOpenPage(page.id),
+      }))}
+    /> : undefined}
     center={<div className="note-page-diff-controls" ref={props.onDiffControlsTarget} />}
     lifecycleActions={props.lifecycleActions}
     disabled={writing}

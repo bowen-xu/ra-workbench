@@ -5,6 +5,7 @@ function leafText(node: Node): string {
   switch (node.type.name) {
     case "hardBreak": return "\n";
     case "inlineFormula": case "formulaBlock": return text("source");
+    case "inlineExtension": case "extensionBlock": return text("fallbackText") || text("extensionLabel");
     case "researchMention": return `@${text("labelSnapshot")}`;
     case "referenceLink":
       return [text("labelSnapshot"), text("quoteSnapshot")].filter(Boolean).join("\n");

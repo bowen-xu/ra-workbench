@@ -56,7 +56,7 @@ export function UiSelect<T extends string = string>({
       placement={placement}
       className={cn("inline-flex", className)}
       triggerClassName={cn(
-        "inline-flex min-w-[140px] cursor-pointer items-center justify-between gap-2 rounded-4xl border border-input bg-background text-foreground transition-colors outline-none hover:bg-accent/60 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex min-w-[140px] cursor-pointer items-center justify-between gap-2 rounded-2xl border border-transparent bg-input/50 text-foreground transition-colors outline-none hover:bg-input/75 aria-expanded:bg-input/75 dark:bg-input/30 dark:hover:bg-input/50 disabled:pointer-events-none disabled:opacity-50",
         SELECT_TRIGGER_SIZE[size],
         triggerClassName,
       )}

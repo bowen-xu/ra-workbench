@@ -13,13 +13,13 @@ export function EditorDiffControls({ count, active, disabled = false, showBulk =
   readonly onResolve: (action: "keep" | "undo", scope: "current" | "all") => void;
 }): React.JSX.Element | null {
   if (!count) return null;
-  return <div className="editor-diff-controls editor-diff-control-row" aria-label="变更控制">
+  return <div className="editor-diff-controls editor-diff-control-row" aria-label="变更控制" data-has-bulk={showBulk ? "true" : "false"}>
     <div className="editor-diff-control-group editor-diff-navigation-group" data-slot="button-group">
       <span className="editor-diff-control-counter">
         <span className="editor-diff-control-icon" aria-hidden="true"><GitCompareArrows size={14} /></span>
         <span aria-label="当前变更位置">{`${active}/${count}`}</span>
       </span>
-      <span className="editor-diff-control-divider" aria-hidden="true" />
+      <span className="editor-diff-control-divider editor-diff-divider-nav" aria-hidden="true" />
       <ControlHint content="上一处变更" wrap>
         <Button aria-label="上一处变更" className="editor-diff-nav" disabled={disabled} onClick={() => onMove("previous")} size="icon-xs" type="button" variant="ghost">
           <ChevronUp aria-hidden="true" size={14} />
@@ -30,7 +30,7 @@ export function EditorDiffControls({ count, active, disabled = false, showBulk =
           <ChevronDown aria-hidden="true" size={14} />
         </Button>
       </ControlHint>
-      <span className="editor-diff-control-divider" aria-hidden="true" />
+      <span className="editor-diff-control-divider editor-diff-divider-resolve" aria-hidden="true" />
       <ControlHint content="应用当前变更" wrap>
         <Button aria-label="应用当前变更" className="editor-diff-accept" disabled={disabled || !active} onClick={() => onResolve("keep", "current")} size="icon-xs" type="button" variant="ghost">
           <Check aria-hidden="true" size={14} />

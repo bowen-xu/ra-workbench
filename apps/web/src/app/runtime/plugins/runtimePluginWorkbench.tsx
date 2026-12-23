@@ -14,7 +14,7 @@ import {createPluginTransport, type HostPluginTransport} from "../../../core/run
 import type {PluginTransport} from "@research-assistant/workbench-sdk/transport";
 import {createPluginCache} from "../../../core/runtime/plugins/pluginCache";
 import {createReferenceNotifier} from "../../../core/runtime/plugins/referenceLinks";
-import {notifyCapabilityAvailabilityChanged, provideCapabilityService} from "../../../core/runtime/plugins/capabilityServices";
+import {notifyCapabilityAvailabilityChanged, provideCapabilityService, registerCapabilityActivationChecker} from "../../../core/runtime/plugins/capabilityServices";
 import {registerCoreReferenceHolders} from "./coreReferenceHolders";
 import {providesCapability} from "./sourceWorkspaceContribution";
 
@@ -336,7 +336,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     instance.state = state;
     if (failure === undefined) delete instance.error; else instance.error = failure;
     publish();
-    if (state === "ready" || previous === "ready") notifyCapabilityAvailabilityChanged();
+    if (state === "ready" || previous === "ready" || (state === "failed" && previous === "activating")) notifyCapabilityAvailabilityChanged();
   };
   const requireContext = (instance: RuntimePluginInstance): void => {
     if (disposed || !instance.acceptsContext || instances.get(instance.plugin.manifest.id) !== instance)
@@ -441,7 +441,6 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         if (!instance.retained || instances.get(pluginId) !== instance) throw error(instance, "plugin_activation_context_closed");
       },
       isActive: () => !disposed && instance.acceptsContext && instances.get(pluginId) === instance});
-    if (background) instance.backgroundTransport = transport;
     instance.cleanups.push({run: () => transport.close()});
     // The cache belongs to the same instance and namespace; it ends with it.
     const cache = createPluginCache({pluginId, packageKey: plugin.packageKey,
@@ -460,7 +459,8 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       ...(transport.startBackground === undefined ? {} : {startBackground:transport.startBackground}),
       ...(transport.waitBackground === undefined ? {} : {waitBackground:transport.waitBackground}),
       prepareSettlement:transport.prepareSettlement,isActive:transport.isActive,onClose:transport.onClose});
-    const context: PluginActivationContext = Object.freeze({pluginId, apiVersion: 1, transport:pluginTransport, cache, references,
+    const context: PluginActivationContext = Object.freeze({pluginId, apiVersion: 1, transport:pluginTransport,
+      ...(configuration === undefined ? {} : {configuration}), cache, references,
       provideCapability(contribution: PluginCapabilityContribution): PluginCapabilityRegistration {
         requireContext(instance);
         if (!contribution || typeof contribution !== "object" || typeof contribution.service !== "object" || contribution.service === null
@@ -528,7 +528,10 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
       },
     });
     instance.activation = invokeRuntimePluginWork(async () => {
-      if (background) await transport.openBackgroundWork();
+      if (background) {
+        await transport.openBackgroundWork();
+        instance.backgroundTransport = transport;
+      }
       await plugin.module.activate(context);
     });
     try {
@@ -624,6 +627,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         acceptsContext: false, retained: false, cleaning: false});
     }
     publish();
+    if (deferredPlugins.size > 0) notifyCapabilityAvailabilityChanged();
     for (const plugin of result.plugins) {
       if (disposed) throw new RuntimePluginWorkbenchError("plugin_workbench_disposed", "<workbench>", "<workbench>");
       const pluginId = plugin.manifest.id;
@@ -797,9 +801,11 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
         pending = run.finally(() => {
           if (pendingDeferredActivations.get(pluginId) === pending) pendingDeferredActivations.delete(pluginId);
           publish();
+          if (instances.get(pluginId)?.state !== "ready") notifyCapabilityAvailabilityChanged();
         });
         pendingDeferredActivations.set(pluginId, pending);
         publish();
+        notifyCapabilityAvailabilityChanged();
       }
       tasks.push(pending);
     }
@@ -812,6 +818,21 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
     }
     return matched;
   };
+  const releaseCapabilityChecker = registerCapabilityActivationChecker(capabilityId => {
+    for (const pluginId of matchingDeferredPlugins(deferred =>
+      deferred.activationEvents.includes(`onCapability:${capabilityId}`)
+      || deferred.manifest.provides.some(cap => cap.id === capabilityId))) {
+      if (pendingDeferredActivations.has(pluginId)) return true;
+      if (instances.get(pluginId)?.state === "activating") return true;
+    }
+    for (const instance of instances.values()) {
+      if (instance.state === "activating"
+        && instance.plugin.manifest.provides.some(cap => cap.id === capabilityId)) {
+        return true;
+      }
+    }
+    return false;
+  });
   const stopInstance = async (instance: RuntimePluginInstance): Promise<void> => {
     if (!instance.retained) { transition(instance, "disabled"); return; }
     // Repeated requests cannot accumulate waits on an unresolved old operation.
@@ -983,6 +1004,7 @@ export function createRuntimePluginWorkbench({storage, lifecycleTimeoutMs = 30_0
           if (!instance.retained) continue;
           try { await stopWithDependents(instance.plugin.manifest.id, new Set(), attempts); } catch (cause) { failures.push(cause); }
         }
+        releaseCapabilityChecker();
         releaseReferenceHolders();
         if (failures.length) throw new AggregateError(failures, "Plugin workbench disposal incomplete");
       });

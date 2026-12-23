@@ -15,6 +15,12 @@ export {
   type EditorSearchOptionProps,
 } from "../components/editor-search/EditorSearchBar";
 export {
+  PathBreadcrumb,
+  type PathBreadcrumbItem,
+  type PathBreadcrumbProps,
+  type PathBreadcrumbVariant,
+} from "@research-assistant/common-components/breadcrumb";
+export {
   PRESERVED_SELECTION_HIGHLIGHT_NAME,
   PreservedSelectionHighlightLayer,
   SelectionFloatingToolbar,
@@ -43,6 +49,13 @@ export { cn } from "../ui/utils";
 export {
   Badge,
   badgeVariants,
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
   Button,
   ButtonGroup,
   ButtonGroupSeparator,
@@ -143,6 +156,13 @@ export {
   toggleVariants,
   type BadgeProps,
   type BadgeVariantProps,
+  type BreadcrumbEllipsisProps,
+  type BreadcrumbItemProps,
+  type BreadcrumbLinkProps,
+  type BreadcrumbListProps,
+  type BreadcrumbPageProps,
+  type BreadcrumbProps,
+  type BreadcrumbSeparatorProps,
   type ButtonGroupProps,
   type ButtonGroupSeparatorProps,
   type ButtonGroupTextProps,

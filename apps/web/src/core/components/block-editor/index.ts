@@ -8,3 +8,13 @@ export { NoteEditorSurface } from "./NoteEditorSurface";
 export { EditorSuggestionMenu } from "./EditorSuggestionMenu";
 export { buildNoteEditingItems } from "./noteEditingCommands";
 export { loadNoteEmbedSources, type NoteEmbedSource } from "./noteEmbeds";
+export { collectExtensionOccurrences } from "./noteEditorExtensions";
+export {
+  NoteEditorExtensionsProvider,
+  useNoteEditorExtensions,
+  useOptionalNoteEditorExtensions,
+  type NoteEditorExtensionsInjection,
+  type NoteEditorExtensionsContextValue,
+} from "./NoteEditorExtensionsContext";
+export { BlockEditorTocPanel, type BlockEditorTocPanelProps } from "./BlockEditorTocPanel";
+export { extractBlockEditorToc, type BlockEditorTocOptions } from "./blockEditorToc";

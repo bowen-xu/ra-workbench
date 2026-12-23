@@ -39,7 +39,10 @@ export function PreviewWorkbench({loadPlugins, ...props}: PreviewWorkbenchProps)
     let active = true;
     setWorkbench(current);
     void loadPlugins().then(result => active ? current.activate(result) : undefined)
-      .catch((reason: unknown) => {if (active) notify.error(reason instanceof Error ? reason.message : String(reason));})
+      .catch((reason: unknown) => {
+        console.error("[PreviewWorkbench] loadPlugins failed:", reason);
+        if (active) notify.error(reason instanceof Error ? reason.message : String(reason));
+      })
       .finally(current.completeInitialLoad);
     return () => {
       active = false;
