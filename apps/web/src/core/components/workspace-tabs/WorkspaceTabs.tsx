@@ -62,12 +62,18 @@ export function WorkspaceTabBar({ owner, homeOwner = owner, textActive, navigate
   }), []);
   const refs = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => {
-    const root=host.current, button=refs.current.get(selected?.id ?? "");
-    if(!root || !button || selected?.home)return;
-    const rail=root.getBoundingClientRect(),tab=button.parentElement!.getBoundingClientRect();
-    // Only the horizontal strip may scroll; avoid scrolling window/toolbar ancestors.
-    if(tab.left<rail.left)root.scrollLeft-=rail.left-tab.left;
-    else if(tab.right>rail.right)root.scrollLeft+=tab.right-rail.right;
+    const root = host.current, button = refs.current.get(selected?.id ?? "");
+    if (!root || !button || selected?.home) return;
+    // Defer tab-strip geometry read until the animation frame so switching tabs
+    // never forces a synchronous layout flush on the newly revealed workspace.
+    const frame = window.requestAnimationFrame(() => {
+      if (!root.isConnected || !button.isConnected) return;
+      const rail = root.getBoundingClientRect(), tab = button.parentElement!.getBoundingClientRect();
+      // Only the horizontal strip may scroll; avoid scrolling window/toolbar ancestors.
+      if (tab.left < rail.left) root.scrollLeft -= rail.left - tab.left;
+      else if (tab.right > rail.right) root.scrollLeft += tab.right - rail.right;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [selected?.id]);
   return <div className="workspace-tabs" role="tablist" aria-label="打开的标签页" data-reordering={drag.drag ? "true" : undefined} onKeyDown={event => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;

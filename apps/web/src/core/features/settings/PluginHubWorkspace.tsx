@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {memo, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import ReactMarkdown from "react-markdown";
 import {MenuItem} from "@ariakit/react";
 import {DialogHeading} from "@ariakit/react";
@@ -75,7 +75,7 @@ interface UnifiedPluginEntry {
   readonly hasUpdate: boolean;
 }
 
-export function PluginHubWorkspace({
+export const PluginHubWorkspace = memo(function PluginHubWorkspace({
   gateway,
   active = true,
   preview = false,
@@ -1103,4 +1103,4 @@ export function PluginHubWorkspace({
       )}
     </section>
   );
-}
+});

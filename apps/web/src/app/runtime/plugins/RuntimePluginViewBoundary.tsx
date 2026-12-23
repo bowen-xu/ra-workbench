@@ -64,6 +64,18 @@ function diagnosticText(value: RuntimePluginViewFailure): string {
     ...(value.httpStatus === undefined ? [] : ["HTTP=" + value.httpStatus])].join(" · ");
 }
 
+function shallowEqualRecord(left: object, right: object): boolean {
+  if (Object.is(left, right)) return true;
+  const leftKeys = Object.keys(left) as (keyof typeof left)[];
+  const rightKeys = Object.keys(right) as (keyof typeof right)[];
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (const key of leftKeys) {
+    if (!Object.prototype.hasOwnProperty.call(right, key)) return false;
+    if (!Object.is(left[key], right[key])) return false;
+  }
+  return true;
+}
+
 /** Calling render in a child lets React catch both the contribution function
  * and its descendants, including hooks called directly by that function. */
 function RegisteredView({registration, viewProps, renderContent}: Pick<Props, "registration" | "viewProps" | "renderContent">): ReactNode {
@@ -125,6 +137,19 @@ export class RuntimePluginViewBoundary extends Component<Props, State> {
 
   static getDerivedStateFromError(reason: unknown): Partial<State> {
     return {failed: true, reason, recovering: false};
+  }
+
+  override shouldComponentUpdate(nextProps: Props, nextState: State): boolean {
+    if (!shallowEqualRecord(this.state, nextState)) return true;
+    if (
+      this.props.registration !== nextProps.registration
+      || this.props.renderContent !== nextProps.renderContent
+      || this.props.onFailure !== nextProps.onFailure
+      || this.props.onRecover !== nextProps.onRecover
+    ) {
+      return true;
+    }
+    return !shallowEqualRecord(this.props.viewProps, nextProps.viewProps);
   }
 
   override componentDidMount(): void { this.mounted = true; }

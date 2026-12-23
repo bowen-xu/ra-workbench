@@ -110,13 +110,22 @@ it("isolates the fixed Home button from the horizontally scrollable file-tab str
   expect(strip.contains(tabA)).toBe(true);
   expect(strip.contains(tabB)).toBe(true);
 
-  // Auto-scrolling reveals an offscreen active tab using only the strip's own viewport bounds.
+  // Auto-scrolling reveals an offscreen active tab in the animation frame (never forcing synchronous reflow during commit).
   strip.scrollLeft = 120;
-  vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 0, 200, 30));
-  vi.spyOn(tabB, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 0, 140, 26));
+  const stripRectSpy = vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 0, 200, 30));
+  const tabBRectSpy = vi.spyOn(tabB, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 0, 140, 26));
+  const pendingFrames: FrameRequestCallback[] = [];
+  const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    pendingFrames.push(cb);
+    return pendingFrames.length;
+  });
   await act(async () => root!.render(<Shell activeId="pdf:b" />));
+  expect(stripRectSpy).not.toHaveBeenCalled();
+  expect(tabBRectSpy).not.toHaveBeenCalled();
+  await act(async () => { pendingFrames.splice(0).forEach(cb => cb(16)); });
   expect(strip.scrollLeft).toBe(100);
   expect(tablist.scrollLeft).toBe(0);
+  rafSpy.mockRestore();
 
   // Keyboard Alt+ArrowRight reorders file tabs without moving Home; ArrowLeft navigates back to Home.
   const buttonA = tabA.querySelector<HTMLButtonElement>('[role="tab"]')!;

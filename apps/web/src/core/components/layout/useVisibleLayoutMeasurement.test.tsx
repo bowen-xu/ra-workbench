@@ -94,3 +94,82 @@ it("avoids repeated synchronous getBoundingClientRect calls on unrelated rerende
   expect(measured).not.toHaveBeenCalled();
   expect(resizes).toHaveLength(1);
 });
+
+it("skips getBoundingClientRect while disabled, disconnects observer, and measures once when re-enabled", async () => {
+  setup();
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  const measured = vi.fn();
+  function Harness({ enabled, tick }: { readonly enabled: boolean; readonly tick: number }) {
+    const target = useRef<HTMLDivElement>(null);
+    useVisibleLayoutMeasurement(() => target.current, (_element, bounds) => measured(tick, bounds.width), { enabled });
+    return <div ref={target} data-tick={tick} />;
+  }
+
+  // Initial mount with enabled=false performs 0 measurements and installs 0 ResizeObservers.
+  await act(async () => root!.render(<Harness enabled={false} tick={1} />));
+  await act(async () => root!.render(<Harness enabled={false} tick={2} />));
+  await act(async () => { window.dispatchEvent(new Event("resize")); });
+  expect(rectSpy).not.toHaveBeenCalled();
+  expect(measured).not.toHaveBeenCalled();
+  expect(resizes).toHaveLength(0);
+
+  // Re-enabling measures once and attaches ResizeObserver.
+  width = 960;
+  await act(async () => root!.render(<Harness enabled tick={3} />));
+  expect(rectSpy).toHaveBeenCalledTimes(1);
+  expect(measured).toHaveBeenCalledExactlyOnceWith(3, 960);
+  expect(resizes).toHaveLength(1);
+
+  // Disabling disconnects the active observer and suppresses further measurements.
+  rectSpy.mockClear();
+  measured.mockClear();
+  await act(async () => root!.render(<Harness enabled={false} tick={4} />));
+  await act(async () => root!.render(<Harness enabled={false} tick={5} />));
+  await act(async () => { window.dispatchEvent(new Event("resize")); });
+  expect(resizes[0]!.disconnect).toHaveBeenCalledTimes(1);
+  expect(rectSpy).not.toHaveBeenCalled();
+  expect(measured).not.toHaveBeenCalled();
+
+  // Re-enabling the same retained element re-attaches ResizeObserver WITHOUT
+  // forcing a synchronous getBoundingClientRect() reflow inside useLayoutEffect;
+  // measurement arrives via ResizeObserver's post-layout callback instead.
+  width = 720;
+  await act(async () => root!.render(<Harness enabled tick={6} />));
+  expect(resizes).toHaveLength(2);
+  expect(rectSpy).not.toHaveBeenCalled();
+  expect(measured).not.toHaveBeenCalled();
+
+  await act(async () => resizes[1]!.run());
+  expect(rectSpy).toHaveBeenCalledTimes(1);
+  expect(measured).toHaveBeenCalledExactlyOnceWith(6, 720);
+});
+
+it("performs 0 getBoundingClientRect calls when target resolves to null and disconnects stale observer", async () => {
+  setup();
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  const measured = vi.fn();
+  function Harness({ attached, tick }: { readonly attached: boolean; readonly tick: number }) {
+    const target = useRef<HTMLDivElement>(null);
+    useVisibleLayoutMeasurement(() => (attached ? target.current : null), (_element, bounds) => measured(tick, bounds.width));
+    return attached ? <div ref={target} /> : null;
+  }
+
+  await act(async () => root!.render(<Harness attached={false} tick={1} />));
+  await act(async () => root!.render(<Harness attached={false} tick={2} />));
+  expect(rectSpy).not.toHaveBeenCalled();
+  expect(measured).not.toHaveBeenCalled();
+  expect(resizes).toHaveLength(0);
+
+  await act(async () => root!.render(<Harness attached tick={3} />));
+  expect(rectSpy).toHaveBeenCalledTimes(1);
+  expect(measured).toHaveBeenCalledExactlyOnceWith(3, 1_200);
+  expect(resizes).toHaveLength(1);
+
+  rectSpy.mockClear();
+  measured.mockClear();
+  await act(async () => root!.render(<Harness attached={false} tick={4} />));
+  await act(async () => root!.render(<Harness attached={false} tick={5} />));
+  expect(resizes[0]!.disconnect).toHaveBeenCalledTimes(1);
+  expect(rectSpy).not.toHaveBeenCalled();
+  expect(measured).not.toHaveBeenCalled();
+});

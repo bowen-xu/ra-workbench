@@ -29,3 +29,43 @@ it("forwards retained select, close and pin actions while publishing only observ
   registry.remove("writing"); expect(registry.getSnapshot()).toEqual([]);
   expect(changed).toHaveBeenCalledTimes(4);
 });
+
+it("only invokes saveOrder when the persisted tab order actually changes", () => {
+  const saveOrder = vi.fn();
+  const registry = new WorkspaceTabsRegistry(["pdf", "tex"], saveOrder);
+  const tab = (id: string, title = id): WorkspaceTab => ({id, owner: "library", title, active: false, select: () => {}});
+
+  // Publishing tabs already matching the initial restored order must not write storage.
+  registry.set("pdf", [tab("pdf")]);
+  registry.set("writing", [tab("tex")]);
+  expect(saveOrder).not.toHaveBeenCalled();
+
+  // Repeated set() calls with fresh arrays/objects in the same order must cause 0 saveOrder calls.
+  registry.set("pdf", [tab("pdf", "Updated title")]);
+  registry.set("pdf", [tab("pdf", "Another title")]);
+  registry.remove("missing");
+  expect(saveOrder).not.toHaveBeenCalled();
+
+  // Appending a genuinely new tab persists once.
+  registry.set("pdf", [tab("pdf"), tab("pdf-2")]);
+  expect(saveOrder).toHaveBeenCalledTimes(1);
+  expect(saveOrder).toHaveBeenLastCalledWith(["pdf", "tex", "pdf-2"]);
+
+  // Re-publishing the new order persists 0 additional times.
+  registry.set("pdf", [tab("pdf"), tab("pdf-2")]);
+  expect(saveOrder).toHaveBeenCalledTimes(1);
+
+  // Moving to a genuinely different position persists once.
+  registry.move("pdf-2", "pdf", false);
+  expect(saveOrder).toHaveBeenCalledTimes(2);
+  expect(saveOrder).toHaveBeenLastCalledWith(["pdf-2", "pdf", "tex"]);
+
+  // Moving without changing position persists 0 additional times.
+  registry.move("pdf-2", "pdf", false);
+  expect(saveOrder).toHaveBeenCalledTimes(2);
+
+  // Closing a tab persists once.
+  registry.set("pdf", [tab("pdf")]);
+  expect(saveOrder).toHaveBeenCalledTimes(3);
+  expect(saveOrder).toHaveBeenLastCalledWith(["pdf", "tex"]);
+});
