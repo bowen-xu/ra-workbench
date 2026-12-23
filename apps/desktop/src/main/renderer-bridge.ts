@@ -23,13 +23,16 @@ export class ElectronRendererBridge {
   private readonly listeners = new Map<string, string>();
   private readonly observers = new Map<string, Set<(event: DesktopEvent) => void>>();
   private readonly waiting = new Map<string, Set<{resolve(): void; reject(cause: unknown): void}>>();
+  private localQuitFence: PromiseWithResolvers<'aborted' | 'stopped'> | undefined;
+  private quitConfirmed = false;
   private disposed = false;
   private trafficLightGeometry: DesktopTrafficLightGeometry = {toolbarTop: 0, toolbarHeight: 36, zoomFactor: 1};
   private readonly operations: ElectronDesktopOperations;
   private readonly refreshTrafficLight = () => {this.setTrafficLightPosition(this.trafficLightGeometry);};
   constructor(
     private readonly window: BrowserWindow,
-    private readonly core: Pick<ElectronCoreProcess, 'openWebview' | 'closeWebview' | 'invoke'>,
+    private readonly core: Pick<ElectronCoreProcess, 'openWebview' | 'closeWebview' | 'invoke'>
+      & {readonly activeQuit?: () => Promise<'aborted' | 'stopped'> | undefined},
     options?: {
       readonly onRelaunch?: () => Promise<void> | void;
       readonly rendererRoot?: string;
@@ -40,21 +43,46 @@ export class ElectronRendererBridge {
     ipcMain.handle('desktop:invoke', async (event, ...args: unknown[]) => {
       this.authorize(event); if (args.length !== 2 || typeof args[0] !== 'string' || typeof args[1] !== 'string') throw new Error('DESKTOP_IPC_INVALID');
       const command = args[0], json = args[1], generation = this.generation;
+      const isQuit = command === 'confirm_app_quit';
+      let quitFence: PromiseWithResolvers<'aborted' | 'stopped'> | undefined;
+      if (isQuit) {
+        quitFence = this.localQuitFence ??= Promise.withResolvers<'aborted' | 'stopped'>();
+      } else if (await this.awaitQuitFence() === 'stopped') {
+        // Core has cleanly stopped; never deliver a synthetic shutdown failure to a dying/reloading frame.
+        return new Promise<DesktopCommandReply>(() => undefined);
+      }
+      let response: DesktopCommandReply;
+      let quitSucceeded = false;
       try {
         const frame = await (this.frame ??= this.core.openWebview());
         this.authorize(event); if (generation !== this.generation) throw new Error('DESKTOP_FRAME_REPLACED');
         const reply = await this.core.invoke(frame, command, new TextEncoder().encode(json));
         this.authorize(event); if (generation !== this.generation) throw new Error('DESKTOP_FRAME_REPLACED');
-        return rendererReply(reply);
+        quitSucceeded = isQuit && reply.ok;
+        response = rendererReply(reply);
       } catch (cause) {
         const source = cause instanceof Error ? cause : undefined;
         const code = source && 'code' in source && typeof source.code === 'string' ? source.code : 'DESKTOP_COMMAND_TRANSPORT_FAILED';
         const requestId = source && 'requestId' in source && typeof source.requestId === 'string' ? source.requestId : randomUUID();
-        const reply: DesktopCommandReply = {requestId, command, ok: false, error: {kind: 'runtime', failure: {
+        response = {requestId, command, ok: false, error: {kind: 'runtime', failure: {
           code, message: source?.message ?? code, phase: 'transport',
         }}};
-        return reply;
       }
+      if (isQuit) {
+        if (quitSucceeded) {
+          this.quitConfirmed = true;
+          if (this.localQuitFence === quitFence) this.localQuitFence = undefined;
+          quitFence?.resolve('stopped');
+        } else {
+          if (this.localQuitFence === quitFence) this.localQuitFence = undefined;
+          quitFence?.resolve('aborted');
+        }
+        return response;
+      }
+      if (await this.awaitQuitFence() === 'stopped') {
+        return new Promise<DesktopCommandReply>(() => undefined);
+      }
+      return response;
     });
     ipcMain.handle('desktop:listen', (event, ...args: unknown[]) => {
       this.authorize(event); const name = this.eventName(args), token = randomUUID();
@@ -147,8 +175,20 @@ export class ElectronRendererBridge {
       const pending = this.waiting.get(name) ?? new Set(); pending.add({resolve, reject}); this.waiting.set(name, pending);
     });
   }
+  private currentQuit(): Promise<'aborted' | 'stopped'> | undefined {
+    if (this.quitConfirmed) return Promise.resolve('stopped');
+    return this.localQuitFence?.promise ?? this.core.activeQuit?.();
+  }
+  private async awaitQuitFence(): Promise<'proceed' | 'stopped'> {
+    while (true) {
+      const quit = this.currentQuit();
+      if (quit === undefined) return 'proceed';
+      const outcome = await quit;
+      if (outcome === 'stopped') return 'stopped';
+    }
+  }
   publish(name: string, bytes: Uint8Array): void {
-    if (this.disposed || this.window.isDestroyed()
+    if (this.disposed || this.currentQuit() !== undefined || this.window.isDestroyed()
       || this.window.webContents.mainFrame.origin !== 'ra-workbench://app') return;
     const event = {event: name, json: text(bytes)};
     for (const observer of this.observers.get(name) ?? []) try {observer(event);} catch {/* Acceptance observers cannot block the renderer event port. */}
@@ -167,6 +207,11 @@ export class ElectronRendererBridge {
   private readonly closed = () => this.reset();
   dispose(): void {
     if (this.disposed) return; this.disposed = true; this.reset();
+    if (this.localQuitFence !== undefined) {
+      const fence = this.localQuitFence;
+      this.localQuitFence = undefined;
+      fence.resolve('stopped');
+    }
     this.operations.dispose();
     this.observers.clear();
     for (const channel of channels) ipcMain.removeHandler(channel);

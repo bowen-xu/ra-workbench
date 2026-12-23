@@ -28,12 +28,28 @@ export class ElectronCoreProcess {
   private readonly exit = Promise.withResolvers<number>();
   private readonly pending = new Map<string, Pending>();
   private finalizing: Promise<number> | undefined;
+  private quitFence: PromiseWithResolvers<'aborted' | 'stopped'> | undefined;
+  private cleanlyStopped = false;
   private readyState: 'starting' | 'ready' | 'failed' = 'starting';
   private stopped = false;
   private joined = false;
   readonly ready = this.readiness.promise;
   readonly exited = this.exit.promise;
   isReady(): boolean {return this.readyState === 'ready' && !this.joined;}
+  /** Non-undefined while a confirmed quit is in flight or after Core has cleanly exited. */
+  activeQuit(): Promise<'aborted' | 'stopped'> | undefined {
+    if (this.cleanlyStopped) return Promise.resolve('stopped');
+    return this.quitFence?.promise;
+  }
+  private beginQuitFence(): PromiseWithResolvers<'aborted' | 'stopped'> {
+    return this.quitFence ??= Promise.withResolvers<'aborted' | 'stopped'>();
+  }
+  private abortQuitFence(fence: PromiseWithResolvers<'aborted' | 'stopped'>): void {
+    if (this.quitFence === fence && !this.cleanlyStopped) {
+      this.quitFence = undefined;
+      fence.resolve('aborted');
+    }
+  }
 
   constructor(entry: string, options: DesktopInitialization, private readonly host: ElectronCoreHost) {
     const compileCacheDirectory = path.join(options.paths.cache, 'v8-compile-cache');
@@ -50,9 +66,14 @@ export class ElectronCoreProcess {
       if (this.readyState === 'starting') this.readyState = 'failed';
       const cause = new Error(`CORE_PROCESS_EXITED: ${code}`);
       this.readiness.reject(cause);
+      const cleanStop = code === 0 && this.stopped;
+      if (cleanStop) this.cleanlyStopped = true;
+      const fence = this.quitFence;
+      this.quitFence = undefined;
+      fence?.resolve(cleanStop ? 'stopped' : 'aborted');
       for (const [id, request] of this.pending) {
-        if (request.resolveOnExit && code === 0 && this.stopped) request.resolve(code);
-        else request.reject(requestError(cause, id));
+        if (request.resolveOnExit && cleanStop) request.resolve(code);
+        else if (!cleanStop) request.reject(requestError(cause, id));
       }
       this.pending.clear();
       this.exit.resolve(code);
@@ -137,13 +158,23 @@ export class ElectronCoreProcess {
   closeWebview(webviewId: string): void {if (!this.joined) this.child.postMessage({kind: 'webview-close', webviewId});}
   async invoke(webviewId: string, command: string, bytes: Uint8Array): Promise<CommandReply> {
     await this.ready;
-    const reply = await this.request({kind: 'command-invoke', webviewId, command, bytes: new Uint8Array(bytes)},
-      (value, requestId) => decodeCommandReply(value, requestId, command));
-    if (command === 'confirm_app_quit' && reply.ok) {
-      const code = await this.exited;
-      if (code !== 0 || !this.stopped) throw requestError(new Error(`CORE_SHUTDOWN_INCOMPLETE: ${code}`), reply.requestId);
+    const fence = command === 'confirm_app_quit' ? this.beginQuitFence() : undefined;
+    try {
+      const reply = await this.request({kind: 'command-invoke', webviewId, command, bytes: new Uint8Array(bytes)},
+        (value, requestId) => decodeCommandReply(value, requestId, command));
+      if (command === 'confirm_app_quit') {
+        if (!reply.ok) {
+          if (fence !== undefined) this.abortQuitFence(fence);
+          return reply;
+        }
+        const code = await this.exited;
+        if (code !== 0 || !this.stopped) throw requestError(new Error(`CORE_SHUTDOWN_INCOMPLETE: ${code}`), reply.requestId);
+      }
+      return reply;
+    } catch (cause) {
+      if (fence !== undefined) this.abortQuitFence(fence);
+      throw cause;
     }
-    return reply;
   }
   async resource(request: Request): Promise<Response> {
     await this.ready;
@@ -161,6 +192,7 @@ export class ElectronCoreProcess {
   }
   confirmQuit(): Promise<number> {
     if (this.finalizing !== undefined) return this.finalizing;
+    const fence = this.beginQuitFence();
     const operation = async () => {
       await this.ready;
       // A successful quit ends the process, not a synthetic acknowledgement.
@@ -169,7 +201,10 @@ export class ElectronCoreProcess {
       return code;
     };
     const result = operation(); this.finalizing = result;
-    void result.catch(() => {if (this.finalizing === result && !this.joined) this.finalizing = undefined;});
+    void result.catch(() => {
+      if (this.finalizing === result && !this.joined) this.finalizing = undefined;
+      this.abortQuitFence(fence);
+    });
     return result;
   }
 }

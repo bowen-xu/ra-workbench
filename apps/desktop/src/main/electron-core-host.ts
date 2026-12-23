@@ -1,11 +1,9 @@
 import {app, autoUpdater, clipboard, dialog, Menu, net, protocol, shell, type BrowserWindow, type MenuItemConstructorOptions} from 'electron';
-import {realpath} from 'node:fs/promises';
-import path from 'node:path';
-import {pathToFileURL} from 'node:url';
 import {installTerminationGuard} from '../../../../services/core/src/app/desktop-lifecycle/macos-termination.mjs';
 import {installQuitMenu} from '../../../../services/core/src/app/desktop-lifecycle/menu.mjs';
 import type {AssetValue, DesktopPlugin, HostOperation} from '../../../../services/core/src/app/electron-protocol.mjs';
 import type {ElectronCoreHost, ElectronCoreProcess} from './electron-core-process.js';
+import {resolveCoreHostAsset} from './core-host-assets.js';
 import {developmentRendererOrigin, developmentRendererResponse} from './development-renderer.js';
 import {ElectronUpdaterAdapter} from './electron-updater.js';
 
@@ -101,19 +99,12 @@ export class ElectronCoreMainHost implements ElectronCoreHost {
     throw new Error('CORE_HOST_OPERATION_UNSUPPORTED', {cause: unsupported});
   }
   private async asset(requestPath: string): Promise<AssetValue | null> {
-    const decoded = decodeURIComponent(requestPath);
-    if (!decoded.startsWith('/') || decoded.includes('\0') || decoded.split('/').includes('..')) throw new Error('CORE_ASSET_PATH_DENIED');
-    const root = await realpath(this.assetRoot), candidate = path.resolve(root, '.' + (decoded === '/' ? '/index.html' : decoded));
-    if (!candidate.startsWith(root + path.sep)) throw new Error('CORE_ASSET_PATH_DENIED');
-    let file: string;
-    try {file = await realpath(candidate);} catch (cause) {if (cause instanceof Error && 'code' in cause && cause.code === 'ENOENT') return null; throw cause;}
-    if (!file.startsWith(root + path.sep)) throw new Error('CORE_ASSET_PATH_DENIED');
-    // Reuse the same Chromium file loader as the desktop shell, including MIME
-    // detection. The controlled physical path is checked before any file read.
-    const response = await net.fetch(pathToFileURL(file).href);
-    if (!response.ok) throw new Error(`CORE_ASSET_READ_FAILED: HTTP ${response.status}`);
-    return {bytes: new Uint8Array(await response.arrayBuffer()), mimeType: response.headers.get('content-type') ?? 'application/octet-stream',
-      cspHeader: response.headers.get('content-security-policy')};
+    return resolveCoreHostAsset({
+      requestPath,
+      assetRoot: this.assetRoot,
+      ...(this.rendererServer === undefined ? {} : {rendererServer: this.rendererServer}),
+      fetchResource: (url, init) => net.fetch(url, init),
+    });
   }
   registrations(): readonly string[] {return [...this.plugins.keys(), ...(this.updaterInstalled ? ['updater'] : []), ...(this.protocolInstalled ? ['protocol'] : []),
     ...(this.terminationInstalled ? ['termination'] : []), ...(this.menuInstalled ? ['quit-menu'] : [])];}

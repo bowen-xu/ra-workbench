@@ -108,3 +108,113 @@ it('tracks active event subscriptions and reveals window via desktop:window-show
   expect(window.show).toHaveBeenCalledOnce();
   expect(window.focus).toHaveBeenCalledOnce();
 });
+
+it('fences all non-quit commands and Core events while confirm_app_quit succeeds so shutdown never flashes errors', async () => {
+  const {owner, core, contents, event, handler} = fixture();
+  const invoke = handler('desktop:invoke');
+  handler('desktop:listen')(event, 'agent-activity');
+
+  const inFlightWait = Promise.withResolvers<Awaited<ReturnType<typeof core.invoke>>>();
+  const quitCall = Promise.withResolvers<Awaited<ReturnType<typeof core.invoke>>>();
+  const dispatched: string[] = [];
+  core.invoke.mockImplementation((_scope: string, command: string) => {
+    dispatched.push(command);
+    if (command === 'agent_wait_for_history_cancellable') return inFlightWait.promise;
+    if (command === 'confirm_app_quit') return quitCall.promise;
+    return Promise.resolve({requestId: 'req', command, ok: true as const, result: {kind: 'json' as const, bytes: new TextEncoder().encode('{}')}});
+  });
+
+  // Start an in-flight read/long-poll before quit begins.
+  let inFlightSettled = false;
+  const waitPromise = (invoke(event, 'agent_wait_for_history_cancellable', '{}') as Promise<unknown>).then(() => {inFlightSettled = true;});
+  await vi.waitFor(() => expect(dispatched).toEqual(['agent_wait_for_history_cancellable']));
+
+  // Begin confirm_app_quit.
+  const quitPromise = invoke(event, 'confirm_app_quit', '{}') as Promise<unknown>;
+  await vi.waitFor(() => expect(dispatched).toEqual(['agent_wait_for_history_cancellable', 'confirm_app_quit']));
+
+  // A new non-quit command arriving during shutdown must not hit Core, and Core events must be suppressed.
+  let queuedSettled = false;
+  const queuedPromise = (invoke(event, 'request_plugin_operation', '{}') as Promise<unknown>).then(() => {queuedSettled = true;});
+  owner.publish('agent-activity', new TextEncoder().encode('{}'));
+  expect(contents.send).not.toHaveBeenCalled();
+
+  // In-flight command fails due to Core teardown (e.g. cancelled / CORE_PROCESS_EXITED).
+  inFlightWait.reject(Object.assign(new Error('CORE_PROCESS_EXITED: 0'), {code: 'CORE_PROCESS_EXITED'}));
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(inFlightSettled).toBe(false);
+  expect(dispatched).toEqual(['agent_wait_for_history_cancellable', 'confirm_app_quit']);
+
+  // Once confirm_app_quit succeeds, quit returns ok while fenced non-quit commands stay silent.
+  quitCall.resolve({requestId: 'quit-1', command: 'confirm_app_quit', ok: true as const, result: {kind: 'json' as const, bytes: new TextEncoder().encode('null')}});
+  await expect(quitPromise).resolves.toMatchObject({ok: true, command: 'confirm_app_quit'});
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(inFlightSettled).toBe(false);
+  expect(queuedSettled).toBe(false);
+  expect(dispatched).toEqual(['agent_wait_for_history_cancellable', 'confirm_app_quit']);
+  void waitPromise;
+  void queuedPromise;
+});
+
+it('releases fenced commands and events cleanly if confirm_app_quit fails so the app stays usable', async () => {
+  const {owner, core, contents, event, handler} = fixture();
+  const invoke = handler('desktop:invoke');
+  handler('desktop:listen')(event, 'agent-activity');
+
+  const inFlight = Promise.withResolvers<Awaited<ReturnType<typeof core.invoke>>>();
+  const quitCall = Promise.withResolvers<Awaited<ReturnType<typeof core.invoke>>>();
+  core.invoke.mockImplementation((_scope: string, command: string) => {
+    if (command === 'read_note') return inFlight.promise;
+    if (command === 'confirm_app_quit') return quitCall.promise;
+    return Promise.resolve({requestId: 'req', command, ok: true as const, result: {kind: 'json' as const, bytes: new TextEncoder().encode('{"ok":true}')}});
+  });
+
+  const inFlightReply = invoke(event, 'read_note', '{}') as Promise<{ok: boolean}>;
+  await Promise.resolve();
+  const quitReply = invoke(event, 'confirm_app_quit', '{}') as Promise<{ok: boolean}>;
+  await Promise.resolve();
+  const queuedReply = invoke(event, 'list_projects', '{}') as Promise<{ok: boolean}>;
+
+  // In-flight fails while quit is running; stays fenced until quit outcome is known.
+  inFlight.reject(Object.assign(new Error('plugin_data_stopping'), {code: 'plugin_data_stopping'}));
+
+  // confirm_app_quit fails (e.g. database close error): fence aborts and releases both requests.
+  quitCall.reject(new Error('DATABASE_CLOSE_FAILED'));
+  await expect(quitReply).resolves.toMatchObject({ok: false, command: 'confirm_app_quit'});
+  await expect(inFlightReply).resolves.toMatchObject({ok: false, command: 'read_note', error: {kind: 'runtime', failure: {code: 'plugin_data_stopping'}}});
+  await expect(queuedReply).resolves.toMatchObject({ok: true, command: 'list_projects'});
+
+  // Event publishing resumes once the failed quit attempt clears.
+  owner.publish('agent-activity', new TextEncoder().encode('{"resumed":true}'));
+  expect(contents.send).toHaveBeenCalledOnce();
+});
+
+it('also fences renderer commands when main initiates Core shutdown directly via core.activeQuit()', async () => {
+  const frame = {origin: 'ra-workbench://app'};
+  const contents = {mainFrame: frame, on: vi.fn(), removeListener: vi.fn(), send: vi.fn(), setZoomFactor: vi.fn()};
+  const window = {webContents: contents, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), removeListener: vi.fn(), hide: vi.fn(), show: vi.fn(), focus: vi.fn(), isVisible: () => true, setWindowButtonPosition: vi.fn()};
+  const mainQuit = Promise.withResolvers<'aborted' | 'stopped'>();
+  const core = {
+    openWebview: vi.fn(async () => 'scope'),
+    closeWebview: vi.fn(),
+    invoke: vi.fn(async (_scope: string, command: string) => ({requestId: 'r', command, ok: true as const, result: {kind: 'json' as const, bytes: new TextEncoder().encode('{}')}})),
+    activeQuit: () => mainQuit.promise,
+  };
+  bridge = new ElectronRendererBridge(window as unknown as BrowserWindow, core);
+  const invoke = ipc.handle.mock.calls.find(call => call[0] === 'desktop:invoke')![1] as (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown>;
+  const event = {sender: contents, senderFrame: frame} as unknown as IpcMainInvokeEvent;
+
+  let settled = false;
+  const pending = invoke(event, 'list_projects', '{}').then(() => {settled = true;});
+  await Promise.resolve();
+  expect(core.invoke).not.toHaveBeenCalled();
+
+  mainQuit.resolve('stopped');
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  expect(core.invoke).not.toHaveBeenCalled();
+  void pending;
+});

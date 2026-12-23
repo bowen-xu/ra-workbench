@@ -25,7 +25,8 @@ export async function developmentRendererResponse(request: Request, origin: stri
   const input = new URL(request.url);
   if (input.protocol !== 'ra-workbench-core:' || input.hostname !== 'localhost' || input.port || input.username || input.password) return new Response('DESKTOP_DEV_RESOURCE_DENIED', {status: 403});
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('DESKTOP_DEV_METHOD_DENIED', {status: 405});
-  if (input.pathname === '/plugins' || input.pathname.startsWith('/plugins/')) return;
+  if (input.pathname === '/plugins' || input.pathname.startsWith('/plugins/')
+    || input.pathname === '/plugin-cache' || input.pathname.startsWith('/plugin-cache/')) return;
   const target = new URL(developmentRendererOrigin(origin)); target.pathname = input.pathname; target.search = input.search;
   const response = await fetchResource(target, {method: request.method, redirect: 'error',
     headers: {accept: request.headers.get('accept') ?? '*/*'}});

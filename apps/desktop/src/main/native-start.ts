@@ -25,7 +25,10 @@ export async function startNativeDesktop(applicationRoot: string, initialization
   let core: ElectronCoreProcess | undefined;
   protocol.handle('ra-workbench', async request => {
     const url = new URL(request.url);
-    if (url.hostname === 'app' && (url.pathname === '/plugins' || url.pathname.startsWith('/plugins/'))) {
+    if (url.hostname === 'app' && (
+      url.pathname === '/plugins' || url.pathname.startsWith('/plugins/')
+      || url.pathname === '/plugin-cache' || url.pathname.startsWith('/plugin-cache/')
+    )) {
       if (core === undefined) return new Response('DESKTOP_PLUGIN_CORE_NOT_READY', {status: 503});
       const coreUrl = new URL(`ra-workbench-core://localhost${url.pathname}${url.search}`);
       return core.resource(new Request(coreUrl, {method: request.method, headers: request.headers}));

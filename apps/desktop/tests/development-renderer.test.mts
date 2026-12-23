@@ -25,7 +25,8 @@ test('the proxy preserves Vite query strings without forwarding credentials or r
 });
 test('plugin resources retain the original Core protocol owner and wrong origins or methods cannot proxy', async () => {
   let fetched = 0; const fetcher: typeof fetch = async () => {fetched++; return new Response('unexpected');};
-  for (const suffix of ['/plugins', '/plugins/package/entry.js']) assert.equal(await developmentRendererResponse(new Request('ra-workbench-core://localhost' + suffix), 'http://127.0.0.1:5173', fetcher), undefined);
+  for (const suffix of ['/plugins', '/plugins/package/entry.js', '/plugin-cache', `/plugin-cache/${'a'.repeat(64)}/${'b'.repeat(64)}`])
+    assert.equal(await developmentRendererResponse(new Request('ra-workbench-core://localhost' + suffix), 'http://127.0.0.1:5173', fetcher), undefined);
   assert.equal((await developmentRendererResponse(new Request('ra-workbench-core://other/index.html'), 'http://127.0.0.1:5173', fetcher))?.status, 403);
   assert.equal((await developmentRendererResponse(new Request('ra-workbench-core://localhost/index.html', {method: 'POST'}), 'http://127.0.0.1:5173', fetcher))?.status, 405);
   assert.equal(fetched, 0);
