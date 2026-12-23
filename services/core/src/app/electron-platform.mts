@@ -44,6 +44,7 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
   private onWindowEvent: ((event: WindowDestroyedEvent) => void | Promise<void>) | undefined;
   private resourceHandler: ((request: Request) => Response | Promise<Response>) | undefined;
   private confirming: Promise<void> | undefined;
+  private disposing = false;
   private runtime: Parameters<DesktopBootstrapPlatform['defaultBuilder']>[0] | undefined;
   private readonly events: RuntimeEvents;
   readonly runtimePluginPlatform;
@@ -189,7 +190,9 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
         const id = value.id, command = value.command, bytes = value.bytes;
         const reply = async () => {
           const result = await dispatchCoreCommand(this.commandContext(app, resources), id, command, bytes);
-          this.port.postMessage({kind: 'command-result', id, reply: result});
+          if (!this.disposing || command === 'confirm_app_quit') {
+            this.port.postMessage({kind: 'command-result', id, reply: result});
+          }
         };
         const operation = reply();
         if (command === 'confirm_app_quit') this.quitReplies.add(operation);
@@ -214,6 +217,7 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
   }
   async [Symbol.asyncDispose](): Promise<void> {
     await Promise.allSettled(this.quitReplies);
+    this.disposing = true;
     for (const resources of this.webviews.values()) resources.close(); this.webviews.clear();
     await this.runtime?.catalog[Symbol.asyncDispose]();
   }

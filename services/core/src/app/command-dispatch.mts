@@ -21,7 +21,7 @@ function runtimeFailure(code: string, message: string, phase: CommandRuntimeFail
 /** One call of the original executor. Domain failures keep their original wire value;
  * framework failures retain request identity without cloning arbitrary exception objects.
  */
-const READ_ONLY_COMMAND_PREFIXES = ['list_', 'get_', 'read_', 'load_', 'query_', 'search_', 'preview_', 'check_', 'application_update_status', 'agent_list_', 'agent_read_', 'agent_search_', 'agent_find_', 'agent_preview_', 'hbs_read_', 'core_list_', 'core_font_', 'core_embed_'] as const;
+const READ_ONLY_COMMAND_PREFIXES = ['list_', 'get_', 'read_', 'load_', 'query_', 'search_', 'preview_', 'check_', 'suggest_', 'application_update_status', 'agent_list_', 'agent_read_', 'agent_search_', 'agent_find_', 'agent_preview_', 'hbs_read_', 'core_list_', 'core_font_', 'core_embed_'] as const;
 function mayTriggerNoteProjectionWrite(command: string): boolean {
   return !READ_ONLY_COMMAND_PREFIXES.some(prefix => command.startsWith(prefix));
 }

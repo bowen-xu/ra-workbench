@@ -18,6 +18,7 @@ import * as commandSource25 from "../../notes/agent-context.mts";
 import * as commandSource27 from "../../notes/linked-agent-context.mts";
 import * as commandSource35 from "../desktop-lifecycle.mts";
 import * as commandSource36 from "../../fonts/service.mts";
+import * as commandSource37 from "../../user-dictionary.mts";
 export const applicationCommands = [
   {order: 109, name: "hbs_read_document", guard: null, handler: commandSource0.hbsReadDocument},
   {order: 110, name: "hbs_commit_document", guard: null, handler: commandSource0.hbsCommitDocument},
@@ -128,4 +129,9 @@ export const applicationCommands = [
   {order: 535, name: "core_list_fonts", guard: null, handler: commandSource36.coreListFonts},
   {order: 536, name: "core_font_face_css", guard: null, handler: commandSource36.coreFontFaceCss},
   {order: 537, name: "core_embed_svg_fonts", guard: null, handler: commandSource36.coreEmbedSvgFonts},
+  {order: 540, name: "check_dictionary_words", guard: null, handler: commandSource7.checkDictionaryWords},
+  {order: 541, name: "suggest_dictionary_word", guard: null, handler: commandSource7.suggestDictionaryWord},
+  {order: 542, name: "list_user_dictionary_words", guard: null, handler: commandSource37.listUserDictionaryWords},
+  {order: 543, name: "add_user_dictionary_word", guard: null, handler: commandSource37.addUserDictionaryWord},
+  {order: 544, name: "remove_user_dictionary_word", guard: null, handler: commandSource37.removeUserDictionaryWord},
 ] as const;

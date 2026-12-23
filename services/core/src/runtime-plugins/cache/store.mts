@@ -9,6 +9,7 @@ import {PluginCacheError} from './errors.mts';
 export const PLUGIN_CACHE_LIMITS = Object.freeze({
   keyMaxLength: 512, typeMaxLength: 128, valueMaxBytes: 8 * 1024 * 1024,
   pluginMaxBytes: 64 * 1024 * 1024, idleMs: 30 * 24 * 60 * 60 * 1000,
+  batchMaxKeys: 64, batchMaxBytes: 16 * 1024 * 1024,
 });
 const HEADER_FORMAT = 1;
 const MAX_HEADER_BYTES = 4096;
@@ -17,6 +18,7 @@ const PLUGIN_ID = /^[a-z][a-z0-9_-]*$/u;
 const FILE_NAME = /^[a-f0-9]{64}$/u;
 
 export interface CacheValue {readonly type: string; readonly bytes: Uint8Array}
+export interface CacheBatchResult {readonly entries: ReadonlyMap<string, CacheValue>; readonly truncated: boolean}
 interface Entry {size: number; accessedAt: number}
 interface Index {entries: Map<string, Entry>; total: number}
 
@@ -47,15 +49,20 @@ export class PluginCacheStore {
   private readonly now: () => number;
   private readonly quota: number;
   private readonly idleMs: number;
+  private readonly batchMaxKeys: number;
+  private readonly batchMaxBytes: number;
   private readonly locks = new Map<string, AsyncMutex<void>>();
   private readonly indexes = new Map<string, Index | undefined>();
 
   constructor(options: {readonly root: string; readonly now?: () => number;
     /** Fixtures shrink the quota; production keeps the shared limits. */
-    readonly limits?: {readonly pluginMaxBytes?: number; readonly idleMs?: number}}) {
+    readonly limits?: {readonly pluginMaxBytes?: number; readonly idleMs?: number;
+      readonly batchMaxKeys?: number; readonly batchMaxBytes?: number}}) {
     this.root = options.root; this.now = options.now ?? Date.now;
     this.quota = options.limits?.pluginMaxBytes ?? PLUGIN_CACHE_LIMITS.pluginMaxBytes;
     this.idleMs = options.limits?.idleMs ?? PLUGIN_CACHE_LIMITS.idleMs;
+    this.batchMaxKeys = options.limits?.batchMaxKeys ?? PLUGIN_CACHE_LIMITS.batchMaxKeys;
+    this.batchMaxBytes = options.limits?.batchMaxBytes ?? PLUGIN_CACHE_LIMITS.batchMaxBytes;
   }
 
   private directory(pluginId: string): string {
@@ -100,32 +107,99 @@ export class PluginCacheStore {
     const known = index.entries.get(name);
     if (known) {index.entries.delete(name); index.total -= known.size;}
   }
+  /** Reads an entry that is known to exist in the in-memory index. Only an indexed
+   * entry disappearing on disk invalidates the cached directory index. */
+  private async readEntry(pluginId: string, directory: string, index: Index, name: string): Promise<CacheValue | undefined> {
+    const file = path.join(directory, name);
+    let handle;
+    try {handle = await open(file, 'r');}
+    catch (cause) {
+      if (!missing(cause)) throw cause;
+      // Removed outside this process: the file list is no longer what the directory holds.
+      this.forget(index, name); this.indexes.set(pluginId, undefined); return undefined;
+    }
+    let value: CacheValue | undefined, stale = false;
+    try {
+      const info = await handle.stat(), bytes = await handle.readFile();
+      value = decodeEntry(bytes);
+      stale = value === undefined || info.size > MAX_HEADER_BYTES + PLUGIN_CACHE_LIMITS.valueMaxBytes;
+      if (!stale) {
+        // Reading counts as use, so entries that are shown stay and stale ones go first.
+        const now = this.now(); await handle.utimes(now / 1000, now / 1000);
+        const prior = index.entries.get(name);
+        if (prior) index.total -= prior.size;
+        index.entries.set(name, {size: info.size, accessedAt: now});
+        index.total += info.size;
+      }
+    } finally {await handle.close();}
+    // An entry that fails its header or length is a miss, and is not kept.
+    if (stale) {await rm(file, {force: true}); this.forget(index, name); return undefined;}
+    return value;
+  }
 
   async get(pluginId: string, key: string): Promise<CacheValue | undefined> {
-    const directory = this.directory(pluginId), name = fileName(key), file = path.join(directory, name);
+    const directory = this.directory(pluginId), name = fileName(key);
     return this.lock(pluginId).run(async () => {
       const index = await this.index(pluginId, directory);
-      let handle;
-      try {handle = await open(file, 'r');}
-      catch (cause) {
-        if (!missing(cause)) throw cause;
-        // Removed outside this process: the file list is no longer what the directory holds.
-        this.forget(index, name); this.indexes.set(pluginId, undefined); return undefined;
+      if (!index.entries.has(name)) return undefined;
+      return this.readEntry(pluginId, directory, index, name);
+    });
+  }
+  /** Pure in-memory index probe: zero disk reads after the initial scan. */
+  async hasMany(pluginId: string, keys: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const directory = this.directory(pluginId);
+    if (keys.length === 0) return new Map();
+    return this.lock(pluginId).run(async () => {
+      const index = await this.index(pluginId, directory);
+      const found = new Map<string, string>();
+      for (const key of keys) {
+        if (found.has(key)) continue;
+        const name = fileName(key);
+        if (index.entries.has(name)) found.set(key, name);
       }
-      let value: CacheValue | undefined, stale = false;
-      try {
-        const info = await handle.stat(), bytes = await handle.readFile();
-        value = decodeEntry(bytes);
-        stale = value === undefined || info.size > MAX_HEADER_BYTES + PLUGIN_CACHE_LIMITS.valueMaxBytes;
-        if (!stale) {
-          // Reading counts as use, so pictures that are shown stay and stale ones go first.
-          const now = this.now(); await handle.utimes(now / 1000, now / 1000);
-          index.entries.set(name, {size: info.size, accessedAt: now});
+      return found;
+    });
+  }
+  /** Batch read under one plugin lock, bounded by key count and total payload bytes. */
+  async getMany(pluginId: string, keys: readonly string[]): Promise<CacheBatchResult> {
+    const directory = this.directory(pluginId);
+    if (keys.length === 0) return {entries: new Map(), truncated: false};
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const key of keys) {
+      if (seen.has(key)) continue;
+      seen.add(key); unique.push(key);
+    }
+    return this.lock(pluginId).run(async () => {
+      const index = await this.index(pluginId, directory);
+      const entries = new Map<string, CacheValue>();
+      let totalBytes = 0;
+      let truncated = false;
+      for (let i = 0; i < unique.length; i++) {
+        if (i >= this.batchMaxKeys) {truncated = true; break;}
+        const key = unique[i]!;
+        const name = fileName(key);
+        if (!index.entries.has(name)) continue;
+        const value = await this.readEntry(pluginId, directory, index, name);
+        if (value === undefined) continue;
+        if (entries.size > 0 && totalBytes + value.bytes.byteLength > this.batchMaxBytes) {
+          truncated = true; break;
         }
-      } finally {await handle.close();}
-      // An entry that fails its header or length is a miss, and is not kept.
-      if (stale) {await rm(file, {force: true}); this.forget(index, name); return undefined;}
-      return value;
+        entries.set(key, value);
+        totalBytes += value.bytes.byteLength;
+      }
+      return {entries, truncated};
+    });
+  }
+  /** Reads a cache entry by its validated SHA-256 digest name for read-only resource streaming. */
+  async getByHash(pluginId: string, hashName: string): Promise<CacheValue | undefined> {
+    const directory = this.directory(pluginId);
+    if (!FILE_NAME.test(hashName))
+      throw new PluginCacheError('plugin_cache_entry_invalid', '缓存条目哈希无效。', {field: 'hash'});
+    return this.lock(pluginId).run(async () => {
+      const index = await this.index(pluginId, directory);
+      if (!index.entries.has(hashName)) return undefined;
+      return this.readEntry(pluginId, directory, index, hashName);
     });
   }
   async put(pluginId: string, key: string, value: CacheValue): Promise<void> {

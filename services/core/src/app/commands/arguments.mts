@@ -239,6 +239,7 @@ import {SetConversationGoalRequestSerde as codec221Arg} from "../../agent/goal-s
 import type * as source173 from "../../fonts/service.mts";
 import type * as source174 from "../../agent/conversation-bootstrap.mts";
 import type * as source175 from "../../agent/history-window.mts";
+import type * as source176 from "../../user-dictionary.mts";
 import {HistoryWindowRequestSerde as codec223Arg} from "../../agent/history-window.mts";
 import {FontFaceCssModeSerde as codec222Arg} from "../../fonts/types.mts";
 export const commandArgumentCodecs = {
@@ -552,4 +553,9 @@ export const commandArgumentCodecs = {
   "core_embed_svg_fonts": defineSerde<{readonly "svg": Parameters<typeof source173.coreEmbedSvgFonts>[1]; readonly "families": Parameters<typeof source173.coreEmbedSvgFonts>[2]}>({kind: 'struct', denyUnknown: false, fields: {"svg": {shape: {kind: 'string'}}, "families": {shape: {kind: 'option', item: {kind: 'array', item: {kind: 'string'}}}, default: null}}}),
   "agent_read_conversation_bootstrap": defineSerde<{readonly "conversationId": Parameters<typeof source174.agentReadConversationBootstrap>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'uuid'}}}}),
   "agent_read_history_window": defineSerde<{readonly "request": Parameters<typeof source175.agentReadHistoryWindow>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec223Arg.shape}}}}),
+  "check_dictionary_words": defineSerde<{readonly "words": Parameters<typeof source66.checkDictionaryWords>[1]}>({kind: 'struct', denyUnknown: false, fields: {"words": {shape: {kind: 'array', item: {kind: 'string'}}}}}),
+  "suggest_dictionary_word": defineSerde<{readonly "word": Parameters<typeof source66.suggestDictionaryWord>[1]; readonly "limit": Parameters<typeof source66.suggestDictionaryWord>[2]}>({kind: 'struct', denyUnknown: false, fields: {"word": {shape: {kind: 'string'}}, "limit": {shape: {kind: 'option', item: {kind: 'u32'}}, default: null}}}),
+  "list_user_dictionary_words": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
+  "add_user_dictionary_word": defineSerde<{readonly "word": Parameters<typeof source176.addUserDictionaryWord>[1]}>({kind: 'struct', denyUnknown: false, fields: {"word": {shape: {kind: 'string'}}}}),
+  "remove_user_dictionary_word": defineSerde<{readonly "word": Parameters<typeof source176.removeUserDictionaryWord>[1]}>({kind: 'struct', denyUnknown: false, fields: {"word": {shape: {kind: 'string'}}}}),
 } as const;

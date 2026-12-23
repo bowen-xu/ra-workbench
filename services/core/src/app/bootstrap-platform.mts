@@ -49,6 +49,7 @@ export function createStartupApplication(options:NodeApplicationOptions,runtime:
   const app=new StartupNodeApplication(options);
   // Plugin caches are disposable and stay outside the data directory (ADR 0018).
   const pluginCache = new PluginCacheService({store: new PluginCacheStore({root: path.join(options.paths.cache, 'plugins')}), catalog: runtime.catalog});
+  runtime.pluginCache = pluginCache;
   app.manage('RuntimePluginCatalog',runtime.catalog);
   app.manage('PluginDataService',runtime.pluginData);
   app.manage('PluginCacheService',pluginCache);

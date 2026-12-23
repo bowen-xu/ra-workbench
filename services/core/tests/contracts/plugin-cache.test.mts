@@ -91,14 +91,15 @@ test('the cache store keeps bytes, media types and keys exactly, per plugin', as
 
 test('an entry that fails its header or length is a miss and is not kept', async t => {
   const root = await isolated(t);
-  const store = new PluginCacheStore({root, now: () => 1_700_000_000_000});
-  await store.put('diagram', 'good', {type: 'x', bytes: Uint8Array.of(1, 2, 3)});
+  const writer = new PluginCacheStore({root, now: () => 1_700_000_000_000});
+  await writer.put('diagram', 'good', {type: 'x', bytes: Uint8Array.of(1, 2, 3)});
   const directory = join(root, 'diagram');
   await writeFile(join(directory, fileName('damaged')), 'not a header\nabc');
   await writeFile(join(directory, fileName('short')), JSON.stringify({format: 1, key: 'short', type: 'x', length: 10}) + '\nabc');
   await writeFile(join(directory, fileName('empty')), '');
   await writeFile(join(directory, fileName('format')), JSON.stringify({format: 2, key: 'format', type: 'x', length: 1}) + '\na');
   await writeFile(join(directory, fileName('oversized')), Buffer.alloc(PLUGIN_CACHE_LIMITS.valueMaxBytes + 8192));
+  const store = new PluginCacheStore({root, now: () => 1_700_000_000_000});
   for (const key of ['damaged', 'short', 'empty', 'format', 'oversized']) assert.equal(await store.get('diagram', key), undefined, key);
   assert.deepEqual(await names(directory), [fileName('good')]);
   assert.deepEqual(await store.get('diagram', 'good'), {type: 'x', bytes: Uint8Array.of(1, 2, 3)});
@@ -280,4 +281,140 @@ test('scheduling a plugin for removal deletes its cache, and a failed deletion d
       encode({pluginId: 'sample-plugin', expectedRevision: (await fragileCatalog.managedPlugins()).revision}));
   } finally {console.error = original;}
   assert.equal(reported.length, 1); assert.match(String(reported[0]), /plugin cache removal failed: sample-plugin/u);
+});
+
+test('ordinary misses do not invalidate the index or rescan the directory; external deletion still rescans', async t => {
+  const root = await isolated(t); let clock = 1_700_000_000_000;
+  const store = new PluginCacheStore({root, now: () => clock});
+  for (let i = 0; i < 10; i++) {
+    await store.put('diagram', `k${i}`, {type: 'image/webp', bytes: Uint8Array.of(i + 1)});
+    clock += 100;
+  }
+  const directory = join(root, 'diagram');
+  // A foreign file would be removed immediately if scan() ran again.
+  const sentinel = 'scan-detector-foreign-file';
+  await writeFile(join(directory, sentinel), 'untouched');
+
+  for (let i = 0; i < 20; i++) assert.equal(await store.get('diagram', `missing-${i}`), undefined);
+  const hasResult = await store.hasMany('diagram', ['k0', 'missing-a', 'k9', 'k0']);
+  assert.deepEqual([...hasResult.entries()], [['k0', fileName('k0')], ['k9', fileName('k9')]]);
+  const batchResult = await store.getMany('diagram', ['k1', 'missing-b', 'k2']);
+  assert.equal(batchResult.truncated, false);
+  assert.deepEqual([...batchResult.entries.keys()], ['k1', 'k2']);
+  assert.equal(await store.getByHash('diagram', fileName('missing-c')), undefined);
+  assert.ok((await names(directory)).includes(sentinel), 'ordinary misses must never trigger directory rescan');
+
+  // External removal of an indexed entry invalidates the index and triggers rescan on the next read.
+  await rm(join(directory, fileName('k0')));
+  assert.equal(await store.get('diagram', 'k0'), undefined);
+  assert.deepEqual(await store.get('diagram', 'k1'), {type: 'image/webp', bytes: Uint8Array.of(2)});
+  assert.ok(!(await names(directory)).includes(sentinel), 'rescan after external deletion must run');
+});
+
+test('store hasMany, getMany batch limits and getByHash enforce isolation and validation', async t => {
+  const root = await isolated(t); let clock = 1_700_000_000_000;
+  const store = new PluginCacheStore({root, now: () => clock, limits: {batchMaxKeys: 3, batchMaxBytes: 5}});
+  await store.put('diagram', 'a', {type: 'image/webp', bytes: Uint8Array.of(1, 2, 3)}); clock += 1000;
+  await store.put('diagram', 'b', {type: 'image/png', bytes: Uint8Array.of(4, 5)}); clock += 1000;
+  await store.put('diagram', 'c', {type: 'image/jpeg', bytes: Uint8Array.of(6, 7)}); clock += 1000;
+  await store.put('diagram', 'd', {type: 'image/webp', bytes: Uint8Array.of(8)}); clock += 1000;
+  await store.put('timeline', 'a', {type: 'text/plain', bytes: Uint8Array.of(99)});
+
+  // Key-count truncation (batchMaxKeys = 3).
+  const byKeys = await store.getMany('diagram', ['missing', 'd', 'missing2', 'a']);
+  assert.equal(byKeys.truncated, true);
+  assert.deepEqual([...byKeys.entries.keys()], ['d']);
+
+  // Byte-budget truncation (3 + 2 = 5 fits; + 2 = 7 exceeds 5).
+  const byBytes = await store.getMany('diagram', ['a', 'b', 'c']);
+  assert.equal(byBytes.truncated, true);
+  assert.deepEqual([...byBytes.entries.keys()], ['a', 'b']);
+  assert.deepEqual(byBytes.entries.get('a'), {type: 'image/webp', bytes: Uint8Array.of(1, 2, 3)});
+  assert.deepEqual(byBytes.entries.get('b'), {type: 'image/png', bytes: Uint8Array.of(4, 5)});
+
+  // getByHash reads exact bytes and rejects invalid hash names.
+  assert.deepEqual(await store.getByHash('diagram', fileName('a')), {type: 'image/webp', bytes: Uint8Array.of(1, 2, 3)});
+  assert.equal(await store.getByHash('timeline', fileName('b')), undefined);
+  for (const badHash of ['', '../a', 'A'.repeat(64), '0'.repeat(63), 'g'.repeat(64), `${fileName('a')}/x`]) {
+    await assert.rejects(store.getByHash('diagram', badHash),
+      (cause: unknown) => (cause as {code: string}).code === 'plugin_cache_entry_invalid');
+  }
+});
+
+test('service supports hasMany, getMany, base64 put and readByHash with isolation and retirement checks', async t => {
+  const root = await isolated(t), cacheRoot = join(root, 'cache');
+  const keyA = 'a'.repeat(64), keyB = 'b'.repeat(64);
+  const service = new PluginCacheService({
+    store: new PluginCacheStore({root: cacheRoot, limits: {batchMaxKeys: 2, batchMaxBytes: 4}}),
+    catalog: {
+      package: async (packageKey: string) => {
+        if (packageKey === keyA) return {manifest: {id: 'diagram'}};
+        if (packageKey === keyB) return {manifest: {id: 'timeline'}};
+        throw Object.assign(new Error('unknown'), {code: 'runtime_plugin_package_unknown'});
+      },
+    },
+  });
+  const wire = (value: unknown): JsonValue => decodeJsonValue(Buffer.from(JSON.stringify(value)));
+  const run = (packageKey: string, operation: string, payload: Record<string, unknown>) =>
+    service.run(packageKey, operation, wire(payload) as Record<string, JsonValue>);
+  const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+
+  // Base64 put round-trips binary data losslessly alongside legacy bytes put.
+  const binary = Uint8Array.from([0, 1, 127, 128, 254, 255]);
+  const b64 = Buffer.from(binary).toString('base64');
+  assert.deepEqual(plain(await run(keyA, 'put', {key: 'bin', type: 'image/webp', base64: b64})), {});
+  assert.deepEqual(plain(await run(keyA, 'get', {key: 'bin'})), {found: true, type: 'image/webp', bytes: [...binary]});
+  assert.deepEqual(plain(await run(keyA, 'put', {key: '__proto__', type: 'image/png', base64: Buffer.from([1, 2]).toString('base64')})), {});
+  assert.deepEqual(plain(await run(keyA, 'put', {key: 'small', type: 'image/png', bytes: [9, 8]})), {});
+
+  // hasMany returns sha256 hashes only for hits under this package.
+  const hasManyReply = await run(keyA, 'hasMany', {keys: ['bin', 'absent', '__proto__', 'small']}) as {found: Record<string, string>};
+  assert.equal(Object.prototype.hasOwnProperty.call(hasManyReply.found, '__proto__'), true);
+  assert.equal(hasManyReply.found.bin, fileName('bin'));
+  assert.equal(hasManyReply.found.small, fileName('small'));
+  assert.equal(hasManyReply.found['__proto__'], fileName('__proto__'));
+  assert.equal('absent' in hasManyReply.found, false);
+  assert.deepEqual(plain(await run(keyB, 'hasMany', {keys: ['bin', 'small']})), {found: {}});
+
+  // getMany returns base64 payloads and honors truncation limits.
+  const batch1 = plain(await run(keyA, 'getMany', {keys: ['small', '__proto__', 'bin']})) as {
+    entries: Record<string, {type: string; base64: string}>; truncated?: boolean;
+  };
+  assert.equal(batch1.truncated, true);
+  assert.deepEqual(Object.keys(batch1.entries).sort(), ['__proto__', 'small']);
+  assert.equal(batch1.entries.small!.base64, Buffer.from([9, 8]).toString('base64'));
+  const batch2 = plain(await run(keyA, 'getMany', {keys: ['bin']})) as {
+    entries: Record<string, {type: string; base64: string}>; truncated?: boolean;
+  };
+  assert.equal(batch2.truncated, undefined);
+  assert.equal(batch2.entries.bin!.base64, b64);
+
+  // Invalid base64 / dual encoding / invalid keys are rejected.
+  for (const badPayload of [
+    {key: 'k', type: '', base64: ''},
+    {key: 'k', type: '', base64: 'not*valid*base64'},
+    {key: 'k', type: '', base64: 'abc'},
+    {key: 'k', type: '', base64: 'AQ==', bytes: [1]},
+  ]) {
+    await assert.rejects(run(keyA, 'put', badPayload),
+      (cause: unknown) => (cause as {code: string}).code === 'plugin_cache_entry_invalid');
+  }
+  await assert.rejects(run(keyA, 'hasMany', {keys: 'not-an-array'}),
+    (cause: unknown) => (cause as {code: string}).code === 'plugin_cache_entry_invalid');
+  await assert.rejects(run(keyA, 'getMany', {keys: ['']}),
+    (cause: unknown) => (cause as {code: string}).code === 'plugin_cache_entry_invalid');
+
+  // readByHash enforces package isolation and retirement.
+  assert.deepEqual(await service.readByHash(keyA, fileName('bin')), {type: 'image/webp', bytes: binary});
+  assert.equal(await service.readByHash(keyB, fileName('bin')), undefined);
+  await assert.rejects(service.readByHash('bad-key', fileName('bin')),
+    (cause: unknown) => (cause as {code: string}).code === 'plugin_cache_entry_invalid');
+  await assert.rejects(service.readByHash(keyA, 'bad-hash'),
+    (cause: unknown) => (cause as {code: string}).code === 'plugin_cache_entry_invalid');
+
+  await service.removePlugin('diagram');
+  await assert.rejects(service.readByHash(keyA, fileName('bin')),
+    (cause: unknown) => (cause as {code: string}).code === 'plugin_cache_retired');
+  await assert.rejects(run(keyA, 'hasMany', {keys: ['bin']}),
+    (cause: unknown) => (cause as {code: string}).code === 'plugin_cache_retired');
 });

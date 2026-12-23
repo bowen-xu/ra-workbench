@@ -46,6 +46,10 @@ const subagentContextRestrictionSql = await readFile(
   new URL('./migration-definitions/9_subagent_context_restriction.sql', import.meta.url),
   'utf8',
 );
+const userDictionarySql = await readFile(
+  new URL('./migration-definitions/10_user_dictionary.sql', import.meta.url),
+  'utf8',
+);
 
 export const MIGRATIONS: readonly Migration[] = [
   {
@@ -106,6 +110,12 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 9,
     sql: subagentContextRestrictionSql,
     sha256: createHash('sha256').update(subagentContextRestrictionSql).digest('hex'),
+    foreignKeysDisabled: false,
+  },
+  {
+    version: 10,
+    sql: userDictionarySql,
+    sha256: createHash('sha256').update(userDictionarySql).digest('hex'),
     foreignKeysDisabled: false,
   },
 ];

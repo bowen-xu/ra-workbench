@@ -99,6 +99,7 @@ import * as source172 from "../../agent/goal-state.mts";
 import * as source173 from "../../fonts/service.mts";
 import * as source174 from "../../agent/conversation-bootstrap.mts";
 import * as source175 from "../../agent/history-window.mts";
+import * as source176 from "../../user-dictionary.mts";
 export const commandExecutors = {
   "list_runtime_plugin_packages": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_runtime_plugin_packages", payload); return source0.listRuntimePluginPackages(context.application.state("RuntimePluginCatalog"));},
   "list_managed_plugins": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_managed_plugins", payload); return source1.listManagedPlugins(context.application.state("RuntimePluginCatalog"));},
@@ -413,4 +414,9 @@ export const commandExecutors = {
   "core_embed_svg_fonts": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("core_embed_svg_fonts", payload); return source173.coreEmbedSvgFonts(context, args.svg, args.families);},
   "agent_read_conversation_bootstrap": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_conversation_bootstrap", payload); return source174.agentReadConversationBootstrap(context.application.state("AppStore"), args.conversationId);},
   "agent_read_history_window": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_history_window", payload); return source175.agentReadHistoryWindow(context.application.state("AgentSessionService"), args.request);},
+  "check_dictionary_words": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("check_dictionary_words", payload); return source66.checkDictionaryWords(context.dictionary, args.words);},
+  "suggest_dictionary_word": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("suggest_dictionary_word", payload); return source66.suggestDictionaryWord(context.dictionary, args.word, args.limit);},
+  "list_user_dictionary_words": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_user_dictionary_words", payload); return source176.listUserDictionaryWords(context.application.state("AppStore"));},
+  "add_user_dictionary_word": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("add_user_dictionary_word", payload); return source176.addUserDictionaryWord(context.application.state("AppStore"), args.word);},
+  "remove_user_dictionary_word": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("remove_user_dictionary_word", payload); return source176.removeUserDictionaryWord(context.application.state("AppStore"), args.word);},
 } as const;

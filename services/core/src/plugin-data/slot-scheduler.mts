@@ -250,16 +250,14 @@ export class PluginBackendScheduler {
     }
   }
 
-  /** Refuses new work, then ends every backend after its running operation. */
+  /** Refuses new work, then ends every backend concurrently after its running operation. */
   async shutdownAll(): Promise<void> {
     this.stopped = true;
-    const failures: unknown[] = [];
-    for (const slot of this.slots.values()) {
-      try {await slot.run(async current => {
-        await current.fileLease?.close(); current.fileLease = undefined;
-        const backend = current.backend; await backend?.shutdown(); current.backend = undefined;
-      });} catch (cause) {failures.push(cause);}
-    }
+    const results = await Promise.allSettled([...this.slots.values()].map(slot => slot.run(async current => {
+      await current.fileLease?.close(); current.fileLease = undefined;
+      const backend = current.backend; await backend?.shutdown(); current.backend = undefined;
+    })));
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected').map(result => result.reason);
     if (failures.length > 0) throw new AggregateError(failures, 'plugin_data_shutdown_failed');
   }
 

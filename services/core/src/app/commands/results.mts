@@ -155,6 +155,8 @@ import {ConversationGoalRecordSerde as codec228, ConversationGoalPolicySerde as 
 import {ListFontsResultSerde as codec231, FontFaceCssResultSerde as codec232, EmbedSvgFontsResultSerde as codec233} from "../../fonts/types.mts";
 import {ConversationBootstrapSerde as codec234} from "../../agent/conversation-bootstrap.mts";
 import {HistoryWindowResponseSerde as codec235} from "../../agent/history-window.mts";
+import {CheckDictionaryWordsResultSerde as codec236, SuggestDictionaryWordResultSerde as codec237} from "../../dictionary.mts";
+import {UserDictionaryEntrySerde as codec238} from "../../user-dictionary.mts";
 export const commandResultCodecs = {
   "list_runtime_plugin_packages": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_plugin_packages">>({kind: 'ref', resolve: () => codec0.shape})},
   "list_managed_plugins": {kind: 'json', codec: defineSerde<CommandResult<"list_managed_plugins">>({kind: 'ref', resolve: () => codec1.shape})},
@@ -466,4 +468,9 @@ export const commandResultCodecs = {
   "core_embed_svg_fonts": {kind: 'json', codec: defineSerde<CommandResult<"core_embed_svg_fonts">>({kind: 'ref', resolve: () => codec233.shape})},
   "agent_read_conversation_bootstrap": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_conversation_bootstrap">>({kind: 'ref', resolve: () => codec234.shape})},
   "agent_read_history_window": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_history_window">>({kind: 'ref', resolve: () => codec235.shape})},
+  "check_dictionary_words": {kind: 'json', codec: defineSerde<CommandResult<"check_dictionary_words">>({kind: 'ref', resolve: () => codec236.shape})},
+  "suggest_dictionary_word": {kind: 'json', codec: defineSerde<CommandResult<"suggest_dictionary_word">>({kind: 'ref', resolve: () => codec237.shape})},
+  "list_user_dictionary_words": {kind: 'json', codec: defineSerde<CommandResult<"list_user_dictionary_words">>({kind: 'array', item: {kind: 'ref', resolve: () => codec238.shape}})},
+  "add_user_dictionary_word": {kind: 'json', codec: defineSerde<CommandResult<"add_user_dictionary_word">>({kind: 'ref', resolve: () => codec238.shape})},
+  "remove_user_dictionary_word": {kind: 'json', codec: defineSerde<CommandResult<"remove_user_dictionary_word">>({kind: 'bool'})},
 } as const;

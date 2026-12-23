@@ -442,4 +442,9 @@ export const commandErrorEncoders = {
   "core_embed_svg_fonts": [errorOwners.error59],
   "agent_read_conversation_bootstrap": 'string',
   "agent_read_history_window": [errorOwners.error14],
+  "check_dictionary_words": 'string',
+  "suggest_dictionary_word": 'string',
+  "list_user_dictionary_words": 'string',
+  "add_user_dictionary_word": 'string',
+  "remove_user_dictionary_word": 'string',
 } as const;
