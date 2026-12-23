@@ -1,4 +1,4 @@
-import {constants} from 'node:fs';
+import {constants, existsSync} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {mkdir, open, readFile, realpath, rm, type FileHandle} from 'node:fs/promises';
@@ -10,6 +10,7 @@ import {lockDescriptor} from '../packages/node-runtime/src/file-lock.mts';
 import {buildDesktopDevelopmentGeneration} from './desktop-development-generation.mts';
 import {desktopDevelopmentLauncher} from './desktop-development-launcher.mts';
 import {DesktopDevelopmentSupervisor, type DevelopmentApplication} from './desktop-development-supervisor.mts';
+import {prepareDictionary} from './prepare-dictionary.mts';
 
 const DEFAULT_DEVELOPMENT_PORT = 5173;
 const PORT_PROBE_ATTEMPTS = 100;
@@ -94,6 +95,13 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
   let metadata: {version: string};
   try {metadata = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {version: string};}
   catch (cause) {await profileLock.close(); throw cause;}
+  if (!existsSync(path.join(root, 'apps/web/public/dictionary/ecdict-v2/manifest.json'))) {
+    try {
+      await prepareDictionary();
+    } catch (cause) {
+      console.warn(`[desktop-development] offline dictionary (ecdict-v2) could not be prepared: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  }
   let port = explicitPort ?? await selectDevelopmentPort();
   let renderer = `http://127.0.0.1:${port}`;
   let server: Awaited<ReturnType<typeof createServer>> | undefined;
