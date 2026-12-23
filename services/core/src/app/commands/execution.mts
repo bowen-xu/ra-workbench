@@ -97,6 +97,7 @@ import * as source170 from "../../agent/web-access-policy.mts";
 import * as source171 from "../../agent/plugin-tool-approvals.mts";
 import * as source172 from "../../agent/goal-state.mts";
 import * as source173 from "../../fonts/service.mts";
+import * as source174 from "../../agent/conversation-bootstrap.mts";
 export const commandExecutors = {
   "list_runtime_plugin_packages": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_runtime_plugin_packages", payload); return source0.listRuntimePluginPackages(context.application.state("RuntimePluginCatalog"));},
   "list_managed_plugins": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_managed_plugins", payload); return source1.listManagedPlugins(context.application.state("RuntimePluginCatalog"));},
@@ -409,4 +410,5 @@ export const commandExecutors = {
   "core_list_fonts": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("core_list_fonts", payload); return source173.coreListFonts(context, args.includeSystem, args.refresh);},
   "core_font_face_css": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("core_font_face_css", payload); return source173.coreFontFaceCss(context, args.families, args.mode);},
   "core_embed_svg_fonts": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("core_embed_svg_fonts", payload); return source173.coreEmbedSvgFonts(context, args.svg, args.families);},
+  "agent_read_conversation_bootstrap": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("agent_read_conversation_bootstrap", payload); return source174.agentReadConversationBootstrap(context.application.state("AppStore"), args.conversationId);},
 } as const;

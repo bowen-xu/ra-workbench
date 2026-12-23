@@ -37,6 +37,7 @@ export interface Snapshot {
   conversation: ConversationId;
   epoch: string;
   start: bigint;
+  windowEnd: bigint;
   watermark: bigint;
   rawEvents: readonly string[];
   bytes: number;
@@ -44,11 +45,20 @@ export interface Snapshot {
   prewarmed: boolean;
 }
 
-const MAX_SNAPSHOT_BYTES = 32 * 1024 * 1024;
-const MAX_SNAPSHOT_EVENTS = 65536;
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+const MAX_SINGLE_EVENT_BYTES = 32 * 1024 * 1024;
+export const MAX_WINDOW_BYTES = 16 * 1024 * 1024;
+export const MAX_WINDOW_EVENTS = 16384;
 const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 const MAX_CACHE_SNAPSHOTS = 16;
 const SNAPSHOT_TTL_MS = 60_000;
+
+interface SlideWindowTarget {
+  readonly token: string;
+  readonly watermark: bigint;
+  readonly epoch: string;
+  readonly created: number;
+}
 
 export class SnapshotCache {
   readonly snapshots: Snapshot[] = [];
@@ -93,15 +103,24 @@ export class SnapshotCache {
     }
   }
 
+  find(token: string): Snapshot | undefined {
+    return this.snapshots.find(snapshot => snapshot.token === token);
+  }
+
   private resolveSlice(token: string, query: HistoryQuery): {
     readonly saved: Snapshot;
     readonly slice: readonly string[];
     readonly next_offset: bigint | null;
   } {
-    const saved = this.snapshots.find(snapshot => snapshot.token === token);
+    const saved = this.find(token);
     if (!saved)
       throw new HistorySnapshotError('Expired');
-    if (saved.conversation !== query.conversation_id || query.offset < saved.start || query.offset > saved.watermark || saved.epoch === '00000000-0000-0000-0000-000000000000') {
+    if (
+      saved.conversation !== query.conversation_id
+      || query.offset < saved.start
+      || query.offset > saved.watermark
+      || saved.epoch === NIL_UUID
+    ) {
       throw new HistorySnapshotError('InvalidCursor');
     }
     const first = query.offset - saved.start;
@@ -156,6 +175,11 @@ export class SnapshotCache {
   }
 
   insert(snapshot: Snapshot): void {
+    const existingIndex = this.snapshots.findIndex(entry => entry.token === snapshot.token);
+    if (existingIndex !== -1) {
+      const removed = this.snapshots.splice(existingIndex, 1)[0]!;
+      this.bytes -= removed.bytes;
+    }
     while (this.bytes + snapshot.bytes > MAX_CACHE_BYTES || this.snapshots.length >= MAX_CACHE_SNAPSHOTS) {
       const old = this.snapshots.shift();
       if (!old)
@@ -197,6 +221,7 @@ async function resolveOrCaptureSnapshot<T>(
 
   let versionAtStart: readonly [number, number];
   let now: number;
+  let slideTarget: SlideWindowTarget | null = null;
   {
     const held = await service.historySnapshots.mutex.acquire();
     try {
@@ -204,20 +229,44 @@ async function resolveOrCaptureSnapshot<T>(
       now = performance.now();
       cache.removeExpired(now);
       if (token !== null) {
-        return readFromCache(cache, token, query);
+        const saved = cache.find(token);
+        if (!saved) {
+          throw new HistorySnapshotError('Expired');
+        }
+        if (saved.conversation !== query.conversation_id || query.offset > saved.watermark || saved.epoch === NIL_UUID) {
+          throw new HistorySnapshotError('InvalidCursor');
+        }
+        const withinCurrentWindow =
+          query.offset >= saved.start
+          && (query.offset < saved.windowEnd || (query.offset === saved.watermark && saved.windowEnd === saved.watermark));
+        if (withinCurrentWindow) {
+          return readFromCache(cache, token, query);
+        }
+        // Offset is within [0, watermark) but outside the currently cached bounded window:
+        // slide the window outside historySnapshots.mutex while preserving the frozen watermark & token.
+        slideTarget = {
+          token: saved.token,
+          watermark: saved.watermark,
+          epoch: saved.epoch,
+          created: saved.created,
+        };
+        versionAtStart = cache.invalidationVersion(query.conversation_id);
+      } else {
+        const prewarmedToken = cache.consumePrewarmedToken(query.conversation_id, query.offset);
+        if (prewarmedToken !== null) {
+          return readFromCache(cache, prewarmedToken, query);
+        }
+        versionAtStart = cache.invalidationVersion(query.conversation_id);
       }
-      const prewarmedToken = cache.consumePrewarmedToken(query.conversation_id, query.offset);
-      if (prewarmedToken !== null) {
-        return readFromCache(cache, prewarmedToken, query);
-      }
-      versionAtStart = cache.invalidationVersion(query.conversation_id);
     } finally {
       held.release();
     }
   }
 
   // Capture outside historySnapshots.mutex so other conversations are not blocked.
-  const saved = await capture(database, query, now, signal);
+  const saved = slideTarget !== null
+    ? await capture(database, query, slideTarget.created, signal, slideTarget.watermark, slideTarget.epoch, slideTarget.token)
+    : await capture(database, query, now, signal);
 
   {
     const held = await service.historySnapshots.mutex.acquire();
@@ -252,8 +301,25 @@ export async function prewarmHistorySnapshot(
   watermark: bigint,
   versionAtStart: readonly [number, number],
 ): Promise<boolean> {
-  if (!Number.isSafeInteger(bytes) || bytes > MAX_SNAPSHOT_BYTES || rawEvents.length > MAX_SNAPSHOT_EVENTS) {
-    return false;
+  let windowEvents: readonly string[] = rawEvents;
+  let windowBytes = bytes;
+  if (!Number.isSafeInteger(windowBytes) || windowBytes > MAX_WINDOW_BYTES || rawEvents.length > MAX_WINDOW_EVENTS) {
+    // Keep only the leading bounded window in cache; subsequent pages slide seamlessly up to `watermark`.
+    const bounded: string[] = [];
+    let accBytes = 0;
+    for (const raw of rawEvents) {
+      const itemBytes = Buffer.byteLength(raw, 'utf8');
+      if (itemBytes > MAX_SINGLE_EVENT_BYTES) {
+        return false;
+      }
+      if (bounded.length > 0 && (accBytes + itemBytes > MAX_WINDOW_BYTES || bounded.length >= MAX_WINDOW_EVENTS)) {
+        break;
+      }
+      accBytes += itemBytes;
+      bounded.push(raw);
+    }
+    windowEvents = bounded;
+    windowBytes = accBytes;
   }
   const held = await this.historySnapshots.mutex.acquire();
   try {
@@ -269,9 +335,10 @@ export async function prewarmHistorySnapshot(
       conversation,
       epoch: epoch.toLowerCase(),
       start: 0n,
+      windowEnd: BigInt(windowEvents.length),
       watermark,
-      rawEvents,
-      bytes,
+      rawEvents: windowEvents,
+      bytes: windowBytes,
       created: now,
       prewarmed: true,
     });
@@ -290,7 +357,15 @@ export async function invalidateHistorySnapshots(this: AgentSessionService, conv
   }
 }
 
-export async function capture(database: Database, query: HistoryQuery, created: number, signal?: AbortSignal): Promise<Snapshot> {
+export async function capture(
+  database: Database,
+  query: HistoryQuery,
+  created: number,
+  signal?: AbortSignal,
+  targetWatermark?: bigint,
+  expectedEpoch?: string,
+  reuseToken?: string,
+): Promise<Snapshot> {
   if (signal?.aborted) {
     throw new HistorySnapshotError('Aborted');
   }
@@ -310,47 +385,78 @@ export async function capture(database: Database, query: HistoryQuery, created: 
       const row = await db.get('select epoch from data_runtime_state where singleton=1');
       let epoch: string;
       try {
-        epoch = stringifyUuid(parseUuid(String(row?.epoch)));
+        epoch = stringifyUuid(parseUuid(String(row?.epoch))).toLowerCase();
       } catch {
         throw new StoreError('CorruptHistory');
+      }
+      if (expectedEpoch !== undefined && epoch !== expectedEpoch.toLowerCase()) {
+        throw new HistorySnapshotError('Expired');
       }
       const rawEvents: string[] = [];
       let bytes = 0;
       let offset = query.offset;
-      let watermark: bigint;
+      let watermark: bigint | null = targetWatermark ?? null;
+      let windowFull = false;
       for (;;) {
         if (signal?.aborted) {
           throw new HistorySnapshotError('Aborted');
         }
+        const remainingInWindow = MAX_WINDOW_EVENTS - rawEvents.length;
+        if (remainingInWindow <= 0) {
+          break;
+        }
+        let limit = Math.min(500, remainingInWindow);
+        if (watermark !== null) {
+          const remainingToWatermark = watermark - offset;
+          if (remainingToWatermark <= 0n) {
+            break;
+          }
+          if (remainingToWatermark < BigInt(limit)) {
+            limit = Number(remainingToWatermark);
+          }
+        }
         let page;
         try {
-          page = await readRawHistoryIn(db, HistoryQuery.new(query.conversation_id, offset, 500));
+          page = await readRawHistoryIn(db, HistoryQuery.new(query.conversation_id, offset, limit));
         } catch (cause) {
           throw new StoreError(cause instanceof JournalError && cause.code === 'NotFound' ? 'NotFound' : cause instanceof JournalError && cause.code === 'Corrupt' ? 'CorruptHistory' : 'Unavailable', { conversation_id: query.conversation_id });
         }
-        if (query.offset > page.durable_count) {
+        if (targetWatermark !== undefined) {
+          if (page.durable_count < targetWatermark) {
+            throw new HistorySnapshotError('Expired');
+          }
+          watermark = targetWatermark;
+        } else if (watermark === null) {
+          watermark = page.durable_count;
+        }
+        const currentWatermark = watermark;
+        if (query.offset > currentWatermark) {
           throw new HistorySnapshotError('InvalidCursor');
         }
         for (const item of page.items) {
-          bytes += item.bytes;
-          if (!Number.isSafeInteger(bytes) || bytes > MAX_SNAPSHOT_BYTES || rawEvents.length >= MAX_SNAPSHOT_EVENTS) {
+          if (!Number.isSafeInteger(item.bytes) || item.bytes > MAX_SINGLE_EVENT_BYTES) {
             throw new HistorySnapshotError('TooLarge');
           }
+          if (rawEvents.length > 0 && (bytes + item.bytes > MAX_WINDOW_BYTES || rawEvents.length >= MAX_WINDOW_EVENTS)) {
+            windowFull = true;
+            break;
+          }
+          bytes += item.bytes;
           rawEvents.push(item.payloadJson);
         }
-        if (page.next_offset !== null) {
-          offset = page.next_offset;
-        } else {
-          watermark = page.durable_count;
+        offset = query.offset + BigInt(rawEvents.length);
+        if (windowFull || offset >= currentWatermark || page.next_offset === null || page.items.length === 0) {
           break;
         }
       }
+      const resolvedWatermark = watermark ?? query.offset;
       return {
-        token: randomUUID(),
+        token: reuseToken ?? randomUUID(),
         conversation: query.conversation_id,
-        epoch: epoch.toLowerCase(),
+        epoch,
         start: query.offset,
-        watermark,
+        windowEnd: query.offset + BigInt(rawEvents.length),
+        watermark: resolvedWatermark,
         rawEvents,
         bytes,
         created,

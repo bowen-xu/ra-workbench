@@ -440,4 +440,5 @@ export const commandErrorEncoders = {
   "core_list_fonts": [errorOwners.error59],
   "core_font_face_css": [errorOwners.error59],
   "core_embed_svg_fonts": [errorOwners.error59],
+  "agent_read_conversation_bootstrap": 'string',
 } as const;

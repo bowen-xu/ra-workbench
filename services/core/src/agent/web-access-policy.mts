@@ -76,9 +76,7 @@ function resolvePolicy(globalEnabled: boolean, conversationOverride: Conversatio
   };
 }
 
-export async function getWebAccessPolicy(store: AppStore, conversationId?: string | null): Promise<WebAccessPolicy> {
-  await using guard = await store.connection();
-  const db = guard.raw;
+export async function getWebAccessPolicyIn(db: Connection, conversationId?: string | null): Promise<WebAccessPolicy> {
   const hasPrefs = await tableExists(db, 'agent_runtime_preferences');
   let globalEnabled = DEFAULT_GLOBAL_ENABLED;
   if (hasPrefs) {
@@ -97,6 +95,11 @@ export async function getWebAccessPolicy(store: AppStore, conversationId?: strin
     conversationOverride = parseConversationOverride(row?.mode);
   }
   return resolvePolicy(globalEnabled, conversationOverride);
+}
+
+export async function getWebAccessPolicy(store: AppStore, conversationId?: string | null): Promise<WebAccessPolicy> {
+  await using guard = await store.connection();
+  return getWebAccessPolicyIn(guard.raw, conversationId);
 }
 
 export async function setGlobalWebAccess(store: AppStore, enabled: boolean): Promise<WebAccessPolicy> {

@@ -1,6 +1,7 @@
 // Original agent/subtask_commands.rs, c54f796. Read-only scheduling projection; conversation history remains authoritative.
 import { defineSerde } from '@research-assistant/workbench-backend-sdk/serde';
 import { isNilUuid } from '@research-assistant/agent-core/primitives';
+import type { Connection } from '../storage/connection.mts';
 import type { AppStore } from '../storage/index.mts';
 import * as tasks from './repository/subtasks.mts';
 
@@ -89,6 +90,20 @@ function failure(error: unknown): Error {
   return new Error(error.code === 'Storage' ? 'StorageUnavailable' : 'Corrupt');
 }
 
+export async function listIn(db: Connection, parentConversationId: string, requestedLimit: number | null = null): Promise<ChildTaskSummary[]> {
+  const limit = requestedLimit ?? 64;
+  if (isNilUuid(parentConversationId) || limit === 0 || limit > 128) {
+    throw new Error('InvalidInput');
+  }
+  let records;
+  try {
+    records = await tasks.listForParent(db, parentConversationId, limit);
+  } catch (cause) {
+    throw failure(cause);
+  }
+  return records.map(project);
+}
+
 export async function list(store: AppStore, parentConversationId: string, requestedLimit: number | null): Promise<ChildTaskSummary[]> {
   const limit = requestedLimit ?? 64;
   if (isNilUuid(parentConversationId) || limit === 0 || limit > 128) {
@@ -101,13 +116,7 @@ export async function list(store: AppStore, parentConversationId: string, reques
     throw new Error('StorageUnavailable');
   }
   try {
-    let records;
-    try {
-      records = await tasks.listForParent(guard.raw, parentConversationId, limit);
-    } catch (cause) {
-      throw failure(cause);
-    }
-    return records.map(project);
+    return await listIn(guard.raw, parentConversationId, limit);
   } finally {
     await guard.close();
   }

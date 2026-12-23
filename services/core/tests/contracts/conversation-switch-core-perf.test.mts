@@ -15,6 +15,23 @@ import { ContextCatalogSource } from '../../src/agent/context-catalog.mts';
 import { AgentSessionService, MAX_OPEN_SESSIONS } from '../../src/agent/service.mts';
 import { agentOpenSession, HistoryResponseSerde, readPage } from '../../src/agent/session-commands.mts';
 import { capture, HistorySnapshotError } from '../../src/agent/service/history-snapshot.mts';
+import { agentReadConversationBootstrap, ConversationBootstrapSerde } from '../../src/agent/conversation-bootstrap.mts';
+import { decodeCommandArguments } from '../../src/app/command-arguments.mts';
+import { encodeCoreCommandResult } from '../../src/app/command-results.mts';
+import { commandExecutors } from '../../src/app/commands/execution.mts';
+import {
+  activateConversationGoal,
+  agentGetConversationGoal,
+  agentGetConversationGoalPolicy,
+  agentListConversationGoalHistory,
+  agentSetConversationGoalPolicy,
+  updateConversationGoalByModel,
+} from '../../src/agent/goal-state.mts';
+import { agentGetWebAccessPolicy, agentSetConversationWebAccess } from '../../src/agent/web-access-policy.mts';
+import * as subtaskCommands from '../../src/agent/subtask-commands.mts';
+import { agentPluginToolsPending } from '../../src/agent/plugin-tool-approvals.mts';
+import { systemDocumentsPending } from '../../src/system-documents/commands.mts';
+import { AgentCancellation } from '../../src/agent/cancellation.mts';
 
 async function createServiceFixture(t: test.TestContext) {
   const dir = await mkdtemp(join(tmpdir(), 'ra-conv-switch-perf-'));
@@ -56,31 +73,40 @@ async function seedConversationEvents(
       [conversationId, `Conv ${conversationId.slice(0, 8)}`, eventCount],
     );
     const model = { providerId: 'openai', modelId: 'gpt-5.4', revision: null };
-    for (let ordinal = 0; ordinal < eventCount; ordinal++) {
-      const seq = BigInt(ordinal + 1);
-      const payload =
-        ordinal === 0
-          ? ({ type: 'turnStarted', turnId, contextSnapshotId: randomUUID(), model, taskKind: 'regular' } as const)
-          : ordinal === eventCount - 1 && eventCount >= 2
-            ? ({ type: 'turnFinished', turnId, outcome: 'completed' } as const)
-            : ordinal === eventCount - 2 && eventCount >= 5
-              ? ({ type: 'itemCompleted', turnId, itemId } as const)
-              : ordinal === 1 && eventCount >= 5
-                ? ({ type: 'phaseChanged', turnId, phase: 'runningModel' } as const)
-                : ordinal === 2 && eventCount >= 5
-                  ? ({ type: 'itemStarted', turnId, itemId, kind: { type: 'assistantMessage' } } as const)
-                  : ({ type: 'textDelta', turnId, itemId, text: `chunk-${ordinal} ` } as const);
-      const event = AgentEvent.new(
-        conversationId as ConversationId,
-        seq,
-        1700000000000n + seq,
-        requestId,
-        payload,
-      );
-      const payloadJson = Buffer.from(encodeAgentEvent(event)).toString('utf8');
+    const BATCH_SIZE = 250;
+    for (let batchStart = 0; batchStart < eventCount; batchStart += BATCH_SIZE) {
+      const batchEnd = Math.min(eventCount, batchStart + BATCH_SIZE);
+      const placeholders: string[] = [];
+      const params: unknown[] = [];
+      for (let ordinal = batchStart; ordinal < batchEnd; ordinal++) {
+        const seq = BigInt(ordinal + 1);
+        const payload =
+          ordinal === 0
+            ? ({ type: 'turnStarted', turnId, contextSnapshotId: randomUUID(), model, taskKind: 'regular' } as const)
+            : ordinal === eventCount - 1 && eventCount >= 2
+              ? ({ type: 'turnFinished', turnId, outcome: 'completed' } as const)
+              : ordinal === eventCount - 2 && eventCount >= 5
+                ? ({ type: 'itemCompleted', turnId, itemId } as const)
+                : ordinal === 1 && eventCount >= 5
+                  ? ({ type: 'phaseChanged', turnId, phase: 'runningModel' } as const)
+                  : ordinal === 2 && eventCount >= 5
+                    ? ({ type: 'itemStarted', turnId, itemId, kind: { type: 'assistantMessage' } } as const)
+                    : ({ type: 'textDelta', turnId, itemId, text: `chunk-${ordinal} ` } as const);
+        const event = AgentEvent.new(
+          conversationId as ConversationId,
+          seq,
+          1700000000000n + seq,
+          requestId,
+          payload,
+        );
+        const payloadJson = Buffer.from(encodeAgentEvent(event)).toString('utf8');
+        const base = params.length;
+        placeholders.push(`(?${base + 1}, ?${base + 2}, 1, ?${base + 3})`);
+        params.push(conversationId, ordinal, payloadJson);
+      }
       await db.run(
-        'INSERT INTO agent_journal_records(conversation_id, ordinal, schema_version, payload_json) VALUES (?1, ?2, 1, ?3)',
-        [conversationId, ordinal, payloadJson],
+        `INSERT INTO agent_journal_records(conversation_id, ordinal, schema_version, payload_json) VALUES ${placeholders.join(', ')}`,
+        params,
       );
     }
     await db.exec('COMMIT');
@@ -260,4 +286,139 @@ test('5,000-event conversation cold open + full paginated read completes accurat
   assert.equal(collected, totalEvents);
   assert.ok(elapsedMs < 10_000, `5,000-event cold open + read took ${elapsedMs.toFixed(1)}ms`);
   console.log(`[perf] 5000-event cold open + 10x500 readPage: ${elapsedMs.toFixed(1)}ms`);
+});
+
+test('agent_read_conversation_bootstrap matches all 7 individual commands field-for-field', async t => {
+  const { store } = await createServiceFixture(t);
+  const convId = randomUUID();
+  await seedConversationEvents(store, convId, 2);
+
+  await agentSetConversationGoalPolicy(store, convId, true);
+  await activateConversationGoal(store, convId, 'First completed goal', 8);
+  await updateConversationGoalByModel(store, convId, { status: 'complete', summary: 'Finished cleanly' });
+  await activateConversationGoal(store, convId, 'Active ongoing goal', 12);
+  await agentSetConversationWebAccess(store, convId, 'deny');
+
+  // Seed one pending plugin tool approval and one pending system document approval in memory.
+  const toolController = new AbortController();
+  const docCancel = new AgentCancellation();
+  const pendingToolPromise = store.pluginToolApprovals().ask(
+    {
+      conversationId: convId,
+      callId: randomUUID(),
+      pluginId: 'ra-test-plugin',
+      toolName: 'write_item',
+      displayToolName: 'Write Item',
+      description: 'Test write approval',
+      argumentsJson: '{"ok":true}',
+      riskLevel: 'risky',
+    },
+    { signal: toolController.signal },
+  );
+  const pendingDocPromise = store.systemDocumentApprovals().ask(
+    convId,
+    {
+      id: 'user-profile',
+      name: 'User Profile',
+      workflow: 'profile',
+      path: '/system/user-profile.md',
+      revision: 'rev-1',
+      content: 'before',
+      baseline: 'before',
+    },
+    'after',
+    docCancel,
+  );
+
+  try {
+    const bootstrap = await agentReadConversationBootstrap(store, convId);
+    const [
+      goalPolicy,
+      goal,
+      goalHistory,
+      webAccessPolicy,
+      subtasks,
+      pendingPluginToolApprovals,
+      pendingSystemDocumentApprovals,
+    ] = await Promise.all([
+      agentGetConversationGoalPolicy(store, convId),
+      agentGetConversationGoal(store, convId),
+      agentListConversationGoalHistory(store, convId),
+      agentGetWebAccessPolicy(store, convId),
+      subtaskCommands.list(store, convId, 64),
+      agentPluginToolsPending(store, convId),
+      systemDocumentsPending(store, convId),
+    ]);
+
+    assert.equal(bootstrap.schemaVersion, 1);
+    assert.equal(bootstrap.conversationId, convId);
+    assert.deepEqual(bootstrap.goalPolicy, goalPolicy);
+    assert.deepEqual(bootstrap.goal, goal);
+    assert.deepEqual(bootstrap.goalHistory, goalHistory);
+    assert.deepEqual(bootstrap.webAccessPolicy, webAccessPolicy);
+    assert.deepEqual(bootstrap.subtasks, subtasks);
+    assert.deepEqual(bootstrap.pendingPluginToolApprovals, pendingPluginToolApprovals);
+    assert.deepEqual(bootstrap.pendingSystemDocumentApprovals, pendingSystemDocumentApprovals);
+    assert.equal(bootstrap.pendingPluginToolApprovals.length, 1);
+    assert.equal(bootstrap.pendingSystemDocumentApprovals.length, 1);
+
+    // Ensure ConversationBootstrapSerde and Core command table codecs round-trip cleanly.
+    const decodedArgs = decodeCommandArguments(
+      'agent_read_conversation_bootstrap',
+      Buffer.from(JSON.stringify({ conversationId: convId })),
+    );
+    assert.deepEqual(decodedArgs, { conversationId: convId });
+    assert.equal(typeof commandExecutors.agent_read_conversation_bootstrap, 'function');
+    const encodedResult = encodeCoreCommandResult('agent_read_conversation_bootstrap', bootstrap);
+    const decoded = ConversationBootstrapSerde.decode(encodedResult.bytes);
+    assert.deepEqual(decoded, bootstrap);
+  } finally {
+    toolController.abort();
+    await docCancel.cancel();
+    await Promise.allSettled([pendingToolPromise, pendingDocPromise]);
+  }
+});
+
+test('70,000-event ultra-long conversation reads completely via sliding-window snapshots without TooLarge', async t => {
+  const { store, service } = await createServiceFixture(t);
+  const convId = randomUUID();
+  const totalEvents = 70_000;
+  await seedConversationEvents(store, convId, totalEvents);
+
+  const startedAt = performance.now();
+  const opened = await agentOpenSession(service, { conversationId: convId });
+  assert.equal(opened.watermark, BigInt(totalEvents));
+
+  let afterSeq = 0n;
+  let snapshotId: string | null = null;
+  let firstSnapshotId: string | null = null;
+  let pageCount = 0;
+  let expectedSeq = 1n;
+  for (;;) {
+    const page = await readPage(service, {
+      conversationId: convId,
+      afterSeq,
+      limit: 500,
+      snapshotId,
+    });
+    assert.equal(page.watermark, BigInt(totalEvents));
+    if (firstSnapshotId === null) {
+      firstSnapshotId = page.snapshotId;
+    } else {
+      assert.equal(page.snapshotId, firstSnapshotId, 'sliding window must keep the same frozen snapshotId');
+    }
+    snapshotId = page.snapshotId;
+    pageCount++;
+    for (const rawEvent of page.events) {
+      const seq = (rawEvent as { readonly seq: bigint }).seq;
+      assert.equal(seq, expectedSeq);
+      expectedSeq++;
+    }
+    if (page.nextAfterSeq === null) break;
+    afterSeq = page.nextAfterSeq;
+  }
+  const elapsedMs = performance.now() - startedAt;
+  assert.equal(expectedSeq - 1n, BigInt(totalEvents));
+  assert.ok(pageCount >= 140, `expected at least 140 pages for 70,000 events, got ${pageCount}`);
+  console.log(`[perf] 70000-event cold open + ${pageCount}x500 sliding-window readPage: ${elapsedMs.toFixed(1)}ms`);
 });

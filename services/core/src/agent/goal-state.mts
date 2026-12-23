@@ -309,15 +309,13 @@ async function readGoalRow(db: Connection, conversationId: string): Promise<Conv
   return row === undefined ? null : decodeRow(row);
 }
 
-export async function getConversationGoalPolicy(
-  store: AppStore,
+export async function getConversationGoalPolicyIn(
+  db: Connection,
   conversationId?: string | null,
 ): Promise<ConversationGoalPolicy> {
   if (!conversationId || isNilUuid(conversationId)) {
     return { allowed: true, source: 'default' };
   }
-  await using guard = await store.connection();
-  const db = guard.raw;
   if (await isSubagentInDb(db, conversationId)) {
     return { allowed: false, source: 'default' };
   }
@@ -335,6 +333,17 @@ export async function getConversationGoalPolicy(
     allowed: row.allowed === 1 || row.allowed === 1n,
     source: 'conversation',
   };
+}
+
+export async function getConversationGoalPolicy(
+  store: AppStore,
+  conversationId?: string | null,
+): Promise<ConversationGoalPolicy> {
+  if (!conversationId || isNilUuid(conversationId)) {
+    return { allowed: true, source: 'default' };
+  }
+  await using guard = await store.connection();
+  return getConversationGoalPolicyIn(guard.raw, conversationId);
 }
 
 export async function setConversationGoalPolicy(
@@ -400,6 +409,16 @@ export async function isGoalModeAllowedForConversation(
   return defaultAllowed;
 }
 
+export async function getConversationGoalIn(
+  db: Connection,
+  conversationId?: string | null,
+): Promise<ConversationGoalRecord | null> {
+  if (!conversationId || isNilUuid(conversationId)) {
+    return null;
+  }
+  return readGoalRow(db, conversationId);
+}
+
 export async function getConversationGoal(
   store: AppStore,
   conversationId?: string | null,
@@ -408,7 +427,7 @@ export async function getConversationGoal(
     return null;
   }
   await using guard = await store.connection();
-  return readGoalRow(guard.raw, conversationId);
+  return getConversationGoalIn(guard.raw, conversationId);
 }
 
 export async function activateConversationGoal(
@@ -663,15 +682,13 @@ export async function updateConversationGoalByModel(
   return updated;
 }
 
-export async function listConversationGoalHistory(
-  store: AppStore,
+export async function listConversationGoalHistoryIn(
+  db: Connection,
   conversationId?: string | null,
 ): Promise<readonly ConversationGoalHistoryRecord[]> {
   if (!conversationId || isNilUuid(conversationId)) {
     return [];
   }
-  await using guard = await store.connection();
-  const db = guard.raw;
   if (!(await tableExists(db, 'agent_conversation_goal_history'))) {
     return [];
   }
@@ -684,6 +701,17 @@ export async function listConversationGoalHistory(
     [conversationId],
   );
   return rows.map(decodeHistoryRow);
+}
+
+export async function listConversationGoalHistory(
+  store: AppStore,
+  conversationId?: string | null,
+): Promise<readonly ConversationGoalHistoryRecord[]> {
+  if (!conversationId || isNilUuid(conversationId)) {
+    return [];
+  }
+  await using guard = await store.connection();
+  return listConversationGoalHistoryIn(guard.raw, conversationId);
 }
 
 /**
