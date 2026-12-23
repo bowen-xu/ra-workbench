@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { ArrowRight, ArrowUp, RotateCw, Search, Square, Undo2, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Download, RotateCw, Search, Square, Undo2, X } from "lucide-react";
 import { ControlHint } from "../components/ControlHint";
 import { Button } from "../ui/primitives/button";
 
@@ -22,8 +22,9 @@ export function NotificationActions({ actions, pendingActionId, onRun }: {
     if (/返回|撤销/u.test(label)) return <Undo2 aria-hidden="true" className="size-3.5" />;
     if (/重试|刷新|恢复/u.test(label)) return <RotateCw aria-hidden="true" className="size-3.5" />;
     if (/发送/u.test(label)) return <ArrowUp aria-hidden="true" className="size-3.5" />;
-    if (/终止|停止/u.test(label)) return <Square aria-hidden="true" className="size-3.5" />;
-    if (/取消|关闭|放弃/u.test(label)) return <X aria-hidden="true" className="size-3.5" />;
+    if (/中止|终止|停止/u.test(label)) return <Square aria-hidden="true" className="size-3.5" />;
+    if (/取消|关闭|放弃|暂不/u.test(label)) return <X aria-hidden="true" className="size-3.5" />;
+    if (/下载/u.test(label)) return <Download aria-hidden="true" className="size-3.5" />;
     return <ArrowRight aria-hidden="true" className="size-3.5" />;
   }
   return <span className="app-notification-actions">

@@ -2,7 +2,13 @@
 import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DictionaryGateway, DictionaryResult } from "@research-assistant/core/dictionary";
+import type {
+  DictionaryDownloadGateway,
+  DictionaryDownloadStatus,
+  DictionaryGateway,
+  DictionaryResult,
+} from "@research-assistant/core/dictionary";
+import { DICTIONARY_NOT_INSTALLED_CODE } from "../../services/dictionaryGateway";
 import { DictionaryLookup } from "./DictionaryLookup";
 import { notify } from "../../services/notifications";
 
@@ -13,8 +19,8 @@ describe("dictionary selection panel", () => {
     host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
-  async function render(text: string, gateway: DictionaryGateway<AbortSignal>) {
-    await act(async () => root.render(<StrictMode><DictionaryLookup text={text} gateway={gateway} context={{word:text,before:"",after:""}} /></StrictMode>));
+  async function render(text: string, gateway: DictionaryGateway<AbortSignal>, downloadGateway?: DictionaryDownloadGateway) {
+    await act(async () => root.render(<StrictMode><DictionaryLookup text={text} gateway={gateway} {...(downloadGateway ? { downloadGateway } : {})} context={{word:text,before:"",after:""}} /></StrictMode>));
   }
   it("queries locally, presents definitions as text and allows a linked word form lookup", async () => {
     const lookup = vi.fn(async (query: string): Promise<DictionaryResult> => ({ query, entries: [{ word: "go", phonetic: "ɡəʊ",
@@ -77,5 +83,94 @@ describe("dictionary selection panel", () => {
     expect(lookup).toHaveBeenLastCalledWith("word", expect.any(AbortSignal));
     expect(host.querySelector("article strong")?.textContent).toBe("word");
     expect(host.querySelector(".dictionary-suggestions")).toBeNull();
+  });
+
+  it("prompts on missing dictionary, renders download/progress/cancel controls, and auto-retries when ready", async () => {
+    const errorSpy = vi.spyOn(notify, "error").mockImplementation(() => "toast");
+    const listeners = new Set<(status: DictionaryDownloadStatus) => void>();
+    const emit = (status: DictionaryDownloadStatus) => {
+      for (const listener of listeners) listener(status);
+    };
+    const baseStatus: DictionaryDownloadStatus = {
+      state: "not_installed",
+      source: null,
+      installedVersion: null,
+      progressPercent: 0,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      processedShards: 0,
+      totalShards: 0,
+      installedBytes: 0,
+      lastError: null,
+    };
+    const downloadGateway: DictionaryDownloadGateway = {
+      getStatus: vi.fn(async () => baseStatus),
+      startDownload: vi.fn(async () => {
+        const next: DictionaryDownloadStatus = {
+          ...baseStatus,
+          state: "downloading",
+          progressPercent: 45,
+          downloadedBytes: 68 * 1024 * 1024,
+          totalBytes: 151 * 1024 * 1024,
+        };
+        emit(next);
+        return next;
+      }),
+      cancelDownload: vi.fn(async () => {
+        emit({ ...baseStatus, state: "cancelled" });
+        return true;
+      }),
+      deleteDictionary: vi.fn(async () => baseStatus),
+      subscribeStatus: vi.fn(listener => {
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
+      }),
+      promptDownload: vi.fn(async () => undefined),
+    };
+
+    const missingError = Object.assign(new Error("本地词库资源缺失，请重新准备词库"), { code: DICTIONARY_NOT_INSTALLED_CODE });
+    const lookup = vi.fn<DictionaryGateway<AbortSignal>["lookup"]>().mockRejectedValue(missingError);
+    await render("algorithm", { lookup }, downloadGateway);
+
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(downloadGateway.promptDownload).toHaveBeenCalledWith("lookup");
+    expect(host.textContent).toContain("离线英文词库尚未下载");
+
+    const downloadButton = [...host.querySelectorAll("button")].find(button => button.textContent === "下载离线词库");
+    expect(downloadButton).toBeDefined();
+    expect(downloadButton?.getAttribute("data-slot")).toBe("button");
+
+    await act(async () => downloadButton?.click());
+    expect(downloadGateway.startDownload).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain("正在下载离线词库… 45%");
+    const progress = host.querySelector('[data-slot="progress"]');
+    expect(progress).not.toBeNull();
+    expect(progress?.getAttribute("aria-label")).toBe("离线词库下载进度");
+    expect(host.querySelector("progress")).toBeNull();
+
+    const cancelButton = [...host.querySelectorAll("button")].find(button => button.textContent === "中止");
+    expect(cancelButton).toBeDefined();
+    await act(async () => cancelButton?.click());
+    expect(downloadGateway.cancelDownload).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain("离线英文词库尚未下载");
+
+    // When download completes and transitions to ready, DictionaryLookup automatically retries lookup.
+    lookup.mockResolvedValue({
+      query: "algorithm",
+      entries: [{ word: "algorithm", phonetic: "ˈælɡərɪðəm", translation: "n. 算法", definition: "a procedure", exchange: "" }],
+    });
+    await act(async () => {
+      emit({
+        ...baseStatus,
+        state: "ready",
+        source: "local",
+        installedVersion: "ecdict-v2",
+        progressPercent: 100,
+        installedBytes: 482_400_000,
+      });
+    });
+    expect(lookup).toHaveBeenLastCalledWith("algorithm", expect.any(AbortSignal));
+    expect(host.textContent).toContain("n. 算法");
+    expect(host.textContent).not.toContain("离线英文词库尚未下载");
   });
 });

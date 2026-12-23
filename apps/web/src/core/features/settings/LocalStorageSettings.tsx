@@ -1,12 +1,19 @@
 import { SettingGroup, SettingRow, SettingsHint } from "./SettingsLayout";
-import { Skeleton } from "../../public/ui";
+import { Button, Progress, Skeleton } from "../../public/ui";
 import { useNotificationState } from "../../services/useNotificationState";
 import { hasPlatformCapabilities } from "../../runtime/appRuntime";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { isDesktopRuntime } from "../../runtime/platformCore";
+import type { DictionaryDownloadStatus } from "@research-assistant/core/dictionary";
 import type { ContentGcRunReport, ContentStorageReport } from "@research-assistant/data";
 
 import { getContentStorageGateway } from "../../services/contentStorageGateway";
+import {
+  dictionaryStageDescription,
+  dictionaryStageTitle,
+  getDictionaryDownloadGateway,
+  isDictionaryDownloadActive,
+} from "../../services/dictionaryDownloadCoordinator";
 import { getDoclingGateway, type DoclingModelStorage } from "../../services/doclingGateway";
 import { doclingErrorMessage } from "../../services/doclingError";
 
@@ -27,18 +34,26 @@ function errorMessage(reason: unknown): string {
 export function LocalStorageSettings({ active = true }: { readonly active?: boolean }): React.JSX.Element {
   const gateway = useMemo(() => getContentStorageGateway(), []);
   const modelsGateway = useMemo(() => getDoclingGateway(), []);
+  const dictionaryGateway = useMemo(() => getDictionaryDownloadGateway(), []);
   const [models, setModels] = useState<DoclingModelStorage>();
+  const [dictionaryStatus, setDictionaryStatus] = useState<DictionaryDownloadStatus>();
   const [report, setReport] = useState<ContentStorageReport>();
-  const [action, setAction] = useState<"idle" | "scan" | "clean" | "models">("idle");
+  const [action, setAction] = useState<"idle" | "scan" | "clean" | "models" | "dictionary">("idle");
   const [includeGracePeriod, setIncludeGracePeriod] = useState(false);
   const [result, setResult] = useState<ContentGcRunReport>();
   const [, setNotice] = useNotificationState("info");
   const [, setError] = useNotificationState("error");
 
   const refresh = useCallback(async (): Promise<void> => {
-    const [content, resources] = await Promise.all([gateway.getReport(), modelsGateway.getModelStorage()]);
-    setReport(content); setModels(resources);
-  }, [gateway, modelsGateway]);
+    const [content, resources, dictStatus] = await Promise.all([
+      gateway.getReport(),
+      modelsGateway.getModelStorage(),
+      dictionaryGateway.getStatus().catch(() => undefined),
+    ]);
+    setReport(content);
+    setModels(resources);
+    if (dictStatus !== undefined) setDictionaryStatus(dictStatus);
+  }, [gateway, modelsGateway, dictionaryGateway]);
 
   useEffect(() => {
     if (!active) return;
@@ -47,9 +62,59 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
 
   useEffect(() => {
     if (!active) return;
+    return dictionaryGateway.subscribeStatus(next => {
+      setDictionaryStatus(prev => {
+        const wasActive = isDictionaryDownloadActive(prev?.state);
+        if ((wasActive && !isDictionaryDownloadActive(next.state)) || prev?.installedBytes !== next.installedBytes) {
+          void gateway.getReport().then(setReport).catch(() => undefined);
+        }
+        return next;
+      });
+    });
+  }, [active, dictionaryGateway, gateway]);
+
+  useEffect(() => {
+    if (!active) return;
     const timer = window.setInterval(() => { void refresh().catch(reason => setError(errorMessage(reason))); }, 5000);
     return () => window.clearInterval(timer);
   }, [active, refresh]);
+
+  async function startDictionaryDownload(): Promise<void> {
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const next = await dictionaryGateway.startDownload();
+      setDictionaryStatus(next);
+    } catch (reason: unknown) {
+      setError(errorMessage(reason));
+    }
+  }
+
+  async function cancelDictionaryDownload(): Promise<void> {
+    try {
+      await dictionaryGateway.cancelDownload();
+    } catch (reason: unknown) {
+      setError(errorMessage(reason));
+    }
+  }
+
+  async function deleteDictionary(): Promise<void> {
+    if (!window.confirm("删除本机离线词库（ecdict-v2）并释放空间？\n\n删除后，文献离线查词与拼写检查将暂停，再次使用时可随时按需重新下载。个人词典不受影响。")) return;
+    setAction("dictionary");
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const next = await dictionaryGateway.deleteDictionary();
+      setDictionaryStatus(next);
+      await refresh();
+      setNotice("离线词库已删除，空间已释放；再次使用时可重新下载。");
+    } catch (reason: unknown) {
+      setError(errorMessage(reason));
+      await refresh().catch(() => undefined);
+    } finally {
+      setAction("idle");
+    }
+  }
 
   async function deleteModels(): Promise<void> {
     if (!window.confirm("删除本机全部 Docling 模型并释放空间？\n\n将断开本客户端；其他客户端或解析任务使用中时不会删除。已保存的解析结果保留，再次解析前需重新下载模型。开发版和正式版共用这些模型。")) return;
@@ -113,14 +178,30 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
   ];
   const categorized = categories.reduce((sum, item) => sum + item.bytes, 0);
   const pageCacheBytes = models?.pageCacheBytes ?? 0;
+  const dictionaryBytes = dictionaryStatus?.installedBytes ?? 0;
   if (report && report.totalBytes > categorized) categories.push({ label: "其他对象", bytes: report.totalBytes - categorized, color: "#c9c9ba" });
   if (models) {
     categories.push({ label: "Docling 模型", bytes: models.totalBytes, color: "#8a9fac" });
     categories.push({ label: "Docling 解析缓存", bytes: pageCacheBytes, color: "#c2a878" });
   }
-  const totalBytes = (report?.totalBytes ?? 0) + (models?.totalBytes ?? 0) + pageCacheBytes;
+  if (dictionaryStatus) {
+    categories.push({ label: "离线词库", bytes: dictionaryBytes, color: "#7f9687" });
+  }
+  const totalBytes = (report?.totalBytes ?? 0) + (models?.totalBytes ?? 0) + pageCacheBytes + dictionaryBytes;
   const denominator = Math.max(totalBytes, categorized, 1);
   const overviewLoading = report === undefined || models === undefined;
+  const dictionaryDownloading = isDictionaryDownloadActive(dictionaryStatus?.state);
+  const dictionaryDescription = dictionaryStatus === undefined
+    ? undefined
+    : dictionaryDownloading
+      ? `${dictionaryStageTitle(dictionaryStatus)}${dictionaryStageDescription(dictionaryStatus) ? ` · ${dictionaryStageDescription(dictionaryStatus)}` : ""}`
+      : dictionaryStatus.state === "ready"
+        ? `${formatBytes(dictionaryStatus.installedBytes)}${dictionaryStatus.installedVersion ? ` · ${dictionaryStatus.installedVersion}` : ""}${dictionaryStatus.source === "bundled" ? " · 应用内置" : " · 本地已安装"}`
+        : dictionaryStatus.state === "failed"
+          ? `下载失败：${dictionaryStatus.lastError ?? "请检查本地资源服务连接后重试"}`
+          : dictionaryStatus.state === "cancelled"
+            ? "0 B · 已中止下载 · 可重新下载"
+            : "0 B · 未安装 · 离线查词与拼写检查按需下载";
   return <section className="settings-card local-storage-settings">
     <h2>本地存储</h2><p>管理保存在这台设备上的图片、附件、历史版本、解析缓存和模型资源。</p>
     {report?.isLowDiskSpace && <div className="storage-banner warning" role="alert">磁盘可用空间偏低。建议先扫描并清理到期对象。</div>}
@@ -165,6 +246,25 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
           : { details: <div role="status" className="mt-1.5"><span className="sr-only">正在读取模型占用…</span><Skeleton aria-hidden="true" className="h-4 w-56 rounded-md" /></div> })}
       >
         <button type="button" disabled={action !== "idle" || !models?.totalBytes || models.downloading || !hasPlatformCapabilities()} onClick={() => void deleteModels()}>{action === "models" ? "正在删除…" : "删除模型"}</button>
+      </SettingRow>
+      <SettingRow
+        title="离线词库 (ecdict-v2)"
+        {...(dictionaryStatus
+          ? {
+            ...(dictionaryDescription ? { description: dictionaryDescription } : {}),
+            ...(dictionaryDownloading
+              ? { details: <div className="mt-2 max-w-xs"><Progress value={dictionaryStatus.progressPercent} aria-label="离线词库下载进度" /></div> }
+              : {}),
+          }
+          : { details: <div role="status" className="mt-1.5"><span className="sr-only">正在读取词库占用…</span><Skeleton aria-hidden="true" className="h-4 w-56 rounded-md" /></div> })}
+      >
+        {dictionaryDownloading ? (
+          <Button type="button" variant="outline" size="sm" disabled={action === "dictionary"} onClick={() => void cancelDictionaryDownload()}>中止</Button>
+        ) : dictionaryStatus?.state === "ready" ? (
+          <Button type="button" variant="outline" size="sm" disabled={action !== "idle" || dictionaryStatus.source !== "local" || !hasPlatformCapabilities()} onClick={() => void deleteDictionary()}>{action === "dictionary" ? "正在删除…" : "删除词库"}</Button>
+        ) : (
+          <Button type="button" variant="secondary" size="sm" disabled={action !== "idle" || !hasPlatformCapabilities()} onClick={() => void startDictionaryDownload()}>下载词库</Button>
+        )}
       </SettingRow>
     </SettingGroup>
     <div className="settings-panel-gap"><SettingGroup label="存储清理">
