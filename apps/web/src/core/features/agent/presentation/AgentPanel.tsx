@@ -830,6 +830,7 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
   {(approvalConversationId ?? resourceScope?.conversationId) && (
     <AgentApprovalQueue
       conversationId={(approvalConversationId ?? resourceScope?.conversationId)!}
+      active={isRunning || runningChildTasks.length > 0}
       includePluginTools={!conversationPending}
       {...(pluginToolApprovalGateway === undefined ? {} : { pluginToolGateway: pluginToolApprovalGateway })}
       {...(resourceGateways?.systemDocuments ? { systemDocumentGateway: resourceGateways.systemDocuments } : {})}

@@ -36,6 +36,8 @@ export interface AgentModelControlProps {
   readonly onSelection: (selection: LlmModelSelection | undefined) => void;
 }
 
+const defaultConfigurationCache = new WeakMap<AgentModelGateway, LlmConfiguration>();
+
 function sanitizeSelectionForProvider(next: LlmModelSelection): LlmModelSelection {
   if (next.providerId === "openai") return next;
   const { serviceTier: _dropped, ...rest } = next;
@@ -57,11 +59,13 @@ export function AgentModelControl({
 }: AgentModelControlProps): React.JSX.Element {
   const defaultGateway = useMemo(() => getAiAssistanceGateway(), []);
   const gateway = providedGateway ?? defaultGateway;
+  const usesSharedDefaultGateway = providedGateway === undefined;
+  const cachedInitialConfiguration = usesSharedDefaultGateway ? defaultConfigurationCache.get(gateway) : undefined;
   const memoryEnabled = persistSelection ?? (providedGateway === undefined || conversationId !== undefined);
-  const [configuration, setConfiguration] = useState<LlmConfiguration | undefined>(undefined);
+  const [configuration, setConfiguration] = useState<LlmConfiguration | undefined>(cachedInitialConfiguration);
   const [internalSelection, setInternalSelection] = useState<LlmModelSelection | undefined>(undefined);
   const [catalogRevision, setCatalogRevision] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(cachedInitialConfiguration === undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   const userTouchedInConversationRef = useRef<string | null>(null);
   const lastConversationScopeRef = useRef<string | null>(null);
@@ -105,55 +109,72 @@ export function AgentModelControl({
   }
 
   useEffect(() => {
-    const load = (): void => {
-      const active = beginConfigurationRequest();
-      void gateway.getLlmConfiguration()
-        .then(async (next) => {
-        if (!active())
-          return;
-        setConfiguration(next);
+    const applyConfiguration = async (next: LlmConfiguration, active: () => boolean, bumpRevision: boolean): Promise<void> => {
+      if (!active())
+        return;
+      setConfiguration(next);
+      if (bumpRevision) {
         setCatalogRevision((revision) => revision + 1);
-        const currentProvided = providedSelectionRef.current;
-        const providedSelectionReady = selectionReadyForKind(next, currentProvided, modelKind);
-        let nextSelection = resolveRememberedOrDefault(next, currentProvided);
-        if (nextSelection === undefined) {
-          const provider = next.providers.find((item) => item.modelKinds.includes(modelKind) && providerReady(item));
-          if (provider !== undefined) {
-            const cached = readCachedLlmModels(provider.providerId);
-            const result = cached ?? (await gateway.fetchLlmProviderModels(provider.providerId)).models;
-            if (cached === undefined)
-              cacheLlmModels(provider.providerId, result);
-            const model = result.find((item) => item.isDefault) ?? result[0];
-            if (model !== undefined) {
-              nextSelection = sanitizeSelectionForProvider(preferredSelection(provider.providerId, model));
-            }
+      }
+      const currentProvided = providedSelectionRef.current;
+      const providedSelectionReady = selectionReadyForKind(next, currentProvided, modelKind);
+      let nextSelection = resolveRememberedOrDefault(next, currentProvided);
+      if (nextSelection === undefined) {
+        const provider = next.providers.find((item) => item.modelKinds.includes(modelKind) && providerReady(item));
+        if (provider !== undefined) {
+          const cached = readCachedLlmModels(provider.providerId);
+          const result = cached ?? (await gateway.fetchLlmProviderModels(provider.providerId)).models;
+          if (cached === undefined)
+            cacheLlmModels(provider.providerId, result);
+          const model = result.find((item) => item.isDefault) ?? result[0];
+          if (model !== undefined) {
+            nextSelection = sanitizeSelectionForProvider(preferredSelection(provider.providerId, model));
           }
         }
-        if (!active())
-          return;
-        setInternalSelection(nextSelection);
-        if (currentProvided === undefined || !providedSelectionReady) {
-          onSelectionRef.current(nextSelection);
-        }
-      })
-        .catch((reason: unknown) => {
-        if (active())
-          setError(aiAssistanceErrorMessage(reason));
-      })
-        .finally(() => {
-        if (active())
-          setLoading(false);
-      });
+      }
+      if (!active())
+        return;
+      setInternalSelection(nextSelection);
+      if (currentProvided === undefined || !providedSelectionReady) {
+        onSelectionRef.current(nextSelection);
+      }
     };
-    load();
-    window.addEventListener(LLM_CONFIGURATION_CHANGED_EVENT, load);
-    return () => window.removeEventListener(LLM_CONFIGURATION_CHANGED_EVENT, load);
+    const load = (forceRefresh = false): void => {
+      const active = beginConfigurationRequest();
+      if (forceRefresh && usesSharedDefaultGateway) {
+        defaultConfigurationCache.delete(gateway);
+      }
+      const cached = !forceRefresh && usesSharedDefaultGateway ? defaultConfigurationCache.get(gateway) : undefined;
+      const source = cached !== undefined
+        ? Promise.resolve(cached)
+        : gateway.getLlmConfiguration().then((next) => {
+            if (usesSharedDefaultGateway) {
+              defaultConfigurationCache.set(gateway, next);
+            }
+            return next;
+          });
+      void source
+        .then((next) => applyConfiguration(next, active, forceRefresh || cached === undefined))
+        .catch((reason: unknown) => {
+          if (active())
+            setError(aiAssistanceErrorMessage(reason));
+        })
+        .finally(() => {
+          if (active())
+            setLoading(false);
+        });
+    };
+    load(false);
+    const handleChanged = (): void => load(true);
+    window.addEventListener(LLM_CONFIGURATION_CHANGED_EVENT, handleChanged);
+    return () => window.removeEventListener(LLM_CONFIGURATION_CHANGED_EVENT, handleChanged);
   }, [
     beginConfigurationRequest,
     gateway,
     memoryEnabled,
     modelKind,
     route,
+    usesSharedDefaultGateway,
   ]);
 
   useEffect(() => {

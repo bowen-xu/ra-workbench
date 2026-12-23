@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useId, useLayoutEffect, useEffect, useRef, useState, lazy, Suspense, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useEffect, useMemo, useRef, useState, lazy, Suspense, type ReactNode } from "react";
 import { useWorkspaceState, workspaceBoolean } from "../../runtime/workspaceState";
 import { createPortal } from "react-dom";
 import { List, Minus, SquarePen } from "lucide-react";
@@ -85,9 +85,10 @@ interface CanvasContext {
   readonly toggleRef: React.RefObject<HTMLButtonElement | null>;
 }
 const Context = createContext<CanvasContext | null>(null);
+const HostVisibleContext = createContext<boolean>(true);
 /** Retained hosts can suspend view-only subscriptions while another host is visible. */
 export function useAgentCanvasHostVisible(): boolean {
-  return useContext(Context)?.hostVisible ?? true;
+  return useContext(HostVisibleContext);
 }
 const MessageContext = createContext<ExternalSubmission | null>(null);
 const unavailableMessage: ExternalSubmission = () => Promise.reject(Object.assign(new Error("聊天窗不可用，请打开应用后重试。"), { code: "agent_canvas_unavailable" }));
@@ -328,27 +329,34 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
   const latestMessage = useRef(sendMessage);
   latestMessage.current = sendMessage;
   const submitMessage = useCallback<ExternalSubmission>((...args) => latestMessage.current(...args), []);
-  const context = {
+  const latestNewConversation = useRef(newConversation);
+  latestNewConversation.current = newConversation;
+  const stableNewConversation = useCallback(() => latestNewConversation.current(), []);
+  const latestSetListOpen = useRef(setListOpen);
+  latestSetListOpen.current = setListOpen;
+  const stableSetListOpen = useCallback((next: boolean) => latestSetListOpen.current(next), []);
+  const listShortcut = formatShortcut(bindings.toggleConversations);
+  const context = useMemo<CanvasContext>(() => ({
     target,
     overlayScope,
     hostVisible,
     ownsList: independent,
-    newConversation,
+    newConversation: stableNewConversation,
     listHeader: null,
     listOpen,
-    listShortcut: formatShortcut(bindings.toggleConversations),
-    setListOpen,
+    listShortcut,
+    setListOpen: stableSetListOpen,
     toggleRef,
     register,
     updateOpen,
     updateSelection,
     updateReferenceCount,
-  };
+  }), [target, overlayScope, hostVisible, independent, stableNewConversation, listOpen, listShortcut, stableSetListOpen, register, updateOpen, updateSelection, updateReferenceCount]);
   const chooseContext = <div className="agent-canvas-context-empty">
   <p>打开稿件以选择对话上下文。</p>
   {onChooseContext && <button type="button" onClick={onChooseContext}>选择稿件</button>}
   </div>;
-  return <AgentCanvasNavigationGuardProvider capture={captureNavigation}><AgentCanvasNavigationErrorProvider error={null}><MessageContext.Provider value={submitMessage}><Context.Provider value={context}><AgentActivityProvider onChange={setActive}><MarkdownRenderScope>
+  return <AgentCanvasNavigationGuardProvider capture={captureNavigation}><AgentCanvasNavigationErrorProvider error={null}><MessageContext.Provider value={submitMessage}><HostVisibleContext.Provider value={hostVisible}><Context.Provider value={context}><AgentActivityProvider onChange={setActive}><MarkdownRenderScope>
   <div className="agent-canvas-shell" data-placement={placement}>
   {children}
   <OverlayScopeContext value={overlayScope}><div className="agent-canvas-layer" ref={setTarget} style={{ top: topInset }}>
@@ -360,7 +368,7 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     </>}
   </div></OverlayScopeContext>
   </div>
-  </MarkdownRenderScope></AgentActivityProvider></Context.Provider></MessageContext.Provider></AgentCanvasNavigationErrorProvider></AgentCanvasNavigationGuardProvider>;
+  </MarkdownRenderScope></AgentActivityProvider></Context.Provider></HostVisibleContext.Provider></MessageContext.Provider></AgentCanvasNavigationErrorProvider></AgentCanvasNavigationGuardProvider>;
 }
 
 function AgentPanelShellSkeleton(): React.JSX.Element {

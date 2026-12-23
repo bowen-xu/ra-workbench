@@ -4,7 +4,7 @@ import { ControlHint } from "../../public/overlay";
 import { Button, ScrollArea, Skeleton, cn } from "../../public/ui";
 import { useAgentSteeringOwners } from "./AgentSteeringProvider";
 import { useAgentQueueOwners } from "./AgentQueueProvider";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, ArrowLeft, BrushCleaning, ChevronDown, MessageCircle, Pin, RefreshCw, Search, SquarePen, Trash } from "lucide-react";
 import { AgentActivitySpinner, InternalConversationIcon } from "./AgentActivity";
 import { useConversationActivity } from "./useConversationActivity";
@@ -57,6 +57,54 @@ function writePinnedConversationIds(storageKey: string, ids: readonly string[]):
     // Keep the in-memory preference even when persistence is unavailable.
   }
 }
+
+interface ConversationListRowProps {
+  readonly conversation: AgentConversationSummary;
+  readonly gap: number;
+  readonly selected: boolean;
+  readonly running: boolean;
+  readonly archived: boolean;
+  readonly pinned: boolean;
+  readonly archivePending: boolean;
+  readonly archiveHint: string;
+  readonly deleteHint: string;
+  readonly searchHit: AgentSearchHit | undefined;
+  readonly onSelectRow: (conversation: AgentConversationSummary, hit?: AgentSearchHit) => void;
+  readonly onContextMenuRow: (conversation: AgentConversationSummary, x: number, y: number) => void;
+  readonly onTogglePinRow: (id: string) => void;
+  readonly onChangeArchiveRow: (conversation: AgentConversationSummary) => void;
+  readonly onDeleteRow: (conversation: AgentConversationSummary) => void;
+}
+
+const ConversationListRow = memo(function ConversationListRow({
+  conversation,
+  gap,
+  selected,
+  running,
+  archived,
+  pinned,
+  archivePending,
+  archiveHint,
+  deleteHint,
+  searchHit,
+  onSelectRow,
+  onContextMenuRow,
+  onTogglePinRow,
+  onChangeArchiveRow,
+  onDeleteRow,
+}: ConversationListRowProps): React.JSX.Element {
+  return <Fragment>{gap > 0 && <div aria-hidden="true" style={{ height: gap }}/>}<div className={cn("conversation-list-row", selected && "active")} data-conversation-id={conversation.id} onContextMenu={(event) => {
+      event.preventDefault();
+      onContextMenuRow(conversation, event.clientX, event.clientY);
+    }}>
+    <Button type="button" variant="ghost" aria-current={selected ? "true" : undefined} className={cn("conversation-row-select", selected && "active")} onClick={() => onSelectRow(conversation, searchHit)}><MessageCircle aria-hidden="true" size={15} className="conversation-row-icon"/><span><strong>{conversation.title}</strong>{searchHit?.itemId && <small className="conversation-search-excerpt">{searchHit.excerpt}</small>}</span></Button>
+    {running && <span className="conversation-row-activity" role="status" aria-label="对话正在运行"><AgentActivitySpinner size={15}/></span>}
+    <div className="conversation-row-actions">
+    {archived ? <><ControlHint content={archiveHint} wrap><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button" aria-label="恢复对话" disabled={archivePending} onClick={() => onChangeArchiveRow(conversation)}><ArchiveRestore aria-hidden="true" className="size-3.5" size={14}/></Button></ControlHint><ControlHint content={deleteHint} wrap><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button is-destructive" aria-label="永久删除对话" disabled={archivePending} onClick={() => onDeleteRow(conversation)}><Trash aria-hidden="true" className="size-3.5" size={14}/></Button></ControlHint></> : <><ControlHint content={pinned ? "取消置顶" : "置顶"}><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button" aria-label={pinned ? "取消置顶对话" : "置顶对话"} aria-pressed={pinned} onClick={() => onTogglePinRow(conversation.id)}><Pin aria-hidden="true" className="size-3.5" fill={pinned ? "currentColor" : "none"} size={14}/></Button></ControlHint>
+      <ControlHint content={archiveHint} wrap><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button" aria-label="归档对话" disabled={archivePending} onClick={() => onChangeArchiveRow(conversation)}><Archive aria-hidden="true" className="size-3.5" size={14}/></Button></ControlHint></>}
+    </div>
+  </div></Fragment>;
+});
 
 interface Props {
   readonly binding: AgentConversationBinding | null;
@@ -547,12 +595,43 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
     if (cause === "conflict")
       synchronize.current();
   });
-  const deletionPending = (id: string) => deletionRecovery.records.some(record => record.intent.conversationId === id)
-    || deletionRecovery.batches.some(batch => batch.requests.some(request => request.conversationId === id));
-  const archivePending = (id: string) => deletionRecovery.storage !== null && !deletionRecovery.legacyReady || archiveOperations.pending.has(id.toLowerCase()) || deletionPending(id);
-  const operationHint = (id: string, label: string) => deletionPending(id) ? "原删除请求尚待核对，请从原入口继续。" : label;
+  const deletionPendingIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const record of deletionRecovery.records) ids.add(record.intent.conversationId);
+    for (const batch of deletionRecovery.batches) {
+      for (const request of batch.requests) ids.add(request.conversationId);
+    }
+    return ids;
+  }, [deletionRecovery.records, deletionRecovery.batches]);
+  const legacyBlocked = deletionRecovery.storage !== null && !deletionRecovery.legacyReady;
+  const archivePending = (id: string) => legacyBlocked || archiveOperations.pending.has(id.toLowerCase()) || deletionPendingIds.has(id);
+  const operationHint = (id: string, label: string) => deletionPendingIds.has(id) ? "原删除请求尚待核对，请从原入口继续。" : label;
   const changeArchive = (conversation: AgentConversationSummary) => archiveOperations.change(conversation);
-  const conversations = useMemo(() => (page?.conversations ?? []).slice().sort((left, right) => Number(pinnedIds.includes(right.id)) - Number(pinnedIds.includes(left.id))), [page?.conversations, pinnedIds]);
+  const pinnedIdSet = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+  const runningIdSet = useMemo(() => new Set(running.map(row => row.id)), [running]);
+  const conversations = useMemo(() => (page?.conversations ?? []).slice().sort((left, right) => Number(pinnedIdSet.has(right.id)) - Number(pinnedIdSet.has(left.id))), [page?.conversations, pinnedIdSet]);
+  const rowHandlersRef = useRef({ onSelect, togglePin, changeArchive, setDeleting, setContextPosition, setContextConversation });
+  rowHandlersRef.current = { onSelect, togglePin, changeArchive, setDeleting, setContextPosition, setContextConversation };
+  const handleSelectRow = useCallback((conversation: AgentConversationSummary, hit?: AgentSearchHit) => {
+    if (hit) {
+      rowHandlersRef.current.onSelect(conversation.id, conversation.archived, hit);
+    } else {
+      rowHandlersRef.current.onSelect(conversation.id, conversation.archived);
+    }
+  }, []);
+  const handleContextMenuRow = useCallback((conversation: AgentConversationSummary, x: number, y: number) => {
+    rowHandlersRef.current.setContextPosition({ x, y });
+    rowHandlersRef.current.setContextConversation(conversation);
+  }, []);
+  const handleTogglePinRow = useCallback((id: string) => {
+    rowHandlersRef.current.togglePin(id);
+  }, []);
+  const handleChangeArchiveRow = useCallback((conversation: AgentConversationSummary) => {
+    void rowHandlersRef.current.changeArchive(conversation);
+  }, []);
+  const handleDeleteRow = useCallback((conversation: AgentConversationSummary) => {
+    rowHandlersRef.current.setDeleting(conversation);
+  }, []);
   const rowWindow = useConversationListWindow(conversations, scrollViewport, contextConversation?.id ?? deleting?.id);
   const sentinel = useRef<HTMLButtonElement>(null);
   const requested = useRef<string | undefined>(undefined);
@@ -595,18 +674,24 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
   {internal && <p className="conversation-catalog-label">内部对话</p>}
   {!archived && !internal && <Button type="button" variant="ghost" aria-label="新对话" className="conversation-create-button" onClick={create}><SquarePen aria-hidden="true" size={15} className="conversation-create-icon"/><span>新对话</span></Button>}
   <ScrollArea className="conversation-list-scroll" viewportRef={scrollViewport} viewportClassName="conversation-list-scroll-viewport">
-    <div ref={rowWindow.body} className="conversation-list-rows">{rowWindow.rows.map(({ item: conversation, gap }) => <Fragment key={conversation.id}>{gap > 0 && <div aria-hidden="true" style={{ height: gap }}/>}<div className={cn("conversation-list-row", selectedId === conversation.id && "active")} data-conversation-id={conversation.id} onContextMenu={(event) => {
-        event.preventDefault();
-        setContextPosition({ x: event.clientX, y: event.clientY });
-        setContextConversation(conversation);
-      }}>
-      <Button type="button" variant="ghost" aria-current={selectedId === conversation.id ? "true" : undefined} className={cn("conversation-row-select", selectedId === conversation.id && "active")} onClick={() => hits[conversation.id] ? onSelect(conversation.id, conversation.archived, hits[conversation.id]) : onSelect(conversation.id, conversation.archived)}><MessageCircle aria-hidden="true" size={15} className="conversation-row-icon"/><span><strong>{conversation.title}</strong>{hits[conversation.id]?.itemId && <small className="conversation-search-excerpt">{hits[conversation.id]?.excerpt}</small>}</span></Button>
-      {running.some(row => row.id === conversation.id) && <span className="conversation-row-activity" role="status" aria-label="对话正在运行"><AgentActivitySpinner size={15}/></span>}
-      <div className="conversation-row-actions">
-      {archived ? <><ControlHint content={operationHint(conversation.id, "恢复对话")} wrap><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button" aria-label="恢复对话" disabled={archivePending(conversation.id)} onClick={() => void changeArchive(conversation)}><ArchiveRestore aria-hidden="true" className="size-3.5" size={14}/></Button></ControlHint><ControlHint content={operationHint(conversation.id, "永久删除")} wrap><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button is-destructive" aria-label="永久删除对话" disabled={archivePending(conversation.id)} onClick={() => setDeleting(conversation)}><Trash aria-hidden="true" className="size-3.5" size={14}/></Button></ControlHint></> : <><ControlHint content={pinnedIds.includes(conversation.id) ? "取消置顶" : "置顶"}><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button" aria-label={pinnedIds.includes(conversation.id) ? "取消置顶对话" : "置顶对话"} aria-pressed={pinnedIds.includes(conversation.id)} onClick={() => togglePin(conversation.id)}><Pin aria-hidden="true" className="size-3.5" fill={pinnedIds.includes(conversation.id) ? "currentColor" : "none"} size={14}/></Button></ControlHint>
-        <ControlHint content={operationHint(conversation.id, "归档")} wrap><Button type="button" variant="ghost" size="icon-xs" className="conversation-row-action-button" aria-label="归档对话" disabled={archivePending(conversation.id)} onClick={() => void changeArchive(conversation)}><Archive aria-hidden="true" className="size-3.5" size={14}/></Button></ControlHint></>}
-      </div>
-    </div></Fragment>)}{rowWindow.bottom > 0 && <div aria-hidden="true" style={{ height: rowWindow.bottom }}/>}</div>
+    <div ref={rowWindow.body} className="conversation-list-rows">{rowWindow.rows.map(({ item: conversation, gap }) => <ConversationListRow
+      key={conversation.id}
+      conversation={conversation}
+      gap={gap}
+      selected={selectedId === conversation.id}
+      running={runningIdSet.has(conversation.id)}
+      archived={archived}
+      pinned={pinnedIdSet.has(conversation.id)}
+      archivePending={archivePending(conversation.id)}
+      archiveHint={operationHint(conversation.id, archived ? "恢复对话" : "归档")}
+      deleteHint={operationHint(conversation.id, "永久删除")}
+      searchHit={hits[conversation.id]}
+      onSelectRow={handleSelectRow}
+      onContextMenuRow={handleContextMenuRow}
+      onTogglePinRow={handleTogglePinRow}
+      onChangeArchiveRow={handleChangeArchiveRow}
+      onDeleteRow={handleDeleteRow}
+    />)}{rowWindow.bottom > 0 && <div aria-hidden="true" style={{ height: rowWindow.bottom }}/>}</div>
     {loading && (
       <div className={cn("conversation-list-rows", conversations.length > 0 && "mt-0.5")} role="status" aria-busy="true">
         <span className="sr-only">正在加载对话…</span>

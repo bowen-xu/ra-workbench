@@ -30,6 +30,7 @@ import {
 
 export interface AgentApprovalQueueProps {
   readonly conversationId: string;
+  readonly active?: boolean;
   readonly includePluginTools?: boolean;
   readonly pluginToolGateway?: PluginToolApprovalGateway;
   readonly systemDocumentGateway?: SystemDocumentGateway;
@@ -64,6 +65,7 @@ function formatArgumentsPreview(rawJson: string): string {
 
 export function AgentApprovalQueue({
   conversationId,
+  active = true,
   includePluginTools = true,
   pluginToolGateway = agentPluginToolApprovalGateway,
   systemDocumentGateway = defaultSystemDocumentGateway,
@@ -142,14 +144,15 @@ export function AgentApprovalQueue({
     } catch {
       /* Event bridge unavailable in isolated unit tests; timer fallback covers refresh. */
     }
-    const timer = setInterval(() => void refresh(), 750);
+    const pollIntervalMs = active ? 750 : 5_000;
+    const timer = setInterval(() => void refresh(), pollIntervalMs);
 
     return () => {
       mountedRef.current = false;
       clearInterval(timer);
       disposeEvent?.();
     };
-  }, [refresh, skipInitialFetch]);
+  }, [active, refresh, skipInitialFetch]);
 
   const items = useMemo<readonly QueueItem[]>(() => {
     const map = arrivalSeqRef.current;

@@ -1,9 +1,101 @@
-import type { LlmModelDescriptor, LlmProviderId } from "@research-assistant/core/ai";
+import type { LlmModelDescriptor, LlmProviderId, LlmProviderModels } from "@research-assistant/core/ai";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { aiAssistanceErrorMessage, type AiAssistanceGateway } from "../../services/aiAssistanceGateway";
-import { LLM_MODEL_CATALOG_CHANGED_EVENT, type LlmModelCatalogChangedDetail } from "./llmConfigurationEvents";
+import {
+  LLM_CONFIGURATION_CHANGED_EVENT,
+  LLM_MODEL_CATALOG_CHANGED_EVENT,
+  type LlmModelCatalogChangedDetail,
+} from "./llmConfigurationEvents";
 import { cacheLlmModels, readCachedLlmModels } from "./llmModelCatalogCache";
+
+const PROVIDER_MODELS_SESSION_TTL_MS = 5 * 60 * 1000;
+
+interface ProviderFetchCacheEntry {
+  readonly fetchedAt: number;
+  readonly result: LlmProviderModels;
+}
+
+interface GatewayModelFetchState {
+  readonly entries: Map<LlmProviderId, ProviderFetchCacheEntry>;
+  readonly inFlight: Map<LlmProviderId, Promise<LlmProviderModels>>;
+}
+
+const gatewayFetchCache = new WeakMap<LlmProviderModelsGateway, GatewayModelFetchState>();
+const trackedGateways = new Set<WeakRef<LlmProviderModelsGateway>>();
+let configInvalidationBound = false;
+
+function invalidateAllGatewayFetchCaches(): void {
+  for (const ref of [...trackedGateways]) {
+    const gateway = ref.deref();
+    if (!gateway) {
+      trackedGateways.delete(ref);
+      continue;
+    }
+    gatewayFetchCache.get(gateway)?.entries.clear();
+  }
+}
+
+function getGatewayFetchState(gateway: LlmProviderModelsGateway): GatewayModelFetchState {
+  if (!configInvalidationBound && typeof window !== "undefined") {
+    configInvalidationBound = true;
+    window.addEventListener(LLM_CONFIGURATION_CHANGED_EVENT, invalidateAllGatewayFetchCaches);
+  }
+  let state = gatewayFetchCache.get(gateway);
+  if (!state) {
+    state = { entries: new Map(), inFlight: new Map() };
+    gatewayFetchCache.set(gateway, state);
+    if (typeof WeakRef !== "undefined") {
+      trackedGateways.add(new WeakRef(gateway));
+    }
+  }
+  return state;
+}
+
+function peekFreshGatewayModels(
+  gateway: LlmProviderModelsGateway,
+  providerId: LlmProviderId,
+): readonly LlmModelDescriptor[] | undefined {
+  const entry = gatewayFetchCache.get(gateway)?.entries.get(providerId);
+  if (!entry) return undefined;
+  if (Date.now() - entry.fetchedAt > PROVIDER_MODELS_SESSION_TTL_MS) {
+    gatewayFetchCache.get(gateway)?.entries.delete(providerId);
+    return undefined;
+  }
+  return entry.result.models;
+}
+
+function fetchProviderModelsShared(
+  gateway: LlmProviderModelsGateway,
+  providerId: LlmProviderId,
+  forceRefresh: boolean,
+): Promise<LlmProviderModels> {
+  const state = getGatewayFetchState(gateway);
+  if (forceRefresh) {
+    state.entries.delete(providerId);
+  } else {
+    const entry = state.entries.get(providerId);
+    if (entry && Date.now() - entry.fetchedAt <= PROVIDER_MODELS_SESSION_TTL_MS) {
+      return Promise.resolve(entry.result);
+    }
+  }
+  const existing = state.inFlight.get(providerId);
+  if (existing && !forceRefresh) {
+    return existing;
+  }
+  const promise = gateway.fetchLlmProviderModels(providerId).then((result) => {
+    if (result.providerId === providerId && result.models.length > 0) {
+      state.entries.set(providerId, { fetchedAt: Date.now(), result });
+    }
+    return result;
+  }).finally(() => {
+    if (state.inFlight.get(providerId) === promise) {
+      state.inFlight.delete(providerId);
+    }
+  });
+  state.inFlight.set(providerId, promise);
+  return promise;
+}
 
 export type LlmProviderModelsGateway = Pick<AiAssistanceGateway, "fetchLlmProviderModels">;
 
@@ -113,9 +205,15 @@ export function useLlmProviderModels({
 
     const initialCached: Partial<Record<LlmProviderId, readonly LlmModelDescriptor[]>> = {};
     const pendingFlags: Partial<Record<LlmProviderId, boolean>> = {};
+    const freshInSession = new Set<LlmProviderId>();
+    const forceRefresh = revision > 1;
 
     for (const providerId of targetIds) {
-      const cached = readCachedLlmModels(providerId);
+      const fresh = forceRefresh ? undefined : peekFreshGatewayModels(gateway, providerId);
+      const cached = fresh ?? readCachedLlmModels(providerId);
+      if (fresh !== undefined) {
+        freshInSession.add(providerId);
+      }
       if (cached !== undefined) {
         initialCached[providerId] = cached;
         pendingFlags[providerId] = false;
@@ -157,11 +255,14 @@ export function useLlmProviderModels({
     }
 
     for (const providerId of targetIds) {
+      if (freshInSession.has(providerId)) {
+        continue;
+      }
       const nextEpoch = (providerEpochsRef.current.get(providerId) ?? 0) + 1;
       providerEpochsRef.current.set(providerId, nextEpoch);
       const hasCached = initialCached[providerId] !== undefined;
 
-      void gateway.fetchLlmProviderModels(providerId)
+      void fetchProviderModelsShared(gateway, providerId, forceRefresh)
         .then((result) => {
           if (
             !mountedRef.current
