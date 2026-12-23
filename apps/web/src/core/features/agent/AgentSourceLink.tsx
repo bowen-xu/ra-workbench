@@ -2,6 +2,7 @@ import { File, FileCodeCorner, Folder, FolderPen, Highlighter, Image, Layers, Li
 import type { ComponentPropsWithoutRef } from "react";
 import { InlineReference } from "../../components/InlineReference";
 import { ControlHint } from "../../components/ControlHint";
+import { useLazyVisibleActivation } from "../../public/layout";
 import { notify } from "../../services/notifications";
 import type { SourceObject } from "./sourceDirectory";
 import { navigateSource } from "./sourceNavigation";
@@ -28,13 +29,27 @@ function sourceIcon(object: SourceObject) {
 }
 
 /** Icons reflect the resolved object identity; labels never determine resource types. */
-export function AgentSourceLink({ path, children, ...props }: ComponentPropsWithoutRef<"a"> & { readonly path: string }) {
-  const {object, lines} = useSourceLinkInfo(path);
+export function AgentSourceLink({ path, children, onPointerEnter, onMouseEnter, onFocus, ...props }: ComponentPropsWithoutRef<"a"> & { readonly path: string }) {
+  const { ref, active, activate } = useLazyVisibleActivation<HTMLAnchorElement>();
+  const { object, lines } = useSourceLinkInfo(path, undefined, { enabled: active });
   const Icon = object ? sourceIcon(object) : Link2;
   const hint = <SourceHintContent path={path} lines={lines}/>;
-  return <ControlHint content={hint}><InlineReference as="a" {...props} label={typeof children === "string" ? children : path} labelContent={children}
-    icon={<Icon aria-hidden="true" />} className="agent-composer-reference agent-source-reference" onClick={event => {
-    event.preventDefault();
-    void navigateSource(path).catch(reason => notify.error(reason instanceof Error ? reason.message : "无法打开来源"));
-  }} /></ControlHint>;
+  return <ControlHint content={hint}><InlineReference as="a" {...props} ref={ref} label={typeof children === "string" ? children : path} labelContent={children}
+    icon={<Icon aria-hidden="true" />} className="agent-composer-reference agent-source-reference"
+    onPointerEnter={event => {
+      activate();
+      onPointerEnter?.(event);
+    }}
+    onMouseEnter={event => {
+      activate();
+      onMouseEnter?.(event);
+    }}
+    onFocus={event => {
+      activate();
+      onFocus?.(event);
+    }}
+    onClick={event => {
+      event.preventDefault();
+      void navigateSource(path).catch(reason => notify.error(reason instanceof Error ? reason.message : "无法打开来源"));
+    }} /></ControlHint>;
 }

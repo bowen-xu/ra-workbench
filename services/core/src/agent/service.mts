@@ -7,7 +7,7 @@ import { DurableConversation, SessionError, type CommittedBatch } from '@researc
 import type { Database } from '../data-interface/database.mts';
 import type { AppStore } from '../storage/index.mts';
 import { SqliteConversationStore } from './repository/sqlite-store.mts';
-import { JournalError, readRawHistoryIn } from './repository/journal.mts';
+import { JournalError, readConversationTailSummaryIn, readRawHistoryIn } from './repository/journal.mts';
 import { parse as parseUuid, stringify as stringifyUuid } from '../runtime/uuid.mts';
 import { SqliteConversationCatalog } from './repository/catalog.mts';
 import { SqliteContextCheckpointStore } from './repository/context-window-store.mts';
@@ -361,6 +361,50 @@ export class AgentSessionService {
     return session;
   }
 
+  private async tryFastColdOpenWatermark(id: ConversationId): Promise<bigint | null> {
+    const database = this.compactionDb;
+    if (database === null || !database.logged() || this.tasks().hasActive(id) || this.deleting.has(id)) {
+      return null;
+    }
+    let dbGuard;
+    try {
+      dbGuard = await database.lock();
+    } catch {
+      return null;
+    }
+    try {
+      const db = dbGuard.raw;
+      let tail;
+      try {
+        tail = await readConversationTailSummaryIn(db, id);
+      } catch (cause) {
+        if (cause instanceof JournalError && cause.code === 'NotFound') {
+          throw new StoreError('NotFound', { conversation_id: id });
+        }
+        if (cause instanceof JournalError && cause.code === 'Corrupt') {
+          throw new StoreError('CorruptHistory', { conversation_id: id });
+        }
+        return null;
+      }
+      if (tail.durableCount === 0n) {
+        return 0n;
+      }
+      if (tail.durableCount > 500n && (tail.lastEventType === 'turnFinished' || tail.lastEventType === 'conversationRolledBack')) {
+        const legacyRow = await db.get(
+          'select exists(select 1 from agent_legacy_import_recovery_guards where conversation_id=?1) as present',
+          [id],
+        );
+        if (BigInt((legacyRow?.present as bigint | number | undefined) ?? 0) !== 0n) {
+          throw new AgentServiceError('LegacyMigrationIncomplete', id);
+        }
+        return tail.durableCount;
+      }
+      return null;
+    } finally {
+      await dbGuard.close();
+    }
+  }
+
   async openWatermark(id: ConversationId): Promise<bigint> {
     using slot = this.slot(id, true);
     const guard = this.deleting.has(id) ? await slot.lock() : slot.tryLock();
@@ -375,6 +419,10 @@ export class AgentSessionService {
           throw new AgentServiceError('Session', new SessionError('RecoveryRequired'));
         }
         return existing.projection().seq();
+      }
+      const fastWatermark = await this.tryFastColdOpenWatermark(id);
+      if (fastWatermark !== null) {
+        return fastWatermark;
       }
       const session = await this.resumeWithSinglePassPrewarm(id);
       try {

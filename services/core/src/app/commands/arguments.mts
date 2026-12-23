@@ -238,6 +238,8 @@ import type * as source172 from "../../agent/goal-state.mts";
 import {SetConversationGoalRequestSerde as codec221Arg} from "../../agent/goal-state.mts";
 import type * as source173 from "../../fonts/service.mts";
 import type * as source174 from "../../agent/conversation-bootstrap.mts";
+import type * as source175 from "../../agent/history-window.mts";
+import {HistoryWindowRequestSerde as codec223Arg} from "../../agent/history-window.mts";
 import {FontFaceCssModeSerde as codec222Arg} from "../../fonts/types.mts";
 export const commandArgumentCodecs = {
   "list_runtime_plugin_packages": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
@@ -549,4 +551,5 @@ export const commandArgumentCodecs = {
   "core_font_face_css": defineSerde<{readonly "families": Parameters<typeof source173.coreFontFaceCss>[1]; readonly "mode": Parameters<typeof source173.coreFontFaceCss>[2]}>({kind: 'struct', denyUnknown: false, fields: {"families": {shape: {kind: 'option', item: {kind: 'array', item: {kind: 'string'}}}, default: null}, "mode": {shape: {kind: 'option', item: {kind: 'ref', resolve: () => codec222Arg.shape}}, default: null}}}),
   "core_embed_svg_fonts": defineSerde<{readonly "svg": Parameters<typeof source173.coreEmbedSvgFonts>[1]; readonly "families": Parameters<typeof source173.coreEmbedSvgFonts>[2]}>({kind: 'struct', denyUnknown: false, fields: {"svg": {shape: {kind: 'string'}}, "families": {shape: {kind: 'option', item: {kind: 'array', item: {kind: 'string'}}}, default: null}}}),
   "agent_read_conversation_bootstrap": defineSerde<{readonly "conversationId": Parameters<typeof source174.agentReadConversationBootstrap>[1]}>({kind: 'struct', denyUnknown: false, fields: {"conversationId": {shape: {kind: 'uuid'}}}}),
+  "agent_read_history_window": defineSerde<{readonly "request": Parameters<typeof source175.agentReadHistoryWindow>[1]}>({kind: 'struct', denyUnknown: false, fields: {"request": {shape: {kind: 'ref', resolve: () => codec223Arg.shape}}}}),
 } as const;

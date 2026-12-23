@@ -170,3 +170,54 @@ it("renders Rhea primitives for toolbar, search input, create button, scroll are
     expect(container.querySelector('[data-slot="input-group-control"][type="search"]')).not.toBeNull();
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+it("skips rerendering unaffected rows via memo(ConversationListRow) when selectedId changes", async () => {
+  const titleReads: Record<string, number> = { c1: 0, c2: 0, c3: 0, c4: 0, c5: 0 };
+  const conversations = (["c1", "c2", "c3", "c4", "c5"] as const).map((id, idx) => {
+    const row = {
+      id,
+      archived: false,
+      durableCount: 0,
+      createdAt: `2026-01-0${idx + 1}T00:00:00.000Z`,
+      updatedAt: `2026-01-0${idx + 1}T00:00:00.000Z`,
+      get title() {
+        titleReads[id] = (titleReads[id] ?? 0) + 1;
+        return `对话 ${id}`;
+      },
+    };
+    return row;
+  });
+
+  const container = document.createElement("div"); document.body.append(container);
+  const root = createRoot(container);
+  const catalog: AgentCatalogGateway = {
+    list: vi.fn(async () => ({ schemaVersion: 1 as const, conversations, next: null })),
+    rename: vi.fn(),
+    renameStatus: vi.fn(),
+  };
+  const onSelect = vi.fn();
+
+  try {
+    await act(async () => root.render(
+      <BoundConversationList binding={{ kind: "workspace", resourceId: "memo-test" }} selectedId="c1" onSelect={onSelect} catalog={catalog} />,
+    ));
+    expect(container.querySelectorAll("[data-conversation-id]")).toHaveLength(5);
+
+    // Reset read counters after initial mount.
+    for (const key of Object.keys(titleReads)) titleReads[key] = 0;
+
+    // Switch selection from c1 -> c2: only c1 and c2 rows should rerender; c3..c5 stay untouched.
+    await act(async () => root.render(
+      <BoundConversationList binding={{ kind: "workspace", resourceId: "memo-test" }} selectedId="c2" onSelect={onSelect} catalog={catalog} />,
+    ));
+
+    expect(titleReads.c1).toBeGreaterThan(0);
+    expect(titleReads.c2).toBeGreaterThan(0);
+    expect(titleReads.c3).toBe(0);
+    expect(titleReads.c4).toBe(0);
+    expect(titleReads.c5).toBe(0);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

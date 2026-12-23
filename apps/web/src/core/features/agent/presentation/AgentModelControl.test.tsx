@@ -12,6 +12,8 @@ import { AgentModelControl } from "./AgentModelControl";
 vi.mock("../../models/llmModelCatalogCache", () => ({
   cacheLlmModels: vi.fn(),
   readCachedLlmModels: vi.fn(() => undefined),
+  readCachedLlmModelsEntry: vi.fn(() => undefined),
+  isCachedLlmModelsFresh: vi.fn(() => false),
 }));
 
 const models: readonly LlmModelDescriptor[] = [

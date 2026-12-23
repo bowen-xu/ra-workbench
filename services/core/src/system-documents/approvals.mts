@@ -49,6 +49,17 @@ interface Pending {
 
 export class Approvals {
   private readonly requests = new Map<string, Pending>();
+  constructor(
+    private readonly onChanged?: (conversationId: string, rootConversationId: string) => void,
+  ) {}
+
+  private notify(conversationId: string, rootConversationId: string): void {
+    try {
+      this.onChanged?.(conversationId, rootConversationId);
+    } catch {
+      /* Notification delivery failure must never break approval state transitions. */
+    }
+  }
 
   private belongsToScope(request: Request, conversation: string): boolean {
     return request.conversationId === conversation || request.rootConversationId === conversation;
@@ -72,6 +83,7 @@ export class Approvals {
     if (value.closed) throw new Error('写入请求已取消');
     value.resolve(allow);
     value.closed = true;
+    this.notify(value.request.conversationId, value.request.rootConversationId);
   }
 
   async ask(
@@ -106,6 +118,7 @@ export class Approvals {
       resolve: receive,
     };
     this.requests.set(id, value);
+    this.notify(value.request.conversationId, value.request.rootConversationId);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const timeout = new Promise<null>(resolve => {timer = setTimeout(() => resolve(null), 1800 * 1000);});
@@ -125,8 +138,11 @@ export class Approvals {
       }
     } finally {
       if (timer) clearTimeout(timer);
+      const stillQueued = this.requests.delete(id);
       value.closed = true;
-      this.requests.delete(id);
+      if (stillQueued) {
+        this.notify(value.request.conversationId, value.request.rootConversationId);
+      }
     }
   }
 }

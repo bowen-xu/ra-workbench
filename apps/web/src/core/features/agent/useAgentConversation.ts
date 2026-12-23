@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AgentConversationController, type AgentConversationSnapshot } from "./conversationController";
+import { AgentConversationController, type AgentConversationSnapshot, type AgentLoadEarlierOptions } from "./conversationController";
 import { agentCatalogGateway, agentSessionGateway } from "../../services/agentGateway";
 import { notify } from "../../services/notifications";
 import type { AgentSessionGateway } from "@research-assistant/data/agent";
@@ -54,8 +54,17 @@ const empty: AgentConversationSnapshot = {
 
 export interface AgentConversationView extends AgentConversationSnapshot {
   readonly reconnect: () => void;
+  readonly hasEarlierTurns: boolean;
+  readonly loadingEarlier: boolean;
+  readonly loadEarlier: (options?: AgentLoadEarlierOptions) => Promise<boolean>;
 }
-const emptyView: AgentConversationView = { ...empty, reconnect: () => undefined };
+const emptyView: AgentConversationView = {
+  ...empty,
+  reconnect: () => undefined,
+  hasEarlierTurns: false,
+  loadingEarlier: false,
+  loadEarlier: async () => false,
+};
 
 export interface AgentConversationAccess {
   readonly identity: string;
@@ -195,6 +204,16 @@ export function useAgentConversation(id: string | null, activation?: object | nu
   const reconnect = useCallback(() => {
     void controllerRef.current?.resume();
   }, []);
+  const loadEarlier = useCallback((options?: AgentLoadEarlierOptions): Promise<boolean> => {
+    return controllerRef.current?.loadEarlier(options) ?? Promise.resolve(false);
+  }, []);
   return owned?.id === id && owned.activation === activation && owned.storageIdentity === storageIdentity && owned.gateway === gateway
-    ? { ...owned.snapshot, reconnect } : emptyView;
+    ? {
+      ...owned.snapshot,
+      reconnect,
+      hasEarlierTurns: Boolean(owned.snapshot.projection?.historyWindow?.hasEarlierTurns),
+      loadingEarlier: Boolean(owned.snapshot.loadingEarlier),
+      loadEarlier,
+    }
+    : emptyView;
 }

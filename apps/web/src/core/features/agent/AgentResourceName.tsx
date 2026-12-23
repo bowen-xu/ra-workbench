@@ -1,4 +1,5 @@
 import { ControlHint } from "../../components/ControlHint";
+import { useLazyVisibleActivation } from "../../public/layout";
 import { SourceHintContent, useSourceLinkInfo } from "./SourceHintContent";
 import type { SourceObject } from "./sourceDirectory";
 
@@ -30,8 +31,9 @@ export function AgentResourceName({ path, name, className }: {
   const tail = path.split("/").at(-1);
   const filename = tail && /\.[a-z\d]{1,12}$/i.test(tail) ? tail : undefined;
   const label = name && !name.startsWith("source://") && (!source || name !== tail || !!filename) ? name : filename;
-  const info = useSourceLinkInfo(source ? path : undefined, label);
+  const { ref, active, activate } = useLazyVisibleActivation<HTMLSpanElement>({ enabled: source });
+  const info = useSourceLinkInfo(source ? path : undefined, label, { enabled: active });
   const title = label ?? sourceObjectName(info.object) ?? (source ? info.lines.includes("来源不可用") ? "来源不可用" : "资源" : path);
   const hint = source ? <SourceHintContent path={path} lines={info.lines} includeDeveloperPath={false}/> : path;
-  return <ControlHint content={hint} tooltipClassName="tool-file-path-hint"><span className={className} tabIndex={0}>{title}</span></ControlHint>;
+  return <ControlHint content={hint} tooltipClassName="tool-file-path-hint"><span ref={ref} className={className} tabIndex={0} onPointerEnter={activate} onMouseEnter={activate} onFocus={activate}>{title}</span></ControlHint>;
 }

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useEffect, type ReactNode, type ComponentProps } from "react";
+import { act, useEffect, useLayoutEffect, type ReactNode, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { IndependentAgentWorkspace as CoreIndependentAgentWorkspace } from "./IndependentAgentWorkspace";
@@ -24,11 +24,26 @@ vi.mock("../../../services/agentGateway", () => ({
 vi.mock("./contextDirectoryGateway", () => ({ contextDirectoryGateway: { read: ports.directory } }));
 vi.mock("./AgentContextProvider", () => ({ useAgentContextCandidates: () => [] }));
 vi.mock("../BoundConversationList", () => ({ BoundConversationList: ({onSelect,onCreate}: {onSelect: (id: string, archived: boolean) => void; onCreate: () => void}) => <div data-testid="conversation-list"><button onClick={() => onSelect("22222222-2222-4222-8222-222222222222", false)}>选择稿件对话</button><button onClick={() => onSelect("33333333-3333-4333-8333-333333333333", false)}>选择独立对话</button><button onClick={onCreate}>新对话</button></div> }));
-vi.mock("./IndependentAgentSession", () => ({ IndependentAgentSession: ({id, pending, messageRequest, ensureCreated}: {id: string; pending: boolean; messageRequest?: import("../AgentCanvasMessage").AgentCanvasMessage | null; ensureCreated:()=>Promise<void>}) => {
-  useEffect(() => { if (messageRequest) ports.deliveries(id, messageRequest.text); }, [id, messageRequest]);
-  return <section data-session={id} data-pending={pending}><input aria-label="消息"/><button onClick={async()=>{await ensureCreated();await ensureCreated();}}>保存并绑定</button></section>;
-} }));
-vi.mock("../presentation/AgentPanel", () => ({ AgentPanel: ({historyHeader, inputDisabled}: {historyHeader: ReactNode; inputDisabled: boolean}) => <section>{historyHeader}<input aria-label="消息" disabled={inputDisabled}/></section> }));
+vi.mock("./IndependentAgentSession", () => {
+  const IndependentAgentSession = ({id, pending, messageRequest, ensureCreated}: {id: string; pending: boolean; messageRequest?: import("../AgentCanvasMessage").AgentCanvasMessage | null; ensureCreated:()=>Promise<void>}) => {
+    useEffect(() => { if (messageRequest) ports.deliveries(id, messageRequest.text); }, [id, messageRequest]);
+    return <section data-session={id} data-pending={pending}><input aria-label="消息"/><button onClick={async()=>{await ensureCreated();await ensureCreated();}}>保存并绑定</button></section>;
+  };
+  const IndependentAgentSessionController = ({id, pending, messageRequest, ensureCreated, onPanelProps}: {id: string; pending: boolean; messageRequest?: import("../AgentCanvasMessage").AgentCanvasMessage | null; ensureCreated:()=>Promise<void>; onPanelProps:(sessionId:string, panelProps:Record<string, unknown>)=>void}) => {
+    useEffect(() => { if (messageRequest) ports.deliveries(id, messageRequest.text); }, [id, messageRequest]);
+    useLayoutEffect(() => {
+      onPanelProps(id, {
+        approvalConversationId: id,
+        conversationPending: pending,
+        inputDisabled: false,
+        historyHeader: <button onClick={async()=>{await ensureCreated();await ensureCreated();}}>保存并绑定</button>,
+      });
+    });
+    return null;
+  };
+  return { IndependentAgentSession, IndependentAgentSessionController };
+});
+vi.mock("../presentation/AgentPanel", () => ({ AgentPanel: ({approvalConversationId, conversationPending, historyHeader, inputDisabled}: {approvalConversationId?: string; conversationPending?: boolean; historyHeader?: ReactNode; inputDisabled?: boolean}) => <section data-panel-shell="true" {...(approvalConversationId ? { "data-session": approvalConversationId, "data-pending": String(Boolean(conversationPending)) } : {})}>{historyHeader}<input aria-label="消息" disabled={inputDisabled}/></section> }));
 
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 const oldId = "11111111-1111-4111-8111-111111111111";
@@ -517,4 +532,34 @@ it("issues metadata.read and directory.read concurrently and exactly once per cl
   expect(ports.metadata).toHaveBeenCalledTimes(1);
   expect(ports.directory).toHaveBeenCalledTimes(1);
   expect(host.querySelector('[data-session]')?.getAttribute("data-session")).toBe(targetId);
+});
+
+it("reuses the same persistent AgentPanel DOM node across independent conversation switches (A -> B -> A)", async () => {
+  const convA = "22222222-2222-4222-8222-222222222222";
+  const convB = "33333333-3333-4333-8333-333333333333";
+  ports.metadata.mockImplementation(({ id }: { id: string }) =>
+    Promise.resolve({ id, title: id === convA ? "会话 A" : "会话 B", archived: false }));
+  ports.directory.mockResolvedValue(null);
+
+  const { host } = await mount(true, false, true);
+  const initialPanel = host.querySelector<HTMLElement>('[data-panel-shell="true"]')!;
+  expect(initialPanel).not.toBeNull();
+
+  const btnA = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "选择稿件对话")!;
+  const btnB = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "选择独立对话")!;
+
+  await act(async () => btnA.click());
+  const panelAtA = host.querySelector<HTMLElement>('[data-panel-shell="true"]')!;
+  expect(panelAtA).toBe(initialPanel);
+  expect(panelAtA.getAttribute("data-session")).toBe(convA);
+
+  await act(async () => btnB.click());
+  const panelAtB = host.querySelector<HTMLElement>('[data-panel-shell="true"]')!;
+  expect(panelAtB).toBe(initialPanel);
+  expect(panelAtB.getAttribute("data-session")).toBe(convB);
+
+  await act(async () => btnA.click());
+  const panelBackAtA = host.querySelector<HTMLElement>('[data-panel-shell="true"]')!;
+  expect(panelBackAtA).toBe(initialPanel);
+  expect(panelBackAtA.getAttribute("data-session")).toBe(convA);
 });

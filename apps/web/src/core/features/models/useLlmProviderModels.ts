@@ -7,7 +7,12 @@ import {
   LLM_MODEL_CATALOG_CHANGED_EVENT,
   type LlmModelCatalogChangedDetail,
 } from "./llmConfigurationEvents";
-import { cacheLlmModels, readCachedLlmModels } from "./llmModelCatalogCache";
+import {
+  cacheLlmModels,
+  isCachedLlmModelsFresh,
+  readCachedLlmModels,
+  readCachedLlmModelsEntry,
+} from "./llmModelCatalogCache";
 
 const PROVIDER_MODELS_SESSION_TTL_MS = 5 * 60 * 1000;
 
@@ -209,8 +214,16 @@ export function useLlmProviderModels({
     const forceRefresh = revision > 1;
 
     for (const providerId of targetIds) {
-      const fresh = forceRefresh ? undefined : peekFreshGatewayModels(gateway, providerId);
-      const cached = fresh ?? readCachedLlmModels(providerId);
+      const freshSession = forceRefresh ? undefined : peekFreshGatewayModels(gateway, providerId);
+      const persistedEntry = readCachedLlmModelsEntry(providerId);
+      const freshPersisted = !forceRefresh
+        && providerId !== "openai"
+        && persistedEntry !== undefined
+        && isCachedLlmModelsFresh(providerId)
+        ? persistedEntry.models
+        : undefined;
+      const fresh = freshSession ?? freshPersisted;
+      const cached = fresh ?? persistedEntry?.models;
       if (fresh !== undefined) {
         freshInSession.add(providerId);
       }

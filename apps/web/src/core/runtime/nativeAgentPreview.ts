@@ -50,7 +50,7 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 function integer(value: unknown): value is number { return Number.isSafeInteger(value) && Number(value) >= 0; }
-const historyReads = new Set(["agent_open_conversation", "agent_read_history", "agent_wait_for_history"]);
+const historyReads = new Set(["agent_open_conversation", "agent_read_history", "agent_read_history_window", "agent_wait_for_history"]);
 function uuid(value: unknown): value is string { return typeof value === "string" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/iu.test(value); }
 function decodeBootstrap(value: unknown): NativeAgentPreviewBootstrap {
   const data = object(value), model = object(data.model);

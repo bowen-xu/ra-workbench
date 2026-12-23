@@ -13,6 +13,11 @@ import { insertPluginAiRunGuarded, previewPluginAiTask } from './plugin-task-adm
 import { aiTaskRegistry } from './task-registry.mts';
 import * as states from './run-state-repository.mts';
 import { enrichModels, providerLimitsCachePath } from './model-metadata.mts';
+import {
+  fetchProviderModelsWithCache,
+  invalidateProviderModelCatalogCache,
+  resolveProviderModelCatalogCacheDir,
+} from './provider/model-catalog-cache.mts';
 import { AiError, AiCommandError } from './error.mts';
 
 async function command<T>(operation: () => Promise<T>): Promise<T> {
@@ -28,7 +33,11 @@ export function getLlmConfiguration(store: AppStore, credentials: JsonCredential
 }
 
 export function saveLlmProviderConfig(store: AppStore, credentials: JsonCredentialStore, draft: LlmProviderConfigDraft) {
-  return command(() => store.query(db => llm.saveProvider(db, credentials, draft)));
+  return command(async () => {
+    const saved = await store.query(db => llm.saveProvider(db, credentials, draft));
+    await invalidateProviderModelCatalogCache(draft.providerId);
+    return saved;
+  });
 }
 
 export function saveLlmModelRoutes(store: AppStore, credentials: JsonCredentialStore, drafts: readonly LlmModelRouteDraft[]) {
@@ -48,8 +57,14 @@ export function fetchLlmProviderModels(app: AppHandle, store: AppStore, credenti
     if (authMode === 'chatgpt-login')
       return models.chatgptModels(refresh ?? false);
     const [provider, credential] = await store.clone().blocking(local => local.query(db => llm.providerForModelFetch(db, credentials.clone(), providerId)));
-    const result = await llm.fetchModels(provider, credential, {
-      providerLimitsCacheFile: providerLimitsCachePath(app),
+    const result = await fetchProviderModelsWithCache({
+      cacheDir: resolveProviderModelCatalogCacheDir(app),
+      provider,
+      credential,
+      refresh: refresh ?? false,
+      fetcher: () => llm.fetchModels(provider, credential, {
+        providerLimitsCacheFile: providerLimitsCachePath(app),
+      }),
     });
     return enrichModels(app, result);
   });
@@ -94,11 +109,19 @@ export function logoutChatgpt(codex: CodexAppServerManager, models: AgentModelRe
 }
 
 export function setAiCredential(credentials: JsonCredentialStore, providerId: string, apiKey: string) {
-  return command(() => credentials.set(providerId, apiKey));
+  return command(async () => {
+    const summary = await credentials.set(providerId, apiKey);
+    await invalidateProviderModelCatalogCache(providerId);
+    return summary;
+  });
 }
 
 export function deleteAiCredential(credentials: JsonCredentialStore, providerId: string) {
-  return command(() => credentials.delete(providerId));
+  return command(async () => {
+    const summary = await credentials.delete(providerId);
+    await invalidateProviderModelCatalogCache(providerId);
+    return summary;
+  });
 }
 
 function isPluginProvidedAiTask(store: AppStore, kind: string): boolean {

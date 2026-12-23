@@ -5,15 +5,18 @@ import { announceLlmModelCatalogChanged } from "./llmConfigurationEvents";
 
 const CACHE_KEY = "research-assistant:llm-model-catalog:v4";
 const SCHEMA_VERSION = 3;
+export const LLM_MODEL_CATALOG_FRESH_TTL_MS = 6 * 60 * 60 * 1000;
 
 type ModelsByProvider = Partial<Record<LlmProviderId, readonly LlmModelDescriptor[]>>;
 
+export interface CachedLlmModelsEntry {
+  readonly models: readonly LlmModelDescriptor[];
+  readonly refreshedAt: string;
+}
+
 interface PersistedCatalog {
   readonly schemaVersion: typeof SCHEMA_VERSION;
-  readonly providers: Partial<Record<LlmProviderId, {
-    readonly models: readonly LlmModelDescriptor[];
-    readonly refreshedAt: string;
-  }>>;
+  readonly providers: Partial<Record<LlmProviderId, CachedLlmModelsEntry>>;
 }
 
 function isString(value: unknown): value is string {
@@ -75,8 +78,24 @@ function writeCatalog(catalog: PersistedCatalog): void {
   }
 }
 
+export function readCachedLlmModelsEntry(providerId: LlmProviderId): CachedLlmModelsEntry | undefined {
+  return readCatalog().providers[providerId];
+}
+
+export function isCachedLlmModelsFresh(
+  providerId: LlmProviderId,
+  ttlMs = LLM_MODEL_CATALOG_FRESH_TTL_MS,
+): boolean {
+  const entry = readCachedLlmModelsEntry(providerId);
+  if (!entry) return false;
+  const refreshedAtMs = Date.parse(entry.refreshedAt);
+  if (!Number.isFinite(refreshedAtMs)) return false;
+  const age = Date.now() - refreshedAtMs;
+  return age >= 0 && age <= ttlMs;
+}
+
 export function readCachedLlmModels(providerId: LlmProviderId): readonly LlmModelDescriptor[] | undefined {
-  return readCatalog().providers[providerId]?.models;
+  return readCachedLlmModelsEntry(providerId)?.models;
 }
 
 export function readAllCachedLlmModels(): ModelsByProvider {
@@ -102,7 +121,7 @@ export function cacheLlmModels(providerId: LlmProviderId, models: readonly LlmMo
     schemaVersion: SCHEMA_VERSION,
     providers: {
       ...current.providers,
-      [providerId]: { models: compatibleModels, refreshedAt: new Date().toISOString() },
+      [providerId]: { models: compatibleModels, refreshedAt: new Date(Date.now()).toISOString() },
     },
   });
   announceLlmModelCatalogChanged(providerId);
@@ -114,4 +133,11 @@ export function removeCachedLlmModels(providerId: LlmProviderId): void {
   const { [providerId]: _removed, ...providers } = current.providers;
   writeCatalog({ schemaVersion: SCHEMA_VERSION, providers });
   announceLlmModelCatalogChanged(providerId);
+}
+
+export function clearAllCachedLlmModels(): void {
+  const current = readCatalog();
+  if (Object.keys(current.providers).length === 0) return;
+  writeCatalog({ schemaVersion: SCHEMA_VERSION, providers: {} });
+  announceLlmModelCatalogChanged();
 }

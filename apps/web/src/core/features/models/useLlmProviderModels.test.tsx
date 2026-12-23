@@ -9,7 +9,13 @@ import type { AiAssistanceGateway, ExtendedLlmProviderConfigDraft } from "../../
 import { selectAppStorage } from "../../runtime/appStorage";
 import { AiProviderSettings } from "../settings/AiProviderSettings";
 import { LLM_CONFIGURATION_CHANGED_EVENT } from "./llmConfigurationEvents";
-import { cacheLlmModels, readCachedLlmModels, removeCachedLlmModels } from "./llmModelCatalogCache";
+import {
+  LLM_MODEL_CATALOG_FRESH_TTL_MS,
+  cacheLlmModels,
+  isCachedLlmModelsFresh,
+  readCachedLlmModels,
+  removeCachedLlmModels,
+} from "./llmModelCatalogCache";
 import { providerReady } from "./llmRouteSelection";
 import {
   useLlmProviderModels,
@@ -317,5 +323,45 @@ describe("useLlmProviderModels", () => {
       "gemini-4-hydrogen",
       "gemini-2.5-pro",
     ]);
+  });
+
+  it("reuses fresh persisted catalog across cold restart without refetching, and refetches when stale or revision > 1", async () => {
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    try {
+      cacheLlmModels(GEMINI_ID, geminiModels);
+      expect(isCachedLlmModelsFresh(GEMINI_ID)).toBe(true);
+
+      // Fresh persisted cache on cold restart (brand new gateway, revision = 1) -> zero fetch!
+      const coldFetch = vi.fn(async (providerId: LlmProviderId): Promise<LlmProviderModels> => ({
+        providerId,
+        models: geminiModels,
+      }));
+      await act(async () => root.render(
+        <Harness gateway={{ fetchLlmProviderModels: coldFetch }} providerIds={[GEMINI_ID]} revision={1} primaryProviderId={GEMINI_ID} />,
+      ));
+      expect(latest.modelsByProvider[GEMINI_ID]).toEqual(geminiModels);
+      expect(latest.loadingProviders[GEMINI_ID]).toBe(false);
+      expect(coldFetch).not.toHaveBeenCalled();
+
+      // Explicit refresh (revision > 1) forces a real fetch.
+      await act(async () => root.render(
+        <Harness gateway={{ fetchLlmProviderModels: coldFetch }} providerIds={[GEMINI_ID]} revision={2} primaryProviderId={GEMINI_ID} />,
+      ));
+      expect(coldFetch).toHaveBeenCalledTimes(1);
+
+      // Advance time past 6h TTL -> stale persisted cache triggers background refresh on new gateway.
+      nowSpy.mockReturnValue(1_700_000_000_000 + LLM_MODEL_CATALOG_FRESH_TTL_MS + 1000);
+      expect(isCachedLlmModelsFresh(GEMINI_ID)).toBe(false);
+      const staleFetch = vi.fn(async (providerId: LlmProviderId): Promise<LlmProviderModels> => ({
+        providerId,
+        models: geminiModels,
+      }));
+      await act(async () => root.render(
+        <Harness gateway={{ fetchLlmProviderModels: staleFetch }} providerIds={[GEMINI_ID]} revision={1} primaryProviderId={GEMINI_ID} />,
+      ));
+      expect(staleFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 });

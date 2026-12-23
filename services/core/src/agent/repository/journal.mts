@@ -369,3 +369,343 @@ export async function readHistoryIn<Item = AgentEvent>(db: Connection, query: Hi
     throw unavailable(cause);
   }
 }
+
+export interface ConversationTailSummary {
+  readonly durableCount: bigint;
+  readonly lastEventType: string | null;
+}
+
+/**
+ * O(1) tail inspection for cold `openWatermark`: reads only `durable_count` and the final
+ * journal record's payload type without scanning history.
+ */
+export async function readConversationTailSummaryIn(
+  db: Connection,
+  conversationId: ConversationId,
+): Promise<ConversationTailSummary> {
+  try {
+    const row = await db.get('select durable_count from agent_conversations where id = ?1', [conversationId]);
+    if (row === undefined) {
+      throw new JournalError('NotFound');
+    }
+    const count = integer(row.durable_count);
+    if (count === 0n) {
+      return { durableCount: 0n, lastEventType: null };
+    }
+    const tail = await db.get(
+      `select schema_version, json_extract(payload_json, '$.payload.type') as event_type
+       from agent_journal_records
+       where conversation_id = ?1 and ordinal = ?2`,
+      [conversationId, count - 1n],
+    );
+    if (tail === undefined || integer(tail.schema_version) !== 1n) {
+      throw new JournalError('Corrupt');
+    }
+    return {
+      durableCount: BigInt.asUintN(64, count),
+      lastEventType: typeof tail.event_type === 'string' ? tail.event_type : null,
+    };
+  } catch (cause) {
+    throw unavailable(cause);
+  }
+}
+
+export interface IndexedTurnSpan {
+  readonly turnId: string;
+  readonly startOrdinal: bigint;
+  readonly endOrdinal: bigint;
+  readonly finished: boolean;
+  readonly hasUserMessage: boolean;
+}
+
+export interface ConversationTurnIndex {
+  readonly durableCount: bigint;
+  readonly visibleTurns: readonly IndexedTurnSpan[];
+  readonly rolledBackTurnIds: readonly string[];
+  readonly rolledBackItemIds: readonly string[];
+  readonly activeTurnId: string | null;
+}
+
+/**
+ * Builds the authoritative post-rollback visible turn index directly from `agent_journal_records`,
+ * bypassing `agent_items` VIEW and skipping all text/reasoning slice rows.
+ */
+export async function readTurnIndexIn(
+  db: Connection,
+  conversationId: ConversationId,
+): Promise<ConversationTurnIndex> {
+  try {
+    const convRow = await db.get('select durable_count from agent_conversations where id = ?1', [conversationId]);
+    if (convRow === undefined) {
+      throw new JournalError('NotFound');
+    }
+    const count = integer(convRow.durable_count);
+    if (count === 0n) {
+      return {
+        durableCount: 0n,
+        visibleTurns: [],
+        rolledBackTurnIds: [],
+        rolledBackItemIds: [],
+        activeTurnId: null,
+      };
+    }
+
+    const rows = await db.all(
+      `select
+         ordinal,
+         schema_version,
+         json_extract(payload_json, '$.payload.type') as event_type,
+         json_extract(payload_json, '$.payload.turnId') as turn_id,
+         json_extract(payload_json, '$.payload.userTurns') as user_turns,
+         json_extract(payload_json, '$.payload.kind.type') as kind_type
+       from agent_journal_records
+       where conversation_id = ?1
+         and ordinal < ?2
+         and (
+           json_extract(payload_json, '$.payload.type') in ('turnStarted', 'turnFinished', 'conversationRolledBack')
+           or (
+             json_extract(payload_json, '$.payload.type') in ('itemStarted', 'itemAccepted', 'storedItemAccepted')
+             and json_extract(payload_json, '$.payload.kind.type') = 'userMessage'
+           )
+         )
+       order by ordinal`,
+      [conversationId, count],
+    );
+
+    const visible: Array<{
+      turnId: string;
+      startOrdinal: bigint;
+      endOrdinal: bigint;
+      finished: boolean;
+      hasUserMessage: boolean;
+    }> = [];
+    const rolledBackTurnIds = new Set<string>();
+    const rolledBackSpans: Array<{ readonly start: bigint; readonly end: bigint }> = [];
+
+    for (const row of rows) {
+      if (integer(row.schema_version) !== 1n) {
+        throw new JournalError('Corrupt');
+      }
+      const ordinal = integer(row.ordinal);
+      const eventType = typeof row.event_type === 'string' ? row.event_type : '';
+      const turnId = typeof row.turn_id === 'string' ? row.turn_id.toLowerCase() : '';
+      if (eventType === 'turnStarted') {
+        if (!turnId) {
+          throw new JournalError('Corrupt');
+        }
+        visible.push({
+          turnId,
+          startOrdinal: ordinal,
+          endOrdinal: ordinal,
+          finished: false,
+          hasUserMessage: false,
+        });
+      } else if (eventType === 'turnFinished') {
+        const current = visible.at(-1);
+        if (current === undefined || current.turnId !== turnId) {
+          throw new JournalError('Corrupt');
+        }
+        current.endOrdinal = ordinal;
+        current.finished = true;
+      } else if (eventType === 'itemStarted' || eventType === 'itemAccepted' || eventType === 'storedItemAccepted') {
+        const current = visible.at(-1);
+        if (current !== undefined && current.turnId === turnId && row.kind_type === 'userMessage') {
+          current.hasUserMessage = true;
+          if (ordinal > current.endOrdinal) {
+            current.endOrdinal = ordinal;
+          }
+        }
+      } else if (eventType === 'conversationRolledBack') {
+        const userTurns = Number(row.user_turns);
+        if (!Number.isInteger(userTurns) || userTurns <= 0) {
+          throw new JournalError('Corrupt');
+        }
+        let remaining = userTurns;
+        let cut = -1;
+        for (let i = visible.length - 1; i >= 0; i--) {
+          if (visible[i]!.hasUserMessage) {
+            remaining--;
+            if (remaining === 0) {
+              cut = i;
+              break;
+            }
+          }
+        }
+        if (cut < 0) {
+          throw new JournalError('Corrupt');
+        }
+        const removed = visible.splice(cut);
+        for (const span of removed) {
+          rolledBackTurnIds.add(span.turnId);
+          rolledBackSpans.push({ start: span.startOrdinal, end: ordinal - 1n });
+        }
+      }
+    }
+
+    // If the final visible turn has not finished yet, extend its endOrdinal to the latest durable record.
+    const lastVisible = visible.at(-1);
+    if (lastVisible !== undefined && !lastVisible.finished) {
+      lastVisible.endOrdinal = count - 1n;
+    }
+
+    // Collect rolled-back item IDs from removed ordinal spans (only runs when rollbacks exist).
+    const rolledBackItemIds = new Set<string>();
+    for (const span of rolledBackSpans) {
+      if (span.end < span.start) continue;
+      const itemRows = await db.all(
+        `select distinct json_extract(payload_json, '$.payload.itemId') as item_id
+         from agent_journal_records
+         where conversation_id = ?1
+           and ordinal >= ?2
+           and ordinal <= ?3
+           and json_type(payload_json, '$.payload.itemId') = 'text'`,
+        [conversationId, span.start, span.end],
+      );
+      for (const itemRow of itemRows) {
+        if (typeof itemRow.item_id === 'string' && itemRow.item_id.length > 0) {
+          rolledBackItemIds.add(itemRow.item_id.toLowerCase());
+        }
+      }
+    }
+
+    const activeTurnId = lastVisible !== undefined && !lastVisible.finished ? lastVisible.turnId : null;
+    return {
+      durableCount: BigInt.asUintN(64, count),
+      visibleTurns: visible,
+      rolledBackTurnIds: [...rolledBackTurnIds],
+      rolledBackItemIds: [...rolledBackItemIds],
+      activeTurnId,
+    };
+  } catch (cause) {
+    throw unavailable(cause);
+  }
+}
+
+/**
+ * Resolves the turnId owning a specific itemId within a conversation (for search/source jumps).
+ */
+export async function findTurnIdForItemIn(
+  db: Connection,
+  conversationId: ConversationId,
+  itemId: string,
+): Promise<string | null> {
+  try {
+    const normalized = itemId.toLowerCase();
+    const messageRow = await db.get(
+      `select turn_id from agent_messages where conversation_id = ?1 and lower(item_id) = ?2 limit 1`,
+      [conversationId, normalized],
+    );
+    if (typeof messageRow?.turn_id === 'string' && messageRow.turn_id.length > 0) {
+      return messageRow.turn_id.toLowerCase();
+    }
+    const recordRow = await db.get(
+      `select json_extract(payload_json, '$.payload.turnId') as turn_id
+       from agent_journal_records
+       where conversation_id = ?1
+         and lower(json_extract(payload_json, '$.payload.itemId')) = ?2
+       order by ordinal
+       limit 1`,
+      [conversationId, normalized],
+    );
+    return typeof recordRow?.turn_id === 'string' && recordRow.turn_id.length > 0
+      ? recordRow.turn_id.toLowerCase()
+      : null;
+  } catch (cause) {
+    throw unavailable(cause);
+  }
+}
+
+export interface CompressedTurnRangeEvents {
+  readonly events: readonly AgentEvent[];
+  /** Complete text bodies for `agent_messages` rows whose `storedTextSlice` events were skipped. */
+  readonly completedTextBodies: ReadonlyMap<string, string>;
+}
+
+/**
+ * Reads journal events within `[startOrdinal, endOrdinal]` while skipping `storedTextSlice`
+ * rows for completed non-reasoning messages and returning their assembled `agent_messages.body`
+ * directly.
+ */
+export async function readCompressedTurnRangeEventsIn(
+  db: Connection,
+  conversationId: ConversationId,
+  startOrdinal: bigint,
+  endOrdinal: bigint,
+): Promise<CompressedTurnRangeEvents> {
+  if (endOrdinal < startOrdinal) {
+    return { events: [], completedTextBodies: new Map() };
+  }
+  try {
+    const completedTextBodies = new Map<string, string>();
+    const messageRows = await db.all(
+      `select item_id, body
+       from agent_messages
+       where conversation_id = ?1
+         and completed = 1
+         and role <> 'reasoningSummary'
+         and last_ordinal >= ?2
+         and start_ordinal <= ?3`,
+      [conversationId, startOrdinal, endOrdinal],
+    );
+    for (const row of messageRows) {
+      if (typeof row.item_id === 'string' && typeof row.body === 'string') {
+        completedTextBodies.set(row.item_id.toLowerCase(), row.body);
+      }
+    }
+
+    const rows = await db.all(
+      `select
+         r.ordinal,
+         r.schema_version,
+         case json_extract(r.payload_json, '$.payload.type')
+           when 'storedTextSlice' then json_remove(json_set(r.payload_json,
+             '$.payload.type', 'textDelta',
+             '$.payload.text', cast(substr(cast(m.body as blob),
+               json_extract(r.payload_json, '$.payload.byteOffset') + 1,
+               json_extract(r.payload_json, '$.payload.byteLength')) as text)),
+             '$.payload.byteOffset', '$.payload.byteLength')
+           when 'storedReasoningSlice' then json_remove(json_set(r.payload_json,
+             '$.payload.type', 'reasoningSummaryDelta',
+             '$.payload.text', cast(substr(cast(m.body as blob),
+               json_extract(r.payload_json, '$.payload.byteOffset') + 1,
+               json_extract(r.payload_json, '$.payload.byteLength')) as text)),
+             '$.payload.byteOffset', '$.payload.byteLength')
+           when 'storedItemAccepted' then json_set(r.payload_json,
+             '$.payload.type', 'itemAccepted',
+             '$.payload.text', case when m.completed = 1
+               and m.turn_id = json_extract(r.payload_json, '$.payload.turnId')
+               then m.body end)
+           else r.payload_json
+         end as payload_json
+       from agent_journal_records r
+       left join agent_messages m
+         on m.conversation_id = r.conversation_id
+        and m.item_id = json_extract(r.payload_json, '$.payload.itemId')
+       where r.conversation_id = ?1
+         and r.ordinal >= ?2
+         and r.ordinal <= ?3
+         and not (
+           json_extract(r.payload_json, '$.payload.type') = 'storedTextSlice'
+           and m.completed = 1
+           and m.role <> 'reasoningSummary'
+         )
+       order by r.ordinal`,
+      [conversationId, startOrdinal, endOrdinal],
+    );
+
+    const events: AgentEvent[] = [];
+    for (const row of rows) {
+      if (integer(row.schema_version) !== 1n) {
+        throw new JournalError('Corrupt');
+      }
+      try {
+        events.push(decodeAgentEvent(Buffer.from(text(row.payload_json))));
+      } catch {
+        throw new JournalError('Corrupt');
+      }
+    }
+    return { events, completedTextBodies };
+  } catch (cause) {
+    throw unavailable(cause);
+  }
+}

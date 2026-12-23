@@ -76,6 +76,7 @@ import * as commandSource87 from "../../agent/web-access-policy.mts";
 import * as commandSource88 from "../../agent/plugin-tool-approvals.mts";
 import * as commandSource89 from "../../agent/goal-state.mts";
 import * as commandSource90 from "../../agent/conversation-bootstrap.mts";
+import * as commandSource91 from "../../agent/history-window.mts";
 export const agentCommands = [
   {order: 130, name: "agent_import_legacy_context_configurations", guard: null, handler: commandSource0.agentImportLegacyContextConfigurations},
   {order: 131, name: "agent_read_context_configuration", guard: null, handler: commandSource0.agentReadContextConfiguration},
@@ -271,4 +272,5 @@ export const agentCommands = [
   {order: 533, name: "agent_set_conversation_goal_policy", guard: null, handler: commandSource89.agentSetConversationGoalPolicy},
   {order: 534, name: "agent_list_conversation_goal_history", guard: null, handler: commandSource89.agentListConversationGoalHistory},
   {order: 538, name: "agent_read_conversation_bootstrap", guard: null, handler: commandSource90.agentReadConversationBootstrap},
+  {order: 539, name: "agent_read_history_window", guard: null, handler: commandSource91.agentReadHistoryWindow},
 ] as const;

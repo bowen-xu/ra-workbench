@@ -154,6 +154,7 @@ import {PluginToolApprovalRequestSerde as codec227} from "../../agent/plugin-too
 import {ConversationGoalRecordSerde as codec228, ConversationGoalPolicySerde as codec229, ConversationGoalHistoryRecordSerde as codec230} from "../../agent/goal-state.mts";
 import {ListFontsResultSerde as codec231, FontFaceCssResultSerde as codec232, EmbedSvgFontsResultSerde as codec233} from "../../fonts/types.mts";
 import {ConversationBootstrapSerde as codec234} from "../../agent/conversation-bootstrap.mts";
+import {HistoryWindowResponseSerde as codec235} from "../../agent/history-window.mts";
 export const commandResultCodecs = {
   "list_runtime_plugin_packages": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_plugin_packages">>({kind: 'ref', resolve: () => codec0.shape})},
   "list_managed_plugins": {kind: 'json', codec: defineSerde<CommandResult<"list_managed_plugins">>({kind: 'ref', resolve: () => codec1.shape})},
@@ -464,4 +465,5 @@ export const commandResultCodecs = {
   "core_font_face_css": {kind: 'json', codec: defineSerde<CommandResult<"core_font_face_css">>({kind: 'ref', resolve: () => codec232.shape})},
   "core_embed_svg_fonts": {kind: 'json', codec: defineSerde<CommandResult<"core_embed_svg_fonts">>({kind: 'ref', resolve: () => codec233.shape})},
   "agent_read_conversation_bootstrap": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_conversation_bootstrap">>({kind: 'ref', resolve: () => codec234.shape})},
+  "agent_read_history_window": {kind: 'json', codec: defineSerde<CommandResult<"agent_read_history_window">>({kind: 'ref', resolve: () => codec235.shape})},
 } as const;

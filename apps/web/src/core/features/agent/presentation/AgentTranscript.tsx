@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { AgentTaskKind } from "@research-assistant/core/agent";
 import { AgentMessageData, type ReadMessageData } from "../../../public/agentPresentation/AgentMessageData";
 import { AgentMessageCopyButton } from "../../../public/agentPresentation/AgentMessageCopyButton";
@@ -41,6 +41,10 @@ interface TranscriptProps {
   readonly matchedId?: string | undefined;
   readonly searchMessageId?: string | undefined;
   readonly commandActivities?: readonly AgentCompactionRecord[] | undefined;
+  readonly conversationScopeKey?: string | null | undefined;
+  readonly hasEarlierTurns?: boolean | undefined;
+  readonly loadingEarlier?: boolean | undefined;
+  readonly onLoadEarlier?: (() => Promise<boolean> | void) | undefined;
 }
 
 interface Turn {
@@ -445,7 +449,7 @@ const TranscriptTurnRow = memo(function TranscriptTurnRow({ turn, latest, isRunn
     </TranscriptDisclosureState></div>;
 });
 
-export const AgentTranscript = memo(function AgentTranscript({ searchTarget, messages, isRunning, activeTaskKind, thinkingStartedAtMs, turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, messageActions, matchedId, searchMessageId, readMessageData, resourceGateways, commandActivities = EMPTY_COMMAND_ACTIVITIES }: TranscriptProps): React.JSX.Element {
+export const AgentTranscript = memo(function AgentTranscript({ searchTarget, messages, isRunning, activeTaskKind, thinkingStartedAtMs, turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, messageActions, matchedId, searchMessageId, readMessageData, resourceGateways, commandActivities = EMPTY_COMMAND_ACTIVITIES, conversationScopeKey, hasEarlierTurns = false, loadingEarlier = false, onLoadEarlier }: TranscriptProps): React.JSX.Element {
   const metadataIds = useMemo(() => assistantMetadataIds(messages, isRunning), [messages, isRunning]);
   const latestResponseId = useMemo(
     () => messages.filter(message => message.kind !== "reasoning-summary" && message.kind !== "context-compaction" && message.kind !== "reconnect-anchor").at(-1)?.id,
@@ -482,9 +486,60 @@ export const AgentTranscript = memo(function AgentTranscript({ searchTarget, mes
     }
     return { grouped, unattached };
   }, [rounds, commandActivities]);
-  const windowed = useTranscriptWindow(rounds, searchTarget);
+  const windowed = useTranscriptWindow(rounds, searchTarget, { scopeKey: conversationScopeKey });
   const disclosures = useRef(new Map<string, boolean>());
+  const previousDisclosureScope = useRef<string | null | undefined>(conversationScopeKey);
+  if (previousDisclosureScope.current !== conversationScopeKey) {
+    previousDisclosureScope.current = conversationScopeKey;
+    disclosures.current.clear();
+  }
+  const earliestRoundId = rounds[0]?.id ?? "";
+  const triggeredForEarliestRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!hasEarlierTurns || loadingEarlier) {
+      return;
+    }
+    triggeredForEarliestRef.current = null;
+  }, [earliestRoundId, hasEarlierTurns, loadingEarlier, conversationScopeKey]);
+  useEffect(() => {
+    if (!hasEarlierTurns || !onLoadEarlier) {
+      return;
+    }
+    const pane = windowed.body.current?.closest<HTMLElement>(".agent-messages");
+    if (!pane) {
+      return;
+    }
+    const maybeLoadEarlier = () => {
+      if (loadingEarlier || !hasEarlierTurns) {
+        return;
+      }
+      const key = `${conversationScopeKey ?? ""}:${earliestRoundId}`;
+      if (pane.scrollTop <= 240 && triggeredForEarliestRef.current !== key) {
+        triggeredForEarliestRef.current = key;
+        void onLoadEarlier();
+      }
+    };
+    pane.addEventListener("scroll", maybeLoadEarlier, { passive: true });
+    return () => {
+      pane.removeEventListener("scroll", maybeLoadEarlier);
+    };
+  }, [hasEarlierTurns, loadingEarlier, onLoadEarlier, earliestRoundId, conversationScopeKey, windowed.body]);
   return <MarkdownRenderScope>
+  {hasEarlierTurns && (
+    <div className="agent-transcript-earlier" data-loading-earlier={loadingEarlier ? "true" : "false"}>
+      {loadingEarlier ? (
+        <span className="agent-transcript-earlier-status" role="status">正在加载更早消息…</span>
+      ) : onLoadEarlier ? (
+        <button
+          type="button"
+          className="agent-transcript-load-earlier"
+          onClick={() => void onLoadEarlier()}
+        >
+          加载更早消息
+        </button>
+      ) : null}
+    </div>
+  )}
   <AgentCompactionActivity records={commandActivitiesByTurn?.unattached ?? EMPTY_COMMAND_ACTIVITIES}/>
   <div ref={windowed.body} className="agent-transcript-window" data-transcript-scope="turns">
   {windowed.rows.map(({ item: turn, index, gap }) => {

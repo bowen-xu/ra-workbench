@@ -1,8 +1,8 @@
 import { systemDocumentGateway } from "../../services/systemDocumentGateway";
 import { getStructuredResourceGateway } from "../../services/structuredResourceGateway";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { notePageId } from "@research-assistant/core/notes";
-import { parseSourceLink, resolveSourcePath } from "@research-assistant/core/source";
+import { formatSourceLink, parseSourceLink, resolveSourcePath } from "@research-assistant/core/source";
 import { getCapabilityServiceRevision, subscribeCapabilityServices } from "../../public/domainCapabilities";
 import {
   getAssetDirectoryGateway,
@@ -69,6 +69,16 @@ class SingleFlightTtlCache<T> {
     });
     this.inFlight.set(key, promise);
     return promise;
+  }
+
+  set(key: string, value: T): void {
+    this.entries.delete(key);
+    this.entries.set(key, { value, expiresAt: Date.now() + this.ttlMs });
+    while (this.entries.size > this.maxEntries) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
   }
 
   clearValues(): void {
@@ -215,8 +225,162 @@ function peekCachedSourceLinkInfo(path: string, supplied: SourceDirectoryGateway
   return resolvedPathCache.peek(pathCacheKey(revision, path));
 }
 
+function parseSourceLinkPrefixes(path: string | undefined): readonly string[] {
+  if (!path) return [];
+  try {
+    const link = parseSourceLink(path);
+    return link.path.map((_, index) => formatSourceLink({ path: link.path.slice(0, index + 1) }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Resolves every prefix of a canonical `source://` path in a single top-down
+ * directory walk instead of re-resolving from root for each prefix segment.
+ */
+export async function resolveSourcePathPrefixes(
+  path: string,
+  supplied?: SourceDirectoryGateways,
+  revision = getCapabilityServiceRevision(),
+): Promise<ReadonlyMap<string, SourceLinkInfo>> {
+  const link = parseSourceLink(path);
+  const prefixes = link.path.map((_, index) => formatSourceLink({ path: link.path.slice(0, index + 1) }));
+  const result = new Map<string, SourceLinkInfo>();
+  if (prefixes.length === 0) {
+    return result;
+  }
+
+  const canUseCache = supplied === undefined && isDesktopRuntime();
+  if (canUseCache) {
+    ensureInvalidationListeners();
+    let allCached = true;
+    for (const prefix of prefixes) {
+      const cached = resolvedPathCache.peek(pathCacheKey(revision, prefix));
+      if (cached) {
+        result.set(prefix, cached);
+      } else {
+        allCached = false;
+      }
+    }
+    if (allCached) {
+      return result;
+    }
+    result.clear();
+  }
+
+  const gateways = supplied ?? createCachedDefaultGateways(revision);
+  let current = sourceDirectory(gateways);
+  for (let index = 0; index < link.path.length; index++) {
+    const segment = link.path[index]!;
+    const prefix = prefixes[index]!;
+    let next;
+    try {
+      next = await current.child(segment);
+    } catch {
+      next = undefined;
+    }
+    if (!next) {
+      for (let rest = index; rest < prefixes.length; rest++) {
+        result.set(prefixes[rest]!, { lines: ["来源不可用"] });
+      }
+      break;
+    }
+    current = next;
+    const isLeaf = index === link.path.length - 1;
+    const locator = isLeaf ? link.locator : undefined;
+    const title = current.value.kind === "highlight" && locator?.kind === "block" && current.value.note.pageId
+      ? (await gateways.notes.loadDocument(notePageId(current.value.note.pageId))).page.title
+      : undefined;
+    const info: SourceLinkInfo = {
+      object: current.value,
+      lines: sourceLinkHint(current.value, locator, title),
+    };
+    result.set(prefix, info);
+    if (canUseCache) {
+      resolvedPathCache.set(pathCacheKey(revision, prefix), info);
+    }
+  }
+  return result;
+}
+
+export interface UseSourceLinkOptions {
+  readonly enabled?: boolean;
+}
+
+/** Resolves all prefixes of a single path in one walk, with optional lazy gating. */
+export function useSourcePathPrefixes(
+  path: string | undefined,
+  options?: UseSourceLinkOptions,
+): { readonly prefixes: readonly string[]; readonly infos: ReadonlyMap<string, SourceLinkInfo> } {
+  const enabled = options?.enabled ?? true;
+  const gateways = useSourceHintGateways();
+  const capabilityRevision = useSyncExternalStore(subscribeCapabilityServices, getCapabilityServiceRevision, getCapabilityServiceRevision);
+  const prefixes = useMemo(() => parseSourceLinkPrefixes(path), [path]);
+  const key = path ?? "";
+
+  const syncCached = useMemo(() => {
+    if (!path || prefixes.length === 0) return undefined;
+    const hits = new Map<string, SourceLinkInfo>();
+    for (const prefix of prefixes) {
+      const cached = peekCachedSourceLinkInfo(prefix, gateways, capabilityRevision);
+      if (!cached) return undefined;
+      hits.set(prefix, cached);
+    }
+    return hits;
+  }, [path, prefixes, gateways, capabilityRevision]);
+
+  const [resolved, setResolved] = useState<{
+    key: string;
+    revision: number;
+    values: ReadonlyMap<string, SourceLinkInfo>;
+  }>(() => syncCached
+    ? { key, revision: capabilityRevision, values: syncCached }
+    : { key: "", revision: -1, values: new Map() });
+
+  useEffect(() => {
+    if (!path || prefixes.length === 0) {
+      setResolved({ key, revision: capabilityRevision, values: new Map() });
+      return;
+    }
+    if (syncCached) {
+      setResolved((prev) => prev.key === key && prev.revision === capabilityRevision ? prev : { key, revision: capabilityRevision, values: syncCached });
+      return;
+    }
+    if (!enabled) {
+      return;
+    }
+    let active = true;
+    void resolveSourcePathPrefixes(path, gateways, capabilityRevision)
+      .then((values) => {
+        if (active) {
+          setResolved({ key, revision: capabilityRevision, values });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setResolved({
+            key,
+            revision: capabilityRevision,
+            values: new Map(prefixes.map((prefix) => [prefix, { lines: ["来源不可用"] }])),
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [path, key, prefixes, gateways, capabilityRevision, syncCached, enabled]);
+
+  if (syncCached) {
+    return { prefixes, infos: syncCached };
+  }
+  const infos = resolved.key === key && resolved.revision === capabilityRevision ? resolved.values : new Map<string, SourceLinkInfo>();
+  return { prefixes, infos };
+}
+
 /** Resolve a list together so its text-file numbering uses actual source types. */
-export function useSourceLinkInfos(paths: readonly string[]): ReadonlyMap<string, SourceLinkInfo> {
+export function useSourceLinkInfos(paths: readonly string[], options?: UseSourceLinkOptions): ReadonlyMap<string, SourceLinkInfo> {
+  const enabled = options?.enabled ?? true;
   const gateways = useSourceHintGateways();
   const capabilityRevision = useSyncExternalStore(subscribeCapabilityServices, getCapabilityServiceRevision, getCapabilityServiceRevision);
   const key = JSON.stringify([...new Set(paths)]);
@@ -256,6 +420,9 @@ export function useSourceLinkInfos(paths: readonly string[]): ReadonlyMap<string
       setResolved((prev) => prev.key === key && prev.revision === capabilityRevision ? prev : { key, revision: capabilityRevision, values: immediate });
       return;
     }
+    if (!enabled) {
+      return;
+    }
     let active = true;
     void Promise.all(requested.map(async (path) => {
       try {
@@ -270,12 +437,13 @@ export function useSourceLinkInfos(paths: readonly string[]): ReadonlyMap<string
     return () => {
       active = false;
     };
-  }, [key, gateways, capabilityRevision]);
+  }, [key, gateways, capabilityRevision, enabled]);
   return resolved.key === key && resolved.revision === capabilityRevision ? resolved.values : new Map();
 }
 
 /** Resolves display metadata without granting access or changing navigation. */
-export function useSourceLinkInfo(path: string | undefined, fallbackTitle?: string): SourceLinkInfo {
+export function useSourceLinkInfo(path: string | undefined, fallbackTitle?: string, options?: UseSourceLinkOptions): SourceLinkInfo {
+  const enabled = options?.enabled ?? true;
   const gateways = useSourceHintGateways();
   const capabilityRevision = useSyncExternalStore(subscribeCapabilityServices, getCapabilityServiceRevision, getCapabilityServiceRevision);
   const syncCached = path ? peekCachedSourceLinkInfo(path, gateways, capabilityRevision) : undefined;
@@ -300,6 +468,9 @@ export function useSourceLinkInfo(path: string | undefined, fallbackTitle?: stri
       });
       return;
     }
+    if (!enabled) {
+      return;
+    }
     let active = true;
     void Promise.resolve().then(async () => {
       const info = await resolveSourceLinkInfo(path, gateways, capabilityRevision);
@@ -319,7 +490,7 @@ export function useSourceLinkInfo(path: string | undefined, fallbackTitle?: stri
     return () => {
       active = false;
     };
-  }, [path, gateways, capabilityRevision]);
+  }, [path, gateways, capabilityRevision, enabled]);
   if (syncCached?.object) {
     return syncCached;
   }

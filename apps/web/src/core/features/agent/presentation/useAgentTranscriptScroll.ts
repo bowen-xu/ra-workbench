@@ -6,19 +6,21 @@ import "./TranscriptScrollbar.css";
 /** Own viewport follow, user intent and virtual-height anchoring independently
  * of the composer and the durable conversation state. */
 
-export function useAgentTranscriptScroll({ open, historyError, historyReady, searchTarget, messages, childTasks }: {
+export function useAgentTranscriptScroll({ open, historyError, historyReady, searchTarget, messages, childTasks, conversationScopeKey }: {
   readonly open: boolean;
   readonly historyError: boolean;
   readonly historyReady: boolean;
   readonly searchTarget: AgentMessageSearchTarget | null | undefined;
   readonly messages: readonly unknown[];
   readonly childTasks: readonly unknown[];
+  readonly conversationScopeKey?: string | null | undefined;
 }) {
   const messagesRef = useRef<HTMLDivElement>(null);
   const transcriptContentRef = useRef<HTMLDivElement>(null);
   const stickMessagesToBottomRef = useRef(true);
   const followMessagesRef = useRef<(() => void) | null>(null);
   const searchAnchorRef = useRef<typeof searchTarget>(undefined);
+  const previousScopeRef = useRef<string | null | undefined>(conversationScopeKey);
   const [awayFromBottom, setAwayFromBottom] = useState(false);
   useNestedWheelScroll(messagesRef, open, (owner, deltaY) => {
     if (owner !== messagesRef.current || deltaY < 0) {
@@ -74,6 +76,19 @@ export function useAgentTranscriptScroll({ open, historyError, historyReady, sea
   useLayoutEffect(() => {
     const messagesElement = messagesRef.current;
     const transcriptContent = transcriptContentRef.current;
+    if (previousScopeRef.current !== conversationScopeKey) {
+      previousScopeRef.current = conversationScopeKey;
+      searchAnchorRef.current = undefined;
+      if (!searchTarget) {
+        stickMessagesToBottomRef.current = true;
+        setAwayFromBottom(false);
+        if (messagesElement) {
+          delete messagesElement.dataset.transcriptAnchoring;
+          messagesElement.dataset.followBottom = "true";
+          messagesElement.scrollTop = Math.max(0, messagesElement.scrollHeight - messagesElement.clientHeight);
+        }
+      }
+    }
     if (open && searchTarget && searchAnchorRef.current !== searchTarget) {
       searchAnchorRef.current = searchTarget;
       stickMessagesToBottomRef.current = false;
@@ -114,7 +129,7 @@ export function useAgentTranscriptScroll({ open, historyError, historyReady, sea
       observer?.disconnect();
       mutationObserver?.disconnect();
     };
-  }, [historyError, historyReady, searchTarget, open]);
+  }, [historyError, historyReady, searchTarget, open, conversationScopeKey]);
   useLayoutEffect(() => {
     followMessagesRef.current?.();
   }, [messages, childTasks]);

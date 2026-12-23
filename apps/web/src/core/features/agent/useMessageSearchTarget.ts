@@ -9,17 +9,30 @@ export type AgentMessageSearchTarget = {
   readonly turnId: string;
   readonly messageId?: never;
 });
+export interface MessageSearchEarlierOptions {
+  readonly hasEarlierTurns?: boolean | undefined;
+  readonly loadingEarlier?: boolean | undefined;
+  readonly onLoadEarlier?: ((options: {
+    readonly targetTurnId?: string;
+    readonly targetItemId?: string;
+  }) => Promise<boolean> | void) | undefined;
+}
+
 /** One explicit navigation per request; later streaming updates never pull the reader back. */
 export function useMessageSearchTarget(target: AgentMessageSearchTarget | null | undefined, open: boolean, container: RefObject<HTMLDivElement | null>, messages: readonly {
   readonly id: string;
   readonly turnId?: string;
-}[], ready: boolean, failed: boolean) {
+}[], ready: boolean, failed: boolean, earlier?: MessageSearchEarlierOptions) {
   const applied = useRef<AgentMessageSearchTarget | null>(null);
+  const requestedEarlierRef = useRef<AgentMessageSearchTarget | null>(null);
   const [result, setResult] = useState<{
     target: AgentMessageSearchTarget;
     status: "found" | "missing" | "error";
     messageId?: string | undefined;
   } | null>(null);
+  const hasEarlierTurns = Boolean(earlier?.hasEarlierTurns);
+  const loadingEarlier = Boolean(earlier?.loadingEarlier);
+  const onLoadEarlier = earlier?.onLoadEarlier;
   useEffect(() => {
     if (!open || !target)
       return;
@@ -66,10 +79,18 @@ export function useMessageSearchTarget(target: AgentMessageSearchTarget | null |
     } else if (failed) {
       setResult((previous) => previous?.target === target && previous.status === "error" ? previous : { target, status: "error" });
     } else if (ready) {
+      if (loadingEarlier) {
+        return;
+      }
+      if (hasEarlierTurns && onLoadEarlier && requestedEarlierRef.current !== target) {
+        requestedEarlierRef.current = target;
+        void onLoadEarlier(target.turnId !== undefined ? { targetTurnId: target.turnId } : { targetItemId: target.messageId });
+        return;
+      }
       applied.current = target;
       setResult({ target, status: "missing" });
     }
-  }, [target, open, container, messages, ready, failed]);
+  }, [target, open, container, messages, ready, failed, hasEarlierTurns, loadingEarlier, onLoadEarlier]);
   const status = !target ? null : result?.target === target ? result.status : "loading";
   return {
     matchedId: status === "found" ? result?.messageId : undefined,

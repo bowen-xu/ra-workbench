@@ -17,7 +17,7 @@ function result(row: ToolActivityRow) {
 }
 /** Legacy receipts compared a repair draft. Resolve only the exact historical
  * saved versions; the original receipt and the current resource are untouched. */
-export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly PatchDiffFile[]): readonly PatchDiffFile[] {
+export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly PatchDiffFile[], enabled = true): readonly PatchDiffFile[] {
   const targets = useMemo(() => {
     if (!toolPatchApplied(row))
       return [];
@@ -49,7 +49,7 @@ export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly Pa
     previews: readonly Record<string, unknown>[];
   }>();
   useEffect(() => {
-    if (!targets.length)
+    if (!enabled || !targets.length)
       return;
     let active = true;
     void Promise.all(targets.map(async (target) => {
@@ -95,7 +95,7 @@ export function useStructuredPatchDiffs(row: ToolActivityRow, files: readonly Pa
     return () => {
       active = false;
     };
-  }, [key, targets]);
+  }, [key, targets, enabled]);
   return useMemo(() => {
     if (!targets.length)
       return files;

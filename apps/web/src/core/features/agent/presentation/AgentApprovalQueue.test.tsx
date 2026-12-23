@@ -5,6 +5,32 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SystemDocumentGateway } from "@research-assistant/core/agent";
 
+const platformEventListeners = new Map<string, Set<(payload: unknown) => void>>();
+
+vi.mock("../../../public/agent", async importOriginal => {
+  const actual = await importOriginal<typeof import("../../../public/agent")>();
+  return {
+    ...actual,
+    listenPlatformEvent: vi.fn((name: string, listener: (payload: unknown) => void) => {
+      let bucket = platformEventListeners.get(name);
+      if (!bucket) {
+        bucket = new Set();
+        platformEventListeners.set(name, bucket);
+      }
+      bucket.add(listener);
+      return () => {
+        bucket?.delete(listener);
+      };
+    }),
+  };
+});
+
+function emitPlatformEvent(name: string, payload?: unknown): void {
+  for (const listener of platformEventListeners.get(name) ?? []) {
+    listener(payload);
+  }
+}
+
 import type {
   PluginToolApprovalDecision,
   PluginToolApprovalGateway,
@@ -67,6 +93,7 @@ describe("AgentApprovalQueue", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    platformEventListeners.clear();
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     container = document.createElement("div");
     document.body.append(container);
@@ -150,14 +177,18 @@ describe("AgentApprovalQueue", () => {
     await act(async () => nextBtn.click());
     expect(container.querySelector("[data-subagent-source-badge]")?.textContent).toContain("子代理 B");
 
-    // A new earlier-or-later approval arrives in the background; focus must remain on 子代理 B!
+    // A new approval arrives via platform event; focus must remain on 子代理 B!
     pluginList.current = [
       ...pluginList.current,
       makePluginReq({ id: "p-3", conversationId: "30000000-0000-4000-8000-000000000013", createdAtMs: 3_000, sourceSubagentTitle: "子代理 C" }),
     ];
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      emitPlatformEvent("research-assistant:agent-plugin-tool-approval-changed", {
+        conversationId: "30000000-0000-4000-8000-000000000013",
+        rootConversationId: PARENT_ID,
+      });
     });
+    await act(async () => undefined);
 
     expect(container.querySelectorAll('[data-slot="card"]')).toHaveLength(1);
     expect(container.querySelector("[data-approval-queue-counter]")?.textContent?.trim()).toBe("待处理 2 / 3");
@@ -276,5 +307,86 @@ describe("AgentApprovalQueue", () => {
       { reqId: "p-2", decision: "allow_session" },
     ]);
     expect(container.querySelector('[aria-label="操作审批队列"]')).toBeNull();
+  });
+
+  it("never polls on a timer in active or idle mode, filters unrelated events, and refreshes on matching events or window focus", async () => {
+    const pluginList = { current: [] as readonly PluginToolApprovalRequest[] };
+    const docList = { current: [] as readonly BubbledSystemDocumentApproval[] };
+    const pluginGateway: PluginToolApprovalGateway = {
+      pending: vi.fn(async () => pluginList.current),
+      decide: vi.fn(async () => undefined),
+    };
+    const docGateway = emptyDocGateway(docList);
+
+    await act(async () => {
+      root.render(
+        <AgentApprovalQueue
+          conversationId={PARENT_ID}
+          active
+          pluginToolGateway={pluginGateway}
+          systemDocumentGateway={docGateway}
+        />,
+      );
+    });
+    await act(async () => undefined);
+
+    expect(pluginGateway.pending).toHaveBeenCalledTimes(1);
+    expect(docGateway.pending).toHaveBeenCalledTimes(1);
+
+    // Advancing timers by 15s must not trigger any polling calls.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(pluginGateway.pending).toHaveBeenCalledTimes(1);
+    expect(docGateway.pending).toHaveBeenCalledTimes(1);
+
+    // Switching active -> false must also not poll on a timer.
+    await act(async () => {
+      root.render(
+        <AgentApprovalQueue
+          conversationId={PARENT_ID}
+          active={false}
+          pluginToolGateway={pluginGateway}
+          systemDocumentGateway={docGateway}
+        />,
+      );
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(pluginGateway.pending).toHaveBeenCalledTimes(1);
+    expect(docGateway.pending).toHaveBeenCalledTimes(1);
+
+    // Event for an unrelated conversation is ignored.
+    await act(async () => {
+      emitPlatformEvent("research-assistant:agent-plugin-tool-approval-changed", {
+        conversationId: "99999999-0000-4000-8000-000000000099",
+        rootConversationId: "99999999-0000-4000-8000-000000000099",
+      });
+    });
+    await act(async () => undefined);
+    expect(pluginGateway.pending).toHaveBeenCalledTimes(1);
+    expect(docGateway.pending).toHaveBeenCalledTimes(1);
+
+    // Event targeting a subagent whose rootConversationId matches PARENT_ID refreshes immediately.
+    docList.current = [makeDocReq({ id: "d-event-1", sourceSubagentTitle: "画像子代理" })];
+    await act(async () => {
+      emitPlatformEvent("research-assistant:agent-plugin-tool-approval-changed", {
+        conversationId: SUB_B_ID,
+        rootConversationId: PARENT_ID,
+      });
+    });
+    await act(async () => undefined);
+    expect(pluginGateway.pending).toHaveBeenCalledTimes(2);
+    expect(docGateway.pending).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("用户研究画像");
+
+    // Window focus acts as a safety-net refresh.
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await act(async () => undefined);
+    expect(pluginGateway.pending).toHaveBeenCalledTimes(3);
+    expect(docGateway.pending).toHaveBeenCalledTimes(3);
   });
 });

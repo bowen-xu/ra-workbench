@@ -22,13 +22,17 @@ export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[]
   readonly estimate?: number;
   readonly fromEnd?: boolean;
   readonly enabled?: boolean;
+  readonly scopeKey?: string | null | undefined;
 } = {}) {
   const selector = options.selector ?? ".agent-messages";
   const estimate = options.estimate ?? 180;
   const fromEnd = options.fromEnd ?? true;
   const enabled = options.enabled ?? true;
+  const scopeKey = options.scopeKey;
   const body = useRef<HTMLDivElement>(null);
   const sizes = useRef(new Map<string, number>());
+  const previousScopeRef = useRef<string | null | undefined>(scopeKey);
+  const previousIdsRef = useRef<readonly string[]>([]);
   const [range, setRange] = useState({
     first: fromEnd ? Math.max(0, items.length - 8) : 0,
     end: fromEnd ? items.length : Math.min(8, items.length),
@@ -47,6 +51,61 @@ export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[]
   const pendingAnchor = useRef<PositionAnchor | null>(null);
   const settledAnchor = useRef<PositionAnchor | null>(null);
   const clearAnchorFrame = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (previousScopeRef.current === scopeKey) {
+      return;
+    }
+    previousScopeRef.current = scopeKey;
+    previousIdsRef.current = [];
+    sizes.current.clear();
+    pendingAnchor.current = null;
+    settledAnchor.current = null;
+    navigated.current = undefined;
+    if (clearAnchorFrame.current !== undefined) {
+      cancelAnimationFrame(clearAnchorFrame.current);
+      clearAnchorFrame.current = undefined;
+    }
+    setRange({
+      first: fromEnd ? Math.max(0, latest.current.items.length - 8) : 0,
+      end: fromEnd ? latest.current.items.length : Math.min(8, latest.current.items.length),
+      count: latest.current.items.length,
+      measured: false,
+      pinned: [],
+    });
+    remeasure(value => value + 1);
+  }, [scopeKey, fromEnd]);
+  // Detect head prepends within the same conversation scope so the mounted
+  // window shifts synchronously by +N and keeps the user's visible anchor row
+  // stable without remounting or jumping scrollTop.
+  const sameScope = previousScopeRef.current === scopeKey;
+  const previousIds = previousIdsRef.current;
+  const prependedCount = sameScope && previousIds.length > 0 && ids.length > previousIds.length
+    ? (() => {
+      const shifted = ids.indexOf(previousIds[0]!);
+      if (shifted <= 0) return 0;
+      const checkLen = Math.min(previousIds.length, 3);
+      for (let i = 0; i < checkLen; i++) {
+        if (ids[shifted + i] !== previousIds[i]) return 0;
+      }
+      return shifted;
+    })()
+    : 0;
+  useLayoutEffect(() => {
+    previousIdsRef.current = ids;
+    if (prependedCount > 0) {
+      const element = body.current;
+      const pane = element?.closest<HTMLElement>(selector);
+      if (element && pane) {
+        rememberPosition(pane, element);
+      }
+      setRange(prev => ({
+        ...prev,
+        first: prev.first + prependedCount,
+        end: prev.end + prependedCount,
+        count: ids.length,
+      }));
+    }
+  }, [ids, prependedCount, selector]);
   function measureRows(element: HTMLElement): boolean {
     let changed = false;
     for (const row of element.querySelectorAll<HTMLElement>(":scope > [data-transcript-row]")) {
@@ -287,8 +346,11 @@ export function useTranscriptWindow<T extends TranscriptRow>(items: readonly T[]
     }
     update.current();
   }, [targetKey, targetIndex, offsets, selector]);
-  const end = range.end >= range.count ? items.length : Math.min(items.length, range.end);
-  const first = range.end >= range.count ? Math.max(0, end - (range.measured ? Math.max(1, range.end - range.first) : 8)) : range.first;
+  const effectiveFirst = range.first + prependedCount;
+  const effectiveEnd = range.end + prependedCount;
+  const effectiveCount = range.count + prependedCount;
+  const end = effectiveEnd >= effectiveCount ? items.length : Math.min(items.length, effectiveEnd);
+  const first = effectiveEnd >= effectiveCount ? Math.max(0, end - (range.measured ? Math.max(1, effectiveEnd - effectiveFirst) : 8)) : effectiveFirst;
   const indices = [...new Set([
       ...Array.from({ length: Math.max(0, end - first) }, (_, index) => first + index),
       ...range.pinned.map(id => ids.indexOf(id)).filter(index => index >= 0),

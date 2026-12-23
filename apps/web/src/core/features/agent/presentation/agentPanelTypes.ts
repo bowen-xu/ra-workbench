@@ -68,6 +68,13 @@ export interface AgentPanelProps {
   readonly searchTarget?: AgentMessageSearchTarget | null | undefined;
   readonly historyReady?: boolean;
   readonly historyError?: boolean | undefined;
+  readonly hasEarlierTurns?: boolean | undefined;
+  readonly loadingEarlier?: boolean | undefined;
+  readonly onLoadEarlier?: ((options?: {
+    readonly limitTurns?: number;
+    readonly targetTurnId?: string;
+    readonly targetItemId?: string;
+  }) => Promise<boolean> | void) | undefined;
   readonly draft?: string;
   readonly onDraftChange?: (value: string) => void;
   readonly submissionControls?: ReactNode | ((options: AgentSubmitOptions) => ReactNode);

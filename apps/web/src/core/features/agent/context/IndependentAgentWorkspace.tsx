@@ -3,14 +3,14 @@ import { notify } from "../../../services/notifications";
 import { ControlHint } from "../../../public/overlay";
 import type { AgentCanvasMessage } from "../AgentCanvasMessage";
 import { useAgentContextCandidates } from "./AgentContextProvider";
-import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { AgentConversationSummary } from "@research-assistant/core/agent";
 import { agentContextGateway, type AgentContextGateway } from "../../../services/agentContextGateway";
 import { agentArchiveGateway, agentCatalogGateway, agentMetadataGateway, agentSearchGateway, agentDeletionGateway, agentConversationExportGateway } from "../../../services/agentGateway";
 import { getAppStorage } from "../../../runtime/appStorage";
-import { AgentPanel } from "../presentation/AgentPanel";
+import { AgentPanel, type AgentPanelProps } from "../presentation/AgentPanel";
 import { BoundConversationList } from "../BoundConversationList";
-import { IndependentAgentSession } from "./IndependentAgentSession";
+import { IndependentAgentSessionController } from "./IndependentAgentSession";
 import { contextDirectoryGateway, type AgentContextDirectory } from "./contextDirectoryGateway";
 import { agentEventBus } from "../bus/agentEventBus";
 import {
@@ -19,6 +19,48 @@ import {
 } from "../session/agentNavigationCoordinator";
 import { useWorkspaceConversationSession } from "./AgentConversationAdapters";
 /** One catalog and identity for every conversation; execution context selects adapters. */
+
+interface PublishedSessionPanelProps {
+  readonly id: string;
+  readonly props: AgentPanelProps;
+}
+
+class SessionPanelPropsStore {
+  private current: PublishedSessionPanelProps | null = null;
+  private readonly listeners = new Set<() => void>();
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  readonly getSnapshot = (): PublishedSessionPanelProps | null => this.current;
+
+  readonly publish = (id: string, props: AgentPanelProps): void => {
+    this.current = { id, props };
+    for (const listener of this.listeners) {
+      listener();
+    }
+  };
+}
+
+function PersistentIndependentAgentPanel({
+  store,
+  activeSessionId,
+  fallbackProps,
+}: {
+  readonly store: SessionPanelPropsStore;
+  readonly activeSessionId: string | null;
+  readonly fallbackProps: AgentPanelProps;
+}): React.JSX.Element {
+  const published = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const effectiveProps = activeSessionId !== null && published?.id === activeSessionId
+    ? published.props
+    : fallbackProps;
+  return <AgentPanel {...effectiveProps} />;
+}
 
 export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, open, onOpenChange, headerControls, drawer, gateway = agentContextGateway, workspaceActive = false, navigationPending = false, navigationRevision = 0, externalId, onSelectionStarted, onSelectContext, onArchiveContext, onDeleteContext }: {
   readonly messageRequest?: AgentCanvasMessage | null;
@@ -401,6 +443,14 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     onSelectionStarted?.();
     void select(next, archived);
   }} onArchiveChange={archiveChanged} onDeleted={deleted} onRefreshSelected={() => void refreshSelected()} refreshToken={refresh} catalog={agentCatalogGateway} metadata={agentMetadataGateway} archives={agentArchiveGateway} search={agentSearchGateway} deletions={agentDeletionGateway} exports={agentConversationExportGateway}/></div>;
+  const panelPropsStoreRef = useRef<SessionPanelPropsStore | null>(null);
+  if (panelPropsStoreRef.current === null) {
+    panelPropsStoreRef.current = new SessionPanelPropsStore();
+  }
+  const panelPropsStore = panelPropsStoreRef.current;
+  const publishPanelProps = useCallback((sessionId: string, panelProps: AgentPanelProps) => {
+    panelPropsStore.publish(sessionId, panelProps);
+  }, [panelPropsStore]);
   const independentReady = id !== null && (pending || selectedDirectory?.id === id);
   const deliverableMessageRequest =
     messageRequest &&
@@ -408,33 +458,62 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     (!requestedConversationId || (!pending && id === requestedConversationId && selectedDirectory?.id === requestedConversationId))
       ? messageRequest
       : null;
-  return <>{!workspaceActive && (id && independentReady ? selectedDirectory?.id === id && selectedDirectory.directory
-      ? WorkspaceConversationSession ? <Suspense fallback={<AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} historyReady={false} inputDisabled isSubmitting submittingText="正在读取对话……"/>}><WorkspaceConversationSession messageRequest={deliverableMessageRequest} key={id} id={id} directory={selectedDirectory.directory} title={selected?.title ?? "对话"} archived={selected?.archived ?? false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} onRenamed={row => {
+  const isDirectoryBound = Boolean(id && independentReady && selectedDirectory?.id === id && selectedDirectory.directory);
+  const useWorkspaceBoundSession = isDirectoryBound && Boolean(WorkspaceConversationSession);
+  const useIndependentController = Boolean(id && independentReady && !isDirectoryBound);
+  const fallbackPanelProps: AgentPanelProps = isDirectoryBound && !WorkspaceConversationSession
+    ? {
+      independentContext: true,
+      showLauncher: false,
+      open,
+      onOpenChange,
+      headerControls,
+      conversationTitle: selected?.title ?? "对话",
+      historyReady: true,
+      inputDisabled: true,
+      disabledReason: "当前工作台尚未接入写作对话",
+    }
+    : {
+      independentContext: true,
+      showLauncher: false,
+      open,
+      onOpenChange,
+      headerControls,
+      historyReady: !!error,
+      inputDisabled: true,
+      isSubmitting: busy || restoring,
+      submittingText: "正在核对对话状态……",
+      disabledReason: "正在核对对话……",
+    };
+  return <>{!workspaceActive && (useWorkspaceBoundSession && id && selectedDirectory?.directory && WorkspaceConversationSession
+      ? <Suspense fallback={<AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} historyReady={false} inputDisabled isSubmitting submittingText="正在读取对话……"/>}><WorkspaceConversationSession messageRequest={deliverableMessageRequest} key={id} id={id} directory={selectedDirectory.directory} title={selected?.title ?? "对话"} archived={selected?.archived ?? false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} onRenamed={row => {
         setSelected(row);
         setRefresh(value => value + 1);
-      }}/></Suspense> : <AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} conversationTitle={selected?.title ?? "对话"} historyReady inputDisabled disabledReason="当前工作台尚未接入写作对话"/>
-      : <IndependentAgentSession messageRequest={deliverableMessageRequest} key={id} pending={pending} ensureCreated={ensureCreated} id={id} onOpenChildTask={childId => {
-        setSubagentOrigin(prev => ({
-          childId,
-          parentId: prev?.childId === id ? prev.parentId : id,
-          parentTitle: prev?.childId === id ? prev.parentTitle : (selected?.title ?? "主对话"),
-        }));
-        void select(childId, false, true);
-      }} onRenamed={row => {
-        if (alive.current && independentSessionStorage.readSelectedId(storage) === row.id)
-          setSelected(row);
-        if (alive.current)
-          setRefresh(value => value + 1);
-      }} onRefreshTitle={() => void refreshSelected()} title={selected?.title ?? "新对话"} archived={selected?.archived ?? false} gateway={gateway} open={open} onOpenChange={onOpenChange} headerControls={subagentOrigin?.childId === id ? <>{headerControls}<div className="agent-header-actions"><ControlHint content={`返回主对话：${subagentOrigin.parentTitle}`}><button type="button" aria-label={`返回主对话：${subagentOrigin.parentTitle}`} onClick={() => {
-        const targetParent = subagentOrigin.parentId;
-        setSubagentOrigin(null);
-        void select(targetParent, false, true);
-      }}><ArrowLeft size={16} aria-hidden="true" /></button></ControlHint></div></> : headerControls} onBusyChange={setSessionBusy} onDirectoryChanged={directory => {
-        setSelectedDirectory({ id, directory });
-        onSelectContext?.(id, directory, false);
-      }} onStarted={() => {
-        setRefresh(v => v + 1);
-        void refreshSelected();
-      }}/> :
-      <AgentPanel independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} historyReady={!!error} inputDisabled isSubmitting={busy || restoring} submittingText="正在核对对话状态……" disabledReason="正在核对对话……"/>)}{drawer(list)}</>;
+      }}/></Suspense>
+      : <>
+        {useIndependentController && id && <IndependentAgentSessionController messageRequest={deliverableMessageRequest} key={id} pending={pending} ensureCreated={ensureCreated} id={id} onPanelProps={publishPanelProps} onOpenChildTask={childId => {
+          setSubagentOrigin(prev => ({
+            childId,
+            parentId: prev?.childId === id ? prev.parentId : id,
+            parentTitle: prev?.childId === id ? prev.parentTitle : (selected?.title ?? "主对话"),
+          }));
+          void select(childId, false, true);
+        }} onRenamed={row => {
+          if (alive.current && independentSessionStorage.readSelectedId(storage) === row.id)
+            setSelected(row);
+          if (alive.current)
+            setRefresh(value => value + 1);
+        }} onRefreshTitle={() => void refreshSelected()} title={selected?.title ?? "新对话"} archived={selected?.archived ?? false} gateway={gateway} open={open} onOpenChange={onOpenChange} headerControls={subagentOrigin?.childId === id ? <>{headerControls}<div className="agent-header-actions"><ControlHint content={`返回主对话：${subagentOrigin.parentTitle}`}><button type="button" aria-label={`返回主对话：${subagentOrigin.parentTitle}`} onClick={() => {
+          const targetParent = subagentOrigin.parentId;
+          setSubagentOrigin(null);
+          void select(targetParent, false, true);
+        }}><ArrowLeft size={16} aria-hidden="true" /></button></ControlHint></div></> : headerControls} onBusyChange={setSessionBusy} onDirectoryChanged={directory => {
+          setSelectedDirectory({ id, directory });
+          onSelectContext?.(id, directory, false);
+        }} onStarted={() => {
+          setRefresh(v => v + 1);
+          void refreshSelected();
+        }}/>}
+        <PersistentIndependentAgentPanel store={panelPropsStore} activeSessionId={useIndependentController ? id : null} fallbackProps={fallbackPanelProps} />
+      </>)}{drawer(list)}</>;
 }

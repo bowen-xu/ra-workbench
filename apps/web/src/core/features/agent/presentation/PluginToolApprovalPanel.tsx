@@ -28,6 +28,19 @@ function formatArgumentsPreview(rawJson: string): string {
   }
 }
 
+function matchesApprovalChangedPayload(payload: unknown, conversationId: string): boolean {
+  if (typeof payload !== "object" || payload === null) {
+    return true;
+  }
+  const record = payload as { readonly conversationId?: unknown; readonly rootConversationId?: unknown };
+  const targetConv = typeof record.conversationId === "string" ? record.conversationId : null;
+  const rootConv = typeof record.rootConversationId === "string" ? record.rootConversationId : null;
+  if (targetConv === null && rootConv === null) {
+    return true;
+  }
+  return targetConv === conversationId || rootConv === conversationId;
+}
+
 export function PluginToolApprovalPanel({
   conversationId,
   gateway = agentPluginToolApprovalGateway,
@@ -60,8 +73,10 @@ export function PluginToolApprovalPanel({
     let disposeEvent: (() => void) | undefined;
     try {
       void Promise.resolve(
-        listenPlatformEvent("research-assistant:agent-plugin-tool-approval-changed", () => {
-          void refresh();
+        listenPlatformEvent("research-assistant:agent-plugin-tool-approval-changed", payload => {
+          if (matchesApprovalChangedPayload(payload, conversationId)) {
+            void refresh();
+          }
         }),
       )
         .then(unlisten => {
@@ -70,13 +85,16 @@ export function PluginToolApprovalPanel({
         })
         .catch(() => undefined);
     } catch {
-      /* Event bridge unavailable in isolated unit tests; timer fallback covers refresh. */
+      /* Event bridge unavailable in isolated unit tests. */
     }
-    const timer = setInterval(() => void refresh(), 750);
+    const handleWindowFocus = (): void => {
+      void refresh();
+    };
+    window.addEventListener("focus", handleWindowFocus);
 
     return () => {
       active = false;
-      clearInterval(timer);
+      window.removeEventListener("focus", handleWindowFocus);
       disposeEvent?.();
     };
   }, [conversationId, gateway]);

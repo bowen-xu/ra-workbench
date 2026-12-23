@@ -156,8 +156,16 @@ export class AppStore {
       const executionWorkspaceSource = ports.executionWorkspaceSource ?? pluginExecutionWorkspaceSource(plugins, pluginSchemas);
       const resolvedPorts: AppStorePorts = executionWorkspaceSource === undefined ? ports : {...ports, executionWorkspaceSource};
       database = await Database.open(prepared.connection, logPath, prepared.log);
+      const emitApprovalChanged = (conversationId: string, rootConversationId: string): void => {
+        try {
+          void Promise.resolve(resolvedPorts.events?.emit('research-assistant:agent-plugin-tool-approval-changed', {
+            conversationId,
+            rootConversationId,
+          })).catch(() => undefined);
+        } catch { /* Notification delivery failure does not undo state. */ }
+      };
       return new AppStore(paths, resolvedPorts, {connection: database, pluginSchemas, pluginDataSelection, contentIo: new AsyncRwLock(), retained: new Set(),
-        publicationIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(), pluginToolApprovals: new PluginToolApprovals(), dataEnvironment});
+        publicationIo: new AsyncMutex(undefined), proofs: new PublicationProofCache(), textPatchBoot: randomUUID(), systemDocumentApprovals: new Approvals(emitApprovalChanged), pluginToolApprovals: new PluginToolApprovals(), dataEnvironment});
     } catch (cause) {
       const errors: unknown[] = [cause];
       if (database !== undefined) {
@@ -259,8 +267,11 @@ export class AppStore {
       ...(resourceId ? {resourceId} : {}),
     });
   }
-  notifyAgentPluginToolsApprovalChanged(conversationId: string): void {
-    this.emitNotification('research-assistant:agent-plugin-tool-approval-changed', {conversationId});
+  notifyAgentPluginToolsApprovalChanged(conversationId: string, rootConversationId?: string): void {
+    this.emitNotification('research-assistant:agent-plugin-tool-approval-changed', {
+      conversationId,
+      rootConversationId: rootConversationId ?? conversationId,
+    });
   }
   notifyAgentSubtasksChanged(parent?: string): void {this.emitNotification('research-assistant:agent-subtasks-changed', parent ? {parentConversationId: parent} : {});}
   private emitNotification(name: string, payload: JsonValue): void {

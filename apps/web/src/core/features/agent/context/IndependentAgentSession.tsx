@@ -22,7 +22,7 @@ import { releaseRemovedEvidence } from "../evidenceImageGateway";
 import { useConversationRetrieval } from "./useConversationRetrieval";
 import { agentDraftFromInput, agentDraftInput, editAgentDraft, agentContextKey, serializeAgentSourceReferences, type AgentInputDraft } from "@research-assistant/core/agent";
 import { contextComposerResources, turnContextResources } from "./contextComposerResources";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { freezeAgentContext, selectAgentContext, EMPTY_AGENT_CONTEXT, type AgentContextPreview, type AgentContextState } from "@research-assistant/core/agent";
 import { useAgentContextCandidates, useAgentContextSuggestions } from "./AgentContextProvider";
@@ -144,7 +144,7 @@ function message(error: unknown): string {
   } as Record<string, string>)[code] ?? code;
 }
 
-export function IndependentAgentSession({ messageRequest, id, title, gateway, open, onOpenChange, headerControls, onStarted, onBusyChange, archived = false, onDirectoryChanged, pending = false, ensureCreated = async () => undefined, onRenamed, onRefreshTitle, onOpenChildTask, historyHeader }: {
+export interface IndependentAgentSessionProps {
   readonly messageRequest?: AgentCanvasMessage | null;
   readonly onRenamed?: ConversationTitleRenameAccess["onRenamed"];
   readonly onRefreshTitle?: () => void;
@@ -162,7 +162,11 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
   readonly headerControls: ReactNode;
   readonly onStarted: () => void;
   readonly onBusyChange?: (busy: boolean) => void;
-}): React.JSX.Element {
+}
+
+type IndependentSessionPanelProps = Parameters<typeof AgentPanel>[0];
+
+function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gateway, open, onOpenChange, headerControls, onStarted, onBusyChange, archived = false, onDirectoryChanged, pending = false, ensureCreated = async () => undefined, onRenamed, onRefreshTitle, onOpenChildTask, historyHeader }: IndependentAgentSessionProps): IndependentSessionPanelProps {
   const captureDirectoryNavigation = useCaptureAgentNavigation();
   const storage = getAppStorage();
   const draftKey = `research-assistant:independent-draft:${id}`;
@@ -1796,53 +1800,122 @@ export function IndependentAgentSession({ messageRequest, id, title, gateway, op
       window.clearInterval(timer);
     };
   }, [pending, running, id, goalRecord?.status, goalMode]);
-  return <AgentPanel approvalConversationId={id} {...(!pending ? {
-    conversationBootstrap: {
-      skipInitialFetch: skipInitialBootstrapFetch,
-      webAccessPolicy: bootstrapState.data?.webAccessPolicy ?? null,
-      pendingPluginToolApprovals: bootstrapState.data?.pendingPluginToolApprovals,
-      pendingSystemDocumentApprovals: bootstrapState.data?.pendingSystemDocumentApprovals,
+  return {
+    approvalConversationId: id,
+    ...(!pending ? {
+      conversationBootstrap: {
+        skipInitialFetch: skipInitialBootstrapFetch,
+        webAccessPolicy: bootstrapState.data?.webAccessPolicy ?? null,
+        pendingPluginToolApprovals: bootstrapState.data?.pendingPluginToolApprovals,
+        pendingSystemDocumentApprovals: bootstrapState.data?.pendingSystemDocumentApprovals,
+      },
+    } : {}),
+    childTasks,
+    completedGoals,
+    goalMode: goalModeAllowed && goalMode,
+    goalModeAllowed,
+    onGoalModeChange: handleGoalModeChange,
+    onGoalAction: handleGoalAction,
+    ...(onOpenChildTask ? { onOpenChildTask } : {}),
+    onReconcileChildTask: handleReconcileChildTask,
+    ...(historyHeader ? { historyHeader } : {}),
+    conversationPending: pending,
+    turnFeedback: turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null,
+    isSubmitting: busy,
+    composerAccessory: queueControls,
+    ...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {}),
+    ...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
+      queuePreparation: {
+        status: queuePreparationStatus,
+        onRecover: recoverQueue,
+        recoveryDisabled: queueControlsDisabled || !!queue.state?.loading || !!queue.state?.editing || !!queue.state?.uncertain || hiddenHandoffInputs.length > 0,
+      },
+    } : {}),
+    ...(gateway.queue ? {
+      onQueue: enqueue,
+      queueDisabled: archived || (!pending && !nativeContext.ready) || busy || stopping || recoveryBlocked || guardedBlocked || taskObservation.blocked || !!preview || !!queueBlocked || handoffInputBlocked || steering.unresolved,
+    } : {}),
+    ...(gateway.steer && steeringScope && nativeContext.ready && !queueBlocked && !handoffInputBlocked && !stopping && !archived && !busy && !recoveryBlocked && !guardedBlocked && !taskObservation.blocked && !preview ? {
+      onSteer: (text: string, userInput?: readonly import("@research-assistant/core/agent").AgentUserInput[]) => {
+        const accepted = registry ? undefined : captureSteeringDraft(text);
+        void steering.submit(text, {
+          userInput: userInput ?? [],
+          ...(accepted ? { accepted } : {}),
+          queueRejected: (request, ack) => recoverRejectedSteer(queue.acquireOwner(), request, ack ?? accepted ?? (() => undefined)),
+        });
+      },
+      steeringPending: steering.pending,
+    } : {}),
+    ...(contextUsage ? { contextUsage } : {}),
+    ...(conversationLastModel ? { conversationLastModel } : {}),
+    onModelSelectionChange: setChatModel,
+    resourceGateways: resources,
+    draftResources: {
+      draft: () => inputDraft.current,
+      set: next => {
+        const previous = inputDraft.current;
+        storage.setItem(draftVersionKey, crypto.randomUUID());
+        storage.setItem(inputKey, JSON.stringify(agentDraftInput(next)));
+        inputDraft.current = next;
+        releaseRemovedEvidence(previous.evidence, next.evidence);
+      },
     },
-  } : {})} childTasks={childTasks} completedGoals={completedGoals} goalMode={goalModeAllowed && goalMode} goalModeAllowed={goalModeAllowed} onGoalModeChange={handleGoalModeChange} onGoalAction={handleGoalAction} {...(onOpenChildTask ? { onOpenChildTask } : {})} onReconcileChildTask={handleReconcileChildTask} {...(historyHeader ? { historyHeader } : {})} conversationPending={pending} turnFeedback={turnId => taskInTurn && turnId === taskIdentity?.turnId ? taskFeedback : null} isSubmitting={busy} composerAccessory={queueControls} {...(preflightSending ? { onCancelSending: cancelPreflightSending, cancelSendingPending } : {})} {...(queuePreparationStatus === "sending" || queuePreparationStatus === "recovery" ? {
-    queuePreparation: {
-      status: queuePreparationStatus,
-      onRecover: recoverQueue,
-      recoveryDisabled: queueControlsDisabled || !!queue.state?.loading || !!queue.state?.editing || !!queue.state?.uncertain || hiddenHandoffInputs.length > 0,
-    },
-  } : {})} {...(gateway.queue ? {
-    onQueue: enqueue,
-    queueDisabled: archived || (!pending && !nativeContext.ready) || busy || stopping || recoveryBlocked || guardedBlocked || taskObservation.blocked || !!preview || !!queueBlocked || handoffInputBlocked || steering.unresolved,
-  } : {})} {...(gateway.steer && steeringScope && nativeContext.ready && !queueBlocked && !handoffInputBlocked && !stopping && !archived && !busy && !recoveryBlocked && !guardedBlocked && !taskObservation.blocked && !preview ? {
-    onSteer: (text: string, userInput?: readonly import("@research-assistant/core/agent").AgentUserInput[]) => {
-      const accepted = registry ? undefined : captureSteeringDraft(text);
-      void steering.submit(text, {
-        userInput: userInput ?? [],
-        ...(accepted ? { accepted } : {}),
-        queueRejected: (request, ack) => recoverRejectedSteer(queue.acquireOwner(), request, ack ?? accepted ?? (() => undefined)),
+    independentContext: true,
+    showLauncher: false,
+    open,
+    onOpenChange,
+    headerControls,
+    conversationTitle: title || "新对话",
+    ...(!pending ? {
+      conversationRename: {
+        conversationId: id,
+        catalog: agentCatalogGateway,
+        ...(onRenamed ? { onRenamed } : {}),
+        ...(onRefreshTitle ? { onConflict: onRefreshTitle } : {}),
+      },
+    } : {}),
+    historyReady: pending || history.status === "ready",
+    historyError: history.status === "error",
+    hasEarlierTurns: !pending && history.hasEarlierTurns,
+    loadingEarlier: !pending && history.loadingEarlier,
+    onLoadEarlier: history.loadEarlier,
+    messages,
+    hasPendingSubmission: !!pendingSubmission && !hasConfirmedSubmissionMessage(pendingSubmission, messages),
+    draft,
+    onDraftChange: changeDraft,
+    inputDisabled: archived || busy || retrieval.pending,
+    ...(handoffInputBlocked ? { disabledReason: handoffError ? "队列引导尚未核对" : "引导等待处理" } : steering.unresolved ? { disabledReason: steering.status } : taskObservation.state?.status === "checking" ? { disabledReason: "正在核对运行状态……" } : taskObservation.blocked || taskIdentityUnavailable ? { disabledReason: "原运行需要核对" } : taskSettling ? { disabledReason: "原运行正在收尾" } : {}),
+    submittingText: recoveryBlocked ? "正在核对对话状态……" : "正在核对请求……",
+    isRunning: running,
+    ...(activeTurn && projection?.turns.get(activeTurn)?.startedAtMs !== undefined ? { thinkingStartedAtMs: projection.turns.get(activeTurn)!.startedAtMs } : {}),
+    onSubmit: (text, options) => {
+      let ignored = false;
+      void prepare(text, options, undefined, false, undefined, () => {
+        ignored = true;
       });
+      return ignored ? false : undefined;
     },
-    steeringPending: steering.pending,
-  } : {})} {...(contextUsage ? { contextUsage } : {})} {...(conversationLastModel ? { conversationLastModel } : {})} onModelSelectionChange={setChatModel} resourceGateways={resources} draftResources={{
-    draft: () => inputDraft.current,
-    set: next => {
-      const previous = inputDraft.current;
-      storage.setItem(draftVersionKey, crypto.randomUUID());
-      storage.setItem(inputKey, JSON.stringify(agentDraftInput(next)));
-      inputDraft.current = next;
-      releaseRemovedEvidence(previous.evidence, next.evidence);
-    },
-  }} independentContext showLauncher={false} open={open} onOpenChange={onOpenChange} headerControls={headerControls} conversationTitle={title || "新对话"} {...(!pending ? {
-    conversationRename: {
-      conversationId: id,
-      catalog: agentCatalogGateway,
-      ...(onRenamed ? { onRenamed } : {}),
-      ...(onRefreshTitle ? { onConflict: onRefreshTitle } : {}),
-    },
-  } : {})} historyReady={pending || history.status === "ready"} historyError={history.status === "error"} messages={messages} hasPendingSubmission={!!pendingSubmission && !hasConfirmedSubmissionMessage(pendingSubmission, messages)} draft={draft} onDraftChange={changeDraft} inputDisabled={archived || busy || retrieval.pending} {...(handoffInputBlocked ? { disabledReason: handoffError ? "队列引导尚未核对" : "引导等待处理" } : steering.unresolved ? { disabledReason: steering.status } : taskObservation.state?.status === "checking" ? { disabledReason: "正在核对运行状态……" } : taskObservation.blocked || taskIdentityUnavailable ? { disabledReason: "原运行需要核对" } : taskSettling ? { disabledReason: "原运行正在收尾" } : {})} submittingText={recoveryBlocked ? "正在核对对话状态……" : "正在核对请求……"} isRunning={running} {...(activeTurn && projection?.turns.get(activeTurn)?.startedAtMs !== undefined ? { thinkingStartedAtMs: projection.turns.get(activeTurn)!.startedAtMs } : {})} onSubmit={(text, options) => {
-    let ignored = false;
-    void prepare(text, options, undefined, false, undefined, () => {
-      ignored = true;
-    });
-    return ignored ? false : undefined;
-  }} onCancel={() => void stop()} contextControls={<AgentContextControl recommendations={recommendations} pending={pending} captureDirectoryNavigation={captureDirectoryNavigation} beforeDirectoryChange={ensureCreated} conversationId={id} {...(onDirectoryChanged ? { onDirectoryChanged } : {})} state={context} onChange={changeContext} gateway={gateway} inheritedContext={nativeContext.inherited} goalModeAllowed={goalModeAllowed} goalPolicySaving={goalPolicySaving} onGoalModeAllowedChange={handleGoalModeAllowedChange} disabled={archived || !!nativeContext.inherited || (!pending && !nativeContext.ready) || busy || recoveryBlocked || guardedBlocked || preview !== null || running || retrieval.pending || nativeContext.loading || nativeContext.saving}/>} submissionControls={controls}/>;
+    onCancel: () => void stop(),
+    contextControls: <AgentContextControl recommendations={recommendations} pending={pending} captureDirectoryNavigation={captureDirectoryNavigation} beforeDirectoryChange={ensureCreated} conversationId={id} {...(onDirectoryChanged ? { onDirectoryChanged } : {})} state={context} onChange={changeContext} gateway={gateway} inheritedContext={nativeContext.inherited} goalModeAllowed={goalModeAllowed} goalPolicySaving={goalPolicySaving} onGoalModeAllowedChange={handleGoalModeAllowedChange} disabled={archived || !!nativeContext.inherited || (!pending && !nativeContext.ready) || busy || recoveryBlocked || guardedBlocked || preview !== null || running || retrieval.pending || nativeContext.loading || nativeContext.saving}/>,
+    submissionControls: controls,
+  };
+}
+
+/** Headless keyed controller that preserves React unmount isolation while feeding a persistent AgentPanel shell. */
+export function IndependentAgentSessionController({
+  onPanelProps,
+  ...props
+}: IndependentAgentSessionProps & {
+  readonly onPanelProps: (id: string, panelProps: IndependentSessionPanelProps) => void;
+}): null {
+  const panelProps = useIndependentAgentSessionPanelProps(props);
+  useLayoutEffect(() => {
+    onPanelProps(props.id, panelProps);
+  });
+  return null;
+}
+
+export function IndependentAgentSession(props: IndependentAgentSessionProps): React.JSX.Element {
+  const panelProps = useIndependentAgentSessionPanelProps(props);
+  return <AgentPanel {...panelProps} />;
 }

@@ -66,7 +66,7 @@ export const ToolActivityHistoryRow = memo(function ToolActivityHistoryRow({ row
   const editOutcome = toolPatchOutcome(row);
   const displayStatus = editOutcome === "failed" ? "error" : editOutcome === "declined" ? "declined" : effectiveStatus;
   const preparedFiles = useMemo(() => toolPatchDiffFiles(row), [row.call, row.result, row.status]);
-  const files = useStructuredPatchDiffs(row, preparedFiles);
+  const files = useStructuredPatchDiffs(row, preparedFiles, open);
   const contentViewport = useRef<HTMLDivElement>(null);
   const hasScrollableBody = !!shell || expandableSubagent || files.length > 0;
   useNestedScrollRegion(contentViewport, hasScrollableBody);

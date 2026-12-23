@@ -18,7 +18,7 @@ export interface AgentComposerDraftAccess {
   readonly error?: () => string;
 }
 /** All selected resources retain their position and precise identity in text. */
-export function useAgentComposerInput({ text, setText, input, access, scope, gateways, commandGateway, commandAfterMessageId, commandExecution, onCommand, onGoalCommand, goalModeAllowed = true, onCommandFailure, plainText = false }: {
+export function useAgentComposerInput({ text, setText, input, access, scope, conversationId, gateways, commandGateway, commandAfterMessageId, commandExecution, onCommand, onGoalCommand, goalModeAllowed = true, onCommandFailure, plainText = false }: {
   readonly onCommandFailure?: () => Promise<void>;
   readonly commandExecution?: AgentCommandExecution;
   readonly onCommand?: (text: string, intent: AgentCommandIntent) => void;
@@ -30,6 +30,7 @@ export function useAgentComposerInput({ text, setText, input, access, scope, gat
   readonly input: RefObject<AgentComposerInputHandle | null>;
   readonly access?: AgentComposerDraftAccess;
   readonly scope?: AgentResourceScope;
+  readonly conversationId?: string | null | undefined;
   readonly gateways?: AgentResourceGateways;
   readonly commandGateway?: AgentCommandGateway;
   readonly commandAfterMessageId?: string | undefined;
@@ -52,10 +53,11 @@ export function useAgentComposerInput({ text, setText, input, access, scope, gat
   const editingInputId = access?.draft().queuePlacement?.input.inputId;
   const history = useRef(new ComposerDraftHistory(local.current));
   const historyOwner = useRef({});
+  const effectiveConversationId = conversationId ?? scope?.conversationId ?? null;
   const boundary = JSON.stringify([
     scope?.kind,
     scope?.resourceId,
-    scope?.conversationId,
+    effectiveConversationId,
     editingInputId,
     commandAfterMessageId,
   ]);
@@ -149,8 +151,16 @@ export function useAgentComposerInput({ text, setText, input, access, scope, gat
     ...(onCommand ? { onCommand } : {}),
     ...(onGoalCommand ? { onGoalCommand } : {}),
     ...(commandGateway ? { gateway: commandGateway } : {}),
-    ...(scope?.conversationId ? { conversationId: scope.conversationId } : {}),
+    ...(effectiveConversationId ? { conversationId: effectiveConversationId } : {}),
   });
+  const previousMenuBoundary = useRef(boundary);
+  useEffect(() => {
+    if (previousMenuBoundary.current !== boundary) {
+      previousMenuBoundary.current = boundary;
+      picker.close();
+      commands.close();
+    }
+  }, [boundary, picker, commands]);
   return {
     ...picker,
     update: (value: string, caret: number) => {

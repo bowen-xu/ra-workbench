@@ -3,7 +3,7 @@ import { act, memo, StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {selectAppStorage} from "../../runtime/appStorage";
-import { AgentCanvasHost, AgentCanvasShell, useAgentCanvasMessage } from "./AgentCanvasShell";
+import { AgentCanvasHost, AgentCanvasShell, useAgentCanvasHostVisible, useAgentCanvasMessage } from "./AgentCanvasShell";
 import { useAgentDraftReferenceCount } from "./AgentDraftReferenceCount";
 import { usePublishAgentActivity } from "./AgentActivity";
 import { ActionMenu, ActionMenuItem } from "../../components/ActionMenu";
@@ -412,4 +412,33 @@ it("keeps event listeners subscribed once across rerenders without churn", async
     openSpy.mockRestore();
     addWindowSpy.mockRestore();
   }
+});
+
+it("does not rerender children consuming useAgentCanvasHostVisible when independent session triggers onSelectContext", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  unmount = async () => { await act(async () => root.unmount()); host.remove(); };
+  const childRenders = vi.fn();
+  const HostVisibleConsumer = memo(function HostVisibleConsumer() {
+    const visible = useAgentCanvasHostVisible();
+    childRenders(visible);
+    return <div data-host-visible={String(visible)} />;
+  });
+
+  await act(async () => root.render(
+    <AgentCanvasShell independent defaultOpen>
+      <HostVisibleConsumer />
+    </AgentCanvasShell>,
+  ));
+  expect(childRenders).toHaveBeenCalledTimes(1);
+  childRenders.mockClear();
+
+  // Trigger onSelectContext switching across independent conversations.
+  const selectFirst = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "选择配置了目录的对话")!;
+  const selectSecond = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "选择另一个目录的对话")!;
+  await act(async () => selectFirst.click());
+  await act(async () => selectSecond.click());
+  await act(async () => selectFirst.click());
+
+  expect(childRenders).not.toHaveBeenCalled();
 });

@@ -1095,4 +1095,98 @@ describe("AgentPanel", () => {
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="隐藏 AI 写作助手"]')?.click());
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  it("preserves the panel shell DOM node and resets scroll, popovers, and undo history when switching conversations", async () => {
+    const completedGoals = [
+      {
+        goalId: "goal-switch-1",
+        objective: "会话 A 的已完成目标",
+        summary: "汇总结论",
+        status: "complete" as const,
+        continuationCount: 1,
+        maxContinuations: 5,
+        elapsedMs: 12_000,
+        totalTokens: 1200,
+        createdAt: "2026-12-23T00:00:00.000Z",
+        completedAt: "2026-12-23T00:00:12.000Z",
+      },
+    ];
+    let draftA = "";
+    const onDraftA = vi.fn((next: string) => { draftA = next; });
+    await act(async () => root.render(
+      <AgentPanel
+        open
+        independentContext
+        approvalConversationId="conv-a"
+        draft={draftA}
+        onDraftChange={onDraftA}
+        completedGoals={completedGoals}
+        messages={[{ id: "m-a", role: "assistant", content: "消息 A" }]}
+      />,
+    ));
+
+    const panelNode = container.querySelector<HTMLElement>("section.agent-panel")!;
+    expect(panelNode).not.toBeNull();
+
+    // Scroll away from bottom in conversation A.
+    const transcript = container.querySelector<HTMLDivElement>(".agent-messages")!;
+    Object.defineProperties(transcript, {
+      clientHeight: { configurable: true, value: 120 },
+      scrollHeight: { configurable: true, value: 400 },
+    });
+    transcript.scrollTop = 20;
+    await act(async () => transcript.dispatchEvent(new Event("scroll")));
+    expect(transcript.dataset.followBottom).toBe("false");
+
+    // Open overview popover in conversation A.
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="概览面板"]')?.click());
+    expect(document.body.querySelector('.agent-subagents-popover[aria-label="概览面板"]')).not.toBeNull();
+
+    // Type into conversation A to record undo history.
+    const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    await setTextareaValue(textarea, "会话 A 的草稿");
+    await act(async () => root.render(
+      <AgentPanel
+        open
+        independentContext
+        approvalConversationId="conv-a"
+        draft={draftA}
+        onDraftChange={onDraftA}
+        completedGoals={completedGoals}
+        messages={[{ id: "m-a", role: "assistant", content: "消息 A" }]}
+      />,
+    ));
+
+    // Switch to conversation B on the SAME persistent AgentPanel instance.
+    let draftB = "会话 B 初始草稿";
+    const onDraftB = vi.fn((next: string) => { draftB = next; });
+    await act(async () => root.render(
+      <AgentPanel
+        open
+        independentContext
+        approvalConversationId="conv-b"
+        draft={draftB}
+        onDraftChange={onDraftB}
+        completedGoals={completedGoals}
+        messages={[{ id: "m-b", role: "assistant", content: "消息 B" }]}
+      />,
+    ));
+
+    // Same root panel DOM node preserved.
+    expect(container.querySelector<HTMLElement>("section.agent-panel")).toBe(panelNode);
+    // Overview popover closed on switch.
+    expect(document.body.querySelector('.agent-subagents-popover[aria-label="概览面板"]')).toBeNull();
+    // Scroll follow reset back to bottom.
+    expect(transcript.dataset.followBottom).toBe("true");
+    // Undo in conversation B must NOT leak conversation A's draft.
+    const textareaB = container.querySelector<HTMLTextAreaElement>("textarea")!;
+    await act(async () => textareaB.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "z",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    })));
+    expect(draftB).toBe("会话 B 初始草稿");
+    expect(onDraftB).not.toHaveBeenCalledWith("会话 A 的草稿");
+  });
 });

@@ -82,6 +82,8 @@ function formatGoalHistoryCompletedAt(completedAtMs: number): string {
   return sameDay ? time : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${time}`;
 }
 
+export type { AgentPanelProps };
+
 function SubagentPopoverStatusIcon({ status }: { readonly status: SubagentStatus }): React.JSX.Element {
   switch (status) {
     case "running":
@@ -126,7 +128,7 @@ function AgentComposerActiveOptions({ goalMode, includeSourceRetrieval, onClearG
   </div>;
 }
 
-export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversationId, pluginToolApprovalGateway, conversationBootstrap, conversationPending = false, conversationLastModel, goalMode: controlledGoalMode, onGoalModeChange, goalModeAllowed, onGoalAction, independentContext = false, headerControls, showLauncher = true, dismissOnOutsideClick = true, inputDisabled = false, suppressPreparing = false, isSubmitting: sending = false, queuePreparation, hasPendingSubmission = false, submittingText = "正在核对请求……", turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, readMessageData, messageActions, historyActions, historyHeader, searchTarget, historyReady = true, historyError = false, activePath, contextUsage, modelGateway, sourceRetrievalAvailable: controlledSourceRetrievalAvailable, resourceGateways, commandGateway, commandExecution, onQueueCommand, draftResources, resourceScope, disabledReason, isRunning = false, thinkingStartedAtMs, conversationTitle, conversationRename, messages = [], childTasks = [], completedGoals = [], onOpenChildTask, onCancel, onCancelSending, cancelSendingPending = false, onSteer, steeringPending = false, onOpenChange, onSubmit, onModelSelectionChange, open: controlledOpen, defaultSize, draft: controlledDraft, onDraftChange, submissionControls, composerAccessory, contextControls, onQueue, queueDraftEditing = false, queueDisabled = false, }: AgentPanelProps): React.JSX.Element {
+export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversationId, pluginToolApprovalGateway, conversationBootstrap, conversationPending = false, conversationLastModel, goalMode: controlledGoalMode, onGoalModeChange, goalModeAllowed, onGoalAction, independentContext = false, headerControls, showLauncher = true, dismissOnOutsideClick = true, inputDisabled = false, suppressPreparing = false, isSubmitting: sending = false, queuePreparation, hasPendingSubmission = false, submittingText = "正在核对请求……", turnAttachment, turnFeedback, turnAttachmentPaths, messageExtras, readMessageData, messageActions, historyActions, historyHeader, searchTarget, historyReady = true, historyError = false, hasEarlierTurns = false, loadingEarlier = false, onLoadEarlier, activePath, contextUsage, modelGateway, sourceRetrievalAvailable: controlledSourceRetrievalAvailable, resourceGateways, commandGateway, commandExecution, onQueueCommand, draftResources, resourceScope, disabledReason, isRunning = false, thinkingStartedAtMs, conversationTitle, conversationRename, messages = [], childTasks = [], completedGoals = [], onOpenChildTask, onCancel, onCancelSending, cancelSendingPending = false, onSteer, steeringPending = false, onOpenChange, onSubmit, onModelSelectionChange, open: controlledOpen, defaultSize, draft: controlledDraft, onDraftChange, submissionControls, composerAccessory, contextControls, onQueue, queueDraftEditing = false, queueDisabled = false, }: AgentPanelProps): React.JSX.Element {
   const isSubmitting = sending || !!queuePreparation || cancelSendingPending;
   const panelId = useId();
   const shortcuts = useShortcutBindings();
@@ -192,6 +194,7 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     text: draft,
     setText: setDraft,
     input: composerRef,
+    conversationId: activeConversationId,
     commandAfterMessageId: messages.at(-1)?.id,
     onCommand: submitCommand,
     onGoalCommand: handleGoalCommand,
@@ -219,8 +222,9 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     searchTarget,
     messages,
     childTasks,
+    conversationScopeKey: activeConversationId,
   });
-  const returnButton = useReturnToBottomVisibility(messagesRef, transcriptContentRef, open);
+  const returnButton = useReturnToBottomVisibility(messagesRef, transcriptContentRef, open, activeConversationId);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const composerDisabled = !isRunning && (!historyReady || historyError);
   const focusController = useAgentPanelFocusController({
@@ -252,7 +256,11 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     && !isSubmitting && disabledReason === undefined && speechInputState === "idle";
   const canDirectSteer = !inputResources.commandPending && !!onSteer && !steeringPending && draft.trim().length > 0
     && !composerDisabled && !isSubmitting && disabledReason === undefined && speechInputState === "idle";
-  const searchNavigation = useMessageSearchTarget(searchTarget, open, messagesRef, messages, historyReady, historyError);
+  const searchNavigation = useMessageSearchTarget(searchTarget, open, messagesRef, messages, historyReady, historyError, {
+    hasEarlierTurns,
+    loadingEarlier,
+    onLoadEarlier,
+  });
   function setOpen(next: boolean): void {
     if (controlledOpen === undefined)
       setInternalOpen(next);
@@ -539,6 +547,16 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
     }
     return { onOpen: onOpenChildTask, statusById };
   }, [childTasks, onOpenChildTask]);
+  const previousActiveConversationIdRef = useRef(activeConversationId);
+  useEffect(() => {
+    if (previousActiveConversationIdRef.current !== activeConversationId) {
+      previousActiveConversationIdRef.current = activeConversationId;
+      setIncludeSourceRetrieval(false);
+      setRunningSubagentsOpen(false);
+      setAllSubagentsOpen(false);
+      setExpandedGoalHistoryId(null);
+    }
+  }, [activeConversationId]);
   useEffect(() => {
     if (!open || runningChildTasks.length === 0) setRunningSubagentsOpen(false);
   }, [open, runningChildTasks.length]);
@@ -737,7 +755,7 @@ export function AgentPanel({ onSubmitCommand, activeTaskKind, approvalConversati
       <strong>研究助手为您服务</strong>
     </div>
         : null}
-    <AgentTranscript messages={messages} isRunning={isRunning} activeTaskKind={activeTaskKind} thinkingStartedAtMs={thinkingStartedAtMs} resourceGateways={resourceGateways} commandActivities={inputResources.commandActivities} readMessageData={readMessageData} turnAttachment={turnAttachment} turnFeedback={turnFeedback} turnAttachmentPaths={turnAttachmentPaths} messageExtras={messageExtras} messageActions={messageActions} matchedId={searchNavigation.matchedId} searchMessageId={searchTarget?.messageId} searchTarget={searchTarget}/>
+    <AgentTranscript messages={messages} isRunning={isRunning} activeTaskKind={activeTaskKind} thinkingStartedAtMs={thinkingStartedAtMs} resourceGateways={resourceGateways} commandActivities={inputResources.commandActivities} readMessageData={readMessageData} turnAttachment={turnAttachment} turnFeedback={turnFeedback} turnAttachmentPaths={turnAttachmentPaths} messageExtras={messageExtras} messageActions={messageActions} matchedId={searchNavigation.matchedId} searchMessageId={searchTarget?.messageId} searchTarget={searchTarget} conversationScopeKey={activeConversationId} hasEarlierTurns={hasEarlierTurns} loadingEarlier={loadingEarlier} onLoadEarlier={onLoadEarlier}/>
     {runningChildTasks.length > 0 && <div className="agent-running-subagents">
       <UiPopover
         open={runningSubagentsOpen}

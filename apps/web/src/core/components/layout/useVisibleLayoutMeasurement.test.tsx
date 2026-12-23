@@ -69,3 +69,28 @@ it("remeasures committed reveals even without ResizeObserver and does not loop o
   expect(host.textContent).toBe("800");
   expect(commits.mock.calls.length).toBeLessThan(10);
 });
+
+it("avoids repeated synchronous getBoundingClientRect calls on unrelated rerenders when ResizeObserver is active and owner is unchanged", async () => {
+  setup();
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  const measured = vi.fn();
+  function Harness({ tick }: { readonly tick: number }) {
+    const target = useRef<HTMLDivElement>(null);
+    useVisibleLayoutMeasurement(() => target.current, (_element, bounds) => measured(tick, bounds.width));
+    return <div ref={target} data-tick={tick} />;
+  }
+
+  await act(async () => root!.render(<Harness tick={1} />));
+  expect(resizes).toHaveLength(1);
+  rectSpy.mockClear();
+  measured.mockClear();
+
+  // Unrelated parent rerenders while the element stays visible and keeps the same DOM owner.
+  await act(async () => root!.render(<Harness tick={2} />));
+  await act(async () => root!.render(<Harness tick={3} />));
+  await act(async () => root!.render(<Harness tick={4} />));
+
+  expect(rectSpy).not.toHaveBeenCalled();
+  expect(measured).not.toHaveBeenCalled();
+  expect(resizes).toHaveLength(1);
+});

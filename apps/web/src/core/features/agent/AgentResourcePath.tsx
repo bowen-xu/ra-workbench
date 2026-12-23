@@ -1,7 +1,7 @@
-import { formatSourceLink, parseSourceLink } from "@research-assistant/core/source";
 import { ControlHint } from "../../components/ControlHint";
+import { useLazyVisibleActivation } from "../../public/layout";
 import { sourceObjectName } from "./AgentResourceName";
-import { SourceHintContent, useSourceLinkInfos } from "./SourceHintContent";
+import { SourceHintContent, useSourcePathPrefixes } from "./SourceHintContent";
 import type { SourceObject } from "./sourceDirectory";
 
 function category(object: SourceObject | undefined): string | undefined {
@@ -22,16 +22,8 @@ export function AgentResourcePath({ path, childCategory }: {
   readonly path?: string | undefined;
   readonly childCategory?: string | undefined;
 }) {
-  let prefixes: string[] = [];
-  if (path) {
-    try {
-      const link = parseSourceLink(path);
-      prefixes = link.path.map((_, index) => formatSourceLink({ path: link.path.slice(0, index + 1) }));
-    } catch { /* Preserve the raw address in the original receipt only. */
-      /* Preserve the raw address in the original receipt only. */
-    }
-  }
-  const infos = useSourceLinkInfos(prefixes);
+  const { ref, active, activate } = useLazyVisibleActivation<HTMLSpanElement>({ enabled: Boolean(path) });
+  const { prefixes, infos } = useSourcePathPrefixes(path, { enabled: active });
   const nodes = prefixes.map(prefix => infos.get(prefix));
   const root = nodes[0]?.object?.kind === "directory" ? undefined : category(nodes[0]?.object);
   const names = nodes.map(info => {
@@ -43,5 +35,5 @@ export function AgentResourcePath({ path, childCategory }: {
   const label = segments.join(" / ");
   const leaf = nodes.at(-1);
   const hint = path ? <SourceHintContent path={path} lines={[label, ...(leaf?.lines ?? []).filter(line => line !== label)]} includeDeveloperPath={false}/> : label;
-  return <ControlHint content={hint} tooltipClassName="tool-file-path-hint"><span className="tool-read-file-name" tabIndex={0}>{label}</span></ControlHint>;
+  return <ControlHint content={hint} tooltipClassName="tool-file-path-hint"><span ref={ref} className="tool-read-file-name" tabIndex={0} onPointerEnter={activate} onMouseEnter={activate} onFocus={activate}>{label}</span></ControlHint>;
 }
