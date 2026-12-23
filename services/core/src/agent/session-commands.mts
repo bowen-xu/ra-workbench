@@ -55,7 +55,7 @@ export interface HistoryResponse {
   schemaVersion: number;
   conversationId: string;
   afterSeq: bigint;
-  events: readonly AgentEvent[];
+  events: readonly (AgentEvent | JsonValue)[];
   watermark: bigint;
   nextAfterSeq: bigint | null;
   snapshotId: string | null;
@@ -66,7 +66,11 @@ const eventsShape = {
     throw new Error('history response is serialize-only');
   },
   write(value: unknown) {
-    return (value as readonly AgentEvent[]).map(event => decodeJsonValue(encodeAgentEvent(event)));
+    return (value as readonly (AgentEvent | JsonValue)[]).map(event =>
+      typeof event === 'object' && event !== null && 'payload' in event && typeof (event as AgentEvent).payload === 'function'
+        ? decodeJsonValue(encodeAgentEvent(event as AgentEvent))
+        : (event as JsonValue),
+    );
   },
 } as const;
 export const HistoryResponseSerde = defineSerde<HistoryResponse>({
@@ -153,22 +157,22 @@ export async function agentCreateSession(service: AgentSessionService, request: 
 }
 
 export async function agentOpenSession(service: AgentSessionService, request: SessionRequest): Promise<SessionResponse> {
-  let projection;
+  let watermark;
   try {
-    projection = await service.open(request.conversationId as ConversationId);
+    watermark = await service.openWatermark(request.conversationId as ConversationId);
   } catch (cause) {
     throw SessionCommandError.from(cause);
   }
   return {
     schemaVersion: 1,
     conversationId: request.conversationId,
-    watermark: projection.seq(),
+    watermark,
   };
 }
 export const agentCreateConversation = agentCreateSession;
 export const agentOpenConversation = agentOpenSession;
 
-export async function readPage(service: AgentSessionService, request: HistoryRequest): Promise<HistoryResponse> {
+export async function readPage(service: AgentSessionService, request: HistoryRequest, signal?: AbortSignal): Promise<HistoryResponse> {
   if (request.afterSeq > MAX_SAFE_SEQ || request.limit === 0 || request.limit > 500) {
     throw new SessionCommandError('InvalidInput');
   }
@@ -181,21 +185,55 @@ export async function readPage(service: AgentSessionService, request: HistoryReq
   }
   let frozen;
   try {
-    frozen = await service.readFrozenHistory(query, request.snapshotId);
+    frozen = await service.readRawFrozenHistory(query, request.snapshotId, signal);
   } catch (cause) {
     if (cause instanceof HistorySnapshotError) {
       switch (cause.kind) {
         case 'Expired': throw new SessionCommandError('HistorySnapshotExpired');
         case 'TooLarge': throw new SessionCommandError('HistorySnapshotTooLarge');
         case 'InvalidCursor': throw new SessionCommandError('InvalidInput');
+        case 'Aborted': throw new SessionCommandError('Cancelled');
         case 'Storage': throw SessionCommandError.from(cause.original!);
       }
     }
     throw cause;
   }
+  if (frozen !== null) {
+    if (frozen.durable_count > MAX_SAFE_SEQ)
+      throw new SessionCommandError('Corrupt');
+    if (request.afterSeq > frozen.durable_count) {
+      throw new SessionCommandError('InvalidInput');
+    }
+    const last = request.afterSeq + BigInt(frozen.items.length);
+    const next = last < frozen.durable_count ? last : null;
+    if (
+      last > frozen.durable_count
+      || frozen.next_offset !== next
+      || (last < frozen.durable_count && frozen.items.length === 0)
+      || frozen.items.some((rawEvent, index) => {
+        if (typeof rawEvent !== 'object' || rawEvent === null || Array.isArray(rawEvent)) return true;
+        const record = rawEvent as Record<string, JsonValue>;
+        const expectedSeq = request.afterSeq + BigInt(index) + 1n;
+        const observedSeq = typeof record.seq === 'bigint' ? record.seq : typeof record.seq === 'number' && Number.isInteger(record.seq) ? BigInt(record.seq) : null;
+        return record.conversationId !== request.conversationId || observedSeq !== expectedSeq;
+      })
+    ) {
+      throw new SessionCommandError('Corrupt');
+    }
+    service.observeHistorySnapshot(id, frozen.durable_count);
+    return {
+      schemaVersion: 1,
+      conversationId: request.conversationId,
+      afterSeq: request.afterSeq,
+      events: frozen.items,
+      watermark: frozen.durable_count,
+      nextAfterSeq: frozen.next_offset,
+      snapshotId: frozen.snapshot_id,
+    };
+  }
   let page;
   try {
-    page = frozen?.page ?? await service.readSince(id, request.afterSeq, request.limit);
+    page = await service.readSince(id, request.afterSeq, request.limit);
   } catch (cause) {
     throw SessionCommandError.from(cause);
   }
@@ -217,7 +255,7 @@ export async function readPage(service: AgentSessionService, request: HistoryReq
     events: page.items,
     watermark: page.durable_count,
     nextAfterSeq: page.next_offset,
-    snapshotId: frozen?.snapshot_id ?? null,
+    snapshotId: null,
   };
 }
 export const agentReadHistory = readPage;

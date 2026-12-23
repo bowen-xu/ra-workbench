@@ -8,9 +8,13 @@ export interface SessionOwner {
 
 export class SessionSlot {
   references = 1;
+  lastUsedSeq = 0;
   readonly owner: SessionOwner = { value: null };
   private held = false;
   private readonly waiters: ((release: () => void) => void)[] = [];
+  touch(seq: number): void {
+    this.lastUsedSeq = seq;
+  }
   retain(): SlotHandle {
     this.references++;
     return new SlotHandle(this);

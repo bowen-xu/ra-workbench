@@ -281,6 +281,57 @@ export async function readHistory<Item = AgentEvent>(db: Connection, query: Hist
   }
 }
 
+export interface RawHistoryItem {
+  readonly ordinal: bigint;
+  readonly payloadJson: string;
+  readonly bytes: number;
+}
+
+export interface RawHistoryPage {
+  readonly items: readonly RawHistoryItem[];
+  readonly next_offset: bigint | null;
+  readonly durable_count: bigint;
+}
+
+export async function readRawHistoryIn(db: Connection, query: HistoryQuery): Promise<RawHistoryPage> {
+  if (query.offset < 0n || query.offset > 0x7fffffffffffffffn) {
+    throw new JournalError('InvalidInput');
+  }
+  try {
+    const id = query.conversation_id;
+    const row = await db.get('select durable_count from agent_conversations where id = ?1', [id]);
+    if (row === undefined)
+      throw new JournalError('NotFound');
+    const count = integer(row.durable_count);
+    const rows = await db.all('select ordinal, schema_version, payload_json from agent_items\n         where conversation_id = ?1 and ordinal >= ?2 order by ordinal limit ?3', [id, query.offset, query.limit()]);
+    const items: RawHistoryItem[] = [];
+    for (const row of rows) {
+      const ordinal = integer(row.ordinal);
+      if (integer(row.schema_version) !== 1n || ordinal !== query.offset + BigInt(items.length) || ordinal >= count) {
+        throw new JournalError('Corrupt');
+      }
+      const payloadJson = text(row.payload_json);
+      items.push({
+        ordinal,
+        payloadJson,
+        bytes: Buffer.byteLength(payloadJson, 'utf8'),
+      });
+    }
+    const remaining = count - query.offset;
+    const expected = remaining < 0n ? 0n : remaining > BigInt(query.limit()) ? BigInt(query.limit()) : remaining;
+    if (BigInt(items.length) !== expected)
+      throw new JournalError('Corrupt');
+    const next = query.offset + BigInt(items.length);
+    return {
+      items,
+      next_offset: next < BigInt.asUintN(64, count) ? next : null,
+      durable_count: BigInt.asUintN(64, count),
+    };
+  } catch (cause) {
+    throw unavailable(cause);
+  }
+}
+
 export async function readHistoryIn<Item = AgentEvent>(db: Connection, query: HistoryQuery, codec = defaultCodec<Item>()): Promise<HistoryPage<Item>> {
   if (query.offset < 0n || query.offset > 0x7fffffffffffffffn) {
     throw new JournalError('InvalidInput');

@@ -2,11 +2,13 @@ export const MAX_OPEN_SESSIONS = 128;
 // Original core/agent/service.rs, Workbench c54f796. UI lifetimes never own sessions.
 import { randomUUID } from 'node:crypto';
 import { HistoryQuery, StoreError, type ConversationId, type ConversationStore, type HistoryPage, type WriterLease } from '@research-assistant/agent-core/conversation';
-import { AgentEvent, ConversationProjection, ProjectionError, type EventPayload } from '@research-assistant/agent-core/protocol';
+import { AgentEvent, ConversationProjection, ProjectionError, decodeAgentEvent, type EventPayload } from '@research-assistant/agent-core/protocol';
 import { DurableConversation, SessionError, type CommittedBatch } from '@research-assistant/agent-core/session';
 import type { Database } from '../data-interface/database.mts';
 import type { AppStore } from '../storage/index.mts';
 import { SqliteConversationStore } from './repository/sqlite-store.mts';
+import { JournalError, readRawHistoryIn } from './repository/journal.mts';
+import { parse as parseUuid, stringify as stringifyUuid } from '../runtime/uuid.mts';
 import { SqliteConversationCatalog } from './repository/catalog.mts';
 import { SqliteContextCheckpointStore } from './repository/context-window-store.mts';
 import * as inputQueue from './repository/input-queue.mts';
@@ -87,6 +89,7 @@ export class AgentSessionService {
   readonly processRegistry = new ProcessRegistry();
   private installedMcpRuntime: McpRuntime | null = null;
   private tmpDirectory: string | null = null;
+  private slotAccessSeq = 0;
   updateWaiters = 0;
   constructor(readonly store: ConversationStore<AgentEvent>, readonly compactionDb: Database | null = null) { }
   agentTmpDirectory(): string | null {
@@ -160,8 +163,10 @@ export class AgentSessionService {
   }
   slot(id: ConversationId, create: boolean): SlotHandle {
     const found = this.sessions.get(id);
-    if (found)
+    if (found) {
+      found.touch(++this.slotAccessSeq);
       return found.retain();
+    }
     if (!create)
       throw new AgentServiceError('NotOpen');
     for (const [known, slot] of this.sessions) {
@@ -179,10 +184,51 @@ export class AgentSessionService {
         guard.release();
       }
     }
-    if ([...this.sessions.keys()].filter(id => !this.batchFenceSlots.has(id)).length >= MAX_OPEN_SESSIONS) {
+    const activeCount = () => [...this.sessions.keys()].filter(key => !this.batchFenceSlots.has(key)).length;
+    if (activeCount() >= MAX_OPEN_SESSIONS) {
+      // Evict least-recently-used idle sessions that are not referenced, locked, active, deleting, or fenced.
+      const candidates: Array<readonly [ConversationId, SessionSlot]> = [];
+      for (const [known, candidate] of this.sessions) {
+        if (
+          candidate.references !== 1
+          || this.tasks().hasActive(known)
+          || this.deleting.has(known)
+          || this.batchFenceSlots.has(known)
+        ) {
+          continue;
+        }
+        candidates.push([known, candidate]);
+      }
+      candidates.sort((left, right) => left[1].lastUsedSeq - right[1].lastUsedSeq);
+      for (const [known, candidate] of candidates) {
+        if (activeCount() < MAX_OPEN_SESSIONS) {
+          break;
+        }
+        if (candidate.references !== 1 || this.tasks().hasActive(known) || this.deleting.has(known) || this.batchFenceSlots.has(known)) {
+          continue;
+        }
+        const guard = candidate.tryLock();
+        if (guard === null) {
+          continue;
+        }
+        try {
+          const current = guard.owner.value;
+          if (current !== null && (current.needsRecovery() || current.projection().activeTurn() !== null)) {
+            continue;
+          }
+          this.clearOwner(guard.owner);
+          this.sessions.delete(known);
+          candidate.references--;
+        } finally {
+          guard.release();
+        }
+      }
+    }
+    if (activeCount() >= MAX_OPEN_SESSIONS) {
       throw new AgentServiceError('Capacity');
     }
     const slot = new SessionSlot();
+    slot.touch(++this.slotAccessSeq);
     this.sessions.set(id, slot);
     return slot.retain();
   }
@@ -205,6 +251,150 @@ export class AgentSessionService {
       guard.release();
     }
   }
+  private async resumeWithSinglePassPrewarm(id: ConversationId): Promise<DurableConversation> {
+    const database = this.compactionDb;
+    if (database === null || !database.logged()) {
+      return DurableConversation.resume(this.store, freshLease(id));
+    }
+    let versionAtStart: readonly [number, number];
+    {
+      const held = await this.historySnapshots.mutex.acquire();
+      try {
+        versionAtStart = held.value.invalidationVersion(id);
+      } finally {
+        held.release();
+      }
+    }
+    let epoch: string;
+    const rawEvents: string[] = [];
+    let bytes = 0;
+    let watermark = 0n;
+    let guard;
+    try {
+      guard = await database.lock();
+    } catch (cause) {
+      throw new StoreError('Persistence', { diagnostic: String(cause) });
+    }
+    try {
+      const db = guard.raw;
+      await db.exec('BEGIN DEFERRED');
+      try {
+        const row = await db.get('select epoch from data_runtime_state where singleton=1');
+        try {
+          epoch = stringifyUuid(parseUuid(String(row?.epoch)));
+        } catch {
+          throw new StoreError('CorruptHistory');
+        }
+        let offset = 0n;
+        for (;;) {
+          let page;
+          try {
+            page = await readRawHistoryIn(db, HistoryQuery.new(id, offset, 500));
+          } catch (cause) {
+            throw new StoreError(
+              cause instanceof JournalError && cause.code === 'NotFound'
+                ? 'NotFound'
+                : cause instanceof JournalError && cause.code === 'Corrupt'
+                  ? 'CorruptHistory'
+                  : 'Unavailable',
+              { conversation_id: id },
+            );
+          }
+          for (const item of page.items) {
+            rawEvents.push(item.payloadJson);
+            bytes += item.bytes;
+          }
+          if (page.next_offset !== null) {
+            offset = page.next_offset;
+          } else {
+            watermark = page.durable_count;
+            break;
+          }
+        }
+      } finally {
+        if (db.inTransaction)
+          await db.exec('ROLLBACK');
+      }
+    } finally {
+      await guard.close();
+    }
+
+    // Feed the already-read raw events into DurableConversation.resume without a second SQLite scan,
+    // while keeping the real `this.store` as the durable write backing store.
+    const backing = this.store;
+    let preloadedConsumed = false;
+    const preloadedStore: ConversationStore<AgentEvent> = new Proxy(backing, {
+      get(target, prop, receiver) {
+        if (prop === 'history') {
+          return async (query: HistoryQuery): Promise<HistoryPage<AgentEvent>> => {
+            if (!preloadedConsumed && query.conversation_id === id && query.offset <= watermark) {
+              const start = Number(query.offset);
+              const slice = rawEvents.slice(start, start + query.limit());
+              const items: AgentEvent[] = [];
+              for (const raw of slice) {
+                try {
+                  items.push(decodeAgentEvent(Buffer.from(raw)));
+                } catch {
+                  throw new StoreError('CorruptHistory', { conversation_id: id });
+                }
+              }
+              const next = query.offset + BigInt(items.length);
+              const nextOffset = next < watermark ? next : null;
+              if (nextOffset === null) {
+                preloadedConsumed = true;
+              }
+              return {
+                items,
+                next_offset: nextOffset,
+                durable_count: watermark,
+              };
+            }
+            return target.history(query);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const session = await DurableConversation.resume(preloadedStore, freshLease(id));
+    await this.prewarmHistorySnapshot(id, epoch, rawEvents, bytes, watermark, versionAtStart);
+    return session;
+  }
+
+  async openWatermark(id: ConversationId): Promise<bigint> {
+    using slot = this.slot(id, true);
+    const guard = this.deleting.has(id) ? await slot.lock() : slot.tryLock();
+    if (guard === null) {
+      const page = await this.store.history(HistoryQuery.new(id, 0n, 1));
+      return page.durable_count;
+    }
+    try {
+      const existing = guard.owner.value;
+      if (existing !== null) {
+        if (existing.needsRecovery()) {
+          throw new AgentServiceError('Session', new SessionError('RecoveryRequired'));
+        }
+        return existing.projection().seq();
+      }
+      const session = await this.resumeWithSinglePassPrewarm(id);
+      try {
+        await this.checkLegacyRecovery(id, session);
+        const receipt = await session.interruptRecoveredTurn(randomUUID(), nowMs());
+        if (receipt !== null) {
+          this.notify(id, receipt);
+          await this.invalidateHistorySnapshots(id);
+        }
+        guard.owner.value = session;
+        return session.projection().seq();
+      } catch (cause) {
+        session[Symbol.dispose]();
+        throw cause;
+      }
+    } finally {
+      guard.release();
+    }
+  }
+
   async open(id: ConversationId): Promise<ConversationProjection> {
     using slot = this.slot(id, true);
     const guard = this.deleting.has(id) ? await slot.lock() : slot.tryLock();
@@ -358,6 +548,7 @@ export class AgentSessionService {
     }
   }
   notify(id: ConversationId, receipt: CommittedBatch): void {
+    this.historySnapshots.clearPrewarmed(id);
     this.acceptedHistory.push(id, receipt);
     this.notices.send({ conversation_id: id, watermark: receipt.watermark });
     this.notifyLifecycle(receipt);
@@ -379,6 +570,8 @@ export class AgentSessionService {
   waitForAcceptedHistory = updates.waitForAcceptedHistory;
   waitForHistory = updates.waitForHistory;
   readFrozenHistory = snapshot.readFrozenHistory;
+  readRawFrozenHistory = snapshot.readRawFrozenHistory;
+  prewarmHistorySnapshot = snapshot.prewarmHistorySnapshot;
   invalidateHistorySnapshots = snapshot.invalidateHistorySnapshots;
   recordContextUsage = usage.recordContextUsage;
   contextUsage = usage.contextUsage;

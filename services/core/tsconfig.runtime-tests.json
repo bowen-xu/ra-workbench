@@ -65,6 +65,7 @@
     "tests/contracts/goal-stop-verifier.test.mts",
     "tests/contracts/goal-history-and-recovery.test.mts",
     "tests/contracts/subagent-context-and-approvals.test.mts",
+    "tests/contracts/conversation-switch-core-perf.test.mts",
     "tests/contracts/journal-hook-transaction.test.mts",
     "tests/contracts/llm-transport-decoupling.test.mts",
     "tests/contracts/plugin-data-agent-tools.test.mts",
