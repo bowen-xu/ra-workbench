@@ -10,9 +10,9 @@ import {ListRequest} from '../../src/agent/catalog-commands.mts';
 const bytes = (text: string): Uint8Array => Buffer.from(text);
 const id = '20000000-0000-4000-8000-000000000001';
 
-test('all 294 retained command names and wire parameter codecs match active command bindings', () => {
+test('all 319 retained command names and wire parameter codecs match active command bindings', () => {
   const names = Object.keys(commandArgumentCodecs);
-  assert.equal(names.length, 294);
+  assert.equal(names.length, 319);
   // Retired runtime plugin operations are completely removed from Core command tables
   // after PluginNativeOperationService retirement; they run only through `request_plugin_operation`.
   const bound: readonly string[] = originalCommandBindings.map(binding => binding.name);

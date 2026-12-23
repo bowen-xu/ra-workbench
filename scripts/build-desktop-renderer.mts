@@ -1,14 +1,12 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {compilerExecutable} from './typescript-compiler.mts';
-import {prepareDictionary} from './prepare-dictionary.mts';
 import {prepareNoteQuery} from './prepare-note-query.mts';
 
 prepareNoteQuery();
-await prepareDictionary();
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = path.join(root, '.tmp/desktop-renderer');
@@ -17,6 +15,10 @@ if (metadata === null || typeof metadata !== 'object' || !('version' in metadata
 execFileSync(compilerExecutable(), ['-b', 'apps/web/tsconfig.json', '--pretty', 'false'], {cwd: root, stdio: 'inherit'});
 execFileSync(process.execPath, ['apps/web/node_modules/vite/bin/vite.js', 'build', 'apps/web', '--outDir', '../../.tmp/desktop-renderer', '--emptyOutDir'],
   {cwd: root, stdio: 'inherit', env: {...process.env, npm_package_version: metadata.version}});
+// Offline dictionary (ecdict-v2, ~461 MB) is downloaded on demand into the user data
+// directory rather than bundled inside the desktop renderer or DMG installer.
+await rm(path.join(output, 'dictionary', 'ecdict-v2'), {recursive: true, force: true});
+await rm(path.join(output, 'dictionary', 'ecdict-v1'), {recursive: true, force: true});
 const entries = ['src/main.selected.tsx', 'src/app/WorkbenchApp.tsx', 'src/app/ProductionWorkbenchRoot.tsx'];
 const sourceHashes: Record<string, string> = {};
 for (const entry of entries) sourceHashes[entry] = createHash('sha256').update(await readFile(path.join(root, 'apps/web', entry))).digest('hex');

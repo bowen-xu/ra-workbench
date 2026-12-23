@@ -24,6 +24,11 @@ await rm(path.join(application, 'renderer/migration-query'), {recursive: true, f
 // Purge any legacy browser-only DuckDB-WASM note-catalog worker assets if
 // present; the packaged Electron desktop app uses Core SQLite + ICU4X WASM.
 await pruneBrowserDuckDbAssets(path.join(application, 'renderer/assets'));
+// Regression guard: offline dictionary (~461 MB) must stay on-demand, never bundled in DMG.
+const unexpectedBundledDictionary = path.join(application, 'renderer/dictionary/ecdict-v2');
+if (await stat(unexpectedBundledDictionary).then(() => true, () => false)) {
+  throw new Error(`RELEASE_UNEXPECTED_BUNDLED_DICTIONARY: ${unexpectedBundledDictionary}`);
+}
 await pruneDevelopmentFiles(path.join(application, 'node_modules'));
 const appManifestPath = path.join(application, 'package.json');
 const appManifest = JSON.parse(await readFile(appManifestPath, 'utf8')) as Record<string, unknown>;

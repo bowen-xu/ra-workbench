@@ -16,6 +16,7 @@
     "tests/contracts/command-errors.test.mts",
     "tests/contracts/command-protocol.test.mts",
     "tests/contracts/dictionary-spellcheck.test.mts",
+    "tests/contracts/dictionary-download.test.mts",
     "tests/contracts/shared-domain-error-entry.test.mts",
     "tests/contracts/plugin-operations.test.mts",
     "tests/contracts/plugin-cache.test.mts",

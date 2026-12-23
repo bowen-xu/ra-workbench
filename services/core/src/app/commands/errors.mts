@@ -447,4 +447,8 @@ export const commandErrorEncoders = {
   "list_user_dictionary_words": 'string',
   "add_user_dictionary_word": 'string',
   "remove_user_dictionary_word": 'string',
+  "get_dictionary_status": 'string',
+  "download_dictionary": 'string',
+  "cancel_dictionary_download": 'string',
+  "delete_dictionary_assets": 'string',
 } as const;

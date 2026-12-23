@@ -82,6 +82,10 @@ interface LexiconCache {
 
 const lexiconCaches = new WeakMap<ImmutableDictionaryAssets, LexiconCache>();
 
+export function invalidateDictionaryCache(assets: ImmutableDictionaryAssets): void {
+  lexiconCaches.delete(assets);
+}
+
 function getLexiconCache(assets: ImmutableDictionaryAssets): LexiconCache {
   let cache = lexiconCaches.get(assets);
   if (!cache) {
