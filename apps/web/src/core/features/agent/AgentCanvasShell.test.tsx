@@ -385,3 +385,31 @@ it("routes a conversationId-targeted message out of an active workspace host int
   expect(workspaceOpenChange).toHaveBeenCalledWith(false);
   expect(host.querySelector<HTMLElement>(".independent-test-panel")?.hidden).toBe(false);
 });
+
+it("keeps event listeners subscribed once across rerenders without churn", async () => {
+  const { agentEventBus } = await import("./bus/agentEventBus");
+  const { TEXT_DOCUMENT_REVEALED } = await import("../../components/text-editor/textDocumentEvents");
+  const dirSpy = vi.spyOn(agentEventBus, "onDirectoryChanged");
+  const openSpy = vi.spyOn(agentEventBus, "onOpenConversation");
+  const addWindowSpy = vi.spyOn(window, "addEventListener");
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  unmount = async () => { await act(async () => root.unmount()); host.remove(); };
+  try {
+    await act(async () => root.render(<AgentCanvasShell independent topInset={0}><div /></AgentCanvasShell>));
+    const revealAddsBefore = addWindowSpy.mock.calls.filter(([type]) => type === TEXT_DOCUMENT_REVEALED).length;
+    expect(dirSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(revealAddsBefore).toBe(1);
+
+    await act(async () => root.render(<AgentCanvasShell independent topInset={12}><div /></AgentCanvasShell>));
+    await act(async () => root.render(<AgentCanvasShell independent topInset={24}><div /></AgentCanvasShell>));
+    const revealAddsAfter = addWindowSpy.mock.calls.filter(([type]) => type === TEXT_DOCUMENT_REVEALED).length;
+    expect(dirSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(revealAddsAfter).toBe(1);
+  } finally {
+    dirSpy.mockRestore();
+    openSpy.mockRestore();
+    addWindowSpy.mockRestore();
+  }
+});

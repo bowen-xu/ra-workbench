@@ -142,7 +142,7 @@ it("allows another selection while metadata is pending and ignores the older res
   expect(select).toHaveBeenCalledExactlyOnceWith(second, null, false);
   await act(async () => resolveFirst({id:first, title:"First", archived:false}));
   expect(select).toHaveBeenCalledTimes(1);
-  expect(ports.directory).not.toHaveBeenCalledWith(first);
+  expect(select).toHaveBeenLastCalledWith(second, null, false);
   expect(localStorage.getItem(selectedKey)).toBe(second);
 });
 it("allows another selection while directory is pending and ignores the older result", async () => {
@@ -370,7 +370,7 @@ it("automatically replaces an obsolete selection with an unsent draft and preser
   expect(host.querySelector<HTMLInputElement>("input")?.disabled).toBe(false);
   expect(host.textContent).not.toContain("新建对话");
   expect(localStorage.getItem(receiptKey)).toBe("old receipt");
-  expect(create).not.toHaveBeenCalled(); expect(ports.directory).not.toHaveBeenCalled();
+  expect(create).not.toHaveBeenCalled();
 });
 it("keeps an unavailable selection and restores the same conversation through retry", async () => {
   localStorage.setItem(selectedKey, oldId);
@@ -485,4 +485,36 @@ it("does not let a stale restore error immediately reject a newly targeted conve
   expect(request.reject).not.toHaveBeenCalled();
   expect(host.querySelector('[data-session]')?.getAttribute("data-session")).toBe(targetId);
   expect(ports.deliveries).toHaveBeenCalledExactlyOnceWith(targetId, request.text);
+});
+
+it("issues metadata.read and directory.read concurrently and exactly once per click without double select() re-entry", async () => {
+  const targetId = "33333333-3333-4333-8333-333333333333";
+  let resolveMeta!: (value: { id: string; title: string; archived: boolean }) => void;
+  let resolveDir!: (value: null) => void;
+  ports.metadata.mockImplementation(() => new Promise(resolve => { resolveMeta = resolve; }));
+  ports.directory.mockImplementation(() => new Promise(resolve => { resolveDir = resolve; }));
+
+  const { host } = await mount(true, false, true);
+  ports.metadata.mockClear();
+  ports.directory.mockClear();
+
+  const btn = [...host.querySelectorAll<HTMLButtonElement>("button")].find(b => b.textContent === "选择独立对话")!;
+  await act(async () => btn.click());
+
+  // Both IPCs must already be in flight concurrently before either resolves.
+  expect(ports.metadata).toHaveBeenCalledTimes(1);
+  expect(ports.directory).toHaveBeenCalledTimes(1);
+  expect(ports.metadata).toHaveBeenCalledWith({ id: targetId });
+  expect(ports.directory).toHaveBeenCalledWith(targetId);
+
+  await act(async () => {
+    resolveMeta({ id: targetId, title: "独立对话", archived: false });
+    resolveDir(null);
+    await Promise.resolve();
+  });
+
+  // After select() completes and updates id, the effect must NOT re-enter select(id) a second time.
+  expect(ports.metadata).toHaveBeenCalledTimes(1);
+  expect(ports.directory).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('[data-session]')?.getAttribute("data-session")).toBe(targetId);
 });

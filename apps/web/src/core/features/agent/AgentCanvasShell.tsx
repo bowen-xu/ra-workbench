@@ -20,6 +20,7 @@ const IndependentAgentWorkspace = lazy(async () => {
   return { default: module.IndependentAgentWorkspace };
 });
 import "./AgentLauncher.css";
+import { MarkdownRenderScope } from "./markdown/MarkdownRenderScope";
 import "./AgentCanvasShell.css";
 import type { AgentContextDirectory } from "./context/contextDirectoryGateway";
 import type { AgentCanvasMessage, AgentCanvasMessageOptions } from "./AgentCanvasMessage";
@@ -155,28 +156,37 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
   function selectContext(id: string, _directory: AgentContextDirectory | null, _archived: boolean): void {
     navigationEpoch.current.advance();
     if (modeRef.current === "workspace")
-      host?.onOpenChange(false);
+      hostRef.current?.onOpenChange(false);
     setRequestedIndependent(id);
     setMode("independent");
     setEmptyOpen(true);
   }
+  const hostRef = useRef(host);
+  hostRef.current = host;
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
+  const onNavigationIntentRef = useRef(onNavigationIntent);
+  onNavigationIntentRef.current = onNavigationIntent;
+  const selectContextRef = useRef(selectContext);
+  selectContextRef.current = selectContext;
   useEffect(() => {
     return agentEventBus.onDirectoryChanged(detail => {
       // A retained workspace host can finish saving after the user has switched
       // chats. Its directory remains saved, but must not navigate the new chat.
-      if (modeRef.current !== "workspace" || !host?.selectedId || host.selectedId !== detail.id) {
+      const currentHost = hostRef.current;
+      if (modeRef.current !== "workspace" || !currentHost?.selectedId || currentHost.selectedId !== detail.id) {
         return;
       }
-      selectContext(detail.id, detail.directory, false);
+      selectContextRef.current(detail.id, detail.directory, false);
     });
-  });
+  }, []);
   useEffect(() => {
     return agentEventBus.onOpenConversation(request => {
-      onNavigationIntent?.();
-      selectContext(request.id, null, false);
+      onNavigationIntentRef.current?.();
+      selectContextRef.current(request.id, null, false);
       request.resolve();
     });
-  });
+  }, []);
   const hostVisible = mode === "workspace";
   const emptyOpenRef = useRef(emptyOpen);
   emptyOpenRef.current = emptyOpen;
@@ -197,14 +207,16 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
       setEmptyOpen(next);
     }
   }
+  const setOpenRef = useRef(setOpen);
+  setOpenRef.current = setOpen;
   useEffect(() => {
     const revealDocument = () => {
-      if (!pinned)
-        setOpen(false);
+      if (!pinnedRef.current)
+        setOpenRef.current(false);
     };
     window.addEventListener(TEXT_DOCUMENT_REVEALED, revealDocument);
     return () => window.removeEventListener(TEXT_DOCUMENT_REVEALED, revealDocument);
-  });
+  }, []);
   useAgentCanvasShortcuts(bindings, () => setOpen(!open), () => {
     if (!open) {
       setOpen(true);
@@ -336,7 +348,7 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
   <p>打开稿件以选择对话上下文。</p>
   {onChooseContext && <button type="button" onClick={onChooseContext}>选择稿件</button>}
   </div>;
-  return <AgentCanvasNavigationGuardProvider capture={captureNavigation}><AgentCanvasNavigationErrorProvider error={null}><MessageContext.Provider value={submitMessage}><Context.Provider value={context}><AgentActivityProvider onChange={setActive}>
+  return <AgentCanvasNavigationGuardProvider capture={captureNavigation}><AgentCanvasNavigationErrorProvider error={null}><MessageContext.Provider value={submitMessage}><Context.Provider value={context}><AgentActivityProvider onChange={setActive}><MarkdownRenderScope>
   <div className="agent-canvas-shell" data-placement={placement}>
   {children}
   <OverlayScopeContext value={overlayScope}><div className="agent-canvas-layer" ref={setTarget} style={{ top: topInset }}>
@@ -348,7 +360,7 @@ function AgentCanvasPresentation({ children, independent = false, independentGat
     </>}
   </div></OverlayScopeContext>
   </div>
-  </AgentActivityProvider></Context.Provider></MessageContext.Provider></AgentCanvasNavigationErrorProvider></AgentCanvasNavigationGuardProvider>;
+  </MarkdownRenderScope></AgentActivityProvider></Context.Provider></MessageContext.Provider></AgentCanvasNavigationErrorProvider></AgentCanvasNavigationGuardProvider>;
 }
 
 function AgentPanelShellSkeleton(): React.JSX.Element {

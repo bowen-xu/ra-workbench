@@ -253,7 +253,7 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
     if (!more && !background)
       requested.current = undefined;
     loadingRequest.current = true;
-    if (!more)
+    if (!more && !background && selection.current.selectedId && selection.current.selectedId !== selection.current.pendingConversationId)
       onRefreshSelected?.();
     const owner = generation.current;
     const request = ++loadId.current;
@@ -316,6 +316,10 @@ export function BoundConversationList({ binding, onCreate, selectedId, pendingCo
       // catalog refresh must not invalidate an otherwise current lookup.
       const selected = selection.current.selectedId;
       const selectedInternal = internalView.current;
+      if (!more && background && selected && selected !== selection.current.pendingConversationId
+        && !result.conversations.some(item => item.id === selected)) {
+        onRefreshSelected?.();
+      }
       if (!termRef.current && selected && selected !== selection.current.pendingConversationId
         && !result.conversations.some(item => item.id === selected) && metadata) {
         let lookup = selectedLookup.current;

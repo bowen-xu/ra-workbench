@@ -74,6 +74,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
   const generation = useRef(new NavigationEpochController());
   const creating = useRef(false);
   const selectionInFlight = useRef(false);
+  const verifiedSelectionRef = useRef<{ readonly id: string; readonly revealed: boolean } | null>(null);
   const routedMessageRequest = useRef<AgentCanvasMessage | null>(null);
   const messageRequestRef = useRef<AgentCanvasMessage | null | undefined>(messageRequest);
   messageRequestRef.current = messageRequest;
@@ -142,14 +143,23 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     setError(undefined);
     let metadataConfirmed = false;
     try {
-      const metadata = await agentMetadataGateway.read({ id: next });
+      const [metadataResult, directoryResult] = await Promise.allSettled([
+        agentMetadataGateway.read({ id: next }),
+        contextDirectoryGateway.read(next),
+      ]);
+      if (metadataResult.status === "rejected") {
+        throw metadataResult.reason;
+      }
       metadataConfirmed = true;
+      const metadata = metadataResult.value;
       if (!alive.current || !generation.current.isCurrent(request))
         return;
-      const directory = await contextDirectoryGateway.read(next);
-      if (!alive.current || !generation.current.isCurrent(request))
-        return;
+      if (directoryResult.status === "rejected") {
+        throw directoryResult.reason;
+      }
+      const directory = directoryResult.value;
       independentSessionStorage.selectPersisted(storage, next);
+      verifiedSelectionRef.current = { id: next, revealed: reveal };
       setId(next);
       setSelected(metadata);
       setSelectedDirectory({ id: next, directory });
@@ -166,6 +176,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
         return;
       if (!reveal && !metadataConfirmed && reason === "notFound" && !options?.failOnNotFound) {
         independentSessionStorage.clearObsoleteSelectionIfMatching(storage, next);
+        verifiedSelectionRef.current = null;
         setId(null);
         setSelected(null);
         setPending(false);
@@ -213,14 +224,21 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     if (navigationPending) {
       generation.current.advance();
       selectionInFlight.current = false;
+      verifiedSelectionRef.current = null;
       setBusy(false);
     }
   }, [navigationPending]);
-  // Do not reselect the previous id while an explicit selection is in flight:
-  // finishing an earlier host navigation could otherwise supersede the click.
+  // Do not reselect the previous id while an explicit selection is in flight or
+  // when this id has already been verified and revealed for the current session.
   useEffect(() => {
     if (open && id && !pending && !selectionInFlight.current && !workspaceActive && !navigationPending && !messageRequest) {
-      void select(id);
+      const alreadyVerified = verifiedSelectionRef.current?.id === id
+        && verifiedSelectionRef.current.revealed
+        && selectedDirectory?.id === id
+        && selected?.id === id;
+      if (!alreadyVerified) {
+        void select(id);
+      }
     }
   }, [open, id, pending, workspaceActive, navigationPending, messageRequest]);
   useEffect(() => {
@@ -263,6 +281,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
     if (externalId && externalId !== id && externalId !== requestedConversationId) {
       const request = generation.current.advance();
       selectionInFlight.current = false;
+      verifiedSelectionRef.current = null;
       setBusy(false);
       setRestoreId(null);
       errorOwner.current = null;
@@ -270,6 +289,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
       setId(externalId);
       setPending(false);
       setSelected(null);
+      setSelectedDirectory(null);
       independentSessionStorage.selectPersisted(storage, externalId);
       void agentMetadataGateway.read({ id: externalId }).then(row => {
         if (alive.current && generation.current.isCurrent(request))
@@ -294,6 +314,7 @@ export function IndependentAgentWorkspace({ messageRequest, draftRequest = 0, op
       return;
     creating.current = true;
     selectionInFlight.current = false;
+    verifiedSelectionRef.current = null;
     retrySelection.current = null;
     setCreatingBusy(true);
     setBusy(true);

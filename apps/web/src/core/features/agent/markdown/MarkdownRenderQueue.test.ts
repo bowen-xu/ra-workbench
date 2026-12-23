@@ -93,3 +93,65 @@ it("retains recently rendered snapshots across single-client unmount/remount and
   expect(queue.peek("已排版正文", false, false)).toBeNull();
   next.dispose();
 });
+
+it("keeps the shared worker alive and retains LRU cache across conversation switches when keepWorkerAlive is enabled", () => {
+  let created = 0;
+  const sharedSent: MarkdownRequest[] = [];
+  const sharedPort: MarkdownWorkerPort = {
+    onmessage: null,
+    onerror: null,
+    onmessageerror: null,
+    postMessage: request => sharedSent.push(request),
+    terminate: vi.fn(),
+  };
+  const sharedQueue = new MarkdownRenderQueue(() => {
+    created++;
+    return sharedPort;
+  }, { keepWorkerAlive: true });
+
+  const replyShared = (index: number) => {
+    const request = sharedSent[index]!;
+    if (request.kind !== "render") throw new Error("expected render");
+    sharedPort.onmessage?.({
+      data: {
+        kind: "rendered",
+        owner: request.owner,
+        revision: request.revision,
+        blocks: [{ revision: index + 1, tree: { type: "text", value: request.input.value } }],
+      } as MarkdownReply,
+    } as MessageEvent<MarkdownReply>);
+  };
+
+  // Conversation A mounts and renders a message
+  const receiveA = vi.fn();
+  const clientA = sharedQueue.connect(receiveA);
+  clientA.update(input("会话 A 正文", false));
+  replyShared(0);
+  const blocksA = receiveA.mock.lastCall![0].blocks;
+
+  // Switch A -> B: all clients from A dispose (clients.size hits 0), worker must NOT terminate!
+  clientA.dispose();
+  expect(created).toBe(1);
+  expect(sharedPort.terminate).not.toHaveBeenCalled();
+
+  // Conversation B mounts and renders using the same worker
+  const receiveB = vi.fn();
+  const clientB = sharedQueue.connect(receiveB);
+  clientB.update(input("会话 B 正文", false));
+  const bRenderIdx = sharedSent.findIndex(req => req.kind === "render" && req.input.value === "会话 B 正文");
+  replyShared(bRenderIdx);
+  clientB.dispose();
+  expect(created).toBe(1);
+  expect(sharedPort.terminate).not.toHaveBeenCalled();
+
+  // Switch back B -> A: peek hits cached AST immediately without recreating worker
+  expect(sharedQueue.peek("会话 A 正文", false, false)).toMatchObject({
+    value: "会话 A 正文",
+    blocks: blocksA,
+    failed: false,
+  });
+
+  // Only explicit scope destroy() terminates the shared worker
+  sharedQueue.destroy();
+  expect(sharedPort.terminate).toHaveBeenCalledOnce();
+});

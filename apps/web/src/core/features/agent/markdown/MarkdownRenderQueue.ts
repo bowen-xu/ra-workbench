@@ -20,7 +20,7 @@ interface Client {
   revision: number;
 }
 export const MARKDOWN_REFRESH_MS = 32;
-const MAX_CACHED_SNAPSHOTS = 64;
+const MAX_CACHED_SNAPSHOTS = 128;
 /** One queue per transcript. Receive every source update, but retain only the
  * latest pending snapshot per message and one in-flight worker request. Input
  * events and durable Agent event acceptance never pass through this queue. */
@@ -41,7 +41,13 @@ export class MarkdownRenderQueue {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private lastSent = -Infinity;
   private broken = false;
-  constructor(private readonly createWorker: () => MarkdownWorkerPort) { }
+  private readonly keepWorkerAlive: boolean;
+  constructor(
+    private readonly createWorker: () => MarkdownWorkerPort,
+    options?: { readonly keepWorkerAlive?: boolean },
+  ) {
+    this.keepWorkerAlive = options?.keepWorkerAlive ?? false;
+  }
   /** Return a recently compiled snapshot in this scope so remounting a message
    * never flashes blank while waiting for the worker's first reply. */
   peek(value: string, reveal: boolean, streaming: boolean): MarkdownSnapshot | null {
@@ -53,6 +59,9 @@ export class MarkdownRenderQueue {
     const blocks = reveal ? entry.reveal : (entry.plain ?? entry.reveal);
     if (!blocks)
       return null;
+    // Refresh LRU recency on hit so hot conversations remain warm.
+    this.cache.delete(value);
+    this.cache.set(value, entry);
     return {
       value,
       streaming,
@@ -115,8 +124,18 @@ export class MarkdownRenderQueue {
         this.clients.delete(owner);
         this.pending.delete(owner);
         this.worker?.postMessage({ kind: "release", owner });
-        if (!this.clients.size)
-          this.stop();
+        if (!this.clients.size) {
+          if (this.keepWorkerAlive) {
+            if (this.timer !== undefined) {
+              clearTimeout(this.timer);
+              this.timer = undefined;
+            }
+            this.flight = null;
+            this.pending.clear();
+          } else {
+            this.stop();
+          }
+        }
       },
     };
   }
@@ -215,6 +234,10 @@ export class MarkdownRenderQueue {
           failed: true,
         });
     }
+  }
+  destroy(): void {
+    this.clients.clear();
+    this.stop();
   }
   private stop(): void {
     if (this.timer !== undefined)
