@@ -119,7 +119,7 @@ it("groups five consecutive retries before a terminal error and its actions, inc
     await render(items, false);
     const history = container.querySelectorAll('[data-agent-activity="reconnect-history"]');
     const failure = container.querySelector('[data-agent-message-id="failure"]')!;
-    const actions = failure.querySelector('[data-agent-message-actions]')!;
+    const actions = failure.querySelector('.agent-failure-copy, [data-agent-message-actions]')!;
     expect(history).toHaveLength(1);
     expect(history[0]?.querySelector('summary')?.textContent).toContain("重连记录（5 条）");
     expect(history[0]?.querySelectorAll('li')).toHaveLength(5);

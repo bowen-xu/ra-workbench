@@ -27,7 +27,7 @@ it("distinguishes roots, unavailable lineage and archived parents; navigation is
     expect(diagnostic).toContain("HTTP 403");
     expect(diagnostic).toContain("permission_denied");
     expect(diagnostic).not.toContain("private request body");
-    await act(async () => host.querySelector("button")!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-agent-message-actions] button')!.click());
     expect(read.mock.calls[0]).toEqual(read.mock.calls[1]); expect(host.textContent).toContain("已归档");
     expect(onOpen).not.toHaveBeenCalled();
     await act(async () => host.querySelector("button")!.click());
