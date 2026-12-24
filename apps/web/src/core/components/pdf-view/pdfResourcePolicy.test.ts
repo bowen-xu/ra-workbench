@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   PDF_BACKGROUND_SUSPEND_MS,
   PDF_INACTIVE_TRIM_DELAY_MS,
+  PDF_MAX_WARM_INACTIVE_TABS,
   supportsPdfViewerResourceApi,
   trimPdfPageBuffer,
   type PdfCachedPageView,
@@ -57,5 +58,10 @@ describe("PDF resource policy", () => {
   it("keeps inactive trim delay shorter than full background suspension", () => {
     expect(PDF_INACTIVE_TRIM_DELAY_MS).toBeGreaterThan(0);
     expect(PDF_INACTIVE_TRIM_DELAY_MS).toBeLessThan(PDF_BACKGROUND_SUSPEND_MS);
+  });
+
+  it("caps cross-tab warm inactive PDF instances to a bounded positive LRU limit", () => {
+    expect(Number.isInteger(PDF_MAX_WARM_INACTIVE_TABS)).toBe(true);
+    expect(PDF_MAX_WARM_INACTIVE_TABS).toBe(3);
   });
 });

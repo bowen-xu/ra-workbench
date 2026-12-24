@@ -1,10 +1,14 @@
 # 待发布
 
+## 新增
+
+- 宿主布局层新增并经 `/sdk/v1/layout` 导出通用保活舞台与表面原语（`RetainedSurfaceStage`、`RetainedSurface`，统一 `hidden` + `inert` + `visibility: hidden` + `content-visibility: hidden`）、零回流可见性守卫（`isElementEffectivelyVisible`）、通用变高虚拟列表引擎（`useVirtualListWindow`）以及通用激活态脏标记延迟刷新 Hook（`useDeferredActiveSync`）。
+
 ## 改进
 
-- 隔离工作台宿主跨插件切换渲染：`WorkbenchApp` 稳定化下发给各插件的 `libraryHost` / `editorHost` / `viewProps`，`RuntimePluginViewBoundary` 对非活跃插件视图做字段级浅对比并隔离隐藏态 `PluginHubWorkspace`，彻底消除切换其他插件时波及后台重型插件（如文献库）全树重渲染的问题。
-- 优化共享布局测量与页签条切换性能：`useVisibleLayoutMeasurement` 支持可选 `enabled` 门控与隐藏态零 `getBoundingClientRect()` 测绘，`WorkspaceTabsRegistry` 仅在页签顺序真实变化时写持久化存储，`WorkspaceTabs` 将激活页签滚动对齐移入 `requestAnimationFrame`，避免切页瞬间冲刷主工作区布局。
-- 优化 PDF 阅读器失活内存回收策略：`PdfViewAdapter` 在切离标签页时改为可取消的 12 秒延迟回收（`PDF_INACTIVE_TRIM_DELAY_MS`），并改由 `ResizeObserver` 异步感知容器尺寸变化，消除快速切回 PDF 时的同步回流、字体缓存销毁与白屏重绘。
+- 全面隔离工作台宿主跨插件切换渲染：`WorkbenchApp` 将所有主区工作区（动态插件、`CoreNoteWorkspace`、`SettingsWorkspace`、`PluginHubWorkspace`、`TextDocumentsHost`）统一纳入 `RetainedSurfaceStage` / `RetainedSurface` 与 `memo` 边界，稳定化 `CoreNoteWorkspaceHost` Context、`TextEditor` 与顶部壳层回调，并将 `useConversationListWindow` 瘦身为 `useVirtualListWindow` 薄封装。
+- 加固共享布局测量与页签条切换性能：`visibleLayoutRect` 与 `useVisibleLayoutMeasurement` 先由 `isElementEffectivelyVisible` 零回流短路（杜绝 `content-visibility: hidden` 子树被 `getBoundingClientRect()` 解锁）并复用 `ResizeObserver` 跳过无变化重测；`WorkspaceTabsRegistry` 仅在页签顺序真实变化时写持久化存储，`WorkspaceTabs` 将激活页签滚动对齐移入 `requestAnimationFrame` 并使用 `focus({ preventScroll: true })`。
+- 完善 PDF 阅读器失活内存回收与状态同步：`PdfViewAdapter` 新增跨标签热缓存 LRU 上限（`PDF_MAX_WARM_INACTIVE_TABS = 3`）与可取消的 12 秒延迟回收（`PDF_INACTIVE_TRIM_DELAY_MS`），在 `PdfResourceSnapshot` 中准确回传 `trimmed` 状态并消除 `PdfViewController` 重复派发，同时由 `ResizeObserver` 异步感知容器尺寸变化避免切回同步回流。
 
 ## 修复
 

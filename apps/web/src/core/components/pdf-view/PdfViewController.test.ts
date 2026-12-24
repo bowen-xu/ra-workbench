@@ -60,3 +60,111 @@ it("isolates two viewers and cancels background suspension on resume and close",
   expect(b.adapter.suspend).not.toHaveBeenCalled();
   a.controller.setActive(false); a.controller.close(); vi.advanceTimersByTime(100); expect(a.adapter.suspend).toHaveBeenCalledOnce(); b.controller.close();
 });
+
+it("forwards deferred trim and suspend resource snapshots exactly once without emitting stale duplicate snapshots", () => {
+  vi.useFakeTimers();
+  const requests: PdfViewOpenInput[] = [];
+  const adapter = {
+    open: vi.fn((input: PdfViewOpenInput) => {
+      requests.push(input);
+      return new Promise<void>(() => undefined);
+    }),
+    close: vi.fn(),
+    setActive: vi.fn(),
+    suspend: vi.fn(() => {
+      requests[0]?.callbacks.onResourceChange({
+        suspended: true,
+        trimmed: true,
+        cachedPageIds: [],
+        canvasCount: 0,
+        resourceApiAvailable: true,
+      });
+    }),
+    focus: vi.fn(),
+  };
+  const observer = {
+    onReady: vi.fn(),
+    onPageChange: vi.fn(),
+    onScaleChange: vi.fn(),
+    onViewAreaChange: vi.fn(),
+    onPageHostsChange: vi.fn(),
+    onFindMatchesChange: vi.fn(),
+    onOutlineChange: vi.fn(),
+    onCharacterSelectionAvailabilityChange: vi.fn(),
+    onResourceChange: vi.fn(),
+    onStatus: vi.fn(),
+  };
+  const controller = new PdfViewController(adapter as unknown as PdfViewAdapter, 50);
+  expect(controller.getSnapshot().resources).toEqual({
+    suspended: false,
+    trimmed: false,
+    cachedPageIds: [],
+    canvasCount: 0,
+    resourceApiAvailable: true,
+  });
+
+  void controller.open({
+    source: { key: "doc", revision: "1", bytes: new Uint8Array([1]) },
+    observer,
+    container: document.createElement("div"),
+    viewerElement: document.createElement("div"),
+    active: true,
+  });
+  requests[0]!.callbacks.onReady({
+    pageIndex: 0,
+    pageCount: 5,
+    pageLabels: [],
+    scale: 1,
+    viewState: { pageIndex: 0, scale: { kind: "numeric", value: 1 }, scrollMode: "vertical", spreadMode: "none" },
+  });
+  requests[0]!.callbacks.onResourceChange({
+    suspended: false,
+    trimmed: false,
+    cachedPageIds: [1, 2, 3],
+    canvasCount: 3,
+    resourceApiAvailable: true,
+  });
+  observer.onResourceChange.mockClear();
+
+  // Deactivating keeps trimmed: false until adapter fires deferred trimMemory.
+  controller.setActive(false);
+  expect(controller.getSnapshot().resources.trimmed).toBe(false);
+  expect(observer.onResourceChange).not.toHaveBeenCalled();
+
+  requests[0]!.callbacks.onResourceChange({
+    suspended: false,
+    trimmed: true,
+    cachedPageIds: [1],
+    canvasCount: 1,
+    resourceApiAvailable: true,
+  });
+  expect(controller.getSnapshot().resources).toEqual({
+    suspended: false,
+    trimmed: true,
+    cachedPageIds: [1],
+    canvasCount: 1,
+    resourceApiAvailable: true,
+  });
+  expect(observer.onResourceChange).toHaveBeenCalledTimes(1);
+  observer.onResourceChange.mockClear();
+
+  // Background suspension must forward only the adapter's fresh snapshot (no stale duplicate emit).
+  vi.advanceTimersByTime(50);
+  expect(adapter.suspend).toHaveBeenCalledOnce();
+  expect(observer.onResourceChange).toHaveBeenCalledTimes(1);
+  expect(observer.onResourceChange).toHaveBeenLastCalledWith({
+    suspended: true,
+    trimmed: true,
+    cachedPageIds: [],
+    canvasCount: 0,
+    resourceApiAvailable: true,
+  });
+  expect(controller.getSnapshot().resources).toEqual({
+    suspended: true,
+    trimmed: true,
+    cachedPageIds: [],
+    canvasCount: 0,
+    resourceApiAvailable: true,
+  });
+  controller.close();
+});

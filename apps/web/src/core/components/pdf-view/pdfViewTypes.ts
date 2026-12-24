@@ -25,6 +25,7 @@ export interface PdfViewAreaEvent {
 
 export interface PdfResourceSnapshot {
   readonly suspended: boolean;
+  readonly trimmed: boolean;
   readonly cachedPageIds: readonly number[];
   readonly canvasCount: number;
   readonly resourceApiAvailable: boolean;
