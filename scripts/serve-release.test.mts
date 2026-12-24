@@ -86,3 +86,27 @@ test('offline dictionary manifest and gzipped archive are served with accurate c
   assert.equal(head.body, '');
   assert.equal(head.headers['content-length'], String(Buffer.byteLength('gzip-bytes')));
 });
+
+test('ecdict-v3 and ecdict-v2 dictionary assets can be served side by side', async t => {
+  const {rawWithHeaders} = await start(t, {
+    'dictionary/ecdict-v2/latest.json': '{"schemaVersion":1,"version":"ecdict-v2"}',
+    'dictionary/ecdict-v2/ecdict-v2.tar.gz': 'v2-gzip-bytes',
+    'dictionary/ecdict-v3/latest.json': '{"schemaVersion":1,"version":"ecdict-v3"}',
+    'dictionary/ecdict-v3/ecdict-v3.tar.gz': 'v3-gzip-bytes',
+  });
+  const v3Manifest = await rawWithHeaders('/dictionary/ecdict-v3/latest.json');
+  assert.equal(v3Manifest.status, 200);
+  assert.equal(v3Manifest.body, '{"schemaVersion":1,"version":"ecdict-v3"}');
+  assert.equal(v3Manifest.headers['content-type'], 'application/json; charset=utf-8');
+  assert.equal(v3Manifest.headers['cache-control'], 'no-store');
+
+  const v3Archive = await rawWithHeaders('/dictionary/ecdict-v3/ecdict-v3.tar.gz');
+  assert.equal(v3Archive.status, 200);
+  assert.equal(v3Archive.body, 'v3-gzip-bytes');
+  assert.equal(v3Archive.headers['content-type'], 'application/gzip');
+  assert.equal(v3Archive.headers['content-length'], String(Buffer.byteLength('v3-gzip-bytes')));
+
+  const v2Manifest = await rawWithHeaders('/dictionary/ecdict-v2/latest.json');
+  assert.equal(v2Manifest.status, 200);
+  assert.equal(v2Manifest.body, '{"schemaVersion":1,"version":"ecdict-v2"}');
+});

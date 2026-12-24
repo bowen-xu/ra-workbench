@@ -56,6 +56,6 @@ export function createReleaseServer(root: string): Server {
 if (process.argv[1] !== undefined && await realpath(process.argv[1]) === await realpath(fileURLToPath(import.meta.url))) {
   const root = releaseDirectory(), port = Number(process.env.RELEASE_PORT ?? 4174), server = createReleaseServer(root);
   server.once('error', cause => {console.error(cause.message); process.exitCode = 1;});
-  server.listen(port, '127.0.0.1', () => console.log(`Update service: http://127.0.0.1:${port}/latest.json\nPlugin market: http://127.0.0.1:${port}/plugins/index.json\nOffline dictionary: http://127.0.0.1:${port}/dictionary/ecdict-v2/latest.json\nServing ${root}`));
+  server.listen(port, '127.0.0.1', () => console.log(`Update service: http://127.0.0.1:${port}/latest.json\nPlugin market: http://127.0.0.1:${port}/plugins/index.json\nOffline dictionary: http://127.0.0.1:${port}/dictionary/ecdict-v3/latest.json (legacy: /dictionary/ecdict-v2/latest.json)\nServing ${root}`));
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => {server.close(() => process.exit(0)); server.closeAllConnections();});
 }

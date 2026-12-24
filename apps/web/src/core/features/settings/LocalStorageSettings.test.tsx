@@ -185,3 +185,53 @@ it("displays offline dictionary usage, supports download/cancel, and deletes onl
   await act(async () => button("中止").click());
   expect(dictionary.cancelDownload).toHaveBeenCalledOnce();
 });
+
+it("shows compact upgrade entry when legacy ecdict-v2 is installed and displays real ecdict-v3 disk usage without upgrade button", async () => {
+  const legacyV2 = makeDictionaryStatus({
+    state: "ready",
+    source: "local",
+    installedVersion: "ecdict-v2",
+    progressPercent: 100,
+    installedBytes: 460 * 1024 * 1024,
+  });
+  dictionary.getStatus.mockResolvedValue(legacyV2);
+
+  await act(async () => root.render(<LocalStorageSettings />));
+  expect(host.textContent).toContain("离线词库 (ecdict-v2)");
+  expect(host.textContent).toContain("460 MiB");
+  expect(host.textContent).toContain("释放约 290 MB 空间");
+  const upgradeButton = button("升级为紧凑词库");
+  expect(upgradeButton).toBeDefined();
+  expect(upgradeButton.getAttribute("data-slot")).toBe("button");
+
+  const upgrading = makeDictionaryStatus({
+    state: "downloading",
+    installedVersion: "ecdict-v2",
+    progressPercent: 30,
+    downloadedBytes: 50 * 1024 * 1024,
+    totalBytes: 170 * 1024 * 1024,
+  });
+  dictionary.startDownload.mockImplementation(async () => {
+    for (const listener of dictionaryListeners) listener(upgrading);
+    return upgrading;
+  });
+  await act(async () => upgradeButton.click());
+  expect(dictionary.startDownload).toHaveBeenCalledOnce();
+  expect(button("中止")).toBeDefined();
+
+  // After upgrade completes to ecdict-v3, real compact usage is shown and upgrade button disappears.
+  const upgradedV3 = makeDictionaryStatus({
+    state: "ready",
+    source: "local",
+    installedVersion: "ecdict-v3",
+    progressPercent: 100,
+    installedBytes: 170 * 1024 * 1024,
+  });
+  await act(async () => {
+    for (const listener of dictionaryListeners) listener(upgradedV3);
+  });
+  expect(host.textContent).toContain("离线词库 (ecdict-v3)");
+  expect(host.textContent).toContain("170 MiB");
+  expect(button("升级为紧凑词库")).toBeUndefined();
+  expect(button("删除词库")).toBeDefined();
+});

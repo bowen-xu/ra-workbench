@@ -11,9 +11,11 @@ const WORKBENCH_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const EXPECTED_CORPUS = 'stardict-with-base-fallback-v1';
 const LICENSE_SHA256 = 'f8552dd246f61a4e064569eae6194a01c6b3d63b03bf27c6ca863593c549ed0f';
 
+export type DictionaryPackageVersion = 'ecdict-v2' | 'ecdict-v3';
+
 export interface PublishedDictionaryManifest {
   readonly schemaVersion: 1;
-  readonly version: 'ecdict-v2';
+  readonly version: DictionaryPackageVersion;
   readonly corpus: string;
   readonly ref: string;
   readonly entryCount: number;
@@ -27,6 +29,7 @@ export interface PublishedDictionaryManifest {
 }
 
 export interface PublishDictionaryOptions {
+  readonly version?: DictionaryPackageVersion;
   readonly sourceDirectory?: string;
   readonly outputDirectory?: string;
   readonly prepareIfMissing?: boolean;
@@ -35,6 +38,7 @@ export interface PublishDictionaryOptions {
 
 interface RawManifest {
   readonly format?: unknown;
+  readonly version?: unknown;
   readonly corpus?: unknown;
   readonly schema?: unknown;
   readonly ref?: unknown;
@@ -46,6 +50,8 @@ interface RawManifest {
     readonly files?: Record<string, {readonly bytes?: unknown; readonly sha256?: unknown}>;
   };
 }
+
+const V3_REQUIRED_FILES = ['spell-lexicon.bin.gz', 'definitions.sqlite3', 'LICENSE.txt'] as const;
 
 function sha256Hex(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
@@ -102,7 +108,8 @@ async function writeChunk(stream: NodeJS.WritableStream, chunk: Buffer): Promise
   });
 }
 
-async function verifySourceFiles(sourceDirectory: string): Promise<{
+interface VerifiedSource {
+  readonly version: DictionaryPackageVersion;
   readonly manifest: {
     readonly corpus: string;
     readonly ref: string;
@@ -110,12 +117,19 @@ async function verifySourceFiles(sourceDirectory: string): Promise<{
   };
   readonly files: readonly {readonly name: string; readonly fullPath: string; readonly bytes: number}[];
   readonly uncompressedBytes: number;
-}> {
-  const manifestPath = path.join(sourceDirectory, 'manifest.json');
-  const manifestStat = await lstat(manifestPath);
-  if (!manifestStat.isFile()) throw new Error('DICTIONARY_PUBLISH_MANIFEST_INVALID');
-  const manifestBytes = await readFile(manifestPath);
-  const manifest = JSON.parse(manifestBytes.toString('utf8')) as RawManifest;
+}
+
+function isValidFileEntry(entry: unknown): entry is {readonly bytes: number; readonly sha256: string} {
+  if (!entry || typeof entry !== 'object') return false;
+  const candidate = entry as {readonly bytes?: unknown; readonly sha256?: unknown};
+  return typeof candidate.bytes === 'number'
+    && Number.isSafeInteger(candidate.bytes)
+    && candidate.bytes > 0
+    && typeof candidate.sha256 === 'string'
+    && /^[0-9a-f]{64}$/u.test(candidate.sha256);
+}
+
+async function verifySourceFilesV2(sourceDirectory: string, manifestPath: string, manifestBytes: Buffer, manifest: RawManifest): Promise<VerifiedSource> {
   if (
     !manifest || typeof manifest !== 'object'
     || manifest.format !== 1
@@ -130,7 +144,7 @@ async function verifySourceFiles(sourceDirectory: string): Promise<{
 
   const expectedEntries: Array<[string, {readonly bytes: number; readonly sha256: string}]> = [];
   for (const [key, entry] of Object.entries(manifest.files)) {
-    if (!/^[0-9a-f]{2}$/u.test(key) || !entry || typeof entry.bytes !== 'number' || typeof entry.sha256 !== 'string') {
+    if (!/^[0-9a-f]{2}$/u.test(key) || !isValidFileEntry(entry)) {
       throw new Error(`DICTIONARY_PUBLISH_SHARD_ENTRY_INVALID: ${key}`);
     }
     expectedEntries.push([`${key}.json`, {bytes: entry.bytes, sha256: entry.sha256}]);
@@ -144,7 +158,7 @@ async function verifySourceFiles(sourceDirectory: string): Promise<{
       throw new Error('DICTIONARY_PUBLISH_SUGGESTIONS_INVALID');
     }
     for (const [name, entry] of Object.entries(manifest.suggestions.files)) {
-      if (!/^spelling-(0[3-9]|[12][0-9]|3[0-2])\.json$/u.test(name) || !entry || typeof entry.bytes !== 'number' || typeof entry.sha256 !== 'string') {
+      if (!/^spelling-(0[3-9]|[12][0-9]|3[0-2])\.json$/u.test(name) || !isValidFileEntry(entry)) {
         throw new Error(`DICTIONARY_PUBLISH_SPELLING_ENTRY_INVALID: ${name}`);
       }
       expectedEntries.push([name, {bytes: entry.bytes, sha256: entry.sha256}]);
@@ -180,36 +194,124 @@ async function verifySourceFiles(sourceDirectory: string): Promise<{
 
   verifiedFiles.sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
   return {
+    version: 'ecdict-v2',
     manifest: {corpus: manifest.corpus, ref: manifest.ref, entryCount: manifest.entryCount},
     files: verifiedFiles,
     uncompressedBytes,
   };
 }
 
-export function defaultPublishOutputDirectory(environment: NodeJS.ProcessEnv = process.env): string {
+async function verifySourceFilesV3(sourceDirectory: string, manifestPath: string, manifestBytes: Buffer, manifest: RawManifest): Promise<VerifiedSource> {
+  if (
+    !manifest || typeof manifest !== 'object'
+    || manifest.format !== 3
+    || manifest.version !== 'ecdict-v3'
+    || manifest.schema !== 'hybrid-sqlite-frontcoding-v3'
+    || typeof manifest.corpus !== 'string' || manifest.corpus.length === 0
+    || typeof manifest.ref !== 'string' || manifest.ref.length === 0
+    || typeof manifest.entryCount !== 'number' || !Number.isSafeInteger(manifest.entryCount) || manifest.entryCount < 1
+    || !manifest.files || typeof manifest.files !== 'object'
+  ) {
+    throw new Error('DICTIONARY_PUBLISH_MANIFEST_SCHEMA_INVALID');
+  }
+
+  const allowedSet = new Set<string>(V3_REQUIRED_FILES);
+  const fileEntries = Object.entries(manifest.files);
+  for (const [name] of fileEntries) {
+    if (!allowedSet.has(name)) {
+      throw new Error(`DICTIONARY_PUBLISH_UNEXPECTED_FILE: ${name}`);
+    }
+  }
+  for (const requiredName of V3_REQUIRED_FILES) {
+    if (!isValidFileEntry(manifest.files[requiredName])) {
+      throw new Error(`DICTIONARY_PUBLISH_FILE_ENTRY_INVALID: ${requiredName}`);
+    }
+  }
+
+  const verifiedFiles: Array<{readonly name: string; readonly fullPath: string; readonly bytes: number}> = [
+    {name: 'manifest.json', fullPath: manifestPath, bytes: manifestBytes.byteLength},
+  ];
+  let uncompressedBytes = manifestBytes.byteLength;
+
+  for (const name of V3_REQUIRED_FILES) {
+    const expected = manifest.files[name] as {readonly bytes: number; readonly sha256: string};
+    const fullPath = path.join(sourceDirectory, name);
+    const info = await lstat(fullPath);
+    if (!info.isFile()) throw new Error(`DICTIONARY_PUBLISH_NOT_A_FILE: ${name}`);
+    const content = await readFile(fullPath);
+    const actualSha256 = sha256Hex(content);
+    if (content.byteLength !== expected.bytes || actualSha256 !== expected.sha256) {
+      throw new Error(`DICTIONARY_PUBLISH_CHECKSUM_MISMATCH: ${name}`);
+    }
+    if (name === 'LICENSE.txt' && manifest.ref === ECDICT_REF && manifest.corpus === EXPECTED_CORPUS && actualSha256 !== LICENSE_SHA256) {
+      throw new Error('DICTIONARY_PUBLISH_LICENSE_CHECKSUM_MISMATCH');
+    }
+    verifiedFiles.push({name, fullPath, bytes: content.byteLength});
+    uncompressedBytes += content.byteLength;
+  }
+
+  verifiedFiles.sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+  return {
+    version: 'ecdict-v3',
+    manifest: {corpus: manifest.corpus, ref: manifest.ref, entryCount: manifest.entryCount},
+    files: verifiedFiles,
+    uncompressedBytes,
+  };
+}
+
+async function verifySourceFiles(sourceDirectory: string, expectedVersion?: DictionaryPackageVersion): Promise<VerifiedSource> {
+  const manifestPath = path.join(sourceDirectory, 'manifest.json');
+  const manifestStat = await lstat(manifestPath);
+  if (!manifestStat.isFile()) throw new Error('DICTIONARY_PUBLISH_MANIFEST_INVALID');
+  const manifestBytes = await readFile(manifestPath);
+  const manifest = JSON.parse(manifestBytes.toString('utf8')) as RawManifest;
+  const resolvedVersion: DictionaryPackageVersion = expectedVersion ?? (manifest?.format === 1 ? 'ecdict-v2' : 'ecdict-v3');
+  return resolvedVersion === 'ecdict-v2'
+    ? verifySourceFilesV2(sourceDirectory, manifestPath, manifestBytes, manifest)
+    : verifySourceFilesV3(sourceDirectory, manifestPath, manifestBytes, manifest);
+}
+
+export function defaultPublishOutputDirectory(
+  environment: NodeJS.ProcessEnv = process.env,
+  version: DictionaryPackageVersion = 'ecdict-v3',
+): string {
   if (environment.RESEARCH_ASSISTANT_RELEASE_DIRECTORY) {
-    return path.resolve(environment.RESEARCH_ASSISTANT_RELEASE_DIRECTORY, 'dictionary', 'ecdict-v2');
+    return path.resolve(environment.RESEARCH_ASSISTANT_RELEASE_DIRECTORY, 'dictionary', version);
   }
   const coordinatorDist = path.resolve(WORKBENCH_ROOT, '../dist');
   if (existsSync(coordinatorDist)) {
-    return path.join(coordinatorDist, 'dictionary', 'ecdict-v2');
+    return path.join(coordinatorDist, 'dictionary', version);
   }
-  return path.join(WORKBENCH_ROOT, 'dist', 'dictionary', 'ecdict-v2');
+  return path.join(WORKBENCH_ROOT, 'dist', 'dictionary', version);
 }
 
 export async function publishDictionaryPackage(options: PublishDictionaryOptions = {}): Promise<PublishedDictionaryManifest> {
-  const sourceDirectory = path.resolve(options.sourceDirectory ?? path.join(WORKBENCH_ROOT, 'apps/web/public/dictionary/ecdict-v2'));
-  const outputDirectory = path.resolve(options.outputDirectory ?? defaultPublishOutputDirectory());
-  const archiveFileName = options.archiveFileName ?? 'ecdict-v2.tar.gz';
+  const requestedVersion = options.version;
+  const initialVersion: DictionaryPackageVersion = requestedVersion ?? 'ecdict-v3';
+  const sourceDirectory = path.resolve(
+    options.sourceDirectory ?? path.join(WORKBENCH_ROOT, 'apps/web/public/dictionary', initialVersion),
+  );
 
-  let verified;
+  let verified: VerifiedSource;
   try {
-    verified = await verifySourceFiles(sourceDirectory);
+    verified = await verifySourceFiles(sourceDirectory, requestedVersion);
   } catch (cause) {
     if (options.prepareIfMissing === false || options.sourceDirectory !== undefined) throw cause;
-    await prepareDictionary();
-    verified = await verifySourceFiles(sourceDirectory);
+    if (initialVersion === 'ecdict-v2') {
+      await prepareDictionary();
+    } else {
+      const module = await import('./prepare-dictionary-v3.mts') as {prepareDictionaryV3?: () => Promise<unknown>};
+      if (typeof module.prepareDictionaryV3 !== 'function') {
+        throw new Error('DICTIONARY_PUBLISH_PREPARE_V3_UNAVAILABLE');
+      }
+      await module.prepareDictionaryV3();
+    }
+    verified = await verifySourceFiles(sourceDirectory, initialVersion);
   }
+
+  const resolvedVersion = verified.version;
+  const outputDirectory = path.resolve(options.outputDirectory ?? defaultPublishOutputDirectory(process.env, resolvedVersion));
+  const archiveFileName = options.archiveFileName ?? `${resolvedVersion}.tar.gz`;
 
   await mkdir(outputDirectory, {recursive: true});
   const archiveDestination = path.join(outputDirectory, archiveFileName);
@@ -255,7 +357,7 @@ export async function publishDictionaryPackage(options: PublishDictionaryOptions
 
     const published: PublishedDictionaryManifest = {
       schemaVersion: 1,
-      version: 'ecdict-v2',
+      version: resolvedVersion,
       corpus: verified.manifest.corpus,
       ref: verified.manifest.ref,
       entryCount: verified.manifest.entryCount,
@@ -281,14 +383,23 @@ export async function publishDictionaryPackage(options: PublishDictionaryOptions
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   let outputDirectory: string | undefined;
   let sourceDirectory: string | undefined;
+  let version: DictionaryPackageVersion | undefined;
   for (let i = 2; i < process.argv.length; i += 1) {
     const arg = process.argv[i];
     if (arg === '--out' && process.argv[i + 1]) { outputDirectory = process.argv[++i]; }
     else if (arg === '--source' && process.argv[i + 1]) { sourceDirectory = process.argv[++i]; }
+    else if (arg === '--version' && process.argv[i + 1]) {
+      const value = process.argv[++i];
+      if (value !== 'ecdict-v2' && value !== 'ecdict-v3') {
+        throw new Error(`DICTIONARY_PUBLISH_VERSION_INVALID: ${value}`);
+      }
+      version = value;
+    }
     else { throw new Error(`DICTIONARY_PUBLISH_ARGUMENT_INVALID: ${arg}`); }
   }
   try {
     const manifest = await publishDictionaryPackage({
+      ...(version === undefined ? {} : {version}),
       ...(sourceDirectory === undefined ? {} : {sourceDirectory}),
       ...(outputDirectory === undefined ? {} : {outputDirectory}),
     });

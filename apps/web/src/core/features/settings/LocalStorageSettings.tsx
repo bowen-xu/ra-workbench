@@ -99,7 +99,8 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
   }
 
   async function deleteDictionary(): Promise<void> {
-    if (!window.confirm("删除本机离线词库（ecdict-v2）并释放空间？\n\n删除后，文献离线查词与拼写检查将暂停，再次使用时可随时按需重新下载。个人词典不受影响。")) return;
+    const versionLabel = dictionaryStatus?.installedVersion ?? "ecdict-v3";
+    if (!window.confirm(`删除本机离线词库（${versionLabel}）并释放空间？\n\n删除后，文献离线查词与拼写检查将暂停，再次使用时可随时按需重新下载。个人词典不受影响。`)) return;
     setAction("dictionary");
     setError(undefined);
     setNotice(undefined);
@@ -191,12 +192,16 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
   const denominator = Math.max(totalBytes, categorized, 1);
   const overviewLoading = report === undefined || models === undefined;
   const dictionaryDownloading = isDictionaryDownloadActive(dictionaryStatus?.state);
+  const dictionaryUpgradeAvailable = dictionaryStatus?.state === "ready"
+    && dictionaryStatus.source === "local"
+    && dictionaryStatus.installedVersion === "ecdict-v2";
+  const dictionaryTitle = `离线词库 (${dictionaryStatus?.installedVersion ?? "ecdict-v3"})`;
   const dictionaryDescription = dictionaryStatus === undefined
     ? undefined
     : dictionaryDownloading
       ? `${dictionaryStageTitle(dictionaryStatus)}${dictionaryStageDescription(dictionaryStatus) ? ` · ${dictionaryStageDescription(dictionaryStatus)}` : ""}`
       : dictionaryStatus.state === "ready"
-        ? `${formatBytes(dictionaryStatus.installedBytes)}${dictionaryStatus.installedVersion ? ` · ${dictionaryStatus.installedVersion}` : ""}${dictionaryStatus.source === "bundled" ? " · 应用内置" : " · 本地已安装"}`
+        ? `${formatBytes(dictionaryStatus.installedBytes)}${dictionaryStatus.installedVersion ? ` · ${dictionaryStatus.installedVersion}` : ""}${dictionaryStatus.source === "bundled" ? " · 应用内置" : " · 本地已安装"}${dictionaryUpgradeAvailable ? " · 可升级为紧凑词库（ecdict-v3），释放约 290 MB 空间" : ""}`
         : dictionaryStatus.state === "failed"
           ? `下载失败：${dictionaryStatus.lastError ?? "请检查本地资源服务连接后重试"}`
           : dictionaryStatus.state === "cancelled"
@@ -248,7 +253,7 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
         <button type="button" disabled={action !== "idle" || !models?.totalBytes || models.downloading || !hasPlatformCapabilities()} onClick={() => void deleteModels()}>{action === "models" ? "正在删除…" : "删除模型"}</button>
       </SettingRow>
       <SettingRow
-        title="离线词库 (ecdict-v2)"
+        title={dictionaryTitle}
         {...(dictionaryStatus
           ? {
             ...(dictionaryDescription ? { description: dictionaryDescription } : {}),
@@ -261,7 +266,12 @@ export function LocalStorageSettings({ active = true }: { readonly active?: bool
         {dictionaryDownloading ? (
           <Button type="button" variant="outline" size="sm" disabled={action === "dictionary"} onClick={() => void cancelDictionaryDownload()}>中止</Button>
         ) : dictionaryStatus?.state === "ready" ? (
-          <Button type="button" variant="outline" size="sm" disabled={action !== "idle" || dictionaryStatus.source !== "local" || !hasPlatformCapabilities()} onClick={() => void deleteDictionary()}>{action === "dictionary" ? "正在删除…" : "删除词库"}</Button>
+          <div className="flex items-center gap-2">
+            {dictionaryUpgradeAvailable && (
+              <Button type="button" variant="secondary" size="sm" disabled={action !== "idle" || !hasPlatformCapabilities()} onClick={() => void startDictionaryDownload()}>升级为紧凑词库</Button>
+            )}
+            <Button type="button" variant="outline" size="sm" disabled={action !== "idle" || dictionaryStatus.source !== "local" || !hasPlatformCapabilities()} onClick={() => void deleteDictionary()}>{action === "dictionary" ? "正在删除…" : "删除词库"}</Button>
+          </div>
         ) : (
           <Button type="button" variant="secondary" size="sm" disabled={action !== "idle" || !hasPlatformCapabilities()} onClick={() => void startDictionaryDownload()}>下载词库</Button>
         )}

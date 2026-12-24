@@ -35,6 +35,30 @@ function createDictionaryNotInstalledError(message: string): Error & { code: str
   return Object.assign(new Error(message), { code: DICTIONARY_NOT_INSTALLED_CODE });
 }
 
+function extractInvokeErrorMessage(error: unknown, fallback: string): string {
+  if (typeof error === "string" && error.length > 0) return error;
+  if (error instanceof Error && error.message.length > 0) return error.message;
+  if (isRecord(error) && typeof error.message === "string" && error.message.length > 0) return error.message;
+  return fallback;
+}
+
+function isUnsupportedLookupCommandError(error: unknown, message: string): boolean {
+  const code = isRecord(error) && typeof error.code === "string" ? error.code.toLowerCase() : "";
+  const lower = message.toLowerCase();
+  return code === "unknown_command"
+    || code === "command_not_found"
+    || lower.includes("unknown command")
+    || lower.includes("unsupported command")
+    || lower.includes("not implemented")
+    || lower.includes("lookup_dictionary_word");
+}
+
+function isValidLookupResult(value: unknown): value is DictionaryResult {
+  if (!isRecord(value) || typeof value.query !== "string" || !Array.isArray(value.entries)) return false;
+  if (value.suggestions !== undefined && !Array.isArray(value.suggestions)) return false;
+  return true;
+}
+
 async function fetchDictionaryAsset(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (!isDesktopRuntime()) return globalThis.fetch(input, init);
   init?.signal?.throwIfAborted();
@@ -45,13 +69,7 @@ async function fetchDictionaryAsset(input: RequestInfo | URL, init?: RequestInit
   let text: unknown;
   try { text = await invoke<unknown>("read_dictionary_asset", { name }); }
   catch (error) {
-    const message = typeof error === "string"
-      ? error
-      : error instanceof Error
-        ? error.message
-        : isRecord(error) && typeof error.message === "string"
-          ? error.message
-          : "本地词库不可用，请重新准备词库。";
+    const message = extractInvokeErrorMessage(error, "本地词库不可用，请重新准备词库。");
     if (isDictionaryNotInstalledError(error) || message.includes("本地词库资源缺失")) {
       throw createDictionaryNotInstalledError(message);
     }
@@ -333,9 +351,30 @@ export function createDictionaryGateway(
 
   return {
     async lookup(text, signal): Promise<DictionaryResult> {
+      signal?.throwIfAborted();
       if (override) return signal === undefined ? override.lookup(text) : override.lookup(text, signal);
       const query = normalizeDictionaryQuery(text);
       if (!isDictionaryQuery(query)) throw new Error("请选择一个英文单词或短语。");
+      if (useDesktopCoreCommands && isDesktopRuntime()) {
+        try {
+          const result = await invoke<unknown>("lookup_dictionary_word", { word: query });
+          signal?.throwIfAborted();
+          if (!isValidLookupResult(result)) throw new Error("本地词库响应格式无效。");
+          return result.suggestions === undefined
+            ? { query: result.query, entries: result.entries, suggestions: [] }
+            : result;
+        } catch (error) {
+          signal?.throwIfAborted();
+          const message = extractInvokeErrorMessage(error, "本地词库不可用，请重新准备词库。");
+          if (isDictionaryNotInstalledError(error) || message.includes("本地词库资源缺失")) {
+            throw createDictionaryNotInstalledError(message);
+          }
+          if (!isUnsupportedLookupCommandError(error, message)) {
+            throw new Error(message);
+          }
+          // Fall back to legacy ecdict-v2 shard reads when Core does not expose lookup_dictionary_word.
+        }
+      }
       const match = await slot(query, signal);
       const entries = [...(match?.entries ?? [])];
       for (const lemma of match?.lemmas ?? []) {

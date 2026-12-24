@@ -39,14 +39,33 @@ function lexicon(words: Record<string, unknown>, spelling: readonly (readonly [s
 
 describe("local ECDICT gateway", () => {
   afterEach(() => { vi.mocked(isDesktopRuntime).mockReturnValue(false); vi.mocked(invoke).mockReset(); });
-  it("uses restricted native resource IPC on desktop without sending the selected text", async () => {
-    const { assets } = lexicon({ cat: { e: [["cat", "", "猫", "", ""]], l: [] } });
+  it("prefers lookup_dictionary_word on desktop without transferring full shards and falls back to ecdict-v2 when unsupported", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
-    vi.mocked(invoke).mockImplementation(async (_command, args) => assets.get(`/dictionary/${String(args?.name)}`));
+    vi.mocked(invoke).mockImplementationOnce(async (command, args) => {
+      expect(command).toBe("lookup_dictionary_word");
+      expect(args).toEqual({ word: "algorithm" });
+      return {
+        query: "algorithm",
+        entries: [{ word: "algorithm", phonetic: "ˈælɡərɪðəm", translation: "n. 算法", definition: "a step-by-step procedure", exchange: "s:algorithms" }],
+        suggestions: [{ word: "logarithm", kind: "spelling" }],
+      };
+    });
+    const desktopResult = await createDictionaryGateway().lookup(" “Algorithm,” ");
+    expect(desktopResult.entries[0]?.translation).toBe("n. 算法");
+    expect(desktopResult.suggestions).toEqual([{ word: "logarithm", kind: "spelling" }]);
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    // Fallback to legacy ecdict-v2 read_dictionary_asset when lookup_dictionary_word is unsupported.
+    vi.mocked(invoke).mockReset();
+    const { assets } = lexicon({ cat: { e: [["cat", "", "猫", "", ""]], l: [] } });
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "lookup_dictionary_word") throw new Error("unknown command: lookup_dictionary_word");
+      return assets.get(`/dictionary/${String(args?.name)}`);
+    });
     expect((await createDictionaryGateway().lookup("cat")).entries[0]?.translation).toBe("猫");
-    expect(invoke).toHaveBeenCalledTimes(2);
-    for (const [command, args] of vi.mocked(invoke).mock.calls) {
-      expect(command).toBe("read_dictionary_asset");
+    const assetCalls = vi.mocked(invoke).mock.calls.filter(([command]) => command === "read_dictionary_asset");
+    expect(assetCalls).toHaveLength(2);
+    for (const [, args] of assetCalls) {
       expect(Object.keys(args ?? {})).toEqual(["name"]);
       expect(args?.name).toMatch(/^(manifest|[0-9a-f]{2})\.json$/);
     }
@@ -272,6 +291,8 @@ describe("local ECDICT gateway", () => {
     } catch (error) {
       caughtDesktop = error;
     }
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("lookup_dictionary_word", { word: "cat" });
     expect(isDictionaryNotInstalledError(caughtDesktop)).toBe(true);
     expect((caughtDesktop as { code?: string }).code).toBe(DICTIONARY_NOT_INSTALLED_CODE);
 
