@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { isDesktopRuntime } from "../runtime/platformCore";
 import { getCurrentWindow } from "../runtime/platformWindow";
@@ -7,7 +7,7 @@ import { ControlHint } from "./ControlHint";
 import { NotificationRestoreButton } from "./NotificationRestoreButton";
 import "./AppWindowToolbar.css";
 
-export function AppWindowToolbar({ canGoBack, canGoForward, onBack, onForward, onTabHostChange, tabHostActive = false, tabs }: {
+export const AppWindowToolbar = memo(function AppWindowToolbar({ canGoBack, canGoForward, onBack, onForward, onTabHostChange, tabHostActive = false, tabs }: {
   readonly canGoBack: boolean;
   readonly canGoForward: boolean;
   readonly onBack: () => void;
@@ -47,4 +47,4 @@ export function AppWindowToolbar({ canGoBack, canGoForward, onBack, onForward, o
     <div className="app-window-drag-region" aria-hidden="true" />
     <NotificationRestoreButton />
   </header>;
-}
+});

@@ -191,3 +191,41 @@ it("shares the close-button indicator slot between dirty and pending, with dirty
   expect(both.querySelector('button.workspace-tab-close > span.workspace-tab-dirty[aria-label="未保存"]')).not.toBeNull();
   expect(both.querySelector(".workspace-tab-pending")).toBeNull();
 });
+
+it("focuses keyboard-selected tabs with preventScroll and guards missing parentElement in rAF alignment", async () => {
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  const select = vi.fn();
+  const pendingFrames: FrameRequestCallback[] = [];
+  const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    pendingFrames.push(cb);
+    return pendingFrames.length;
+  });
+  try {
+    await act(async () => root!.render(<WorkspaceTabsProvider>
+      <Group id="library" tabs={[
+        { id: "pdf:a", owner: "library", title: "A", icon: "pdf", active: true, select },
+        { id: "pdf:b", owner: "library", title: "B", icon: "pdf", active: false, select },
+      ]} />
+      <WorkspaceTabBar owner="library" textActive={false} navigate={(_, __, ready) => { ready(); return true; }} />
+    </WorkspaceTabsProvider>));
+
+    const buttonA = host.querySelector<HTMLButtonElement>('[data-tab-id="pdf:a"] > button[role="tab"]')!;
+    const buttonB = host.querySelector<HTMLButtonElement>('[data-tab-id="pdf:b"] > button[role="tab"]')!;
+    const focusSpy = vi.spyOn(buttonB, "focus");
+
+    await act(async () => {
+      buttonA.focus();
+      buttonA.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    });
+    expect(select).toHaveBeenCalledOnce();
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+
+    // Even if a button loses its parentElement before the rAF runs, alignment must not throw.
+    Object.defineProperty(buttonA, "parentElement", { configurable: true, get: () => null });
+    await act(async () => {
+      expect(() => pendingFrames.splice(0).forEach(cb => cb(16))).not.toThrow();
+    });
+  } finally {
+    rafSpy.mockRestore();
+  }
+});

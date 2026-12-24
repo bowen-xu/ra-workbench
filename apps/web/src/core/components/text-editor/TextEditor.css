@@ -1,5 +1,4 @@
-.text-documents-host, .text-document-host, .text-editor { height: 100%; min-height: 0; }
-.text-document-host[hidden], .text-documents-host[hidden] { display: none; }
+.text-documents-host, .text-documents-stage, .text-document-host, .text-editor { height: 100%; min-height: 0; }
 .text-editor { display: flex; flex-direction: column; overflow: hidden; background: var(--surface-editor, #fffefb); color: var(--foreground, #263a2d); }
 .text-editor-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px 12px 0; position: relative; z-index: 2; flex: none; background: var(--surface-editor, #fffefb); }
 .text-editor-toolbar button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 28px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; padding: 3px 7px; font: inherit; font-size: var(--ui-font-meta); }

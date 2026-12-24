@@ -44,5 +44,4 @@
 .workspace-tab-close:hover { background: var(--muted, #dce4da); color: var(--foreground, #222a25); }
 .workspace-tab button:focus-visible { outline: none; }
 .notes-workspace-host { display: flex; flex: 1 1 0; flex-direction: column; height: 100%; min-height: 0; }
-.notes-workspace-host[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .workspace-tab:not([data-home="true"]) { transition: none; } }
