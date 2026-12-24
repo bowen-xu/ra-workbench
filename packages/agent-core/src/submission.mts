@@ -63,7 +63,7 @@ export function validateSubmissionInputWithImageReferences(input: SubmissionInpu
   }
   const name = (value: string): boolean => rustTrim(value) !== '' && utf8Length(value) <= 1024n && !value.includes('\0');
   const modelName = (value: string): boolean => name(value) && [...value].length <= 256;
-  if (rustTrim(input.text) === '' && images.length === 0 || utf8Length(input.text) > 1048576n
+  if (rustTrim(input.text) === '' && images.length === 0
     || !modelName(input.model.providerId) || !modelName(input.model.modelId)
     || input.model.revision !== null && !modelName(input.model.revision)
     || input.reasoningEffort !== null && !name(input.reasoningEffort)) {
@@ -81,18 +81,18 @@ export function validateSubmissionInputWithImageReferences(input: SubmissionInpu
   } catch {
     return invalid();
   }
-  let configSize = 0n, userSize = 0n;
+  let configSize = 0n;
   try {
     if (input.instructionConfigs.length !== 0) {
       configSize = BigInt(configsArray.encode(input.instructionConfigs).length);
     }
     if (input.userInput.length !== 0) {
-      userSize = BigInt(userInputArray.encode(input.userInput).length);
+      userInputArray.encode(input.userInput);
     }
   } catch {
     invalid();
   }
-  let size = utf8Length(input.text) + userSize + instructionBytes + configSize + skillSize
+  let size = instructionBytes + configSize + skillSize
     + input.instructions.reduce((sum, entry) => sum + utf8Length(entry.text), 0n);
   if (size > 8388608n)
     invalid();

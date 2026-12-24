@@ -163,7 +163,7 @@ export async function listConversations(store: AppStore): Promise<Conversation[]
 export const agentPrepareContextSubmission = (store: AppStore, models: AgentModelResolver, request: PrepareRequest): Promise<Preview> => prepareContext(store, models, request);
 
 export async function prepareContext(store: AppStore, models: AgentModelResolver, request: PrepareRequest): Promise<Preview> {
-  if (isNilUuid(request.requestId) || rustTrim(request.text) === '' || Buffer.byteLength(request.text) > 1048576 || request.resources.length > 32) {
+  if (isNilUuid(request.requestId) || rustTrim(request.text) === '' || request.resources.length > 32) {
     throw new Error('InvalidInput');
   }
   let captured = true;

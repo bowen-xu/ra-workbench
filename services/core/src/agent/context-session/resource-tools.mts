@@ -13,7 +13,7 @@ import * as sourceTools from '../source-tools.mts';
 import * as textTools from '../text-tools/index.mts';
 import { decodeObject } from '../tool-arguments.mts';
 import { nativeScopeForContext, WorkspaceScope, type OwnedWorkspaceScope } from '../workspace-resources.mts';
-import { Error } from './error.mts';
+import { Error, sourceParseFailedDetail } from './error.mts';
 import * as docling from './docling-source.mts';
 import { isAttachmentResource, materialize, type Resource } from './sources.mts';
 import { resource } from './resource-grants.mts';
@@ -638,15 +638,49 @@ export type ContextResult = {
   error: Error;
 };
 
+function sourceParseGuidance(code?: string): string {
+  switch (code) {
+    case 'manual_start_required':
+    case 'disconnected':
+      return 'The local Docling service is currently disconnected (for example after idle shutdown). Ask the user to connect or start Docling in Settings → Local Services (设置 → 本地服务) and retry; never use the original PDF as a fallback.';
+    case 'disabled':
+      return 'The local Docling service is disabled. Ask the user to enable Docling in Settings → Local Services (设置 → 本地服务) and retry; never use the original PDF as a fallback.';
+    case 'models_unavailable':
+      return 'Required local Docling models are missing or unavailable. Ask the user to check or download Docling models in Settings → Local Services (设置 → 本地服务) and retry; never use the original PDF as a fallback.';
+    case 'response_timeout':
+      return 'Docling page parsing timed out; completed pages are cached locally so retrying can resume from the last finished page. Never use the original PDF as a fallback.';
+    case 'start_failed':
+    case 'unresponsive':
+    case 'incompatible':
+    case 'invalid_registry':
+    case 'invalid_settings':
+      return 'The local Docling service could not be started or reached. Report the exact error code and reason so the user can check Settings → Local Services (设置 → 本地服务); never use the original PDF as a fallback.';
+    case 'attachment_error':
+      return 'The PDF attachment could not be read for Docling parsing. Report the exact error code and reason; never use the original PDF as a fallback.';
+    default:
+      return 'Automatic Docling preparation failed. Report the exact error code and reason, check the local Docling service, and retry; never use the original PDF as a fallback.';
+  }
+}
+
 export function contextOutput(result: ContextResult): ToolOutput {
   if (result.ok)
     return { content: encode(result.value), is_error: false };
   const error = result.error;
+  const parseDetail = error.kind === 'SourceParseFailed' ? sourceParseFailedDetail(error.detail) : null;
   return {
     content: encode({
       error: error.message,
+      ...(parseDetail
+        ? {
+            code: parseDetail.code,
+            cause: parseDetail.reason,
+            ...(parseDetail.requestId ? { requestId: parseDetail.requestId } : {}),
+            ...(parseDetail.parseRunId ? { parseRunId: parseDetail.parseRunId } : {}),
+            ...(parseDetail.attachmentId ? { attachmentId: parseDetail.attachmentId } : {}),
+          }
+        : {}),
       guidance: error.kind === 'SourceParseFailed'
-        ? 'Automatic Docling preparation failed. Check the local Docling service and retry; never use the original PDF as a fallback.'
+        ? sourceParseGuidance(parseDetail?.code)
         : error.kind === 'NoteTextViewUnstable'
           ? 'The note text codec could not preserve its content. Preserve editor input and report this diagnostic; refreshing or reducing maxChars will not repair it.'
           : error.kind === 'Budget'

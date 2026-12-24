@@ -163,7 +163,7 @@ export async function prepareSelectedWith<T>(store: AppStore, models: AgentModel
   } catch (cause) {
     throw contextError(cause);
   }
-  if (rustTrim(request.text) === '' || Buffer.byteLength(request.text) > 1048576) {
+  if (rustTrim(request.text) === '') {
     throw new Error('InvalidInput');
   }
   const observed = await observeNoteTarget(store, receipt.resource);

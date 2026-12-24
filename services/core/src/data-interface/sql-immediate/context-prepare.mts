@@ -27,7 +27,7 @@ export type ContextPrepareStatus = {readonly kind: 'committed'; readonly preview
   | {readonly kind: 'unconfirmed'; readonly detail: SqlImmediateDiagnostic};
 export function identity(command: ContextPrepareIntent): ReceiptIdentity {
   const request = command.request; const nil = '00000000-0000-0000-0000-000000000000';
-  if (request.conversationId === nil || request.requestId === nil || !rustTrim(request.text) || Buffer.byteLength(request.text) > 1048576
+  if (request.conversationId === nil || request.requestId === nil || !rustTrim(request.text)
     || request.resources.length > 32 || command.expectedEpoch === nil) throw new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));
   try {request.retrieval?.validate();} catch {throw new SqlImmediateFailure('Domain', new CatalogError('InvalidInput'));}
   let bytes: Uint8Array;

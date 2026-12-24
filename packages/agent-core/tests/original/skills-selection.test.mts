@@ -33,7 +33,7 @@ test('exact_names_links_and_ambiguity_follow_catalog_identity', () => {
 test('environment_variables_unicode_and_long_dollar_runs_do_not_expand_scope', () => {
   assert.equal(selectExplicit([skill('HOME', 'home/SKILL.md')], '$HOME')[0]?.explicit, false);
   assert.equal(selectExplicit([skill('review', 'review/SKILL.md')], `中文 ${'$'.repeat(10000)} $review`)[0]?.explicit, true);
-  assert.throws(() => selectExplicit([], 'x'.repeat(1048577)));
+  assert.equal(selectExplicit([skill('review', 'review/SKILL.md')], `${'x'.repeat(1048577)} $review`)[0]?.explicit, true);
 });
 test('structured_source_selection_is_exact_and_does_not_fallback_to_names', () => {
   const selected = selectExplicitSources([skill('review', 'one/SKILL.md'), skill('review', 'two/SKILL.md')], ['two/SKILL.md', 'missing/SKILL.md']);

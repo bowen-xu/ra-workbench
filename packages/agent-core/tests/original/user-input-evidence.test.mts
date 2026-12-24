@@ -53,3 +53,21 @@ test('rejects_external_identity_bad_images_and_inline_evidence_bindings', () => 
   inline[0] = {...text, textElements: [{startUtf16: 0n, endUtf16: 2n, itemIndex: 1n}]};
   assert.throws(() => validate(inline, '解释引用'));
 });
+test('allows_large_user_input_mentions_and_annotations_without_size_caps', () => {
+  const longSourceId = 'context:' + JSON.stringify({
+    kind: 'paperGroup',
+    resourceId: 'paper-1',
+    parts: Array.from({length: 40}, (_, index) => ({
+      kind: 'source',
+      resourceId: 'paper-1',
+      attachmentId: `attachment-${index}-${'x'.repeat(40)}`,
+    })),
+  });
+  const longText = '@Paper ' + 'a'.repeat(300_000);
+  const items: UserInput[] = [
+    {type: 'text', text: longText, textElements: [{startUtf16: 0n, endUtf16: 6n, itemIndex: 1n}]},
+    {type: 'mention', name: 'Paper', target: {kind: 'file', sourceId: longSourceId, resourceId: 'paper-1', sourceUrl: null, revision: ''}},
+    {type: 'annotation', source: 'source://note:#block{large}', title: 't'.repeat(2048), text: 'q'.repeat(300_000), comment: 'c'.repeat(80_000), image: null, displayText: 'd'.repeat(300_000)},
+  ];
+  validate(items, longText);
+});

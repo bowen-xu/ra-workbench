@@ -270,7 +270,7 @@ function validateQueuedInput(input: QueuedInput): void {
   } catch {
     throw new QueueError('Invalid');
   }
-  if (isNilUuid(input.id) || rustTrim(input.text) === '' || utf8Length(input.text) > 65536n) {
+  if (isNilUuid(input.id) || rustTrim(input.text) === '') {
     throw new QueueError('Invalid');
   }
   if (input.origin !== null) {

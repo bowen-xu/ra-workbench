@@ -60,7 +60,11 @@ test('empty_text_requires_a_valid_frozen_image_manifest_without_changing_legacy_
 test('input_bounds_and_unknown_fields_fail_without_truncation', () => {
   let draft = input(); validateSubmissionInput(draft);
   draft.text = ' '; assert.throws(() => validateSubmissionInput(draft), invalidInput);
-  draft.text = 'a'.repeat(1_048_577); assert.throws(() => validateSubmissionInput(draft), invalidInput);
+  draft.text = 'a'.repeat(1_048_577); validateSubmissionInput(draft);
+  const longSourceId = 'context:' + JSON.stringify({kind: 'paperGroup', resourceId: 'paper-1', parts: Array.from({length: 40}, (_, index) => ({kind: 'source', resourceId: 'paper-1', attachmentId: `attachment-${index}-${'x'.repeat(40)}`}))});
+  draft = input(); draft.text = '@LongPaperGroup analyze';
+  draft.userInput = [{type: 'text', text: draft.text, textElements: [{startUtf16: 0n, endUtf16: 15n, itemIndex: 1n}]}, {type: 'mention', name: 'LongPaperGroup', target: {kind: 'file', sourceId: longSourceId, resourceId: 'paper-1', sourceUrl: null, revision: ''}}];
+  validateSubmissionInput(draft);
   const forged = {...object(json(input())), images: ['image.png']};
   assert.throws(() => SubmissionInputSerde.decode(encodeJsonValue(forged)));
   draft = input(); draft.model.modelId = 'x'.repeat(257);
@@ -73,7 +77,7 @@ test('source_versions_and_total_materialization_budget_are_required', () => {
   assert.deepEqual(SubmissionInputSerde.decode(Buffer.from(encoded)), draft);
   const context = draft.context[0]; assert.ok(context !== undefined);
   context.revision = ''; assert.throws(() => validateSubmissionInput(draft), invalidInput);
-  context.revision = 'v4'; context.text = 'a'.repeat(8_388_608);
+  context.revision = 'v4'; context.text = 'a'.repeat(8_388_609);
   assert.throws(() => validateSubmissionInput(draft), invalidInput);
 });
 

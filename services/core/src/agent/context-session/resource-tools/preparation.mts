@@ -2,6 +2,7 @@
 import { checkModelSignal, type ToolCall } from '@research-assistant/agent-core/model';
 import { encodeCanonicalJsonValue } from '@research-assistant/workbench-backend-sdk/json-wire';
 import type { Connection } from '../../../storage/connection.mts';
+import { DoclingCommandError, DoclingError } from '../../../docling/error.mts';
 import { Error } from '../error.mts';
 import { ReadSerde, SearchSerde, type ResourceTools, type Entry } from '../resource-tools.mts';
 import { find } from './file-handle.mts';
@@ -107,12 +108,38 @@ export async function prepareContent(this: ResourceTools, call: ToolCall, signal
     try {
       run = await preparation.ensure(this.store, item, attachment, signal);
       checkModelSignal(signal);
-    } catch {
+    } catch (cause) {
       checkModelSignal(signal);
-      throw new Error('SourceParseFailed');
+      if (cause instanceof Error)
+        throw cause;
+      if (cause instanceof DoclingError) {
+        const commandError = new DoclingCommandError(cause);
+        throw new Error('SourceParseFailed', {
+          code: commandError.code,
+          reason: commandError.message,
+          itemId: item,
+          attachmentId: attachment,
+          ...(cause.timeout?.requestId ? { requestId: cause.timeout.requestId } : {}),
+        });
+      }
+      const reason = cause instanceof globalThis.Error
+        ? (cause.message.trim() || cause.name)
+        : String(cause ?? 'unknown Docling error');
+      throw new Error('SourceParseFailed', {
+        code: 'parse_failed',
+        reason,
+        itemId: item,
+        attachmentId: attachment,
+      });
     }
     if (!['success', 'partial_success'].includes(run.parseStatus) || run.jsonContent == null) {
-      throw new Error('SourceParseFailed');
+      throw new Error('SourceParseFailed', {
+        code: 'parse_failed',
+        reason: run.errorMessage?.trim() || `Docling parse finished with status "${run.parseStatus}" without structured JSON content`,
+        itemId: item,
+        attachmentId: attachment,
+        ...(run.id ? { parseRunId: run.id } : {}),
+      });
     }
   }
 }

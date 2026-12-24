@@ -48,7 +48,7 @@ export function validateSteeringInput(input: SteeringInput): void {
     throw new SteeringError('Invalid');
   };
   if (isNilUuid(input.scope.conversation_id) || isNilUuid(input.scope.turn_id) || isNilUuid(input.input_id)
-    || rustTrim(input.text) === '' || utf8Length(input.text) > 65536n) {
+    || rustTrim(input.text) === '') {
     invalid();
   }
   try {

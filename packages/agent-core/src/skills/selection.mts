@@ -37,8 +37,6 @@ const ENV = new Set([
 const nameByte = (byte: number): boolean => byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || [95, 45, 58].includes(byte);
 
 export function selectExplicit(skills: readonly SkillDescriptor[], text: string): SubmissionSkill[] {
-  if (utf8Length(text) > 1024n * 1024n)
-    throw new SkillError('Budget');
   renderCatalog(skills, 2n);
   const names = new Set<string>();
   const paths = new Set<string>();
