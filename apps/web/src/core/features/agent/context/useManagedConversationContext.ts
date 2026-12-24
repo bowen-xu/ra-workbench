@@ -46,6 +46,7 @@ interface Session {
   refreshFailure?: unknown;
   deferredRefresh: boolean;
   deferredGeneration: number;
+  catchingUp: boolean;
 }
 const idle: State = {
   ready: false,
@@ -97,6 +98,7 @@ export function useManagedConversationContext(id: string | null, pending: boolea
       refreshFailed: false,
       deferredRefresh: false,
       deferredGeneration: 0,
+      catchingUp: false,
     };
   }
   const session = current.current;
@@ -114,6 +116,7 @@ export function useManagedConversationContext(id: string | null, pending: boolea
     value: idle,
   });
   const active = useCallback((owner: Session) => current.current === owner && owner.mounted, []);
+  const scheduleDeferredCatchUp = useRef<(host: Session) => void>(() => undefined);
   const publish = useCallback((host: Session) => {
     if (!active(host) || host.mode !== "active" || !host.lease)
       return;
@@ -134,14 +137,28 @@ export function useManagedConversationContext(id: string | null, pending: boolea
       session: host,
       mode: host.mode,
       value: {
-        ready: !recovery && !waiting && !host.saves && !host.subscriptionPending && !host.refreshes && !host.deferredRefresh,
-        loading: !recovery && (host.subscriptionPending || !!host.refreshes || host.deferredRefresh),
+        ready: !recovery && !waiting && !host.saves && !host.subscriptionPending && !host.refreshes && !host.deferredRefresh && !host.catchingUp,
+        loading: !recovery && (host.subscriptionPending || !!host.refreshes || host.deferredRefresh || host.catchingUp),
         saving: !recovery && (waiting || !!host.saves),
         recovery,
         conflicts: hbs.conflicts,
         detail: hbs.preservationError ?? (recovery === "save" ? `${hbs.message}${snapshot.transportFailure ? ` ${detail(snapshot.transportFailure)}` : ""}` : recovery === "error" ? detail(host.subscriptionFailed ? host.subscriptionFailure : host.refreshFailure) : undefined),
       },
     });
+    if (
+      host.deferredRefresh
+      && !host.catchingUp
+      && !host.readOnly
+      && !host.saves
+      && host.refreshes === 0
+      && !waiting
+      && !recovery
+      && !snapshot.originalPending
+      && !hbs.preservationError
+      && !hbs.conflicts.length
+    ) {
+      scheduleDeferredCatchUp.current(host);
+    }
   }, [active]);
   const release = useCallback((host: Session) => {
     if (host.mounted || host.tasks || !host.lease)
@@ -227,6 +244,29 @@ export function useManagedConversationContext(id: string | null, pending: boolea
       throw reason;
     }
   }, []);
+  scheduleDeferredCatchUp.current = (host: Session) => {
+    if (host.catchingUp || !host.deferredRefresh)
+      return;
+    host.catchingUp = true;
+    void Promise.resolve().then(() => withOwner(host, async (owner) => {
+      if (!active(host) || host.mode !== "active" || host.readOnly)
+        return;
+      await catchUpDeferred(host, owner);
+    })).catch(reason => {
+      const latest = host.lease?.owner.getSnapshot();
+      if (latest && (latest.originalPending || latest.session.pending || latest.session.preservationError || latest.session.conflicts.length)) {
+        host.deferredRefresh = true;
+        host.deferredGeneration++;
+        host.refreshFailed = false;
+        delete host.refreshFailure;
+      } else {
+        report(host, reason);
+      }
+    }).finally(() => {
+      host.catchingUp = false;
+      publish(host);
+    });
+  };
   useLayoutEffect(() => {
     if (session?.lease)
       session.lease.owner.setWritable(!readOnly);

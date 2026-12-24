@@ -68,9 +68,6 @@ export function localConversationDraftPersistence(storage: Pick<Storage, "getIte
       const text = storage.getItem(key);
       if (!text)
         return new Map();
-      if (new TextEncoder().encode(text).length > 2097152) {
-        throw new Error("草稿存储超过预算");
-      }
       const value: unknown = JSON.parse(text);
       if (!value || typeof value !== "object" || Array.isArray(value) || !("version" in value) || (value.version !== 1 && value.version !== 2)
         || !("drafts" in value) || !Array.isArray(value.drafts) || value.drafts.length > 256) {
@@ -136,9 +133,6 @@ export function localConversationDraftPersistence(storage: Pick<Storage, "getIte
           sourceQueueRevision: entry.sourceQueueRevision,
         })),
       });
-      if (new TextEncoder().encode(text).length > 2097152) {
-        throw new Error("草稿存储超过预算");
-      }
       storage.setItem(key, text);
     },
     flush: () => flushStorage(storage as Storage),

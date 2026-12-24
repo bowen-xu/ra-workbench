@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import {act, type ReactNode} from "react";
+import {act, useSyncExternalStore, type ReactNode} from "react";
 import {createRoot} from "react-dom/client";
 import {afterEach, expect, it, vi} from "vitest";
 import {DemoAgentHistory} from "../../../../app/previews/agent/DemoAgentHistory";
@@ -14,7 +14,7 @@ import {resetAgentConversationProjectionCacheForTests} from "../useAgentConversa
 vi.mock("../../../services/notifications",()=>({notify:{error:vi.fn(),info:vi.fn(),success:vi.fn(),warning:vi.fn(),dismiss:vi.fn()}}));
 vi.mock("./AgentContextProvider",()=>({useAgentContextCandidates:()=>[],useAgentContextSuggestions:()=>[]}));
 vi.mock("./AgentContextControl",()=>({AgentContextControl:()=>null}));
-vi.mock("../presentation/AgentPanel",()=>({AgentPanel:(props:{draft:string;onDraftChange:(value:string)=>void;onSteer?:(text:string)=>void;onQueue?:(text:string)=>void;queueDisabled?:boolean;disabledReason?:string;submissionControls:ReactNode;composerAccessory:ReactNode})=><div><input value={props.draft} onChange={event=>props.onDraftChange(event.target.value)}/>{props.onSteer&&<button disabled={!!props.disabledReason} onClick={()=>props.onSteer?.(props.draft)}>steer</button>}{props.onQueue&&<button disabled={props.queueDisabled||!!props.disabledReason} onClick={()=>props.onQueue?.(props.draft)}>queue</button>}{props.submissionControls}{props.composerAccessory}</div>}));
+vi.mock("../presentation/AgentPanel",()=>({AgentPanel:(props:{draft?:string;draftResources?:{subscribe?:(listener:()=>void)=>()=>void;draft:()=>{text:string}};onDraftChange:(value:string)=>void;onSteer?:(text:string)=>void;onQueue?:(text:string)=>void;queueDisabled?:boolean;disabledReason?:string;submissionControls:ReactNode;composerAccessory:ReactNode})=>{const stored=useSyncExternalStore(props.draftResources?.subscribe??(()=>()=>undefined),()=>props.draftResources?.draft().text??"");const draft=props.draft??stored;return <div><input value={draft} onChange={event=>props.onDraftChange(event.target.value)}/>{props.onSteer&&<button disabled={!!props.disabledReason} onClick={()=>props.onSteer?.(draft)}>steer</button>}{props.onQueue&&<button disabled={props.queueDisabled||!!props.disabledReason} onClick={()=>props.onQueue?.(draft)}>queue</button>}{props.submissionControls}{props.composerAccessory}</div>;}}));
 (globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
 
 const conversationId="11111111-1111-4111-8111-111111111111",turnId="22222222-2222-4222-8222-222222222222";

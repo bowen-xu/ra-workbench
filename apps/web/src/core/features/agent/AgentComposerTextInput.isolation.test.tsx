@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import {act, useRef, useState} from "react";
+import {act, useLayoutEffect, useRef, useState, useSyncExternalStore} from "react";
 import {createRoot} from "react-dom/client";
+import {EditorView} from "@codemirror/view";
 import {afterEach, expect, it, vi} from "vitest";
+import type {AgentInputDraft} from "@research-assistant/core/agent";
 import {AgentComposerTextInput, type AgentComposerInputHandle} from "./AgentComposerTextInput";
 import {AgentMarkdown} from "./AgentMarkdown";
 import {MarkdownRenderScope} from "./markdown/MarkdownRenderScope";
@@ -50,4 +52,90 @@ it("keeps typing, composition, selection and the latest host callbacks independe
     expect(workers[0]!.postMessage).toHaveBeenCalledOnce();
   } finally {await act(async () => root.unmount()); host.remove();}
   expect(workers[0]!.terminate).toHaveBeenCalledOnce();
+});
+
+it("does not echo programmatic prop sync back to onDraftChange and stays stable across sibling store updates after @ mention", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  const onDraftChangeSpy = vi.fn();
+  const paperMention = {
+    type: "mention" as const,
+    name: "Roadmap Paper",
+    target: {
+      kind: "file" as const,
+      sourceId: 'context:{"kind":"paper","resourceId":"11111111-1111-4111-8111-111111111111","attachmentId":"22222222-2222-4222-8222-222222222222","pageIndex":null}',
+      resourceId: "11111111-1111-4111-8111-111111111111",
+    },
+  };
+  const initialMentionDraft: AgentInputDraft = {
+    text: "@Roadmap Paper ",
+    bindings: [{ startUtf16: 0, endUtf16: 14, input: paperMention }],
+  };
+
+  // Mimics IndependentAgentSessionController -> SessionPanelPropsStore -> PersistentIndependentAgentPanel
+  // where prop publishing lags by one layout effect when a sibling controller re-renders.
+  const listeners = new Set<() => void>();
+  let published: AgentInputDraft = { text: "@", bindings: [] };
+  const publish = (next: AgentInputDraft) => {
+    published = next;
+    for (const listener of listeners) listener();
+  };
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  };
+
+  let triggerInsert!: () => void;
+  function Controller({ onReady }: { readonly onReady: (fn: () => void) => void }) {
+    const [draft, setDraft] = useState<AgentInputDraft>({ text: "@", bindings: [] });
+    onReady(() => setDraft(initialMentionDraft));
+    useLayoutEffect(() => {
+      publish(draft);
+    });
+    return null;
+  }
+
+  function Panel() {
+    const draft = useSyncExternalStore(subscribe, () => published, () => published);
+    const [localDraft, setLocalDraft] = useState<AgentInputDraft | null>(null);
+    const input = useRef<AgentComposerInputHandle>(null);
+    const effective = localDraft ?? draft;
+    return <AgentComposerTextInput
+      inputRef={input}
+      aria-label="输入"
+      draft={effective}
+      onChange={text => setLocalDraft({ ...effective, text })}
+      onDraftChange={next => {
+        onDraftChangeSpy(next);
+        setLocalDraft(next);
+      }}
+      onCaretChange={() => undefined}
+      onKeyDown={() => undefined}
+    />;
+  }
+
+  try {
+    await act(async () => root.render(<><Controller onReady={fn => { triggerInsert = fn; }} /><Panel /></>));
+    // Inserting an @ mention switches textarea -> CodeMirror via prop sync; must not echo back to onDraftChange.
+    await act(async () => triggerInsert());
+    expect(onDraftChangeSpy).not.toHaveBeenCalled();
+
+    const cmEl = host.querySelector(".cm-editor") as HTMLElement | null;
+    expect(cmEl).not.toBeNull();
+    const view = EditorView.findFromDOM(cmEl!)!;
+    expect(view.state.doc.toString()).toBe("@Roadmap Paper ");
+
+    // Typing a character after the @ mention triggers exactly one onDraftChange with zero oscillation.
+    await act(async () => {
+      const pos = view.state.doc.length;
+      view.dispatch({ changes: { from: pos, to: pos, insert: "a" }, selection: { anchor: pos + 1 } });
+    });
+    expect(view.state.doc.toString()).toBe("@Roadmap Paper a");
+    expect(onDraftChangeSpy).toHaveBeenCalledTimes(1);
+    expect(host.querySelectorAll(".agent-composer-reference")).toHaveLength(1);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });

@@ -70,9 +70,8 @@ describe("dictionaryDownloadCoordinator", () => {
     handler?.({ event: DICTIONARY_STATUS_CHANGED_EVENT, id: 1, payload: status });
   }
 
-  it("deduplicates auto-prompts after '暂不' except for explicit settings reason, and avoids GitHub wording", async () => {
+  it("deduplicates auto-prompts after dismissing the toast except for explicit settings reason, without adding a duplicate close action", async () => {
     const infoSpy = vi.spyOn(notify, "info").mockImplementation(() => DICTIONARY_PROMPT_TOAST_ID);
-    const dismissSpy = vi.spyOn(notify, "dismiss").mockImplementation(() => undefined);
     platformCoreMock.invoke.mockResolvedValue(makeStatus({ state: "not_installed" }));
 
     const coordinator = createDictionaryDownloadCoordinator();
@@ -87,10 +86,13 @@ describe("dictionaryDownloadCoordinator", () => {
     expect(String(options?.description)).toContain("151 MB");
     expect(String(options?.description).toLowerCase()).not.toContain("github");
 
-    const laterAction = (options?.actions as readonly NotificationAction[] | undefined)?.find(a => a.id === "later");
-    expect(laterAction?.label).toBe("暂不");
-    await laterAction?.onClick();
-    expect(dismissSpy).toHaveBeenCalledWith(DICTIONARY_PROMPT_TOAST_ID);
+    const actions = options?.actions as readonly NotificationAction[] | undefined;
+    expect(actions?.map(a => a.id)).toEqual(["download"]);
+    expect(actions?.[0]?.label).toBe("立即下载");
+    expect(typeof options?.onDismiss).toBe("function");
+
+    // Dismissing via the toaster's built-in close button suppresses repeat prompts in this session.
+    options?.onDismiss?.({ id: DICTIONARY_PROMPT_TOAST_ID } as Parameters<NonNullable<typeof options.onDismiss>>[0]);
 
     // Subsequent lookup / spellcheck prompts in the same session do not re-spam.
     await coordinator.promptDownload("lookup");

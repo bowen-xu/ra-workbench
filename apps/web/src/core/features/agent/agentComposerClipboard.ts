@@ -4,7 +4,6 @@ import { copyText } from "./copyText";
 
 const draftMime = "application/x-research-assistant-agent-draft+json";
 const draftAttribute = "data-research-assistant-agent-draft";
-const maxPayloadBytes = 2097152;
 type ClipboardData = Pick<DataTransfer, "getData" | "setData">;
 /** Clipboard spans are relative to the copied fragment, not the source editor. */
 export function composerClipboardSelection(draft: AgentInputDraft, from: number, to: number) {
@@ -32,10 +31,6 @@ export function composerClipboardSelection(draft: AgentInputDraft, from: number,
   };
 }
 
-function withinBudget(value: string): boolean {
-  return value.length <= maxPayloadBytes && new TextEncoder().encode(value).length <= maxPayloadBytes;
-}
-
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/gu, character => ({
     "&": "&amp;",
@@ -53,9 +48,6 @@ export function writeComposerClipboard(data: ClipboardData, draft: AgentInputDra
       text: draft.text,
       input: agentDraftInput(draft),
     });
-    if (!withinBudget(payload)) {
-      throw new Error("Clipboard reference budget exceeded");
-    }
     data.setData("text/plain", draft.text);
     // HTML is an OS clipboard format, including in WebKit. Custom MIME is an
     // additional carrier, since native clipboard bridges may drop custom types.
@@ -95,10 +87,6 @@ export function readComposerClipboard(data: Pick<DataTransfer, "getData">): Agen
     const html = data.getData("text/html");
     if (!html.includes(draftAttribute))
       return null;
-    if (html.length > maxPayloadBytes * 6) {
-      notify.error("剪贴板引用信息过大，将按普通文字粘贴。");
-      return null;
-    }
     // A detached template keeps scripts, images and embedded resources inert.
     const template = document.createElement("template");
     template.innerHTML = html;
@@ -110,9 +98,6 @@ export function readComposerClipboard(data: Pick<DataTransfer, "getData">): Agen
     payload = carriers[0]!.getAttribute(draftAttribute) ?? "";
   }
   try {
-    if (!withinBudget(payload)) {
-      throw new Error("Clipboard reference budget exceeded");
-    }
     const value: unknown = JSON.parse(payload);
     if (!value || typeof value !== "object" || Array.isArray(value)) {
       throw new Error("Invalid clipboard draft");

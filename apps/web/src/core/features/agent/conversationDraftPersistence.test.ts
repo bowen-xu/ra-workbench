@@ -52,3 +52,12 @@ it("rejects duplicate local queue-origin revisions independently of draft conten
  const persistence=localConversationDraftPersistence({getItem:()=>JSON.stringify({version:2,drafts}),setItem:()=>{}});
  expect(()=>persistence.load()).toThrow("草稿队列归属无效");
 });
+it("persists and restores drafts with long paperGroup mentions beyond 1024 bytes",()=>{
+ let value:string|null=null;const storage={getItem:()=>value,setItem:(_key:string,text:string)=>{value=text;}};
+ const longSourceId="context:"+JSON.stringify({kind:"paperGroup",resourceId:"paper-1",parts:Array.from({length:40},(_,index)=>({kind:"source",resourceId:"paper-1",attachmentId:`attachment-${index}-${"x".repeat(40)}`}))});
+ const mention:AgentReferenceInput={type:"mention",name:"LongPaper",target:{kind:"file",sourceId:longSourceId,resourceId:"paper-1"}};
+ const first=new ConversationDraftStore(localConversationDraftPersistence(storage));
+ first.updateStructured(key,insertAgentReference({text:"分析 ",bindings:[]},mention));
+ const restored=new ConversationDraftStore(localConversationDraftPersistence(storage));
+ expect(agentDraftInput(restored.readStructured(key))).toEqual(agentDraftInput(first.readStructured(key)));
+});

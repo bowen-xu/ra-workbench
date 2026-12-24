@@ -259,7 +259,16 @@ export function useNativeConversationContext(id: string | null, pending: boolean
   readonly readOnly?: boolean;
 } = {}) {
   const managed = !!gateway.configurationSave && !!gateway.configurationSeed;
-  const shouldProbeInherited = managed && !readOnly && !!id && !pending && !!gateway.readConfiguration;
+  const locallyCreated = useRef<{ readonly id: string; readonly gateway: AgentContextGateway } | null>(null);
+  if (id && pending) {
+    if (locallyCreated.current?.id !== id || locallyCreated.current?.gateway !== gateway) {
+      locallyCreated.current = { id, gateway };
+    }
+  } else if (locallyCreated.current && (locallyCreated.current.id !== id || locallyCreated.current.gateway !== gateway)) {
+    locallyCreated.current = null;
+  }
+  const wasLocallyCreated = !!id && locallyCreated.current?.id === id && locallyCreated.current.gateway === gateway;
+  const shouldProbeInherited = managed && !readOnly && !!id && !pending && !wasLocallyCreated && !!gateway.readConfiguration;
   const [probe, setProbe] = useState<{
     readonly id: string | null;
     readonly gateway: AgentContextGateway;

@@ -2,16 +2,53 @@
 import { act,useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach,expect,it,vi } from "vitest";
-import { EMPTY_AGENT_CONTEXT,type AgentContextState } from "@research-assistant/core/agent";
+import { EMPTY_AGENT_CONTEXT, type AgentContextConfigurationSaveIntent, type AgentContextConfigurationSeedIntent, type AgentContextState } from "@research-assistant/core/agent";
+import type { AgentContextConfigurationSaveGateway, AgentContextConfigurationSeedGateway } from "@research-assistant/data/agent";
 import type { AgentContextGateway } from "../../../services/agentContextGateway";
 import { selectAppStorage } from "../../../runtime/appStorage";
+import { contextConfigurationStartup } from "./contextConfigurationStartupFactory";
 import { readConversationContext,writeConversationContext } from "./contextStorage";
 import { useNativeConversationContext } from "./useNativeConversationContext";
 (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;
 let dispose:(()=>Promise<void>)|undefined;
 const values=new Map<string,string>();
 const storage:Storage={get length(){return values.size;},key:index=>[...values.keys()][index]??null,getItem:key=>values.get(key)??null,setItem:(key,value)=>{values.set(key,value);},removeItem:key=>{values.delete(key);},clear:()=>values.clear()};
-afterEach(async()=>{await dispose?.();dispose=undefined;storage.clear();document.body.innerHTML="";});
+const originalLocksDescriptor = Object.getOwnPropertyDescriptor(navigator, "locks");
+const lockQueues = new Map<string, Promise<void>>();
+function installFakeWebLocks(): void {
+  Object.defineProperty(navigator, "locks", {
+    configurable: true,
+    value: {
+      request: async <T,>(name: string, optionsOrCallback: unknown, maybeCallback?: (lock: { name: string }) => Promise<T> | T): Promise<T> => {
+        const callback = typeof optionsOrCallback === "function"
+          ? optionsOrCallback as (lock: { name: string }) => Promise<T> | T
+          : maybeCallback!;
+        const previous = lockQueues.get(name) ?? Promise.resolve();
+        let release!: () => void;
+        const current = new Promise<void>(resolve => { release = resolve; });
+        lockQueues.set(name, previous.then(() => current));
+        await previous;
+        try {
+          return await callback({ name });
+        } finally {
+          release();
+        }
+      },
+    },
+  });
+}
+afterEach(async()=>{
+  await dispose?.();
+  dispose=undefined;
+  storage.clear();
+  document.body.innerHTML="";
+  lockQueues.clear();
+  if (originalLocksDescriptor) {
+    Object.defineProperty(navigator, "locks", originalLocksDescriptor);
+  } else {
+    delete (navigator as { locks?: unknown }).locks;
+  }
+});
 it("restores the native internal grant instead of replacing it with an empty client cache",async()=>{
   selectAppStorage(storage);writeConversationContext("internal",EMPTY_AGENT_CONTEXT);
   const state:AgentContextState={...EMPTY_AGENT_CONTEXT,persistent:[{label:"画像",resource:{kind:"structuredObject",resourceId:"portrait",access:"readWrite"}}]};
@@ -206,4 +243,188 @@ it("keeps inherited subagent context read-only without saving or overwriting cli
   expect(saveConfiguration).not.toHaveBeenCalled();
   await expect(hook.save(EMPTY_AGENT_CONTEXT)).rejects.toThrow("AGENT_CONTEXT_READ_ONLY");
   expect(saveConfiguration).not.toHaveBeenCalled();
+});
+
+function createManagedGateway(conversationId: string, options?: { readonly holdFirstSave?: boolean; readonly initialRevision?: number }) {
+  const epoch = "22222222-2222-4222-8222-222222222222";
+  let revision = options?.initialRevision ?? 0;
+  let state: AgentContextState = EMPTY_AGENT_CONTEXT;
+  const saveReceipts = new Set<string>();
+  const seedReceipts = new Set<string>();
+  let releaseFirstSave: (() => void) | undefined;
+  let held = Boolean(options?.holdFirstSave);
+  let saveStarted: (() => void) | undefined;
+  const firstSaveStarted = new Promise<void>(resolve => { saveStarted = resolve; });
+  const saveProof = (intent: AgentContextConfigurationSaveIntent) => ({
+    schemaVersion: 1 as const,
+    operationId: intent.operationId,
+    conversationId,
+    epoch,
+    family: "agent.context.configuration.save" as const,
+    sqlFence: "0",
+    replayed: false,
+    result: null,
+  });
+  const seedProof = (intent: AgentContextConfigurationSeedIntent) => ({
+    schemaVersion: 1 as const,
+    operationId: intent.operationId,
+    conversationId,
+    epoch,
+    family: "agent.context.configuration.seed" as const,
+    sqlFence: "0",
+    replayed: false,
+    result: null,
+  });
+  const configurationSave: AgentContextConfigurationSaveGateway = {
+    environment: async request => ({
+      schemaVersion: 1,
+      ...request,
+      epoch,
+      sqlFence: "0",
+      configuration: revision ? { revision, state } : null,
+    }),
+    status: async intent => saveReceipts.has(intent.operationId)
+      ? { type: "committed", proof: saveProof(intent) }
+      : { type: "noSqlReceipt", epoch, sqlFence: "0", closed: false },
+    save: async intent => {
+      if (held) {
+        held = false;
+        saveStarted?.();
+        await new Promise<void>(resolve => { releaseFirstSave = resolve; });
+      }
+      if (intent.expectedRevision !== revision) throw "confirmationMismatch";
+      revision++;
+      state = structuredClone(intent.state);
+      saveReceipts.add(intent.operationId);
+      return saveProof(intent);
+    },
+  };
+  const configurationSeed: AgentContextConfigurationSeedGateway = {
+    status: async intent => seedReceipts.has(intent.operationId)
+      ? { type: "committed", proof: seedProof(intent) }
+      : { type: "noSqlReceipt", epoch, sqlFence: "0", closed: false },
+    seed: async intent => {
+      seedReceipts.add(intent.operationId);
+      return seedProof(intent);
+    },
+  };
+  const readConfiguration = vi.fn(async () => (revision ? { revision, state } : null));
+  const listeners = new Set<() => void>();
+  const subscribeConfiguration = vi.fn(async (_id: string, changed: () => void) => {
+    listeners.add(changed);
+    return () => { listeners.delete(changed); };
+  });
+  const gateway = {
+    configurationSave,
+    configurationSeed,
+    readConfiguration,
+    subscribeConfiguration,
+  } as unknown as AgentContextGateway;
+  return {
+    gateway,
+    configurationSave,
+    configurationSeed,
+    readConfiguration,
+    subscribeConfiguration,
+    firstSaveStarted,
+    releaseFirstSave: () => releaseFirstSave?.(),
+    emitChanged: () => { for (const fn of listeners) fn(); },
+  };
+}
+
+it("does not deadlock readiness when a newly created pending conversation activates while saving context", async () => {
+  installFakeWebLocks();
+  selectAppStorage(storage);
+  const id = "33333333-3333-4333-8333-333333333333";
+  const selected: AgentContextState = {
+    ...EMPTY_AGENT_CONTEXT,
+    persistent: [{ label: "Smooth Regression Analysis", resource: { kind: "source", resourceId: "paper-1" } }],
+  };
+  const fixture = createManagedGateway(id, { holdFirstSave: true });
+  let hook!: ReturnType<typeof useNativeConversationContext>;
+  let displayed = EMPTY_AGENT_CONTEXT;
+  const failed = vi.fn();
+  function Harness({ pending }: { readonly pending: boolean }) {
+    hook = useNativeConversationContext(id, pending, fixture.gateway, next => { displayed = next; }, failed);
+    return null;
+  }
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  dispose = () => act(async () => root.unmount());
+
+  await act(async () => root.render(<Harness pending />));
+  expect(hook.ready).toBe(true);
+
+  let savePromise!: Promise<void>;
+  await act(async () => {
+    savePromise = hook.save(selected);
+    root.render(<Harness pending={false} />);
+  });
+  await fixture.firstSaveStarted;
+  // Let subscription connect(true) attempt its initial refresh while save is in flight.
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  await act(async () => {
+    fixture.releaseFirstSave();
+    await savePromise;
+  });
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  expect(fixture.readConfiguration).not.toHaveBeenCalled();
+  expect(failed).not.toHaveBeenCalled();
+  expect(displayed).toEqual(selected);
+  expect(hook.ready).toBe(true);
+  expect(hook.loading).toBe(false);
+  expect(hook.saving).toBe(false);
+});
+
+it("automatically catches up deferredRefresh once a concurrent save on the shared owner finishes", async () => {
+  installFakeWebLocks();
+  selectAppStorage(storage);
+  const id = "44444444-4444-4444-8444-444444444444";
+  const selected: AgentContextState = {
+    ...EMPTY_AGENT_CONTEXT,
+    persistent: [{ label: "Shared Paper", resource: { kind: "source", resourceId: "paper-2" } }],
+  };
+  const fixture = createManagedGateway(id, { holdFirstSave: true, initialRevision: 1 });
+  // Simulate another session holding an in-flight save on the shared ContextConfigurationOwner.
+  const startup = contextConfigurationStartup(storage, id, fixture.configurationSave, fixture.configurationSeed);
+  const opened = await startup.open(() => true);
+  expect(opened.type).toBe("ready");
+  if (opened.type !== "ready") return;
+  await opened.lease.owner.edit(selected);
+  const externalSave = opened.lease.owner.save();
+  await fixture.firstSaveStarted;
+
+  let hook!: ReturnType<typeof useNativeConversationContext>;
+  let displayed = EMPTY_AGENT_CONTEXT;
+  const failed = vi.fn();
+  function Harness() {
+    hook = useNativeConversationContext(id, false, fixture.gateway, next => { displayed = next; }, failed);
+    return null;
+  }
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  dispose = async () => {
+    opened.lease.release();
+    await act(async () => root.unmount());
+  };
+
+  await act(async () => root.render(<Harness />));
+  // Subscription connect(true) ran while the shared owner had an in-flight save, deferring refresh.
+  expect(hook.ready).toBe(false);
+
+  await act(async () => {
+    fixture.releaseFirstSave();
+    await externalSave;
+  });
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  expect(failed).not.toHaveBeenCalled();
+  expect(displayed).toEqual(selected);
+  expect(hook.ready).toBe(true);
+  expect(hook.loading).toBe(false);
+  expect(hook.saving).toBe(false);
 });

@@ -22,7 +22,7 @@ import { releaseRemovedEvidence } from "../evidenceImageGateway";
 import { useConversationRetrieval } from "./useConversationRetrieval";
 import { agentDraftFromInput, agentDraftInput, editAgentDraft, agentContextKey, serializeAgentSourceReferences, type AgentInputDraft } from "@research-assistant/core/agent";
 import { contextComposerResources, turnContextResources } from "./contextComposerResources";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { freezeAgentContext, selectAgentContext, EMPTY_AGENT_CONTEXT, type AgentContextPreview, type AgentContextState } from "@research-assistant/core/agent";
 import { useAgentContextCandidates, useAgentContextSuggestions } from "./AgentContextProvider";
@@ -195,8 +195,19 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
   })());
   const opened = useAgentContextSuggestions();
   const resources = useMemo(() => contextComposerResources(gateway, undefined, opened), [gateway, opened]);
+  const draftListeners = useRef(new Set<() => void>());
+  const subscribeDraft = useCallback((listener: () => void) => {
+    draftListeners.current.add(listener);
+    return () => {
+      draftListeners.current.delete(listener);
+    };
+  }, []);
+  const notifyDraftListeners = useCallback(() => {
+    for (const listener of draftListeners.current) {
+      listener();
+    }
+  }, []);
   const [context, setContext] = useState<AgentContextState>(initial.context);
-  const [draft, setDraft] = useState(() => storage.getItem(draftKey) ?? "");
   const recommendations = useContextRecommendations(id, context, pending);
   const [preview, setPreview] = useState<AgentContextPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -568,7 +579,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
       const text = storage.getItem(draftKey) ?? "";
       try {
         inputDraft.current = agentDraftFromInput(text, JSON.parse(storage.getItem(inputKey) ?? "[]"));
-        setDraft(text);
+        notifyDraftListeners();
       } catch {
         setError("无法读取草稿，请重试。");
       }
@@ -680,7 +691,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
       storage.setItem(draftVersionKey, crypto.randomUUID());
       storage.setItem(draftKey, text);
       storage.setItem(inputKey, JSON.stringify(agentDraftInput(inputDraft.current)));
-      setDraft(text);
+      notifyDraftListeners();
     } catch (reason) {
       setError(`无法保存草稿：${message(reason)}`);
     }
@@ -755,7 +766,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
       releaseRemovedEvidence(original.evidence);
       if (alive.current && JSON.stringify(inputDraft.current) === JSON.stringify(original)) {
         inputDraft.current = { text: "", bindings: [] };
-        setDraft("");
+        notifyDraftListeners();
       }
     });
   }
@@ -829,7 +840,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
         storage.removeItem(draftVersionKey);
         releaseRemovedEvidence(inputDraft.current.evidence);
         inputDraft.current = { text: "", bindings: [] };
-        setDraft("");
+        notifyDraftListeners();
       }
       setQueueRefresh(value => value + 1);
       if (receipt.outcome === null)
@@ -1141,7 +1152,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
                 storage.setItem(draftKey, value.text);
                 storage.setItem(inputKey, JSON.stringify(agentDraftInput(value)));
                 inputDraft.current = value;
-                setDraft(value.text);
+                notifyDraftListeners();
               },
               detail: message("modelUnavailable"),
             });
@@ -1219,7 +1230,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
               storage.setItem(draftKey, value.text);
               storage.setItem(inputKey, JSON.stringify(agentDraftInput(value)));
               inputDraft.current = value;
-              setDraft(value.text);
+              notifyDraftListeners();
             },
             detail: message(reason),
           });
@@ -1329,7 +1340,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
       if (alive.current) {
         setContext(next);
         if (consumeDraft)
-          setDraft("");
+          notifyDraftListeners();
         setPreview(null);
         setUncertain(false);
         if (receipt.outcome === null) {
@@ -1362,7 +1373,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
               inputDraft.current = value;
               storage.setItem(draftKey, value.text);
               storage.setItem(inputKey, JSON.stringify(agentDraftInput(value)));
-              setDraft(value.text);
+              notifyDraftListeners();
             },
             failureMessage: AGENT_START_FAILURE,
             detail: message(reason),
@@ -1442,7 +1453,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
         storage.setItem(draftKey, next.text);
         writeAgentContextState(id, contextNext);
         inputDraft.current = validated;
-        setDraft(next.text);
+        notifyDraftListeners();
         setContext(contextNext);
         if (messageRequest.options.goalMode === true && goalModeAllowedRef.current) {
           setDraftGoalMode(true);
@@ -1851,6 +1862,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
     onModelSelectionChange: setChatModel,
     resourceGateways: resources,
     draftResources: {
+      subscribe: subscribeDraft,
       draft: () => inputDraft.current,
       set: next => {
         const previous = inputDraft.current;
@@ -1858,6 +1870,7 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
         storage.setItem(inputKey, JSON.stringify(agentDraftInput(next)));
         inputDraft.current = next;
         releaseRemovedEvidence(previous.evidence, next.evidence);
+        notifyDraftListeners();
       },
     },
     independentContext: true,
@@ -1881,7 +1894,6 @@ function useIndependentAgentSessionPanelProps({ messageRequest, id, title, gatew
     onLoadEarlier: history.loadEarlier,
     messages,
     hasPendingSubmission: !!pendingSubmission && !hasConfirmedSubmissionMessage(pendingSubmission, messages),
-    draft,
     onDraftChange: changeDraft,
     inputDisabled: archived || busy || retrieval.pending,
     ...(handoffInputBlocked ? { disabledReason: handoffError ? "队列引导尚未核对" : "引导等待处理" } : steering.unresolved ? { disabledReason: steering.status } : taskObservation.state?.status === "checking" ? { disabledReason: "正在核对运行状态……" } : taskObservation.blocked || taskIdentityUnavailable ? { disabledReason: "原运行需要核对" } : taskSettling ? { disabledReason: "原运行正在收尾" } : {}),

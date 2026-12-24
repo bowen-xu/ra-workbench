@@ -61,6 +61,14 @@ export {
   type CollapsibleProps,
   type CollapsibleTriggerProps,
 } from "./collapsible";
+export {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+  type HoverCardContentProps,
+  type HoverCardProps,
+  type HoverCardTriggerProps,
+} from "./hover-card";
 export { Input, type InputProps } from "./input";
 export { Label, type LabelProps } from "./label";
 export {

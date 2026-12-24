@@ -1,5 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { EditorState, Compartment, Prec, Transaction } from "@codemirror/state";
+import { Annotation, EditorState, Compartment, Prec, Transaction } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { defaultKeymap, historyKeymap } from "@codemirror/commands";
 import type { AgentInputDraft, AgentReferenceInput, AgentResourceScope } from "@research-assistant/core/agent";
@@ -64,6 +64,8 @@ export function AgentComposerTextInput(props: Props): React.JSX.Element {
   }));
   return <ComposerEditor {...props} {...events}/>;
 }
+
+const syncFromPropsAnnotation = Annotation.define<boolean>();
 
 function sameItems<T>(left: readonly T[] | undefined, right: readonly T[] | undefined): boolean {
   return left === right || !!left && !!right && left.length === right.length && left.every((item, index) => item === right[index]);
@@ -159,6 +161,11 @@ const ComposerEditor = memo(function ComposerEditor(props: Props): React.JSX.Ele
             },
           })),
           EditorView.updateListener.of(update => {
+            // Programmatic prop-sync dispatches mirror host state into CodeMirror;
+            // echoing them back into host callbacks would create feedback loops.
+            if (update.transactions.length > 0 && update.transactions.every(transaction => transaction.annotation(syncFromPropsAnnotation) === true)) {
+              return;
+            }
             const bindingsChanged = update.transactions.some(transaction => transaction.effects.some(effect => effect.is(composerBindingsEffect)));
             if (update.docChanged || bindingsChanged) {
               latest.current.onDraftChange(composerEditorDraft(update.state));
@@ -181,18 +188,20 @@ const ComposerEditor = memo(function ComposerEditor(props: Props): React.JSX.Ele
         },
         effects: composerBindingsEffect.of(paste.draft.bindings),
         selection: { anchor: paste.caret },
+        annotations: syncFromPropsAnnotation.of(true),
         userEvent: "input.paste",
       });
     } else if (nativeDraft.current.text !== current.draft.text) {
       editor.dispatch({
         changes: composerTextChanges(nativeDraft.current.text, current.draft.text),
         effects: composerBindingsEffect.of(current.draft.bindings),
+        annotations: syncFromPropsAnnotation.of(true),
         userEvent: "input.reference",
       });
     } else {
       editor.dispatch({
         effects: composerBindingsEffect.of(current.draft.bindings),
-        annotations: Transaction.addToHistory.of(false),
+        annotations: [Transaction.addToHistory.of(false), syncFromPropsAnnotation.of(true)],
       });
     }
     view.current = editor;
@@ -253,6 +262,7 @@ const ComposerEditor = memo(function ComposerEditor(props: Props): React.JSX.Ele
     editor.dispatch({
       changes: composerTextChanges(editor.state.doc.toString(), p.draft.text),
       effects: composerBindingsEffect.of(p.draft.bindings),
+      annotations: syncFromPropsAnnotation.of(true),
       userEvent: "input.reference",
     });
   }, [props.draft.text, props.draft.bindings, rich]);

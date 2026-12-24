@@ -415,6 +415,9 @@ export function createDictionaryDownloadCoordinator(
         id: DICTIONARY_PROMPT_TOAST_ID,
         duration: 10_000,
         description: "离线查词与拼写检查依赖本地词库（ecdict-v2），将从本地资源服务按需下载约 151 MB，不占用安装包体积。",
+        onDismiss: () => {
+          dismissedPrompt = true;
+        },
         actions: [
           {
             id: "download",
@@ -422,14 +425,6 @@ export function createDictionaryDownloadCoordinator(
             onClick: async () => {
               notify.dismiss(DICTIONARY_PROMPT_TOAST_ID);
               await gateway.startDownload();
-            },
-          },
-          {
-            id: "later",
-            label: "暂不",
-            onClick: () => {
-              dismissedPrompt = true;
-              notify.dismiss(DICTIONARY_PROMPT_TOAST_ID);
             },
           },
         ],
