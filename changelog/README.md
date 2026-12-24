@@ -1,6 +1,7 @@
 # 版本更新日志
 
-- [待发布](unreleased.md)：后续开发与待实现约定（当前应用版本为 0.8.15）。
+- [待发布](unreleased.md)：后续开发与待实现约定（当前应用版本为 0.8.16）。
+- [v0.8.16](v0.8.16.md)：2026-12-24，快速部署，本地模拟发布；离线英文词库（`ecdict-v2`）改为从本地资源服务（`core:serve`）按需流式下载、带实时进度与中止清理，并从桌面端安装包剥离（DMG 体积减少约 176 MB），同步接入文献阅读查词、「设置 → 存储」管理与通知动作语义图标。
 - [v0.8.15](v0.8.15.md)：2026-12-24，快速部署，本地模拟发布；新增基于 `ecdict-v2` 离线分片的两级批量拼写检查与个人词典（迁移 `10_user_dictionary.sql`），全面优化 Agent 对话切换、长对话尾窗分页、`core.cache` 批量与流式端点、惰性 `ActionMenu`/`ControlHint` 性能，修复多插件后台 Cmd+Q 退出围栏与超时、开发态本地词库代理及表格手柄/查找栏多项缺陷。
 - [v0.8.14](v0.8.14.md)：2026-12-24，快速部署，本地模拟发布；新增块编辑器原生目录悬浮面板（`BlockEditorTocPanel`）、领域中立笔记通用扩展（`note.editor-extensions@1`）、`source://tmp/` 临时媒体目录、Core 多字体服务与 `/sdk/v1/fonts`、共享 `Breadcrumb`/`PathBreadcrumb` 与批注组件，改进 `desktop:export-svg-pdf` 临时文件导出，并修复后台暂存目录清理 `ENOTEMPTY`、刷新重激活锁死、`source://assets/` 解析与联合预览多项问题。
 - [v0.8.13](v0.8.13.md)：2026-12-21，快速部署，本地模拟发布；工作台视图切换与关闭边界作用域化（`leaveView` / `prepareScope`）、懒加载激活隔离与错误恢复、Core 锁层级与 `PluginBackendScheduler` 统一调度及 `publishStagedChanges` 防自死锁加固、笔记编辑器 `@tiptap/react@3.29.2` 选区位置补丁及多项稳定性修复。
