@@ -139,4 +139,5 @@ export const applicationCommands = [
   {order: 546, name: "download_dictionary", guard: null, handler: commandSource38.downloadDictionary},
   {order: 547, name: "cancel_dictionary_download", guard: null, handler: commandSource38.cancelDictionaryDownload},
   {order: 548, name: "delete_dictionary_assets", guard: null, handler: commandSource38.deleteDictionaryAssets},
+  {order: 549, name: "lookup_dictionary_word", guard: null, handler: commandSource7.lookupDictionaryWord},
 ] as const;

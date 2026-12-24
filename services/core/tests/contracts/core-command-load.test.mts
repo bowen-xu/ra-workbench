@@ -14,8 +14,8 @@ for (const entry of ['agent/workspace-discard-commands.mts', 'agent/workspace-di
       const {originalCommandBindings: bindings} = await import('./services/core/src/app/command-bindings.mts');
       const {run} = await import('./services/core/src/app/bootstrap.mts');
       // Bindings exclude the retired runtime operations and legacy export commands.
-      assert.equal(bindings.length, 319);
-      assert.equal(new Set(bindings.map(binding => binding.name)).size, 319);
+      assert.equal(bindings.length, 320);
+      assert.equal(new Set(bindings.map(binding => binding.name)).size, 320);
       assert.ok(bindings.every(binding => typeof binding.handler === 'function'));
       assert.equal(typeof run, 'function');
       const resource = await import('./services/core/src/agent/resource-management.mts');

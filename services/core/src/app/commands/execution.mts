@@ -424,4 +424,5 @@ export const commandExecutors = {
   "download_dictionary": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("download_dictionary", payload); return source177.downloadDictionary(context.application.state("DictionaryManager"));},
   "cancel_dictionary_download": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("cancel_dictionary_download", payload); return source177.cancelDictionaryDownload(context.application.state("DictionaryManager"));},
   "delete_dictionary_assets": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("delete_dictionary_assets", payload); return source177.deleteDictionaryAssets(context.application.state("DictionaryManager"));},
+  "lookup_dictionary_word": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("lookup_dictionary_word", payload); return source66.lookupDictionaryWord(context.dictionary, args.word);},
 } as const;

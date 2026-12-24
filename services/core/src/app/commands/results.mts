@@ -155,7 +155,7 @@ import {ConversationGoalRecordSerde as codec228, ConversationGoalPolicySerde as 
 import {ListFontsResultSerde as codec231, FontFaceCssResultSerde as codec232, EmbedSvgFontsResultSerde as codec233} from "../../fonts/types.mts";
 import {ConversationBootstrapSerde as codec234} from "../../agent/conversation-bootstrap.mts";
 import {HistoryWindowResponseSerde as codec235} from "../../agent/history-window.mts";
-import {CheckDictionaryWordsResultSerde as codec236, SuggestDictionaryWordResultSerde as codec237} from "../../dictionary.mts";
+import {CheckDictionaryWordsResultSerde as codec236, SuggestDictionaryWordResultSerde as codec237, LookupDictionaryWordResultSerde as codec240} from "../../dictionary.mts";
 import {UserDictionaryEntrySerde as codec238} from "../../user-dictionary.mts";
 import {DictionaryDownloadStatusSerde as codec239} from "../../dictionary-manager.mts";
 export const commandResultCodecs = {
@@ -478,4 +478,5 @@ export const commandResultCodecs = {
   "download_dictionary": {kind: 'json', codec: defineSerde<CommandResult<"download_dictionary">>({kind: 'ref', resolve: () => codec239.shape})},
   "cancel_dictionary_download": {kind: 'json', codec: defineSerde<CommandResult<"cancel_dictionary_download">>({kind: 'bool'})},
   "delete_dictionary_assets": {kind: 'json', codec: defineSerde<CommandResult<"delete_dictionary_assets">>({kind: 'ref', resolve: () => codec239.shape})},
+  "lookup_dictionary_word": {kind: 'json', codec: defineSerde<CommandResult<"lookup_dictionary_word">>({kind: 'ref', resolve: () => codec240.shape})},
 } as const;

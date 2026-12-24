@@ -562,4 +562,5 @@ export const commandArgumentCodecs = {
   "download_dictionary": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "cancel_dictionary_download": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "delete_dictionary_assets": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
+  "lookup_dictionary_word": defineSerde<{readonly "word": Parameters<typeof source66.lookupDictionaryWord>[1]}>({kind: 'struct', denyUnknown: false, fields: {"word": {shape: {kind: 'string'}}}}),
 } as const;

@@ -8,11 +8,23 @@ import {createGunzip} from 'node:zlib';
 import {defineSerde, writeShape} from '@research-assistant/workbench-backend-sdk/serde';
 import type {JsonValue} from '@research-assistant/workbench-backend-sdk/json-wire';
 import {FileLock, wouldBlock} from './docling/file-lock.mts';
-import {invalidateDictionaryCache, validateAssetName, type ImmutableDictionaryAssets} from './dictionary.mts';
+import {
+  closeDictionaryV3Handle,
+  invalidateDictionaryCache,
+  validateAssetName,
+  type ImmutableDictionaryAssets,
+} from './dictionary.mts';
+import {
+  decodeDictionaryV3Manifest,
+  verifyDictionaryV3SqliteMeta,
+} from './dictionary-v3.mts';
 
 export const DICTIONARY_STATUS_EVENT = 'dictionary-status-changed';
-export const DEFAULT_DICTIONARY_MANIFEST_URL = 'http://127.0.0.1:4174/dictionary/ecdict-v2/latest.json';
-export const DICTIONARY_VERSION = 'ecdict-v2';
+export const DEFAULT_DICTIONARY_MANIFEST_URL = 'http://127.0.0.1:4174/dictionary/ecdict-v3/latest.json';
+export const DICTIONARY_VERSION = 'ecdict-v3';
+export const LEGACY_DICTIONARY_VERSION = 'ecdict-v2';
+
+type SupportedDictionaryVersion = typeof DICTIONARY_VERSION | typeof LEGACY_DICTIONARY_VERSION;
 
 const DEFAULT_TOTAL_SHARDS = 256;
 const PROGRESS_EMIT_INTERVAL_MS = 150;
@@ -25,8 +37,17 @@ const MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024;
 const MAX_ASSET_BYTES = 2_000_000;
 const MAX_INNER_MANIFEST_BYTES = 100_000;
 const MAX_LICENSE_BYTES = 256 * 1024;
+const MAX_V3_SPELL_GZIP_BYTES = 32 * 1024 * 1024;
+const MAX_V3_SQLITE_BYTES = 1024 * 1024 * 1024;
 const MAX_ARCHIVE_FILE_COUNT = 1024;
 const YIELD_EVERY_CHUNKS = 8;
+
+const V3_ALLOWED_FILES = new Set([
+  'manifest.json',
+  'LICENSE.txt',
+  'spell-lexicon.bin.gz',
+  'definitions.sqlite3',
+]);
 
 export type DictionaryDownloadState =
   | 'not_installed'
@@ -42,6 +63,7 @@ export interface DictionaryDownloadStatus {
   readonly state: DictionaryDownloadState;
   readonly source: 'local' | 'bundled' | null;
   readonly installedVersion: string | null;
+  readonly upgradeAvailable: boolean;
   readonly progressPercent: number;
   readonly downloadedBytes: number;
   readonly totalBytes: number;
@@ -75,6 +97,7 @@ export const DictionaryDownloadStatusSerde = defineSerde<DictionaryDownloadStatu
     state: {shape: {kind: 'string'}},
     source: {shape: {kind: 'option', item: {kind: 'string'}}},
     installedVersion: {shape: {kind: 'option', item: {kind: 'string'}}},
+    upgradeAvailable: {shape: {kind: 'bool'}},
     progressPercent: {shape: {kind: 'u32'}},
     downloadedBytes: {shape: safeUintShape},
     totalBytes: {shape: safeUintShape},
@@ -87,7 +110,7 @@ export const DictionaryDownloadStatusSerde = defineSerde<DictionaryDownloadStatu
 
 export interface DictionaryReleaseManifest {
   readonly schemaVersion: 1;
-  readonly version: 'ecdict-v2';
+  readonly version: SupportedDictionaryVersion;
   readonly corpus: string;
   readonly ref: string;
   readonly entryCount: number;
@@ -157,7 +180,10 @@ function sanitizeErrorMessage(cause: unknown): string {
   return '离线词库下载或安装失败，请稍后重试';
 }
 
-function isAllowedDictionaryArchiveFile(name: string): boolean {
+function isAllowedDictionaryArchiveFile(name: string, version: SupportedDictionaryVersion): boolean {
+  if (version === DICTIONARY_VERSION) {
+    return V3_ALLOWED_FILES.has(name);
+  }
   if (name === 'LICENSE.txt') return true;
   try {
     validateAssetName(name);
@@ -167,9 +193,13 @@ function isAllowedDictionaryArchiveFile(name: string): boolean {
   }
 }
 
-function maxExtractedBytesForFile(name: string): number {
+function maxExtractedBytesForFile(name: string, version: SupportedDictionaryVersion): number {
   if (name === 'manifest.json') return MAX_INNER_MANIFEST_BYTES;
   if (name === 'LICENSE.txt') return MAX_LICENSE_BYTES;
+  if (version === DICTIONARY_VERSION) {
+    if (name === 'spell-lexicon.bin.gz') return MAX_V3_SPELL_GZIP_BYTES;
+    if (name === 'definitions.sqlite3') return MAX_V3_SQLITE_BYTES;
+  }
   return MAX_ASSET_BYTES;
 }
 
@@ -202,7 +232,7 @@ function decodeReleaseManifest(value: unknown): DictionaryReleaseManifest {
   }
   if (
     value.schemaVersion !== 1
-    || value.version !== DICTIONARY_VERSION
+    || (value.version !== DICTIONARY_VERSION && value.version !== LEGACY_DICTIONARY_VERSION)
     || typeof value.corpus !== 'string' || value.corpus.trim().length === 0 || value.corpus.length > 128
     || typeof value.ref !== 'string' || !/^[A-Za-z0-9._-]{4,64}$/u.test(value.ref)
     || typeof value.entryCount !== 'number' || !Number.isSafeInteger(value.entryCount) || value.entryCount < 1
@@ -213,6 +243,7 @@ function decodeReleaseManifest(value: unknown): DictionaryReleaseManifest {
   ) {
     throw new DictionarySafeError('词库发布清单字段无效或版本不兼容');
   }
+  const version: SupportedDictionaryVersion = value.version;
   const archive = value.archive;
   const allowedArchive = ['path', 'sizeBytes', 'sha256'];
   if (Object.keys(archive).some(key => !allowedArchive.includes(key))) {
@@ -230,7 +261,7 @@ function decodeReleaseManifest(value: unknown): DictionaryReleaseManifest {
   }
   return {
     schemaVersion: 1,
-    version: DICTIONARY_VERSION,
+    version,
     corpus: value.corpus,
     ref: value.ref,
     entryCount: value.entryCount,
@@ -418,6 +449,7 @@ async function extractTarGzArchive(
   archivePath: string,
   destinationDirectory: string,
   options: {
+    readonly version: SupportedDictionaryVersion;
     readonly maxUncompressedBytes: number;
     readonly maxFileCount: number;
     readonly signal: AbortSignal;
@@ -516,7 +548,7 @@ async function extractTarGzArchive(
           if (!normalized || normalized.includes('/') || normalized.includes('\\') || normalized.includes('..') || normalized.includes('\0')) {
             throw new DictionarySafeError('离线词库压缩包包含非法路径');
           }
-          if (!isAllowedDictionaryArchiveFile(normalized)) {
+          if (!isAllowedDictionaryArchiveFile(normalized, options.version)) {
             throw new DictionarySafeError(`离线词库压缩包包含未授权文件（${normalized.slice(0, 48)}）`);
           }
           if (extracted.has(normalized)) {
@@ -525,7 +557,7 @@ async function extractTarGzArchive(
           if (extracted.size >= options.maxFileCount) {
             throw new DictionarySafeError('离线词库压缩包文件数量超出上限');
           }
-          if (size > maxExtractedBytesForFile(normalized)) {
+          if (size > maxExtractedBytesForFile(normalized, options.version)) {
             throw new DictionarySafeError(`离线词库文件大小超出限制（${normalized}）`);
           }
           totalUncompressed += size;
@@ -618,14 +650,22 @@ async function computeSafeDirectoryBytes(directory: string): Promise<number> {
   return total;
 }
 
-async function readLocalAssetSafely(localDictionaryDir: string, relativePath: string): Promise<{readonly bytes: Uint8Array} | null> {
-  const prefix = `dictionary/${DICTIONARY_VERSION}/`;
+async function resolveLocalFileSafely(
+  localDictionaryDir: string,
+  version: SupportedDictionaryVersion,
+  relativePath: string,
+): Promise<string | null> {
+  const prefix = `dictionary/${version}/`;
   if (!relativePath.startsWith(prefix)) return null;
   const name = relativePath.slice(prefix.length);
-  try {
-    validateAssetName(name);
-  } catch {
-    return null;
+  if (version === DICTIONARY_VERSION) {
+    if (!V3_ALLOWED_FILES.has(name)) return null;
+  } else {
+    try {
+      validateAssetName(name);
+    } catch {
+      return null;
+    }
   }
   let dirInfo;
   try {
@@ -649,12 +689,25 @@ async function readLocalAssetSafely(localDictionaryDir: string, relativePath: st
   const resolvedTarget = await realpath(target);
   const rel = path.relative(resolvedRoot, resolvedTarget);
   if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+  return resolvedTarget;
+}
+
+async function readLocalAssetSafely(
+  localDictionaryDir: string,
+  version: SupportedDictionaryVersion,
+  relativePath: string,
+): Promise<{readonly bytes: Uint8Array} | null> {
+  const resolvedTarget = await resolveLocalFileSafely(localDictionaryDir, version, relativePath);
+  if (resolvedTarget === null) return null;
   const data = await readFile(resolvedTarget);
   return {bytes: data};
 }
 
-async function hasLocalDictionaryInstalled(localDictionaryDir: string): Promise<boolean> {
-  const manifest = await readLocalAssetSafely(localDictionaryDir, `dictionary/${DICTIONARY_VERSION}/manifest.json`);
+async function hasLocalDictionaryInstalled(
+  localDictionaryDir: string,
+  version: SupportedDictionaryVersion,
+): Promise<boolean> {
+  const manifest = await resolveLocalFileSafely(localDictionaryDir, version, `dictionary/${version}/manifest.json`);
   return manifest !== null;
 }
 
@@ -663,6 +716,7 @@ function initialStatus(): DictionaryDownloadStatus {
     state: 'not_installed',
     source: null,
     installedVersion: null,
+    upgradeAvailable: false,
     progressPercent: 0,
     downloadedBytes: 0,
     totalBytes: 0,
@@ -678,25 +732,37 @@ interface ActiveDownload {
   readonly task: Promise<void>;
 }
 
+interface ProbedInstallation {
+  readonly source: 'local' | 'bundled';
+  readonly installedVersion: SupportedDictionaryVersion;
+  readonly upgradeAvailable: boolean;
+  readonly installedBytes: number;
+  readonly totalShards: number;
+}
+
 /**
  * Manages on-demand download, verification, extraction, atomic installation,
- * layered asset resolution, cache invalidation, and deletion of `ecdict-v2`.
+ * layered asset resolution, cache invalidation, SQLite handle lifecycle, and
+ * deletion of `ecdict-v3` (with graceful `ecdict-v2` compatibility & migration).
  */
 export class DictionaryManager {
   readonly rootDirectory: string;
-  readonly localDictionaryDirectory: string;
+  readonly v3DictionaryDirectory: string;
+  readonly legacyDictionaryDirectory: string;
   readonly assets: ImmutableDictionaryAssets;
 
   private readonly emitEvent: ((event: string, payload: JsonValue) => void | Promise<void>) | undefined;
   private readonly resolveManifestUrl: () => string;
   private bundledAssets: ImmutableDictionaryAssets | null;
   private statusSnapshot: DictionaryDownloadStatus = initialStatus();
+  private lastInstalledVersion: SupportedDictionaryVersion | null = null;
   private active: ActiveDownload | null = null;
   private lastProgressEmitMs = 0;
 
   constructor(options: DictionaryManagerOptions) {
     this.rootDirectory = path.resolve(options.rootDirectory);
-    this.localDictionaryDirectory = path.join(this.rootDirectory, DICTIONARY_VERSION);
+    this.v3DictionaryDirectory = path.join(this.rootDirectory, DICTIONARY_VERSION);
+    this.legacyDictionaryDirectory = path.join(this.rootDirectory, LEGACY_DICTIONARY_VERSION);
     this.emitEvent = options.emit;
     this.bundledAssets = options.bundledAssets ?? null;
     const configured = options.manifestUrl;
@@ -709,16 +775,45 @@ export class DictionaryManager {
     // and is invalidated atomically whenever local installation changes.
     this.assets = {
       get: async (relativePath: string) => {
-        const localInstalled = await hasLocalDictionaryInstalled(this.localDictionaryDirectory);
-        if (localInstalled) {
-          return readLocalAssetSafely(this.localDictionaryDirectory, relativePath);
+        if (relativePath.startsWith(`dictionary/${DICTIONARY_VERSION}/`)) {
+          if (await hasLocalDictionaryInstalled(this.v3DictionaryDirectory, DICTIONARY_VERSION)) {
+            return readLocalAssetSafely(this.v3DictionaryDirectory, DICTIONARY_VERSION, relativePath);
+          }
+          if (this.bundledAssets !== null) {
+            return this.bundledAssets.get(relativePath);
+          }
+          return null;
         }
-        if (this.bundledAssets !== null) {
-          return this.bundledAssets.get(relativePath);
+        if (relativePath.startsWith(`dictionary/${LEGACY_DICTIONARY_VERSION}/`)) {
+          if (await hasLocalDictionaryInstalled(this.legacyDictionaryDirectory, LEGACY_DICTIONARY_VERSION)) {
+            return readLocalAssetSafely(this.legacyDictionaryDirectory, LEGACY_DICTIONARY_VERSION, relativePath);
+          }
+          if (this.bundledAssets !== null) {
+            return this.bundledAssets.get(relativePath);
+          }
+          return null;
+        }
+        return null;
+      },
+      resolveLocalPath: async (relativePath: string) => {
+        if (relativePath.startsWith(`dictionary/${DICTIONARY_VERSION}/`)) {
+          if (await hasLocalDictionaryInstalled(this.v3DictionaryDirectory, DICTIONARY_VERSION)) {
+            return resolveLocalFileSafely(this.v3DictionaryDirectory, DICTIONARY_VERSION, relativePath);
+          }
+          if (this.bundledAssets?.resolveLocalPath) {
+            return this.bundledAssets.resolveLocalPath(relativePath);
+          }
+          return null;
         }
         return null;
       },
     };
+  }
+
+  get localDictionaryDirectory(): string {
+    return this.lastInstalledVersion === LEGACY_DICTIONARY_VERSION
+      ? this.legacyDictionaryDirectory
+      : this.v3DictionaryDirectory;
   }
 
   static fromApp(app: {appDataDirectory(): string; emit(name: string, payload: JsonValue): Promise<void>}): DictionaryManager {
@@ -751,34 +846,104 @@ export class DictionaryManager {
     }
   }
 
-  private async probeInstalledStatus(): Promise<
-    | {readonly source: 'local'; readonly installedBytes: number; readonly totalShards: number}
-    | {readonly source: 'bundled'; readonly installedBytes: 0; readonly totalShards: number}
-    | null
-  > {
-    const localManifest = await readLocalAssetSafely(this.localDictionaryDirectory, `dictionary/${DICTIONARY_VERSION}/manifest.json`);
-    if (localManifest !== null) {
+  private async probeInstalledStatus(): Promise<ProbedInstallation | null> {
+    // 1. Prefer local ecdict-v3
+    const localV3Manifest = await readLocalAssetSafely(
+      this.v3DictionaryDirectory,
+      DICTIONARY_VERSION,
+      `dictionary/${DICTIONARY_VERSION}/manifest.json`,
+    );
+    if (localV3Manifest !== null) {
       try {
-        const parsed = decodeInnerManifest(JSON.parse(Buffer.from(localManifest.bytes).toString('utf8')));
-        const installedBytes = await computeSafeDirectoryBytes(this.localDictionaryDirectory);
-        const totalShards = Object.keys(parsed.files).length || DEFAULT_TOTAL_SHARDS;
-        return {source: 'local', installedBytes, totalShards};
-      } catch {
-        // Corrupt or symlink-tainted local installation is treated as unavailable.
-      }
-    }
-    if (this.bundledAssets !== null) {
-      try {
-        const bundledManifest = await this.bundledAssets.get(`dictionary/${DICTIONARY_VERSION}/manifest.json`);
-        if (bundledManifest !== null) {
-          const parsed = decodeInnerManifest(JSON.parse(Buffer.from(bundledManifest.bytes).toString('utf8')));
-          const totalShards = Object.keys(parsed.files).length || DEFAULT_TOTAL_SHARDS;
-          return {source: 'bundled', installedBytes: 0, totalShards};
+        const parsed = decodeDictionaryV3Manifest(JSON.parse(Buffer.from(localV3Manifest.bytes).toString('utf8')));
+        const spellFile = await resolveLocalFileSafely(
+          this.v3DictionaryDirectory,
+          DICTIONARY_VERSION,
+          `dictionary/${DICTIONARY_VERSION}/spell-lexicon.bin.gz`,
+        );
+        const sqliteFile = await resolveLocalFileSafely(
+          this.v3DictionaryDirectory,
+          DICTIONARY_VERSION,
+          `dictionary/${DICTIONARY_VERSION}/definitions.sqlite3`,
+        );
+        if (spellFile !== null && sqliteFile !== null) {
+          const installedBytes = await computeSafeDirectoryBytes(this.v3DictionaryDirectory);
+          this.lastInstalledVersion = DICTIONARY_VERSION;
+          return {
+            source: 'local',
+            installedVersion: DICTIONARY_VERSION,
+            upgradeAvailable: false,
+            installedBytes,
+            totalShards: parsed.definitions.blockCount || 1,
+          };
         }
       } catch {
-        // Ignore unreadable bundled manifest.
+        // Corrupt or symlink-tainted local v3 installation is treated as unavailable.
       }
     }
+
+    // 2. Fallback to local legacy ecdict-v2 (remains usable, exposes upgradeAvailable: true)
+    const localV2Manifest = await readLocalAssetSafely(
+      this.legacyDictionaryDirectory,
+      LEGACY_DICTIONARY_VERSION,
+      `dictionary/${LEGACY_DICTIONARY_VERSION}/manifest.json`,
+    );
+    if (localV2Manifest !== null) {
+      try {
+        const parsed = decodeInnerManifest(JSON.parse(Buffer.from(localV2Manifest.bytes).toString('utf8')));
+        const installedBytes = await computeSafeDirectoryBytes(this.legacyDictionaryDirectory);
+        const totalShards = Object.keys(parsed.files).length || DEFAULT_TOTAL_SHARDS;
+        this.lastInstalledVersion = LEGACY_DICTIONARY_VERSION;
+        return {
+          source: 'local',
+          installedVersion: LEGACY_DICTIONARY_VERSION,
+          upgradeAvailable: true,
+          installedBytes,
+          totalShards,
+        };
+      } catch {
+        // Corrupt or symlink-tainted local v2 installation is treated as unavailable.
+      }
+    }
+
+    // 3. Fallback to bundled assets (v3 first, then v2)
+    if (this.bundledAssets !== null) {
+      try {
+        const bundledV3 = await this.bundledAssets.get(`dictionary/${DICTIONARY_VERSION}/manifest.json`);
+        if (bundledV3 !== null) {
+          const parsed = decodeDictionaryV3Manifest(JSON.parse(Buffer.from(bundledV3.bytes).toString('utf8')));
+          this.lastInstalledVersion = DICTIONARY_VERSION;
+          return {
+            source: 'bundled',
+            installedVersion: DICTIONARY_VERSION,
+            upgradeAvailable: false,
+            installedBytes: 0,
+            totalShards: parsed.definitions.blockCount || 1,
+          };
+        }
+      } catch {
+        // Ignore unreadable bundled v3 manifest.
+      }
+      try {
+        const bundledV2 = await this.bundledAssets.get(`dictionary/${LEGACY_DICTIONARY_VERSION}/manifest.json`);
+        if (bundledV2 !== null) {
+          const parsed = decodeInnerManifest(JSON.parse(Buffer.from(bundledV2.bytes).toString('utf8')));
+          const totalShards = Object.keys(parsed.files).length || DEFAULT_TOTAL_SHARDS;
+          this.lastInstalledVersion = LEGACY_DICTIONARY_VERSION;
+          return {
+            source: 'bundled',
+            installedVersion: LEGACY_DICTIONARY_VERSION,
+            upgradeAvailable: true,
+            installedBytes: 0,
+            totalShards,
+          };
+        }
+      } catch {
+        // Ignore unreadable bundled v2 manifest.
+      }
+    }
+
+    this.lastInstalledVersion = null;
     return null;
   }
 
@@ -791,7 +956,8 @@ export class DictionaryManager {
       this.statusSnapshot = {
         state: 'ready',
         source: installed.source,
-        installedVersion: DICTIONARY_VERSION,
+        installedVersion: installed.installedVersion,
+        upgradeAvailable: installed.upgradeAvailable,
         progressPercent: 100,
         downloadedBytes: this.statusSnapshot.state === 'ready' ? this.statusSnapshot.downloadedBytes : 0,
         totalBytes: this.statusSnapshot.state === 'ready' ? this.statusSnapshot.totalBytes : 0,
@@ -807,6 +973,7 @@ export class DictionaryManager {
         ...this.statusSnapshot,
         source: null,
         installedVersion: null,
+        upgradeAvailable: false,
         installedBytes: 0,
       };
     }
@@ -817,10 +984,6 @@ export class DictionaryManager {
   async startDownload(): Promise<DictionaryDownloadStatus> {
     if (this.active !== null) {
       return {...this.statusSnapshot};
-    }
-    const current = await this.getStatus();
-    if (current.state === 'ready') {
-      return current;
     }
 
     let manifestUrl: URL;
@@ -834,6 +997,16 @@ export class DictionaryManager {
       };
       this.emitStatus(failed, true);
       return {...failed};
+    }
+
+    const current = await this.getStatus();
+    if (current.state === 'ready') {
+      const alreadyAtV3 = current.installedVersion === DICTIONARY_VERSION;
+      const targetingSameLegacyV2 = current.installedVersion === LEGACY_DICTIONARY_VERSION
+        && manifestUrl.pathname.includes(`/${LEGACY_DICTIONARY_VERSION}/`);
+      if (alreadyAtV3 || targetingSameLegacyV2) {
+        return current;
+      }
     }
 
     await mkdir(this.rootDirectory, {recursive: true});
@@ -857,13 +1030,14 @@ export class DictionaryManager {
     const starting: DictionaryDownloadStatus = {
       state: 'downloading',
       source: null,
-      installedVersion: null,
+      installedVersion: current.installedVersion,
+      upgradeAvailable: current.upgradeAvailable,
       progressPercent: 0,
       downloadedBytes: 0,
       totalBytes: 0,
       processedShards: 0,
       totalShards: DEFAULT_TOTAL_SHARDS,
-      installedBytes: 0,
+      installedBytes: current.installedBytes,
       lastError: null,
     };
     this.emitStatus(starting, true);
@@ -886,7 +1060,9 @@ export class DictionaryManager {
 
     try {
       const manifest = await this.fetchReleaseManifest(manifestUrl, signal);
+      const targetVersion = manifest.version;
       totalBytes = manifest.archive.sizeBytes;
+      totalShards = targetVersion === DICTIONARY_VERSION ? manifest.fileCount : DEFAULT_TOTAL_SHARDS;
       const archiveUrl = new URL(manifest.archive.path, manifestUrl);
       if (archiveUrl.origin !== manifestUrl.origin || archiveUrl.protocol !== manifestUrl.protocol) {
         throw new DictionarySafeError('词库压缩包地址与清单源不一致');
@@ -896,6 +1072,7 @@ export class DictionaryManager {
         state: 'downloading',
         source: null,
         installedVersion: null,
+        upgradeAvailable: false,
         progressPercent: 0,
         downloadedBytes: 0,
         totalBytes,
@@ -914,6 +1091,7 @@ export class DictionaryManager {
           state: 'downloading',
           source: null,
           installedVersion: null,
+          upgradeAvailable: false,
           progressPercent: pct,
           downloadedBytes: received,
           totalBytes,
@@ -929,6 +1107,7 @@ export class DictionaryManager {
         state: 'verifying',
         source: null,
         installedVersion: null,
+        upgradeAvailable: false,
         progressPercent: 72,
         downloadedBytes,
         totalBytes,
@@ -947,6 +1126,7 @@ export class DictionaryManager {
         state: 'extracting',
         source: null,
         installedVersion: null,
+        upgradeAvailable: false,
         progressPercent: 75,
         downloadedBytes,
         totalBytes,
@@ -958,11 +1138,12 @@ export class DictionaryManager {
 
       const filesDirectory = path.join(stagingDirectory, 'files');
       const extracted = await extractTarGzArchive(archivePath, filesDirectory, {
+        version: targetVersion,
         maxUncompressedBytes: manifest.uncompressedBytes,
         maxFileCount: Math.max(manifest.fileCount, MAX_ARCHIVE_FILE_COUNT),
         signal,
         onFileExtracted: name => {
-          if (/^[0-9a-f]{2}\.json$/u.test(name)) {
+          if (targetVersion === DICTIONARY_VERSION || /^[0-9a-f]{2}\.json$/u.test(name)) {
             processedShards = Math.min(totalShards, processedShards + 1);
           }
           const fileRatio = manifest.fileCount > 0 ? Math.min(1, extractedFileProgressCount(processedShards, totalShards)) : 0;
@@ -971,6 +1152,7 @@ export class DictionaryManager {
             state: 'extracting',
             source: null,
             installedVersion: null,
+            upgradeAvailable: false,
             progressPercent: pct,
             downloadedBytes,
             totalBytes,
@@ -990,6 +1172,7 @@ export class DictionaryManager {
         state: 'verifying',
         source: null,
         installedVersion: null,
+        upgradeAvailable: false,
         progressPercent: 96,
         downloadedBytes,
         totalBytes,
@@ -999,19 +1182,30 @@ export class DictionaryManager {
         lastError: null,
       }, true);
 
-      const innerManifest = await this.verifyExtractedFiles(filesDirectory, extracted, signal);
-      totalShards = Object.keys(innerManifest.files).length || DEFAULT_TOTAL_SHARDS;
+      const verified = await this.verifyExtractedFiles(targetVersion, filesDirectory, extracted, signal);
+      totalShards = verified.totalShards;
       processedShards = totalShards;
 
       if (signal.aborted) throw new DictionaryAbortError();
-      await this.atomicInstallDirectory(filesDirectory);
+      // Synchronously release any open readonly SQLite handle before atomic directory swap.
+      closeDictionaryV3Handle(this.assets);
+      const targetDirectory = targetVersion === DICTIONARY_VERSION
+        ? this.v3DictionaryDirectory
+        : this.legacyDictionaryDirectory;
+      await this.atomicInstallDirectory(filesDirectory, targetDirectory);
       invalidateDictionaryCache(this.assets);
-      const installedBytes = await computeSafeDirectoryBytes(this.localDictionaryDirectory);
+
+      if (targetVersion === DICTIONARY_VERSION) {
+        await this.cleanupLegacyV2Directory();
+      }
+      this.lastInstalledVersion = targetVersion;
+      const installedBytes = await computeSafeDirectoryBytes(targetDirectory);
 
       this.emitStatus({
         state: 'ready',
         source: 'local',
-        installedVersion: DICTIONARY_VERSION,
+        installedVersion: targetVersion,
+        upgradeAvailable: targetVersion === LEGACY_DICTIONARY_VERSION,
         progressPercent: 100,
         downloadedBytes,
         totalBytes,
@@ -1027,7 +1221,8 @@ export class DictionaryManager {
           this.emitStatus({
             state: 'ready',
             source: installed.source,
-            installedVersion: DICTIONARY_VERSION,
+            installedVersion: installed.installedVersion,
+            upgradeAvailable: installed.upgradeAvailable,
             progressPercent: 100,
             downloadedBytes: 0,
             totalBytes: 0,
@@ -1047,6 +1242,7 @@ export class DictionaryManager {
           state: 'failed',
           source: null,
           installedVersion: null,
+          upgradeAvailable: false,
           progressPercent: 0,
           downloadedBytes,
           totalBytes,
@@ -1150,10 +1346,11 @@ export class DictionaryManager {
   }
 
   private async verifyExtractedFiles(
+    version: SupportedDictionaryVersion,
     filesDirectory: string,
     extracted: ReadonlyMap<string, ExtractedFileRecord>,
     signal: AbortSignal,
-  ): Promise<InnerManifest> {
+  ): Promise<{readonly totalShards: number}> {
     if (!extracted.has('manifest.json')) {
       throw new DictionarySafeError('离线词库缺少 manifest.json');
     }
@@ -1167,8 +1364,41 @@ export class DictionaryManager {
     } catch (cause) {
       throw new DictionarySafeError('离线词库内部索引 JSON 损坏', {cause});
     }
-    const manifest = decodeInnerManifest(parsed);
 
+    if (version === DICTIONARY_VERSION) {
+      let manifest;
+      try {
+        manifest = decodeDictionaryV3Manifest(parsed);
+      } catch (cause) {
+        throw new DictionarySafeError('离线词库内部索引格式无效', {cause});
+      }
+      const requiredFiles = ['spell-lexicon.bin.gz', 'definitions.sqlite3', 'LICENSE.txt'] as const;
+      for (const name of requiredFiles) {
+        if (signal.aborted) throw new DictionaryAbortError();
+        const record = extracted.get(name);
+        if (!record) {
+          throw new DictionarySafeError(`离线词库缺少必需文件（${name}）`);
+        }
+        const expected = manifest.files[name];
+        if (record.bytes !== expected.bytes || record.sha256 !== expected.sha256) {
+          throw new DictionarySafeError(`离线词库文件校验失败（${name}）`);
+        }
+      }
+      if (signal.aborted) throw new DictionaryAbortError();
+      try {
+        verifyDictionaryV3SqliteMeta(path.join(filesDirectory, 'definitions.sqlite3'), {
+          schemaVersion: manifest.definitions.schemaVersion,
+          blockSize: manifest.definitions.blockSize,
+          blockCount: manifest.definitions.blockCount,
+          contentSha256: manifest.definitions.contentSha256,
+        });
+      } catch (cause) {
+        throw new DictionarySafeError('离线词库 SQLite 元数据校验失败，文件可能已损坏', {cause});
+      }
+      return {totalShards: manifest.definitions.blockCount || 1};
+    }
+
+    const manifest = decodeInnerManifest(parsed);
     const requiredEntries: Array<[string, InnerManifestFile]> = [
       ...Object.entries(manifest.files).map(([key, file]): [string, InnerManifestFile] => [`${key}.json`, file]),
       ...(manifest.suggestions ? Object.entries(manifest.suggestions) : []),
@@ -1190,11 +1420,10 @@ export class DictionaryManager {
       checked += 1;
       if (checked % 64 === 0) await yieldEventLoop();
     }
-    return manifest;
+    return {totalShards: Object.keys(manifest.files).length || DEFAULT_TOTAL_SHARDS};
   }
 
-  private async atomicInstallDirectory(stagedFilesDirectory: string): Promise<void> {
-    const destination = this.localDictionaryDirectory;
+  private async atomicInstallDirectory(stagedFilesDirectory: string, destination: string): Promise<void> {
     let exists = false;
     try {
       const info = await lstat(destination);
@@ -1224,6 +1453,18 @@ export class DictionaryManager {
     await rm(backup, {recursive: true, force: true}).catch(() => undefined);
   }
 
+  private async cleanupLegacyV2Directory(): Promise<void> {
+    try {
+      const info = await lstat(this.legacyDictionaryDirectory);
+      if (info.isSymbolicLink() || !info.isDirectory()) return;
+      // Ensure zero symlinks before deleting legacy directory.
+      await computeSafeDirectoryBytes(this.legacyDictionaryDirectory);
+      await rm(this.legacyDictionaryDirectory, {recursive: true, force: true});
+    } catch {
+      // Ignore missing or unremovable legacy directory; v3 is already active.
+    }
+  }
+
   async cancelDownload(): Promise<boolean> {
     const current = this.active;
     if (current === null) return false;
@@ -1246,6 +1487,8 @@ export class DictionaryManager {
     }
 
     try {
+      // Synchronously release any open readonly SQLite handle before deleting files.
+      closeDictionaryV3Handle(this.assets);
       // Verify the entire root tree contains zero symlinks before deleting anything.
       await computeSafeDirectoryBytes(this.rootDirectory);
       for (const entry of await readdir(this.rootDirectory)) {
@@ -1253,6 +1496,7 @@ export class DictionaryManager {
         await rm(path.join(this.rootDirectory, entry), {recursive: true, force: true});
       }
       invalidateDictionaryCache(this.assets);
+      this.lastInstalledVersion = null;
       this.statusSnapshot = initialStatus();
       const updated = await this.getStatus();
       this.emitStatus(updated, true);
@@ -1268,6 +1512,7 @@ export class DictionaryManager {
     return {
       [Symbol.asyncDispose]: async () => {
         await this.cancelDownload();
+        closeDictionaryV3Handle(this.assets);
       },
     };
   }

@@ -451,4 +451,5 @@ export const commandErrorEncoders = {
   "download_dictionary": 'string',
   "cancel_dictionary_download": 'string',
   "delete_dictionary_assets": 'string',
+  "lookup_dictionary_word": 'string',
 } as const;

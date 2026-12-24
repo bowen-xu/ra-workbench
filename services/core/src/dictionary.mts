@@ -1,9 +1,15 @@
 // Original core/dictionary.rs. Only immutable fixed dictionary assets are addressable.
 import {createHash} from 'node:crypto';
+import path from 'node:path';
 import {defineSerde} from '@research-assistant/workbench-backend-sdk/serde';
 import {OwnedTask} from './runtime-plugins/native/owned-task.mts';
+import {DictionaryV3Engine} from './dictionary-v3.mts';
 
-export interface ImmutableDictionaryAssets {get(relativePath: string): {readonly bytes: Uint8Array} | null | Promise<{readonly bytes: Uint8Array} | null>}
+export interface ImmutableDictionaryAssets {
+  get(relativePath: string): {readonly bytes: Uint8Array} | null | Promise<{readonly bytes: Uint8Array} | null>;
+  /** Optional physical path resolver for verified local dictionary files (used for readonly SQLite v3). */
+  resolveLocalPath?(relativePath: string): string | null | Promise<string | null>;
+}
 
 export const MAX_DICTIONARY_CHECK_WORDS = 4096;
 const DEFAULT_SUGGESTION_LIMIT = 6;
@@ -21,6 +27,20 @@ export interface CheckDictionaryWordsResult {
 export interface DictionarySuggestionWire {
   readonly word: string;
   readonly kind: 'form' | 'spelling';
+}
+
+export interface DictionaryEntryWire {
+  readonly word: string;
+  readonly phonetic: string;
+  readonly translation: string;
+  readonly definition: string;
+  readonly exchange: string;
+}
+
+export interface LookupDictionaryWordResult {
+  readonly query: string;
+  readonly entries: readonly DictionaryEntryWire[];
+  readonly suggestions: readonly DictionarySuggestionWire[];
 }
 
 export interface SuggestDictionaryWordResult {
@@ -45,6 +65,28 @@ export const DictionarySuggestionWireSerde = defineSerde<DictionarySuggestionWir
   fields: {
     word: {shape: {kind: 'string'}},
     kind: {shape: {kind: 'string'}},
+  },
+});
+
+export const DictionaryEntryWireSerde = defineSerde<DictionaryEntryWire>({
+  kind: 'struct',
+  denyUnknown: true,
+  fields: {
+    word: {shape: {kind: 'string'}},
+    phonetic: {shape: {kind: 'string'}},
+    translation: {shape: {kind: 'string'}},
+    definition: {shape: {kind: 'string'}},
+    exchange: {shape: {kind: 'string'}},
+  },
+});
+
+export const LookupDictionaryWordResultSerde = defineSerde<LookupDictionaryWordResult>({
+  kind: 'struct',
+  denyUnknown: true,
+  fields: {
+    query: {shape: {kind: 'string'}},
+    entries: {shape: {kind: 'array', item: {kind: 'ref', resolve: () => DictionaryEntryWireSerde.shape}}},
+    suggestions: {shape: {kind: 'array', item: {kind: 'ref', resolve: () => DictionarySuggestionWireSerde.shape}}},
   },
 });
 
@@ -74,6 +116,8 @@ interface ShardWordTiers {
 }
 
 interface LexiconCache {
+  v3Checked?: boolean;
+  v3Engine?: DictionaryV3Engine | null;
   manifest?: DictionaryManifest;
   coreWords?: ReadonlySet<string> | null;
   readonly shardKeys: Map<string, ShardWordTiers>;
@@ -82,7 +126,23 @@ interface LexiconCache {
 
 const lexiconCaches = new WeakMap<ImmutableDictionaryAssets, LexiconCache>();
 
+/**
+ * Synchronously closes any open readonly SQLite handle for `ecdict-v3`
+ * associated with `assets`. Must be called before deleting or atomically
+ * swapping the local dictionary directory.
+ */
+export function closeDictionaryV3Handle(assets: ImmutableDictionaryAssets): void {
+  const cache = lexiconCaches.get(assets);
+  if (!cache) return;
+  if (cache.v3Engine) {
+    cache.v3Engine.close();
+    cache.v3Engine = null;
+  }
+  cache.v3Checked = false;
+}
+
 export function invalidateDictionaryCache(assets: ImmutableDictionaryAssets): void {
+  closeDictionaryV3Handle(assets);
   lexiconCaches.delete(assets);
 }
 
@@ -112,6 +172,17 @@ function normalizeWordQuery(text: string): string {
     .replace(/[‘’]/g, "'")
     .replace(/[‐‑–]/g, '-')
     .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+function normalizeLookupQuery(text: string): string {
+  return text.normalize('NFKC')
+    .replace(/([a-z])-\s*\n\s*([a-z])/gi, '$1$2')
+    .replace(/[‘’]/g, "'")
+    .replace(/[‐‑–]/g, '-')
+    .trim()
+    .replace(/^[\s“”"'([{.,:;!?]+|[\s“”"'\])}.,:;!?]+$/g, '')
     .replace(/\s+/g, ' ')
     .toLowerCase();
 }
@@ -214,6 +285,49 @@ function formatAssetReadError(cause: unknown): string {
   const raw = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
   const sanitized = raw.replace(/\s+/g, ' ').trim().slice(0, 160);
   return sanitized ? `无法读取本地词库（${sanitized}）` : '无法读取本地词库';
+}
+
+function formatV3Error(cause: unknown): string {
+  const raw = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
+  if (raw.includes('CHECKSUM_MISMATCH')) return '本地词库校验失败，请重新准备词库';
+  if (/DICTIONARY_V3_(CORRUPT|INVALID|TRUNCATED|TRAILING|BLOCK_|SLOT_|WORD_INDEX_|MANIFEST_|UNSUPPORTED_)/u.test(raw)) {
+    return '本地词库数据损坏，请重新准备词库';
+  }
+  return formatAssetReadError(cause);
+}
+
+async function loadV3Engine(
+  assets: ImmutableDictionaryAssets,
+  cache: LexiconCache,
+): Promise<DictionaryV3Engine | null> {
+  if (cache.v3Checked) {
+    if (cache.v3Engine && !cache.v3Engine.isClosed) return cache.v3Engine;
+    if (cache.v3Engine === null) return null;
+  }
+  if (typeof assets.resolveLocalPath !== 'function') {
+    cache.v3Checked = true;
+    cache.v3Engine = null;
+    return null;
+  }
+  let manifestPath: string | null;
+  try {
+    manifestPath = await assets.resolveLocalPath('dictionary/ecdict-v3/manifest.json');
+  } catch (cause) {
+    throw formatAssetReadError(cause);
+  }
+  if (manifestPath === null) {
+    cache.v3Checked = true;
+    cache.v3Engine = null;
+    return null;
+  }
+  try {
+    const engine = DictionaryV3Engine.open(path.dirname(manifestPath));
+    cache.v3Checked = true;
+    cache.v3Engine = engine;
+    return engine;
+  } catch (cause) {
+    throw formatV3Error(cause);
+  }
 }
 
 export async function readDictionaryAsset(assets: ImmutableDictionaryAssets, name: string): Promise<string> {
@@ -407,6 +521,32 @@ export async function checkDictionaryWords(
     throw `单次拼写检查词数不能超过 ${MAX_DICTIONARY_CHECK_WORDS}`;
   }
   const cache = getLexiconCache(assets);
+  const v3 = await loadV3Engine(assets, cache);
+  if (v3 !== null) {
+    const unique: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of words) {
+      if (typeof raw !== 'string') continue;
+      const normalized = normalizeWordQuery(raw);
+      if (!normalized || normalized.length > 100 || seen.has(normalized)) continue;
+      seen.add(normalized);
+      unique.push(normalized);
+    }
+    if (unique.length === 0) return {unknown: [], extended: [], available: true};
+    const unknown: string[] = [];
+    const extended: string[] = [];
+    try {
+      for (const word of unique) {
+        const tier = v3.classifyWord(word);
+        if (tier === 'unknown') unknown.push(word);
+        else if (tier === 'expanded') extended.push(word);
+      }
+    } catch (cause) {
+      throw formatV3Error(cause);
+    }
+    return {unknown, extended, available: true};
+  }
+
   const manifest = await loadManifest(assets, cache);
   if (!manifest) return {unknown: [], extended: [], available: false};
 
@@ -458,6 +598,65 @@ export async function suggestDictionaryWord(
     return {word: query, suggestions: [], available: true};
   }
   const cache = getLexiconCache(assets);
+  const v3 = await loadV3Engine(assets, cache);
+  if (v3 !== null) {
+    const excluded = new Set<string>([query]);
+    const suggestions: DictionarySuggestionWire[] = [];
+    const stripped = stripWord(query);
+
+    try {
+      if (stripped.length > 0) {
+        const slot = v3.readSlot(stripped);
+        if (slot) {
+          const formCandidates = new Set<string>();
+          for (const entry of slot.entries) {
+            const candidate = normalizeWordQuery(entry.word);
+            if (candidate) formCandidates.add(candidate);
+          }
+          for (const variant of slot.variants) {
+            const candidate = normalizeWordQuery(variant);
+            if (candidate) formCandidates.add(candidate);
+          }
+          const forms = [...formCandidates]
+            .filter(candidate => !excluded.has(candidate) && isLexiconQuery(candidate) && stripWord(candidate) === stripped)
+            .sort((a, b) => a.localeCompare(b, 'en'));
+          for (const candidate of forms.slice(0, maxResults)) {
+            excluded.add(candidate);
+            suggestions.push({word: candidate, kind: 'form'});
+          }
+        }
+      }
+
+      const spellingTarget = /^[a-z]{3,32}$/u.test(query) ? query : /^[a-z]{3,32}$/u.test(stripped) ? stripped : '';
+      if (suggestions.length < maxResults && spellingTarget.length >= 3) {
+        const distanceLimit = spellingTarget.length >= 7 ? 2 : 1;
+        const candidates: {word: string; distance: number; rank: number}[] = [];
+        const scanDistance = (maxDist: number): void => {
+          for (let len = Math.max(3, spellingTarget.length - maxDist); len <= Math.min(32, spellingTarget.length + maxDist); len++) {
+            for (const [candidate, rank] of v3.getRankedBucket(len)) {
+              if (excluded.has(candidate)) continue;
+              const distance = editDistance(spellingTarget, candidate, maxDist);
+              if (distance <= maxDist) candidates.push({word: candidate, distance, rank});
+            }
+          }
+        };
+        scanDistance(distanceLimit);
+        if (candidates.length === 0 && distanceLimit === 1 && spellingTarget.length >= 5) {
+          scanDistance(2);
+        }
+        candidates.sort((a, b) => a.distance - b.distance || a.rank - b.rank || a.word.localeCompare(b.word, 'en'));
+        for (const candidate of candidates.slice(0, maxResults - suggestions.length)) {
+          excluded.add(candidate.word);
+          suggestions.push({word: candidate.word, kind: 'spelling'});
+        }
+      }
+    } catch (cause) {
+      throw formatV3Error(cause);
+    }
+
+    return {word: query, suggestions, available: true};
+  }
+
   const manifest = await loadManifest(assets, cache);
   if (!manifest) return {word: query, suggestions: [], available: false};
 
@@ -525,4 +724,159 @@ export async function suggestDictionaryWord(
   }
 
   return {word: query, suggestions, available: true};
+}
+
+interface DecodedSlot {
+  readonly entries: readonly DictionaryEntryWire[];
+  readonly lemmas: readonly string[];
+  readonly variants: readonly string[];
+}
+
+function decodeV2Slot(value: unknown): DecodedSlot {
+  if (!isRecord(value) || !Array.isArray(value.e) || !Array.isArray(value.l)
+    || value.l.length > 32 || !value.l.every(word => typeof word === 'string' && word.length <= 200)) {
+    throw '本地词条数据损坏。';
+  }
+  if (value.s !== undefined && (!Array.isArray(value.s) || value.s.length > 32 || !value.s.every(word => typeof word === 'string' && word.length <= 100))) {
+    throw '本地形式匹配索引损坏。';
+  }
+  const entries = value.e.map((entry: unknown): DictionaryEntryWire => {
+    if (!Array.isArray(entry) || entry.length !== 5 || !entry.every(field => typeof field === 'string')) {
+      throw '本地词条数据损坏。';
+    }
+    return {
+      word: entry[0] as string,
+      phonetic: entry[1] as string,
+      translation: entry[2] as string,
+      definition: entry[3] as string,
+      exchange: entry[4] as string,
+    };
+  });
+  return {entries, lemmas: value.l as string[], variants: (value.s ?? []) as string[]};
+}
+
+async function readV2Slot(
+  assets: ImmutableDictionaryAssets,
+  manifest: DictionaryManifest,
+  word: string,
+): Promise<DecodedSlot | undefined> {
+  const prefix = shardPrefix(word);
+  const file = manifest.files[prefix];
+  if (!file) return undefined;
+  const shard = await readVerifiedAssetJson(assets, `${prefix}.json`, file);
+  if (shard === null) throw '本地词库资源缺失，请重新准备词库';
+  if (!isRecord(shard)) throw '本地词库格式无效';
+  return Object.hasOwn(shard, word) ? decodeV2Slot(shard[word]) : undefined;
+}
+
+/**
+ * Core-side offline dictionary word lookup.
+ * Prefers ecdict-v3 readonly SQLite when installed, falling back seamlessly to ecdict-v2.
+ */
+export async function lookupDictionaryWord(
+  assets: ImmutableDictionaryAssets,
+  word: string,
+): Promise<LookupDictionaryWordResult> {
+  const query = normalizeLookupQuery(word);
+  if (!isLexiconQuery(query)) {
+    throw '请选择一个英文单词或短语。';
+  }
+  const cache = getLexiconCache(assets);
+  const v3 = await loadV3Engine(assets, cache);
+  if (v3 !== null) {
+    try {
+      const match = v3.readSlot(query);
+      const entries: DictionaryEntryWire[] = [...(match?.entries ?? [])];
+      for (const lemma of match?.lemmas ?? []) {
+        if (lemma === query) continue;
+        const base = v3.readSlot(lemma);
+        for (const entry of base?.entries ?? []) {
+          if (!entries.some(item => item.word === entry.word && item.translation === entry.translation && item.definition === entry.definition)) {
+            entries.push(entry);
+          }
+        }
+      }
+
+      const maximum = entries.length > 0 ? 3 : 8;
+      const excluded = new Set<string>([query, ...entries.map(entry => normalizeLookupQuery(entry.word))]);
+      const stripped = stripWord(query);
+      const formSlot = stripped === query ? match : (stripped.length > 0 ? v3.readSlot(stripped) : undefined);
+      const forms = [...new Set([
+        ...(formSlot?.entries.map(entry => normalizeLookupQuery(entry.word)) ?? []),
+        ...(formSlot?.variants ?? []),
+      ])]
+        .filter(candidate => !excluded.has(candidate) && isLexiconQuery(candidate) && stripWord(candidate) === stripped)
+        .sort();
+      const suggestions: DictionarySuggestionWire[] = forms.slice(0, maximum).map(candidate => ({word: candidate, kind: 'form'}));
+
+      const spellingTarget = /^[a-z]{3,32}$/u.test(query) ? query : '';
+      if (suggestions.length < maximum && spellingTarget.length >= 3) {
+        const distanceLimit = spellingTarget.length >= 7 ? 2 : 1;
+        const candidates: {word: string; distance: number; rank: number}[] = [];
+        for (let len = Math.max(3, spellingTarget.length - distanceLimit); len <= Math.min(32, spellingTarget.length + distanceLimit); len++) {
+          for (const [candidate, rank] of v3.getRankedBucket(len)) {
+            if (excluded.has(candidate) || forms.includes(candidate)) continue;
+            const distance = editDistance(spellingTarget, candidate, distanceLimit);
+            if (distance <= distanceLimit) candidates.push({word: candidate, distance, rank});
+          }
+        }
+        candidates.sort((a, b) => a.distance - b.distance || a.rank - b.rank || a.word.localeCompare(b.word, 'en'));
+        for (const candidate of candidates.slice(0, maximum - suggestions.length)) {
+          suggestions.push({word: candidate.word, kind: 'spelling'});
+        }
+      }
+
+      return {query, entries, suggestions};
+    } catch (cause) {
+      throw formatV3Error(cause);
+    }
+  }
+
+  const manifest = await loadManifest(assets, cache);
+  if (!manifest) {
+    throw '本地词库资源缺失，请重新准备词库';
+  }
+
+  const match = await readV2Slot(assets, manifest, query);
+  const entries: DictionaryEntryWire[] = [...(match?.entries ?? [])];
+  for (const lemma of match?.lemmas ?? []) {
+    if (lemma === query) continue;
+    const base = await readV2Slot(assets, manifest, lemma);
+    for (const entry of base?.entries ?? []) {
+      if (!entries.some(item => item.word === entry.word && item.translation === entry.translation && item.definition === entry.definition)) {
+        entries.push(entry);
+      }
+    }
+  }
+
+  const maximum = entries.length > 0 ? 3 : 8;
+  const excluded = new Set<string>([query, ...entries.map(entry => normalizeLookupQuery(entry.word))]);
+  const stripped = stripWord(query);
+  const formSlot = stripped === query ? match : (stripped.length > 0 ? await readV2Slot(assets, manifest, stripped) : undefined);
+  const forms = [...new Set([
+    ...(formSlot?.entries.map(entry => normalizeLookupQuery(entry.word)) ?? []),
+    ...(formSlot?.variants ?? []),
+  ])]
+    .filter(candidate => !excluded.has(candidate) && isLexiconQuery(candidate) && stripWord(candidate) === stripped)
+    .sort();
+  const suggestions: DictionarySuggestionWire[] = forms.slice(0, maximum).map(candidate => ({word: candidate, kind: 'form'}));
+
+  const spellingTarget = /^[a-z]{3,32}$/u.test(query) ? query : '';
+  if (suggestions.length < maximum && spellingTarget.length >= 3) {
+    const distanceLimit = spellingTarget.length >= 7 ? 2 : 1;
+    const candidates: {word: string; distance: number; rank: number}[] = [];
+    for (let len = Math.max(3, spellingTarget.length - distanceLimit); len <= Math.min(32, spellingTarget.length + distanceLimit); len++) {
+      for (const [candidate, rank] of await loadSpellingBucket(assets, cache, manifest, len)) {
+        if (excluded.has(candidate) || forms.includes(candidate)) continue;
+        const distance = editDistance(spellingTarget, candidate, distanceLimit);
+        if (distance <= distanceLimit) candidates.push({word: candidate, distance, rank});
+      }
+    }
+    candidates.sort((a, b) => a.distance - b.distance || a.rank - b.rank || a.word.localeCompare(b.word, 'en'));
+    for (const candidate of candidates.slice(0, maximum - suggestions.length)) {
+      suggestions.push({word: candidate.word, kind: 'spelling'});
+    }
+  }
+
+  return {query, entries, suggestions};
 }
