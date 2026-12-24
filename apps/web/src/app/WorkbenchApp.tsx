@@ -1,15 +1,16 @@
 import { WorkbenchLayout } from "../core/public/workbench";
+import { RetainedSurface, RetainedSurfaceStage } from "../core/public/layout";
 import { AgentConversationAdaptersProvider } from "../core/public/agentConversationAdapters";
 import { ReadingNotePresentationProvider } from "../core/public/notePresentation";
 import {CoreNoteWorkspace, CoreNoteWorkspaceHost} from "../core/public/noteWorkspace";
 import type {WorkbenchComposition} from "./workbenchComposition";
 import type {DeferredPluginView, RuntimePluginWorkbench} from "./runtime/plugins/runtimePluginWorkbench";
 import type {RegisteredPluginView} from "../core/runtime/plugins/viewRegistry";
-import {RuntimePluginViewBoundary, RuntimePluginViewDiagnosticCard} from "./runtime/plugins/RuntimePluginViewBoundary";
+import {RuntimePluginViewBoundary, RuntimePluginViewDiagnosticCard, type RuntimePluginViewFailure} from "./runtime/plugins/RuntimePluginViewBoundary";
 import {useRuntimeWorkspaceAgentRole, type RuntimeWorkspaceAgentFailure, type RuntimeWorkspaceAgentRole} from "./runtime/plugins/runtimeWorkspaceAgentRole";
 import {sourceRoleProvider, sourceWorkspaceContribution} from "./runtime/plugins/sourceWorkspaceContribution";
 import {workbenchNavigationItems} from "./navigation/workbenchNavigation";
-import type {PluginEditorWorkspaceHostProps, PluginWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
+import type {PluginEditorWorkspaceHostProps, PluginViewProps, PluginWorkspaceHostProps} from "@research-assistant/workbench-sdk/activation";
 
 import { ControlHint } from "../core/public/workbench";
 import {loadNoteTabs} from "../core/features/notes/workspace/noteTabSession";
@@ -27,7 +28,7 @@ import {NoteRecoveryPreviewControl} from "../core/components/NoteRecoveryPreview
 import { PreviewResetControl } from "../core/components/PreviewResetControl";
 import { AgentCanvasShell } from "../core/features/agent/AgentCanvasShell";
 
-import { Suspense, createRef, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, createRef, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { isDesktopRuntime } from "../core/runtime/platformCore";
 import { desktopPlatformOperation } from "../core/runtime/desktopTransport";
 import { installDesktopZoom } from "../core/runtime/desktopZoom";
@@ -132,6 +133,32 @@ const noViewSubscription = () => () => undefined;
 const EMPTY_PLUGIN_STATUSES: ReturnType<RuntimePluginWorkbench["getSnapshot"]> = Object.freeze([]);
 const emptyPluginStatuses = () => EMPTY_PLUGIN_STATUSES;
 const initialLoadComplete = () => true;
+
+const RegisteredPluginViewSlot = memo(function RegisteredPluginViewSlot({
+  registration,
+  active,
+  workspace,
+  editorWorkspace,
+  portRef,
+  onFailure,
+  onRecover,
+}: {
+  readonly registration: RegisteredPluginView;
+  readonly active: boolean;
+  readonly workspace?: PluginWorkspaceHostProps;
+  readonly editorWorkspace?: PluginEditorWorkspaceHostProps;
+  readonly portRef: RefObject<NoteWorkspacePort | null>;
+  readonly onFailure: (registration: RegisteredPluginView, failure: RuntimePluginViewFailure) => void;
+  readonly onRecover: (registration: RegisteredPluginView) => void | Promise<void>;
+}): React.JSX.Element {
+  const viewProps = useMemo<PluginViewProps>(() => ({
+    active,
+    ...(workspace ? {workspace} : {}),
+    ...(editorWorkspace ? {editorWorkspace} : {}),
+    ref: portRef,
+  }), [active, workspace, editorWorkspace, portRef]);
+  return <RuntimePluginViewBoundary registration={registration} viewProps={viewProps} onFailure={onFailure} onRecover={onRecover} />;
+});
 
 function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatOpen = false, initialLocation, pluginManagementOverride, pluginManagementPreview = false}: {readonly composition: WorkbenchComposition; readonly runtimeAgentRole: RuntimeWorkspaceAgentRole; readonly runtimePlugins?: RuntimePluginWorkbench; readonly initialChatOpen?: boolean; readonly initialLocation?: WorkspaceLocation; readonly pluginManagementOverride?: import("../core/features/settings/PluginManagementSettings").PluginManagementViewGateway; readonly pluginManagementPreview?: boolean}): React.JSX.Element {
   // Browser and preview never construct the desktop-only package manager unless explicitly injected for preview.
@@ -295,6 +322,8 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
     if (!runtimePlugins?.views.getSnapshot().includes(registered)) return;
     setFailedViews(previous => previous.has(registered) ? previous : new Set([...previous, registered]));
   }, [runtimePlugins]);
+  const chooseViewRef = useRef(chooseView);
+  chooseViewRef.current = chooseView;
   const recoverView = useCallback(async (registered: RegisteredPluginView): Promise<void> => {
     const current = () => runtimePlugins?.views.getSnapshot().includes(registered) === true
       && runtimePlugins.getSnapshot().some(status => status.pluginId === registered.pluginId && status.state === "ready");
@@ -305,11 +334,11 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
     if (!current()) throw unavailable();
     await new Promise<void>((resolve, reject) => {
       const cancelled = () => reject(new Error(`plugin_navigation_cancelled: ${registered.pluginId} / ${registered.id}`));
-      if (!chooseView(registered.id, undefined, resolve, "workspace", cancelled)) cancelled();
+      if (!chooseViewRef.current(registered.id, undefined, resolve, "workspace", cancelled)) cancelled();
     });
     if (!current()) throw unavailable();
     setFailedViews(previous => new Set([...previous].filter(view => view !== registered)));
-  }, [runtimePlugins, chooseView]);
+  }, [runtimePlugins]);
   const [readingSource, setReadingSource] = useState<ReadingNoteSource>();
   const readingSourceSequence = useRef(0);
   const readingSourceOwner = useRef<object | undefined>(undefined);
@@ -535,6 +564,17 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
     textDocuments.deactivate();
     navigation[direction]();
   }
+  const navigateHistoryRef = useRef(navigateHistory);
+  navigateHistoryRef.current = navigateHistory;
+  const handleNavigateBack = useCallback(() => {
+    void navigateHistoryRef.current("back");
+  }, []);
+  const handleNavigateForward = useCallback(() => {
+    void navigateHistoryRef.current("forward");
+  }, []);
+  const handleChooseWritingContext = useCallback(() => {
+    chooseViewRef.current("writing");
+  }, []);
 
   const handleRestartApp = useCallback(async () => {
     if (!isDesktopRuntime()) {
@@ -547,6 +587,20 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
       }
       await platform.process.relaunch();
     });
+  }, []);
+
+  const handleOpenPluginSettings = useCallback((pluginId: string) => {
+    setPluginSettingsRequest({pluginId, token: Date.now()});
+    chooseViewRef.current("settings");
+  }, []);
+
+  const handleOpenPluginHub = useCallback(() => {
+    chooseViewRef.current("plugins");
+  }, []);
+
+  const handleOpenApiSettings = useCallback((trigger: HTMLButtonElement | null) => {
+    apiSettingsReturnFocus.current = trigger;
+    setApiSettingsOpen(true);
   }, []);
 
   function closeApiSettings(): void {
@@ -566,35 +620,124 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
     else pending.reject(new Error("候选引用的附件版本已不可用；未记录来源核对"));
   }
 
-  const readingSourceToken = readingSourceSequence.current;
-  const finishReadingSource = (opened: boolean) => finishReadingSourceNavigation(opened, readingSourceToken);
-  const libraryHost: PluginWorkspaceHostProps = {
-    navigationTabId: navigation.location.view === libraryContribution?.id ? navigation.location.tabId : undefined,
-    onNavigateTab: id => {
-      if (libraryContribution && sourceRoleProvider(composition, runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader") === libraryContribution) navigation.visitLibraryTab(id);
-    },
-    onSessionsChanged: (ids, active) => {
-      if (libraryContribution && sourceWorkspaceContribution(runtimePlugins?.views.getSnapshot() ?? [], runtimePlugins?.getSnapshot() ?? [], "reader") === libraryContribution) navigation.reconcileLibrary(ids, active);
-    },
-    tabHost: windowTabHost, project: undefined, openSource: readingSource, onSourceOpened: finishReadingSource,
-    openItemId: openResearchTarget?.role === "reader" ? openResearchTarget.id : undefined,
-    onItemOpened: () => setOpenResearchTarget(undefined),
+  const hostCallbackDeps = useRef({
+    composition,
+    runtimePlugins,
+    libraryContribution,
+    visitLibraryTab: navigation.visitLibraryTab,
+    reconcileLibrary: navigation.reconcileLibrary,
+  });
+  hostCallbackDeps.current = {
+    composition,
+    runtimePlugins,
+    libraryContribution,
+    visitLibraryTab: navigation.visitLibraryTab,
+    reconcileLibrary: navigation.reconcileLibrary,
   };
+  const onLibraryNavigateTab = useCallback((id: string) => {
+    const {
+      composition: currentComposition,
+      runtimePlugins: currentRuntimePlugins,
+      libraryContribution: currentLibrary,
+      visitLibraryTab,
+    } = hostCallbackDeps.current;
+    if (
+      currentLibrary
+      && sourceRoleProvider(
+        currentComposition,
+        currentRuntimePlugins?.views.getSnapshot() ?? [],
+        currentRuntimePlugins?.getSnapshot() ?? [],
+        "reader",
+      ) === currentLibrary
+    ) {
+      visitLibraryTab(id);
+    }
+  }, []);
+  const onLibrarySessionsChanged = useCallback((ids: readonly string[], active: string) => {
+    const {
+      runtimePlugins: currentRuntimePlugins,
+      libraryContribution: currentLibrary,
+      reconcileLibrary,
+    } = hostCallbackDeps.current;
+    if (
+      currentLibrary
+      && sourceWorkspaceContribution(
+        currentRuntimePlugins?.views.getSnapshot() ?? [],
+        currentRuntimePlugins?.getSnapshot() ?? [],
+        "reader",
+      ) === currentLibrary
+    ) {
+      reconcileLibrary(ids, active);
+    }
+  }, []);
+  const finishResearchTarget = useCallback(() => setOpenResearchTarget(undefined), []);
+  const readingSourceToken = readingSourceSequence.current;
+  const finishReadingSource = useCallback(
+    (opened: boolean) => finishReadingSourceNavigation(opened, readingSourceToken),
+    [readingSourceToken],
+  );
+  const libraryNavigationTabId = navigation.location.view === libraryContribution?.id ? navigation.location.tabId : undefined;
+  const libraryOpenItemId = openResearchTarget?.role === "reader" ? openResearchTarget.id : undefined;
+  const libraryHost = useMemo<PluginWorkspaceHostProps>(() => ({
+    navigationTabId: libraryNavigationTabId,
+    onNavigateTab: onLibraryNavigateTab,
+    onSessionsChanged: onLibrarySessionsChanged,
+    tabHost: windowTabHost,
+    project: undefined,
+    openSource: readingSource,
+    onSourceOpened: finishReadingSource,
+    openItemId: libraryOpenItemId,
+    onItemOpened: finishResearchTarget,
+  }), [
+    libraryNavigationTabId,
+    onLibraryNavigateTab,
+    onLibrarySessionsChanged,
+    windowTabHost,
+    readingSource,
+    finishReadingSource,
+    libraryOpenItemId,
+    finishResearchTarget,
+  ]);
   const editorTargetId = openResearchTarget?.role === "editor" ? openResearchTarget.id : undefined;
-  const finishEditorTarget = () => setOpenResearchTarget(undefined);
-  const editorHost: PluginEditorWorkspaceHostProps = {
-    tabHost: windowTabHost, tabsActive: view === "writing" && textDocuments.activeId === undefined,
+  const activeEditorHost = useMemo<PluginEditorWorkspaceHostProps>(() => ({
+    tabHost: windowTabHost,
+    tabsActive: true,
     onOperationBusyChange: onEditorOperationBusyChange,
-    onFocusModeChange: setIsEditorFocused, onTargetOpened: finishEditorTarget,
+    onFocusModeChange: setIsEditorFocused,
+    onTargetOpened: finishResearchTarget,
     openTargetId: editorTargetId,
     sourceNavigation: sourceNavigation.writing,
-  };
+  }), [
+    windowTabHost,
+    onEditorOperationBusyChange,
+    finishResearchTarget,
+    editorTargetId,
+    sourceNavigation.writing,
+  ]);
+  const inactiveEditorHost = useMemo<PluginEditorWorkspaceHostProps>(() => ({
+    ...activeEditorHost,
+    tabsActive: false,
+  }), [activeEditorHost]);
+  const notesInitialPageId = useMemo(
+    () => (navigation.notePageId ? notePageId(navigation.notePageId) : undefined),
+    [navigation.notePageId],
+  );
+  const pinnedNoteId = useMemo(
+    () => (pinnedNotePageId ? notePageId(pinnedNotePageId) : undefined),
+    [pinnedNotePageId],
+  );
+  const notesActive = view === "notes" && textDocuments.activeId === undefined;
   const withCoreNoteHost = (content: ReactNode) => runtimePlugins ? <Suspense fallback={content}><CoreNoteWorkspaceHost embedded={false}
-    active={view === "notes" && textDocuments.activeId === undefined} ref={notesWorkspace}
+    active={notesActive} ref={notesWorkspace}
     onHome={navigation.visitNotesHome} onNavigatePage={navigation.visitNotePage} onClosePage={navigation.reconcileNotes}
-    {...(view === "notes" && navigation.notePageId ? {initialPageId: notePageId(navigation.notePageId)} : {})}
-    {...(pinnedNotePageId ? {pinnedPageId: notePageId(pinnedNotePageId)} : {})}
+    {...(notesInitialPageId ? {initialPageId: notesInitialPageId} : {})}
+    {...(pinnedNoteId ? {pinnedPageId: pinnedNoteId} : {})}
     openRequestKey={openNoteRequestKey} sourceNavigation={sourceNavigation.note}>{content}</CoreNoteWorkspaceHost></Suspense> : content;
+
+  const toolbarTabs = useMemo(
+    () => <WorkspaceTabBar owner={view} homeOwner={workspaceView} textActive={textDocuments.activeId !== undefined} navigate={chooseView} />,
+    [view, workspaceView, textDocuments.activeId, chooseView],
+  );
 
   const navigationButton = (item: (typeof NAV_ITEMS)[number]) => <ControlHint content={item.label} key={item.id} placement="right"><button
     className={workspaceView === item.id ? "nav-item active" : "nav-item"}
@@ -607,20 +750,20 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
   return (
     <>
       <AppToaster />
-    <AgentCanvasShell independent defaultOpen={initialChatOpen} topInset={36} onChooseContext={() => chooseView("writing")}>
+    <AgentCanvasShell independent defaultOpen={initialChatOpen} topInset={36} onChooseContext={handleChooseWritingContext}>
       <WorkbenchLayout editorFocused={workspaceView === "writing" && isEditorFocused}
         toolbar={<AppWindowToolbar
         onTabHostChange={setWindowTabHost}
         tabHostActive
-        tabs={<><WorkspaceTabBar owner={view} homeOwner={workspaceView} textActive={textDocuments.activeId !== undefined} navigate={chooseView} /></>}
+        tabs={toolbarTabs}
         canGoBack={navigation.previous !== undefined && (!editorBusy || navigation.previous === "writing")}
         canGoForward={navigation.next !== undefined && (!editorBusy || navigation.next === "writing")}
-        onBack={() => navigateHistory("back")} onForward={() => navigateHistory("forward")}
+        onBack={handleNavigateBack} onForward={handleNavigateForward}
       />}
         navigation={NAV_ITEMS.filter(item => item.id !== "settings" && item.id !== "plugins").map(navigationButton)}
         endNavigation={NAV_ITEMS.filter(item => item.id === "plugins" || item.id === "settings").map(navigationButton)}>
         {sourceNavigation.resourceDialog}
-      <WorkspacePresentationProvider value={navigation.location.presentation ?? "workspace"}>{withCoreNoteHost(<main className={`main-area${view === "library" ? " library-main-area" : view === "writing" ? " editor-main-area" : view === "notes" ? " notes-main-area" : view === "plugins" || registeredViews.some(registered => registered.id === view) ? " registered-main-area" : " settings-main-area"}`}>
+      <WorkspacePresentationProvider value={navigation.location.presentation ?? "workspace"}>{withCoreNoteHost(<RetainedSurfaceStage as="main" className={`main-area${view === "library" ? " library-main-area" : view === "writing" ? " editor-main-area" : view === "notes" ? " notes-main-area" : view === "plugins" || registeredViews.some(registered => registered.id === view) ? " registered-main-area" : " settings-main-area"}`}>
         {pluginStatuses.filter(status => (status.state === "deactivating" || status.state === "failed")
           && registeredViews.some(registered => registered.pluginId === status.pluginId && registered.id === view)).map(status =>
           <section className="inline-error" role={status.state === "failed" ? "alert" : "status"} key={status.pluginId}>
@@ -628,73 +771,74 @@ function AppContent({composition, runtimePlugins, runtimeAgentRole, initialChatO
             {status.error && <p>{status.error.message}</p>}
           </section>)}
         {!registeredViews.some(registered => registered.id === "notes" && !presentationBlocked(registered) && !failedViews.has(registered)) && (view === "notes" || hasVisitedNotes) && (
-          <div className="notes-workspace-host" hidden={view !== "notes" || textDocuments.activeId !== undefined}>
+          <RetainedSurface className="notes-workspace-host" active={notesActive}>
           <Suspense fallback={<NotesWorkspaceSkeleton />}>
-            <CoreNoteWorkspace embedded={false} active={view === "notes" && textDocuments.activeId === undefined} ref={notesWorkspace} onHome={navigation.visitNotesHome} onNavigatePage={navigation.visitNotePage} onClosePage={navigation.reconcileNotes} {...(navigation.notePageId ? {initialPageId: notePageId(navigation.notePageId)} : {})} openRequestKey={openNoteRequestKey} sourceNavigation={sourceNavigation.note}/>
+            <CoreNoteWorkspace embedded={false} active={notesActive} ref={notesWorkspace} onHome={navigation.visitNotesHome} onNavigatePage={navigation.visitNotePage} onClosePage={navigation.reconcileNotes} {...(notesInitialPageId ? {initialPageId: notesInitialPageId} : {})} openRequestKey={openNoteRequestKey} sourceNavigation={sourceNavigation.note}/>
           </Suspense>
-          </div>
+          </RetainedSurface>
         )}
 
         {registeredViews.map(registered => {
-          const active = view === registered.id && textDocuments.activeId === undefined && !presentationBlocked(registered);
+          const blocked = presentationBlocked(registered);
+          const active = view === registered.id && textDocuments.activeId === undefined && !blocked;
           const Scope = runtimeAgentRole.readBinding(registered)?.Scope;
           const ownerFailure = runtimeAgentRole.readFailure(registered);
-          const content = <RuntimePluginViewBoundary registration={registered}
-            viewProps={{active, ...(registered === libraryContribution ? {workspace: libraryHost} : {}),
-              ...(registered.editor ? {
-                editorWorkspace: {...editorHost, tabsActive: active},
-              } : {}),
-              ref: registeredPorts.current.get(registered)!}} onFailure={failedView} onRecover={recoverView}/>;
-          return <div className="registered-workspace-host" key={registered.key}
+          const content = <RegisteredPluginViewSlot
+            registration={registered}
+            active={active}
+            {...(registered === libraryContribution ? {workspace: libraryHost} : {})}
+            {...(registered.editor ? {editorWorkspace: active ? activeEditorHost : inactiveEditorHost} : {})}
+            portRef={registeredPorts.current.get(registered)!}
+            onFailure={failedView}
+            onRecover={recoverView}
+          />;
+          return <RetainedSurface className="registered-workspace-host" key={registered.key}
             data-view-failed={failedViews.has(registered) || ownerFailure !== undefined || undefined}
-            hidden={view !== registered.id || textDocuments.activeId !== undefined || presentationBlocked(registered)} inert={presentationBlocked(registered)}>
+            active={active} inert={blocked}>
             {registered.editor || registered.sessionOwner
               ? Scope ? <Scope>{content}</Scope>
                 : ownerFailure ? <SessionOwnerFailurePanel failure={ownerFailure} onRetry={() => runtimeAgentRole.retry(registered)} />
                 : <PluginSessionOwnerSkeleton editor={Boolean(registered.editor)} />
               : content}
-          </div>;
+          </RetainedSurface>;
         })}
         {(() => {
           if (view === "notes" || textDocuments.activeId !== undefined || registeredViews.some(registered => registered.id === view)) return null;
           const pendingDeferred = deferredViews.find(deferred => deferred.id === view);
           if (!pendingDeferred) return null;
-          return <div className="registered-workspace-host" key={pendingDeferred.key}
-            data-view-failed={pendingDeferred.state === "failed" || undefined}>
+          return <RetainedSurface className="registered-workspace-host" key={pendingDeferred.key}
+            data-view-failed={pendingDeferred.state === "failed" || undefined} active>
             {pendingDeferred.state === "failed" && runtimePlugins
               ? <DeferredViewFailurePanel view={pendingDeferred} onRetry={() => runtimePlugins.retryDeferredView(pendingDeferred.id)} />
               : <DeferredPluginViewSkeleton view={pendingDeferred} />}
-          </div>;
+          </RetainedSurface>;
         })()}
 
         {textDocuments.surface}
-        {(view === "plugins" || hasVisitedPlugins) && <div className="settings-workspace-host" hidden={view !== "plugins" || textDocuments.activeId !== undefined}>
+        {(view === "plugins" || hasVisitedPlugins) && <RetainedSurface className="settings-workspace-host" active={view === "plugins" && textDocuments.activeId === undefined}>
           <Suspense fallback={<PluginHubWorkspaceSkeleton />}>
             <PluginHubWorkspace
               {...(pluginManagement ? {gateway: pluginManagement} : {})}
               active={view === "plugins" && textDocuments.activeId === undefined}
               preview={pluginManagementPreview}
               {...(!pluginManagementPreview ? {onRestart: handleRestartApp} : {})}
-              onOpenPluginSettings={pluginId => {
-                setPluginSettingsRequest({pluginId, token: Date.now()});
-                chooseView("settings");
-              }}
+              onOpenPluginSettings={handleOpenPluginSettings}
             />
           </Suspense>
-        </div>}
-        {(view === "settings" || hasVisitedSettings) && <div className="settings-workspace-host" hidden={view !== "settings" || textDocuments.activeId !== undefined}>
+        </RetainedSurface>}
+        {(view === "settings" || hasVisitedSettings) && <RetainedSurface className="settings-workspace-host" active={view === "settings" && textDocuments.activeId === undefined}>
           <Suspense fallback={<SettingsWorkspaceSkeleton />}>
             <SettingsWorkspace
               {...(pluginManagement ? {pluginManagement} : {})}
               {...(pluginSettingsRequest ? {pluginSettingsRequest} : {})}
               active={view === "settings" && textDocuments.activeId === undefined}
               browserCaptureAvailable={libraryReady}
-              onOpenPluginHub={() => chooseView("plugins")}
-              onOpenApiSettings={trigger => { apiSettingsReturnFocus.current = trigger; setApiSettingsOpen(true); }}
+              onOpenPluginHub={handleOpenPluginHub}
+              onOpenApiSettings={handleOpenApiSettings}
             />
           </Suspense>
-        </div>}
-      </main>)}</WorkspacePresentationProvider>
+        </RetainedSurface>}
+      </RetainedSurfaceStage>)}</WorkspacePresentationProvider>
       </WorkbenchLayout>
       <Suspense fallback={null}><ReadingNoteFloatingPanel /></Suspense>
       </AgentCanvasShell>

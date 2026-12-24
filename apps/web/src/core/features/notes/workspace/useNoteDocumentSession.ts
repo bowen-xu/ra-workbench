@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NoteDocumentV1, NoteLink, NotePageId } from "@research-assistant/core/notes";
 import { NotesGatewayError, type NoteDocumentSnapshot } from "@research-assistant/data/notes";
 import type { NotesClient } from "../NotesClient";
@@ -44,7 +44,7 @@ export function useNoteDocumentSession(options: {
   const saveControllerRef = useRef<AppNoteHbsSession | undefined>(undefined);
   const textSessionRef = useRef<(() => void) | undefined>(undefined);
   const sessions = useRef(new Map<NotePageId, RetainedNoteSession>());
-  const [, updateSessions] = useState(0);
+  const [sessionsVersion, updateSessions] = useState(0);
   const nextEditorSession = useRef(0);
   const activeSession = snapshot && sessions.current.get(snapshot.page.id);
   if (activeSession) Object.assign(activeSession, {snapshot, editorSessionId, saveStatus, saveMessage});
@@ -407,9 +407,22 @@ export function useNoteDocumentSession(options: {
     const session = sessions.current.get(id);
     if (session) {session.outgoing = outgoing; session.incoming = incoming;}
   }, []);
-  return { snapshot, setSnapshot, loadState, saveStatus: showReview ? reviewSave.status : saveStatus,
-    saveMessage: showReview ? reviewSave.message : saveMessage, retrySave, saveExplicitly,
+  const resolvedSaveStatus = showReview ? reviewSave.status : saveStatus;
+  const resolvedSaveMessage = showReview ? reviewSave.message : saveMessage;
+  const retainedSessions = useMemo(
+    () => [...sessions.current.values()],
+    [sessionsVersion, snapshot, editorSessionId, saveStatus, saveMessage],
+  );
+  return useMemo(() => ({
+    snapshot, setSnapshot, loadState, saveStatus: resolvedSaveStatus,
+    saveMessage: resolvedSaveMessage, retrySave, saveExplicitly,
     editorSessionId, setEditorSessionId, saveControllerRef, installSaveController, disposeSession, discardDeleted,
     ensureDurable, loadPage, onDocumentChange, getSnapshot, getSelectedPageId, refreshAfterStructure, deactivate,
-    retainedSessions: [...sessions.current.values()], retain, onRetainedDocumentChange, ensureAllDurable, flushInBackground, updateMetadata, observePages, rememberLinks };
+    retainedSessions, retain, onRetainedDocumentChange, ensureAllDurable, flushInBackground, updateMetadata, observePages, rememberLinks,
+  }), [
+    snapshot, loadState, resolvedSaveStatus, resolvedSaveMessage, retrySave, saveExplicitly,
+    editorSessionId, installSaveController, disposeSession, discardDeleted,
+    ensureDurable, loadPage, onDocumentChange, getSnapshot, getSelectedPageId, refreshAfterStructure, deactivate,
+    retainedSessions, retain, onRetainedDocumentChange, ensureAllDurable, flushInBackground, updateMetadata, observePages, rememberLinks,
+  ]);
 }

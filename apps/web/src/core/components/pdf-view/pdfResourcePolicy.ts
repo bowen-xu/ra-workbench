@@ -1,4 +1,6 @@
 export const PDF_RECENT_PAGE_BUFFER = 2;
+export const PDF_INACTIVE_TRIM_DELAY_MS = 12_000;
+export const PDF_MAX_WARM_INACTIVE_TABS = 3;
 export const PDF_BACKGROUND_SUSPEND_MS = 60_000;
 
 export interface PdfCachedPageView {

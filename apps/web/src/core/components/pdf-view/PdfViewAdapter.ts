@@ -36,12 +36,16 @@ import {
 } from "./pdfTextContent";
 import { PdfThumbnailQueue } from "./PdfThumbnailQueue";
 import {
+  PDF_INACTIVE_TRIM_DELAY_MS,
+  PDF_MAX_WARM_INACTIVE_TABS,
   PDF_RECENT_PAGE_BUFFER,
   supportsPdfViewerResourceApi,
   trimPdfPageBuffer,
   type PdfViewerResourceApi,
 } from "./pdfResourcePolicy";
 GlobalWorkerOptions.workerSrc = workerUrl;
+
+const warmInactiveAdapters = new Set<PdfViewAdapter>();
 
 export class PdfViewAdapter {
   readonly characterStore = new PdfPageCharacterStore();
@@ -61,10 +65,15 @@ export class PdfViewAdapter {
   #pageLabels: readonly string[] = [];
   #pageHostFrame: number | undefined;
   #secondNavigationTimer: number | undefined;
+  #inactiveTrimTimer: number | undefined;
   #pendingSecondNavigation: PendingSecondNavigation | undefined;
   #generation = 0;
   #active = true;
   #suspended = false;
+  #trimmed = false;
+  #needsViewerUpdate = true;
+  #lastActiveContainerSize: { readonly width: number; readonly height: number } | undefined;
+  #containerResizeObserver: ResizeObserver | undefined;
   #resourceApiWarningSent = false;
   #retainedPageIds: readonly number[] = [];
   #unbindViewer: (() => void) | undefined;
@@ -103,6 +112,9 @@ export class PdfViewAdapter {
       this.#callbacks = input.callbacks;
       this.#active = input.active ?? true;
       this.#suspended = false;
+      this.#trimmed = false;
+      this.#needsViewerUpdate = true;
+      this.#lastActiveContainerSize = undefined;
       this.#resourceApiWarningSent = false;
       this.#retainedPageIds = [];
       this.#thumbnailQueue = this.#createThumbnailQueue();
@@ -142,9 +154,15 @@ export class PdfViewAdapter {
     this.#unbindViewer = undefined;
     if (this.#pageHostFrame !== undefined) window.cancelAnimationFrame(this.#pageHostFrame);
     if (this.#secondNavigationTimer !== undefined) window.clearTimeout(this.#secondNavigationTimer);
+    this.#cancelInactiveTrim();
+    warmInactiveAdapters.delete(this);
+    this.#containerResizeObserver?.disconnect();
+    this.#containerResizeObserver = undefined;
     this.#pageHostFrame = undefined;
     this.#secondNavigationTimer = undefined;
     this.#pendingSecondNavigation = undefined;
+    this.#needsViewerUpdate = true;
+    this.#lastActiveContainerSize = undefined;
     this.#restoreRenderingQueue();
     // PDF.js accepts null to cancel/reset; 6.1.200's declaration omits that runtime case.
     (this.#viewer as unknown as { setDocument(document: null): void } | undefined)?.setDocument(null);
@@ -164,6 +182,7 @@ export class PdfViewAdapter {
     this.#retainedPageIds = [];
     this.#thumbnailQueue.dispose();
     this.#suspended = false;
+    this.#trimmed = false;
     this.characterStore.clear();
     const loadingTask = this.#loadingTask;
     const document = this.#document;
@@ -176,18 +195,35 @@ export class PdfViewAdapter {
   setActive(active: boolean): void {
     this.#active = active;
     if (active) {
+      this.#cancelInactiveTrim();
+      warmInactiveAdapters.delete(this);
       this.#thumbnailQueue.resume();
       this.resume();
       this.#completeSecondNavigation();
     } else {
       this.#thumbnailQueue.pause();
-      this.trimMemory();
+      if (this.#viewer !== undefined && !this.#suspended && !this.#trimmed) {
+        this.#registerWarmInactive();
+        if (this.#inactiveTrimTimer === undefined) {
+          this.#inactiveTrimTimer = window.setTimeout(() => {
+            this.#inactiveTrimTimer = undefined;
+            if (!this.#active && !this.#suspended && !this.#trimmed && this.#viewer !== undefined) {
+              this.trimMemory();
+            }
+          }, PDF_INACTIVE_TRIM_DELAY_MS);
+        }
+      }
     }
   }
 
   trimMemory(): void {
-    this.#trimPageBuffer(0);
-    this.#viewer?.cleanup();
+    this.#cancelInactiveTrim();
+    warmInactiveAdapters.delete(this);
+    if (this.#viewer === undefined || this.#suspended) return;
+    this.#trimmed = true;
+    this.#needsViewerUpdate = true;
+    this.#trimPageBuffer(0, false);
+    this.#viewer.cleanup();
     // Do not clean document fonts/operators while retained pages or a cancelled
     // thumbnail are still painting. Document-wide cleanup belongs to suspension.
     this.#refreshPageHosts();
@@ -195,10 +231,13 @@ export class PdfViewAdapter {
   }
 
   suspend(): void {
+    this.#cancelInactiveTrim();
+    warmInactiveAdapters.delete(this);
     if (this.#suspended) return;
     const viewer = this.#viewer as unknown as PdfViewerRuntime | undefined;
     if (viewer === undefined) return;
     this.#suspended = true;
+    this.#needsViewerUpdate = true;
     const queue = viewer.renderingQueue;
     this.#renderQueueHadOwnMethod = Object.prototype.hasOwnProperty.call(queue, "renderHighestPriority");
     this.#renderHighestPriority = queue.renderHighestPriority;
@@ -220,14 +259,24 @@ export class PdfViewAdapter {
 
   resume(): void {
     if (!this.#suspended) {
-      if (this.#active) this.#viewer?.update();
+      const wasTrimmed = this.#trimmed;
+      if (wasTrimmed) this.#trimmed = false;
+      if (this.#active && (this.#needsViewerUpdate || (!this.#containerResizeObserver && this.#containerSizeChanged()))) {
+        this.#viewer?.update();
+        if (!this.#containerResizeObserver) this.#recordActiveContainerSize();
+        this.#needsViewerUpdate = false;
+      }
+      if (wasTrimmed) this.#emitResourceSnapshot();
       return;
     }
     this.#restoreRenderingQueue();
     this.#suspended = false;
+    this.#trimmed = false;
     if (this.#active) {
       this.#thumbnailQueue.resume();
       this.#viewer?.update();
+      if (!this.#containerResizeObserver) this.#recordActiveContainerSize();
+      this.#needsViewerUpdate = false;
     }
     this.#emitResourceSnapshot();
   }
@@ -276,6 +325,7 @@ export class PdfViewAdapter {
   getViewState(): PdfViewState | undefined { return this.#viewState; }
 
   setScale(scale: PdfScale): void {
+    if (!this.#active) this.#needsViewerUpdate = true;
     if (this.#viewer) setPdfViewerScale(this.#viewer, scale, this.#limits);
   }
 
@@ -301,16 +351,19 @@ export class PdfViewAdapter {
   changeScale(difference: number, minimum = this.#limits.min, maximum = this.#limits.max): void {
     const viewer = this.#viewer;
     if (viewer === undefined) return;
+    if (!this.#active) this.#needsViewerUpdate = true;
     viewer.currentScaleValue = String(Math.max(minimum, Math.min(maximum, viewer.currentScale + difference)));
   }
 
   fitToWidth(): void {
+    if (!this.#active) this.#needsViewerUpdate = true;
     if (this.#viewer !== undefined) setPdfViewerScale(this.#viewer, { kind: "page-width" }, this.#limits);
   }
 
   updateScaleAt(scaleFactor: number, origin: readonly [number, number]): void {
     const viewer = this.#viewer;
     if (viewer === undefined || !Number.isFinite(scaleFactor) || scaleFactor <= 0) return;
+    if (!this.#active) this.#needsViewerUpdate = true;
     const targetScale = clampPdfScale(viewer.currentScale * scaleFactor, this.#limits);
     if (targetScale === viewer.currentScale) return;
     viewer.updateScale({
@@ -405,6 +458,11 @@ export class PdfViewAdapter {
         },
       });
       this.#refreshPageHosts();
+      this.#emitResourceSnapshot();
+      if (this.#active) {
+        if (!this.#containerResizeObserver) this.#recordActiveContainerSize();
+        this.#needsViewerUpdate = false;
+      }
     };
     const pageChanged = ({ pageNumber }: PageChangingEvent): void => {
       input.callbacks.onPageChange(pageNumber - 1);
@@ -413,6 +471,7 @@ export class PdfViewAdapter {
       input.callbacks.onScaleChange(scale);
     };
     const viewAreaChanged = ({ location }: ViewAreaEvent): void => {
+      if (this.#active && !this.#containerResizeObserver) this.#recordActiveContainerSize();
       this.#viewState = pdfViewState(viewer, location, this.#limits);
       input.callbacks.onViewAreaChange({ viewState: this.#viewState });
       this.#trimPageBuffer(PDF_RECENT_PAGE_BUFFER);
@@ -452,6 +511,7 @@ export class PdfViewAdapter {
       eventBus.off("updatefindmatchescount", findMatchesChanged);
     };
     viewer.setDocument(document);
+    this.#observeContainerSize(input.container);
     if (!this.#active) this.setActive(false);
   }
 
@@ -538,7 +598,66 @@ export class PdfViewAdapter {
   }
 
   #applyLocation(location: PdfLocation, pageIndex: number): void {
+    if (!this.#active) this.#needsViewerUpdate = true;
     applyPdfLocation(this.#viewer, this.#container, this.#limits, location, pageIndex);
+  }
+
+  #cancelInactiveTrim(): void {
+    if (this.#inactiveTrimTimer !== undefined) {
+      window.clearTimeout(this.#inactiveTrimTimer);
+      this.#inactiveTrimTimer = undefined;
+    }
+  }
+
+  #registerWarmInactive(): void {
+    if (!warmInactiveAdapters.has(this)) {
+      warmInactiveAdapters.add(this);
+    }
+    while (warmInactiveAdapters.size > PDF_MAX_WARM_INACTIVE_TABS) {
+      const oldest = warmInactiveAdapters.values().next().value;
+      if (oldest === undefined || oldest === this) break;
+      warmInactiveAdapters.delete(oldest);
+      oldest.trimMemory();
+    }
+  }
+
+  #observeContainerSize(container: HTMLDivElement): void {
+    this.#containerResizeObserver?.disconnect();
+    this.#containerResizeObserver = undefined;
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      const width = entry?.contentRect.width ?? container.clientWidth;
+      const height = entry?.contentRect.height ?? container.clientHeight;
+      if (width <= 0 || height <= 0) return;
+      const previous = this.#lastActiveContainerSize;
+      this.#lastActiveContainerSize = { width, height };
+      if (previous !== undefined && (previous.width !== width || previous.height !== height)) {
+        if (this.#active && !this.#suspended) {
+          this.#viewer?.update();
+          this.#needsViewerUpdate = false;
+        } else {
+          this.#needsViewerUpdate = true;
+        }
+      }
+    });
+    observer.observe(container);
+    this.#containerResizeObserver = observer;
+  }
+
+  #recordActiveContainerSize(): void {
+    const container = this.#container;
+    if (container !== undefined && container.clientWidth > 0 && container.clientHeight > 0) {
+      this.#lastActiveContainerSize = { width: container.clientWidth, height: container.clientHeight };
+    }
+  }
+
+  #containerSizeChanged(): boolean {
+    const container = this.#container;
+    const previous = this.#lastActiveContainerSize;
+    if (container === undefined || previous === undefined) return true;
+    if (container.clientWidth <= 0 || container.clientHeight <= 0) return true;
+    return container.clientWidth !== previous.width || container.clientHeight !== previous.height;
   }
 
   #scheduleSecondNavigation(location: PdfLocation, pageIndex: number): void {
@@ -560,7 +679,7 @@ export class PdfViewAdapter {
     this.#applyLocation(pending.location, pending.pageIndex);
   }
 
-  #trimPageBuffer(recentPageCount: number): void {
+  #trimPageBuffer(recentPageCount: number, emitSnapshot = true): void {
     const viewer = this.#viewer;
     if (viewer === undefined) return;
     if (!supportsPdfViewerResourceApi(viewer)) {
@@ -569,14 +688,14 @@ export class PdfViewAdapter {
         this.#resourceApiWarningSent = true;
         this.#callbacks?.onStatus("PDF.js 页面缓存接口不可用；已停用主动页面裁剪");
       }
-      this.#emitResourceSnapshot();
+      if (emitSnapshot) this.#emitResourceSnapshot();
       return;
     }
     const result = trimPdfPageBuffer(viewer, recentPageCount, (pageId) => {
       this.characterStore.releasePage(pageId - 1);
     });
     this.#retainedPageIds = result.retainedPageIds;
-    this.#emitResourceSnapshot();
+    if (emitSnapshot) this.#emitResourceSnapshot();
   }
 
   #restoreRenderingQueue(): void {
@@ -596,6 +715,7 @@ export class PdfViewAdapter {
     const resourceApiAvailable = supportsPdfViewerResourceApi(viewer);
     this.#callbacks?.onResourceChange({
       suspended: this.#suspended,
+      trimmed: this.#trimmed,
       cachedPageIds: resourceApiAvailable ? this.#retainedPageIds : [],
       canvasCount: this.#viewerElement?.querySelectorAll("canvas").length ?? 0,
       resourceApiAvailable,

@@ -222,4 +222,44 @@ describe("PluginHubWorkspace", () => {
 
     expect(events).toEqual(["start:plugin_a", "done:plugin_a", "list", "start:plugin_b", "done:plugin_b", "list"]);
   });
+
+  it("skips rerendering while inactive when host props stay referentially stable", async () => {
+    const gateway: PluginManagementViewGateway = {
+      list: vi.fn(async () => [makePlugin({id: "alpha", name: "Alpha"})]),
+      importPackage: vi.fn(async () => null),
+      setEnabled: vi.fn(async () => ({plugin: makePlugin({id: "alpha", name: "Alpha"}), installed: [], enabled: []})),
+      uninstall: vi.fn(async () => undefined),
+    };
+    const onRestart = vi.fn();
+    const onOpenPluginSettings = vi.fn();
+    const renderSpy = vi.spyOn(
+      PluginHubWorkspace as unknown as {type: (props: Record<string, unknown>) => React.JSX.Element},
+      "type",
+    );
+
+    function Harness({tick, active}: {readonly tick: number; readonly active: boolean}) {
+      return (
+        <div data-tick={tick}>
+          <PluginHubWorkspace
+            gateway={gateway}
+            active={active}
+            preview={false}
+            onRestart={onRestart}
+            onOpenPluginSettings={onOpenPluginSettings}
+          />
+        </div>
+      );
+    }
+
+    await act(async () => {root.render(<Harness tick={1} active />);});
+    await flush();
+    await act(async () => {root.render(<Harness tick={2} active={false} />);});
+    renderSpy.mockClear();
+
+    await act(async () => {root.render(<Harness tick={3} active={false} />);});
+    await act(async () => {root.render(<Harness tick={4} active={false} />);});
+    expect(renderSpy).not.toHaveBeenCalled();
+
+    renderSpy.mockRestore();
+  });
 });

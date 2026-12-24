@@ -1,5 +1,5 @@
 import {
-  useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo,
+  useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo,
   useReducer, useRef, useState, lazy, Suspense, type MutableRefObject, type ReactNode,
 } from "react";
 import {createPortal} from "react-dom";
@@ -142,7 +142,58 @@ export function OwnedCoreNoteWorkspaceHost({children, ...props}: CoreNoteWorkspa
     prepare: () => liveSession.current.ensureAllDurable(),
     preparePage: pageId => liveSession.current.ensureDurable(true, pageId), commit: () => undefined,
   }), [hostId, embedded]);
-  const context: NoteWorkspaceHostContextValue = {props, session, tabs, ...methods};
+  const {
+    initialPageId,
+    initialSnapshot,
+    openRequestKey,
+    readingSource,
+    embedded: embeddedProp,
+    compactHeader,
+    active,
+    sourceNavigation,
+    pinnedPageId,
+    onHome,
+    onNavigatePage,
+    onClosePage,
+    ref: hostRef,
+  } = props;
+  const stableProps = useMemo(() => ({
+    ...(initialPageId !== undefined ? {initialPageId} : {}),
+    ...(initialSnapshot !== undefined ? {initialSnapshot} : {}),
+    ...(openRequestKey !== undefined ? {openRequestKey} : {}),
+    ...(readingSource !== undefined ? {readingSource} : {}),
+    ...(embeddedProp !== undefined ? {embedded: embeddedProp} : {}),
+    ...(compactHeader !== undefined ? {compactHeader} : {}),
+    ...(active !== undefined ? {active} : {}),
+    ...(sourceNavigation !== undefined ? {sourceNavigation} : {}),
+    ...(pinnedPageId !== undefined ? {pinnedPageId} : {}),
+    ...(onHome !== undefined ? {onHome} : {}),
+    ...(onNavigatePage !== undefined ? {onNavigatePage} : {}),
+    ...(onClosePage !== undefined ? {onClosePage} : {}),
+    ...(hostRef !== undefined ? {ref: hostRef} : {}),
+  }), [
+    initialPageId,
+    initialSnapshot,
+    openRequestKey,
+    readingSource,
+    embeddedProp,
+    compactHeader,
+    active,
+    sourceNavigation,
+    pinnedPageId,
+    onHome,
+    onNavigatePage,
+    onClosePage,
+    hostRef,
+  ]);
+  const context = useMemo<NoteWorkspaceHostContextValue>(
+    () => ({props: stableProps, session, tabs, ...methods}),
+    [stableProps, session, tabs, methods],
+  );
+  const handleRetainedChange = useCallback((document: Parameters<typeof session.onRetainedDocumentChange>[0], editorSessionId: number) => {
+    tabs.pin(document.pageId);
+    liveSession.current.onRetainedDocumentChange(document, editorSessionId);
+  }, [tabs]);
   const mountedEditor = [...bridge.editorProjections.values()].filter(value => value.ref.current.activeId !== undefined).at(-1)
     ?? [...bridge.editorProjections.values()].at(-1);
   const projection = mountedEditor ?? bridge.lastEditor;
@@ -153,7 +204,7 @@ export function OwnedCoreNoteWorkspaceHost({children, ...props}: CoreNoteWorkspa
     editors = createPortal(<Suspense fallback={null}><OwnedRetainedNoteEditors {...editorProps}
       sessions={session.retainedSessions}
       activeId={mountedEditor?.ref.current.activeId}
-      onChange={(document, editorSessionId) => {tabs.pin(document.pageId); session.onRetainedDocumentChange(document, editorSessionId);}}
+      onChange={handleRetainedChange}
     /></Suspense>, bridge.container);
   }
   return <NoteWorkspaceHostContext.Provider value={context}>{children}{editors}</NoteWorkspaceHostContext.Provider>;

@@ -1,5 +1,5 @@
 import { ControlHint } from "../ControlHint";
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { FileCode2, FileText, House, X } from "lucide-react";
 import type { WorkspaceView } from "../../contracts/workbench";
 import { getReaderCloseCoordinator } from "../../workspace/DocumentCloseCoordinator";
@@ -33,7 +33,7 @@ export function usePublishWorkspaceTabs(group: string, tabs: readonly WorkspaceT
   return registry !== null && enabled;
 }
 
-export function WorkspaceTabBar({ owner, homeOwner = owner, textActive, navigate }: {
+export const WorkspaceTabBar = memo(function WorkspaceTabBar({ owner, homeOwner = owner, textActive, navigate }: {
   readonly owner: WorkspaceView;
   readonly homeOwner?: WorkspaceView;
   readonly textActive: boolean;
@@ -62,12 +62,19 @@ export function WorkspaceTabBar({ owner, homeOwner = owner, textActive, navigate
   }), []);
   const refs = useRef(new Map<string, HTMLButtonElement>());
   useEffect(() => {
-    const root=host.current, button=refs.current.get(selected?.id ?? "");
-    if(!root || !button || selected?.home)return;
-    const rail=root.getBoundingClientRect(),tab=button.parentElement!.getBoundingClientRect();
-    // Only the horizontal strip may scroll; avoid scrolling window/toolbar ancestors.
-    if(tab.left<rail.left)root.scrollLeft-=rail.left-tab.left;
-    else if(tab.right>rail.right)root.scrollLeft+=tab.right-rail.right;
+    const root = host.current, button = refs.current.get(selected?.id ?? "");
+    if (!root || !button || selected?.home) return;
+    // Defer tab-strip geometry read until the animation frame so switching tabs
+    // never forces a synchronous layout flush on the newly revealed workspace.
+    const frame = window.requestAnimationFrame(() => {
+      const tabElement = button.parentElement;
+      if (!root.isConnected || !button.isConnected || !tabElement) return;
+      const rail = root.getBoundingClientRect(), tab = tabElement.getBoundingClientRect();
+      // Only the horizontal strip may scroll; avoid scrolling window/toolbar ancestors.
+      if (tab.left < rail.left) root.scrollLeft -= rail.left - tab.left;
+      else if (tab.right > rail.right) root.scrollLeft += tab.right - rail.right;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [selected?.id]);
   return <div className="workspace-tabs" role="tablist" aria-label="打开的标签页" data-reordering={drag.drag ? "true" : undefined} onKeyDown={event => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -81,7 +88,7 @@ export function WorkspaceTabBar({ owner, homeOwner = owner, textActive, navigate
     }
     const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
     const tab = tabs[next];
-    if (tab) navigate(tab.owner, tab.destination, () => { tab.select(); refs.current.get(tab.id)?.focus(); }, tab.presentation);
+    if (tab) navigate(tab.owner, tab.destination, () => { tab.select(); refs.current.get(tab.id)?.focus({ preventScroll: true }); }, tab.presentation);
   }}>
     {home && <div className="workspace-tab" data-tab-id={home.id} data-home="true" data-owner={home.owner} data-active={home.id === selected?.id} data-preview={home.preview || undefined} data-pending={home.pending || undefined}>
       <ControlHint content={home.title}><button type="button" role="tab" aria-selected={home.id === selected?.id} tabIndex={home.id === selected?.id || !selected ? 0 : -1}
@@ -118,4 +125,4 @@ export function WorkspaceTabBar({ owner, homeOwner = owner, textActive, navigate
       </ReorderItem>)}
     </ReorderGroup>
   </div>;
-}
+});

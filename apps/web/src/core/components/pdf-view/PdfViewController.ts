@@ -27,7 +27,7 @@ const initial = (): PdfViewSnapshot => ({
   selection: undefined, selectionRevision: 0, scaleLimits: { min: .5, max: 3 }, ready: false, loading: false, source: undefined, error: undefined, status: "",
   pageIndex: 0, pageCount: 0, pageLabels: [], scalePercent: 100, viewState: undefined,
   pageHosts: [], outline: [], findCurrent: 0, findTotal: 0, characterSelectionAvailable: false,
-  resources: { suspended: false, cachedPageIds: [], canvasCount: 0, resourceApiAvailable: true },
+  resources: { suspended: false, trimmed: false, cachedPageIds: [], canvasCount: 0, resourceApiAvailable: true },
 });
 export interface PdfViewOpenOptions {
   readonly source: PdfSource;
@@ -50,7 +50,6 @@ export class PdfViewController {
   #displayGeneration = -1;
   #requestedKey: string | undefined;
   #active = true;
-  #observer: PdfViewAdapterCallbacks | undefined;
   readonly #suspendDelayMs: number;
   #suspendTimer: number | undefined;
   constructor(adapter = new PdfViewAdapter(), suspendDelayMs = PDF_BACKGROUND_SUSPEND_MS) { this.adapter = adapter; this.#suspendDelayMs = suspendDelayMs; }
@@ -66,7 +65,6 @@ export class PdfViewController {
     this.#requestedKey = options.source.key;
     const generation = ++this.#generation;
     this.#active = options.active;
-    this.#observer = options.observer;
     const source = { key: options.source.key, revision: options.source.revision };
     const update = (patch: Partial<PdfViewSnapshot>): void => { if ((generation === this.#generation || generation === this.#displayGeneration)) this.#update(patch); };
     update({ loading: true, selection: undefined, selectionRevision: this.#state.selectionRevision + 1, error: undefined, scaleLimits: options.scaleLimits ?? { min: .5, max: 3 } });
@@ -124,10 +122,9 @@ export class PdfViewController {
     this.#suspendTimer = undefined;
     this.adapter.setActive(active);
     if (!active) this.#suspendTimer = window.setTimeout(() => {
+      this.#suspendTimer = undefined;
       if (this.#active) return;
       this.adapter.suspend();
-      const resources = { ...this.#state.resources, suspended: true };
-      this.#update({ resources }); this.#observer?.onResourceChange(resources);
     }, this.#suspendDelayMs);
   }
   navigate(location: PdfLocation): boolean {

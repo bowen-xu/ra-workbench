@@ -171,7 +171,7 @@ it.each(["resolve", "reject"] as const)("ignores an old recovery's late %s after
     return <output>Replacement view</output>;
   }});
   await f.render(replacement);
-  broken = true; await f.render(replacement);
+  broken = true; await f.render(replacement, {active: false});
   expect(f.onFailure).toHaveBeenLastCalledWith(replacement, expect.objectContaining({code: "plugin_view_render_failed"}));
   await act(async () => {
     if (result === "resolve") pending.resolve(); else pending.reject(Error("old recovery rejected"));
@@ -222,4 +222,31 @@ it("uses finite role content with the original registration and accepts an empty
   expect(host.textContent).toContain("ROLE_UNAVAILABLE");
   expect(onFailure).toHaveBeenCalledWith(view, expect.objectContaining({pluginId: view.pluginId, viewId: view.id}));
   expect(workspace).not.toHaveBeenCalled();
+});
+
+it("skips rerendering a retained inactive view when viewProps are shallowly equal and rerenders on real changes", async () => {
+  const renders = vi.fn();
+  const {view} = await registered(({active}) => {
+    renders(active);
+    return <output>{active ? "active" : "inactive"}</output>;
+  });
+  const f = setup();
+  const workspace = {navigationTabId: undefined} as PluginViewProps["workspace"];
+  await f.render(view, {active: true, workspace});
+  await f.render(view, {active: false, workspace});
+  expect(renders).toHaveBeenCalledTimes(2);
+  renders.mockClear();
+
+  // New outer viewProps object with shallowly equal fields must not rerender the hidden view.
+  await f.render(view, {active: false, workspace});
+  await f.render(view, {active: false, workspace});
+  expect(renders).not.toHaveBeenCalled();
+
+  // Changing a field inside viewProps (active or workspace reference) rerenders once.
+  await f.render(view, {active: true, workspace});
+  expect(renders).toHaveBeenCalledExactlyOnceWith(true);
+
+  const nextWorkspace = {navigationTabId: "pdf:1"} as PluginViewProps["workspace"];
+  await f.render(view, {active: true, workspace: nextWorkspace});
+  expect(renders).toHaveBeenCalledTimes(2);
 });

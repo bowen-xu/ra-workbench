@@ -3,7 +3,7 @@ import { ActionMenu, ActionMenuItem } from "../ActionMenu";
 import { revealTextDocument, saveTextDocumentAs } from "./textDocumentFileActions";
 import { notify } from "../../services/notifications";
 import { TextEditorPath } from "./TextEditorPath";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { getChunks, getOriginalDoc, originalDocChangeEffect } from "@codemirror/merge";
 import { EditorView } from "@codemirror/view";
@@ -77,7 +77,7 @@ export interface TextEditorProps {
 }
 
 /** One mounted instance per document preserves history, selection and scroll between tabs. */
-export function TextEditor(props: TextEditorProps): React.JSX.Element {
+export const TextEditor = memo(function TextEditor(props: TextEditorProps): React.JSX.Element {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const latest = useRef(props); latest.current = props;
@@ -295,4 +295,4 @@ export function TextEditor(props: TextEditorProps): React.JSX.Element {
     {panels.map(panel => createPortal(panel.content, panel.element, panel.id))}
     {!prose && <footer>{props.readOnly ? "只读" : props.saving ? "保存中…" : props.dirty ? "未保存" : "已保存"}<span>UTF-8 · {props.value.split("\n").length} 行{review.count ? ` · ${review.count} 处待审变更` : ""}</span></footer>}
   </section></EditorDiffHighlight>;
-}
+});

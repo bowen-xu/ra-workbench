@@ -110,13 +110,22 @@ it("isolates the fixed Home button from the horizontally scrollable file-tab str
   expect(strip.contains(tabA)).toBe(true);
   expect(strip.contains(tabB)).toBe(true);
 
-  // Auto-scrolling reveals an offscreen active tab using only the strip's own viewport bounds.
+  // Auto-scrolling reveals an offscreen active tab in the animation frame (never forcing synchronous reflow during commit).
   strip.scrollLeft = 120;
-  vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 0, 200, 30));
-  vi.spyOn(tabB, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 0, 140, 26));
+  const stripRectSpy = vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 0, 200, 30));
+  const tabBRectSpy = vi.spyOn(tabB, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 0, 140, 26));
+  const pendingFrames: FrameRequestCallback[] = [];
+  const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    pendingFrames.push(cb);
+    return pendingFrames.length;
+  });
   await act(async () => root!.render(<Shell activeId="pdf:b" />));
+  expect(stripRectSpy).not.toHaveBeenCalled();
+  expect(tabBRectSpy).not.toHaveBeenCalled();
+  await act(async () => { pendingFrames.splice(0).forEach(cb => cb(16)); });
   expect(strip.scrollLeft).toBe(100);
   expect(tablist.scrollLeft).toBe(0);
+  rafSpy.mockRestore();
 
   // Keyboard Alt+ArrowRight reorders file tabs without moving Home; ArrowLeft navigates back to Home.
   const buttonA = tabA.querySelector<HTMLButtonElement>('[role="tab"]')!;
@@ -181,4 +190,42 @@ it("shares the close-button indicator slot between dirty and pending, with dirty
   const both = host.querySelector('[data-tab-id="both"]')!;
   expect(both.querySelector('button.workspace-tab-close > span.workspace-tab-dirty[aria-label="未保存"]')).not.toBeNull();
   expect(both.querySelector(".workspace-tab-pending")).toBeNull();
+});
+
+it("focuses keyboard-selected tabs with preventScroll and guards missing parentElement in rAF alignment", async () => {
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  const select = vi.fn();
+  const pendingFrames: FrameRequestCallback[] = [];
+  const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+    pendingFrames.push(cb);
+    return pendingFrames.length;
+  });
+  try {
+    await act(async () => root!.render(<WorkspaceTabsProvider>
+      <Group id="library" tabs={[
+        { id: "pdf:a", owner: "library", title: "A", icon: "pdf", active: true, select },
+        { id: "pdf:b", owner: "library", title: "B", icon: "pdf", active: false, select },
+      ]} />
+      <WorkspaceTabBar owner="library" textActive={false} navigate={(_, __, ready) => { ready(); return true; }} />
+    </WorkspaceTabsProvider>));
+
+    const buttonA = host.querySelector<HTMLButtonElement>('[data-tab-id="pdf:a"] > button[role="tab"]')!;
+    const buttonB = host.querySelector<HTMLButtonElement>('[data-tab-id="pdf:b"] > button[role="tab"]')!;
+    const focusSpy = vi.spyOn(buttonB, "focus");
+
+    await act(async () => {
+      buttonA.focus();
+      buttonA.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    });
+    expect(select).toHaveBeenCalledOnce();
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+
+    // Even if a button loses its parentElement before the rAF runs, alignment must not throw.
+    Object.defineProperty(buttonA, "parentElement", { configurable: true, get: () => null });
+    await act(async () => {
+      expect(() => pendingFrames.splice(0).forEach(cb => cb(16))).not.toThrow();
+    });
+  } finally {
+    rafSpy.mockRestore();
+  }
 });

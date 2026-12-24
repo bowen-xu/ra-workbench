@@ -1,11 +1,12 @@
 import { Dialog } from "../overlay/OverlayDialog";
 import { DialogHeading } from "@ariakit/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAppStorage } from "../../runtime/appStorage";
 import { flushStorage } from "../../runtime/storagePersistence";
 import { notify } from "../../services/notifications";
 import { getReaderCloseCoordinator } from "../../workspace/DocumentCloseCoordinator";
 import { usePublishWorkspaceTabs } from "../workspace-tabs/WorkspaceTabs";
+import { RetainedSurface, RetainedSurfaceStage } from "../layout/RetainedSurface";
 import { TextEditor } from "./TextEditor";
 import { OPEN_TEXT_DOCUMENT, TEXT_DOCUMENT_REVEALED, type TextDocumentRequest } from "./textDocumentEvents";
 import {REVEAL_TEXT_DOCUMENT_SOURCE, textDocumentAddress, textDocumentSource, trackTextDocumentSources, type TextDocumentFocusRequest} from "./textDocumentSources";
@@ -53,6 +54,112 @@ function exportText(document: DocumentSession, content: string): void {
   anchor.href = url; anchor.download = document.path.split(/[\\/]/).at(-1) ?? "document.txt";
   anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+interface TextDocumentSlotProps {
+  readonly document: DocumentSession;
+  readonly active: boolean;
+  readonly pendingFocus: TextDocumentFocusRequest | undefined;
+  readonly onDocumentChange: (id: string, value: string, baseline: string) => void;
+  readonly onDocumentSave: (id: string) => void;
+}
+
+const TextDocumentSlot = memo(function TextDocumentSlot({
+  document,
+  active,
+  pendingFocus,
+  onDocumentChange,
+  onDocumentSave,
+}: TextDocumentSlotProps): React.JSX.Element {
+  const handleChange = useCallback(
+    (value: string, baseline: string) => onDocumentChange(document.id, value, baseline),
+    [document.id, onDocumentChange],
+  );
+  const handleSave = useCallback(
+    () => onDocumentSave(document.id),
+    [document.id, onDocumentSave],
+  );
+  const focusRequest = useMemo(() => {
+    if (!pendingFocus) return undefined;
+    const range = pendingFocus.locator?.kind === "line" ? pendingFocus.locator.range : undefined;
+    return {
+      token: pendingFocus,
+      ...(range ? { range } : {}),
+      onLocated: pendingFocus.resolve,
+      onError: pendingFocus.reject,
+    };
+  }, [pendingFocus]);
+  return (
+    <RetainedSurface className="text-document-host" active={active}>
+      <TextEditor
+        documentId={document.id}
+        path={document.path}
+        {...(document.source !== undefined ? { source: document.source } : {})}
+        active={active}
+        {...(focusRequest ? { focusRequest } : {})}
+        value={document.content}
+        baseline={document.baseline}
+        readOnly={document.readOnly === true}
+        dirty={document.content !== document.saved || document.baseline !== document.savedBaseline}
+        saving={document.saving}
+        onChange={handleChange}
+        onSave={handleSave}
+      />
+    </RetainedSurface>
+  );
+});
+
+export interface TextDocumentsHostProps {
+  readonly documents: readonly DocumentSession[];
+  readonly activeId: string | undefined;
+  readonly focus: readonly { readonly id: string; readonly request: TextDocumentFocusRequest }[];
+  readonly closingId: string | undefined;
+  readonly closingBusy: boolean;
+  readonly onDocumentChange: (id: string, value: string, baseline: string) => void;
+  readonly onDocumentSave: (id: string) => void;
+  readonly onCancelClose: () => void;
+  readonly onDiscardAndClose: (id: string) => void;
+  readonly onSaveAndClose: (id: string) => void;
+}
+
+export const TextDocumentsHost = memo(function TextDocumentsHost({
+  documents,
+  activeId,
+  focus,
+  closingId,
+  closingBusy,
+  onDocumentChange,
+  onDocumentSave,
+  onCancelClose,
+  onDiscardAndClose,
+  onSaveAndClose,
+}: TextDocumentsHostProps): React.JSX.Element {
+  const closingDocument = closingId ? documents.find(document => document.id === closingId) : undefined;
+  return <>
+    {closingId && <Dialog open portal className="text-save-dialog" aria-label="保存文本修改" hideOnInteractOutside={false} hideOnEscape={() => { if (closingBusy) return false; onCancelClose(); return false; }}>
+      <DialogHeading render={<h2 />}>保存修改？</DialogHeading>
+      <p>关闭前是否保存对“{closingDocument?.title ?? closingDocument?.path}”的修改？</p>
+      <div>
+        <button aria-label="取消关闭文本" disabled={closingBusy} onClick={onCancelClose}>取消</button>
+        <button aria-label="不保存并关闭文本" disabled={closingBusy} onClick={() => onDiscardAndClose(closingId)}>不保存</button>
+        <button disabled={closingBusy} onClick={() => onSaveAndClose(closingId)}>保存</button>
+      </div>
+    </Dialog>}
+    <RetainedSurface className="text-documents-host" active={activeId !== undefined}>
+      <RetainedSurfaceStage className="text-documents-stage">
+        {documents.map(document => (
+          <TextDocumentSlot
+            key={document.id}
+            document={document}
+            active={document.id === activeId}
+            pendingFocus={focus.find(entry => entry.id === document.id)?.request}
+            onDocumentChange={onDocumentChange}
+            onDocumentSave={onDocumentSave}
+          />
+        ))}
+      </RetainedSurfaceStage>
+    </RetainedSurface>
+  </>;
+});
 
 export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (owner: WorkspaceView, ready: () => void, cancelled?: () => void) => boolean) {
   const [documents, setDocuments] = useState<readonly DocumentSession[]>([]);
@@ -206,14 +313,14 @@ export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (
     const open = new Set(documents.map(document => document.id));
     setFocus(previous => previous.every(entry => open.has(entry.id)) ? previous : previous.filter(entry => open.has(entry.id)));
   }, [documents]);
-  function change(id: string, content: string, baseline: string): void {
+  const change = useCallback((id: string, content: string, baseline: string): void => {
     const current = live.current.find(document => document.id === id);
     if (!current || current.readOnly) return;
     const next = { ...current, content, baseline };
     try { checkpoint(next); } catch (reason) { notify.error(checkpointError(next.id, reason)); }
     updateDocuments(previous => previous.map(document => document.id === id ? next : document));
-  }
-  async function save(id: string): Promise<boolean> {
+  }, [checkpoint]);
+  const save = useCallback(async (id: string): Promise<boolean> => {
     const current = live.current.find(document => document.id === id);
     if (!current || current.saving || current.readOnly) return false;
     updateDocuments(previous => previous.map(document => document.id === id ? { ...document, saving: true } : document));
@@ -232,32 +339,65 @@ export function useTextDocuments(owner: WorkspaceView = "settings", navigate?: (
       updateDocuments(previous => previous.map(document => document.id === id ? { ...document, saving: false } : document));
       return false;
     }
-  }
+  }, [checkpoint]);
+  const handleDocumentSave = useCallback((id: string): void => {
+    void save(id);
+  }, [save]);
+  const handleCancelClose = useCallback((): void => {
+    closeDecision.current?.(false);
+    closeDecision.current = undefined;
+    setClosingId(undefined);
+  }, []);
+  const handleDiscardAndClose = useCallback((id: string): void => {
+    void (async () => {
+      getAppStorage().removeItem(recoveryKey(id));
+      await flushStorage(getAppStorage());
+      closeDecision.current?.(true);
+      closeDecision.current = undefined;
+      setClosingId(undefined);
+    })().catch(reason => notify.error(`无法清除恢复草稿，请重试：${reason instanceof Error ? reason.message : String(reason)}`));
+  }, []);
+  const handleSaveAndClose = useCallback((id: string): void => {
+    void save(id).then(ok => {
+      if (ok) {
+        const latest = live.current.find(document => document.id === id);
+        const clean = latest?.content === latest?.saved && latest?.baseline === latest?.savedBaseline;
+        closeDecision.current?.(clean);
+        closeDecision.current = undefined;
+        setClosingId(undefined);
+      }
+    });
+  }, [save]);
   const closingBusy = documents.some(document => document.id === closingId && document.saving);
   usePublishWorkspaceTabs("text", documents.map(document => ({
     id: `text:${document.id}`, owner: document.owner ?? "settings", title: document.title ?? document.path.split(/[\\/]/).at(-1) ?? document.path,
     active: activeId === document.id, dirty: document.content !== document.saved || document.baseline !== document.savedBaseline, pending: document.content !== document.baseline,
     select: () => activate(document.id), close: () => { void getReaderCloseCoordinator().close(`text:${document.id}`); },
   })));
-  return { activeId, deactivate, forgetOwner, restoreOwner, surface: <> {closingId && <Dialog open portal className="text-save-dialog" aria-label="保存文本修改" hideOnInteractOutside={false} hideOnEscape={() => { if (closingBusy) return false; closeDecision.current?.(false); closeDecision.current = undefined; setClosingId(undefined); return false; }}>
-    <DialogHeading render={<h2 />}>保存修改？</DialogHeading>
-    <p>关闭前是否保存对“{documents.find(document => document.id === closingId)?.title ?? documents.find(document => document.id === closingId)?.path}”的修改？</p>
-    <div><button aria-label="取消关闭文本" disabled={closingBusy} onClick={() => { closeDecision.current?.(false); closeDecision.current = undefined; setClosingId(undefined); }}>取消</button>
-    <button aria-label="不保存并关闭文本" disabled={closingBusy} onClick={() => { void (async () => {
-      getAppStorage().removeItem(recoveryKey(closingId)); await flushStorage(getAppStorage());
-      closeDecision.current?.(true); closeDecision.current = undefined; setClosingId(undefined);
-    })().catch(reason => notify.error(`无法清除恢复草稿，请重试：${reason instanceof Error ? reason.message : String(reason)}`)); }}>不保存</button>
-    <button disabled={closingBusy} onClick={() => { void save(closingId).then(ok => { if (ok) { const latest = live.current.find(document => document.id === closingId); const clean = latest?.content === latest?.saved && latest?.baseline === latest?.savedBaseline; closeDecision.current?.(clean); closeDecision.current = undefined; setClosingId(undefined); } }); }}>保存</button></div>
-  </Dialog>}<div className="text-documents-host" hidden={activeId === undefined}>
-    {documents.map(document => {
-      const pending = focus.find(entry => entry.id === document.id)?.request;
-      const range = pending?.locator?.kind === "line" ? pending.locator.range : undefined;
-      return <div className="text-document-host" hidden={document.id !== activeId} key={document.id}>
-      <TextEditor documentId={document.id} path={document.path} {...(document.source !== undefined ? {source: document.source} : {})} active={document.id === activeId}
-        {...(pending ? {focusRequest: {token: pending, ...(range ? {range} : {}), onLocated: pending.resolve, onError: pending.reject}} : {})}
-        value={document.content} baseline={document.baseline}
-        readOnly={document.readOnly === true} dirty={document.content !== document.saved || document.baseline !== document.savedBaseline} saving={document.saving}
-        onChange={(value, baseline) => change(document.id, value, baseline)} onSave={() => { void save(document.id); }} />
-    </div>; })}
-  </div></> };
+  const surface = useMemo(() => (
+    <TextDocumentsHost
+      documents={documents}
+      activeId={activeId}
+      focus={focus}
+      closingId={closingId}
+      closingBusy={closingBusy}
+      onDocumentChange={change}
+      onDocumentSave={handleDocumentSave}
+      onCancelClose={handleCancelClose}
+      onDiscardAndClose={handleDiscardAndClose}
+      onSaveAndClose={handleSaveAndClose}
+    />
+  ), [
+    documents,
+    activeId,
+    focus,
+    closingId,
+    closingBusy,
+    change,
+    handleDocumentSave,
+    handleCancelClose,
+    handleDiscardAndClose,
+    handleSaveAndClose,
+  ]);
+  return { activeId, deactivate, forgetOwner, restoreOwner, surface };
 }

@@ -13,7 +13,8 @@ import {assembleWorkbench} from "../../workbenchComposition";
 import {createRuntimePluginWorkbench} from "./runtimePluginWorkbench";
 
 const effects = vi.hoisted(() => ({floatingActions: undefined as unknown, noteOwnerRenders: 0,
-  deactivate: vi.fn(), forgetOwner: vi.fn(), restoreOwner: vi.fn(() => undefined), settingsCapture: vi.fn()}));
+  deactivate: vi.fn(), forgetOwner: vi.fn(), restoreOwner: vi.fn(() => undefined), settingsCapture: vi.fn(),
+  settingsRenders: vi.fn(), noteWorkspaceRenders: vi.fn(), pluginHubRenders: vi.fn()}));
 vi.mock("../../../core/runtime/appStorage", () => ({getAppStorage: () => localStorage}));
 vi.mock("../../../core/runtime/appRuntime", async importOriginal => ({
   ...await importOriginal<typeof import("../../../core/runtime/appRuntime")>(), getAppRuntime: () => ({storage: localStorage}),
@@ -27,8 +28,16 @@ vi.mock("../../../core/components/text-editor/useTextDocuments", () => ({useText
   activeId: undefined, surface: null, deactivate: effects.deactivate, forgetOwner: effects.forgetOwner, restoreOwner: effects.restoreOwner,
 })}));
 vi.mock("../../../core/features/notes/workspace/useNoteDocumentTabHost", () => ({useNoteDocumentTabHost: () => undefined}));
-vi.mock("../../../core/public/noteWorkspace", () => ({CoreNoteWorkspace: () => null,
-  CoreNoteWorkspaceHost: ({children}: {children: ReactNode}) => {effects.noteOwnerRenders++; return children;}}));
+vi.mock("../../../core/public/noteWorkspace", async () => {
+  const {memo: reactMemo} = await import("react");
+  return {
+    CoreNoteWorkspace: reactMemo(function MockCoreNoteWorkspace(props: {readonly active?: boolean}) {
+      effects.noteWorkspaceRenders(props.active);
+      return <div data-core-note-workspace={String(props.active)} />;
+    }),
+    CoreNoteWorkspaceHost: ({children}: {children: ReactNode}) => {effects.noteOwnerRenders++; return children;},
+  };
+});
 vi.mock("../../../core/features/agent/AgentCanvasShell", () => ({AgentCanvasShell: ({children}: {children: ReactNode}) => children}));
 vi.mock("../../notes/ReadingNoteFloatingPanel", () => ({ReadingNoteFloatingPanel: () => {
   effects.floatingActions = useReadingNoteResearchActions(); return null;
@@ -40,9 +49,31 @@ vi.mock("../../../core/public/workbench", async importOriginal => {
     return null;
   }};
 });
-vi.mock("../../../core/features/settings/SettingsWorkspace", () => ({SettingsWorkspace: ({browserCaptureAvailable}: {browserCaptureAvailable: boolean}) => {
-  effects.settingsCapture(browserCaptureAvailable); return null;
-}}));
+vi.mock("../../../core/features/settings/SettingsWorkspace", async () => {
+  const {memo: reactMemo} = await import("react");
+  return {
+    SettingsWorkspace: reactMemo(function MockSettingsWorkspace(props: {
+      readonly browserCaptureAvailable: boolean;
+      readonly active?: boolean;
+    }) {
+      effects.settingsCapture(props.browserCaptureAvailable);
+      effects.settingsRenders(props.active);
+      return <div data-settings-workspace={String(props.active)} />;
+    }),
+  };
+});
+vi.mock("../../../core/features/settings/PluginHubWorkspace", async () => {
+  const {memo: reactMemo} = await import("react");
+  return {
+    PluginHubWorkspace: reactMemo(function MockPluginHubWorkspace(props: {
+      readonly active?: boolean;
+      readonly onOpenPluginSettings?: (pluginId: string) => void;
+    }) {
+      effects.pluginHubRenders(props.active, props.onOpenPluginSettings);
+      return <div data-plugin-hub={String(props.active)} />;
+    }),
+  };
+});
 vi.mock("../../../core/components/AppToaster", () => ({AppToaster: () => null}));
 vi.mock("../../../core/components/PreviewResetControl", () => ({PreviewResetControl: () => null}));
 vi.mock("../../../core/components/NotesPreviewControl", () => ({NotesPreviewControl: () => null}));
@@ -167,9 +198,12 @@ it("draws the icon a plugin declares, a neutral one otherwise, and keeps setting
   expect(node.querySelector('[aria-controls="app-sidebar"]')).toBeNull();
 });
 
-it("keeps the dynamic note view in a vertical flex host and hides inactive registered views", async () => {
+it("keeps the dynamic note view in a vertical flex host and hides inactive registered views via RetainedSurface", async () => {
   const styles = document.createElement("style");
-  styles.textContent = readFileSync("apps/web/src/core/styles.css", "utf8");
+  styles.textContent = [
+    readFileSync("apps/web/src/core/components/layout/RetainedSurface.css", "utf8"),
+    readFileSync("apps/web/src/core/styles.css", "utf8"),
+  ].join("\n");
   document.head.append(styles);
   try {
     const {workbench, node} = await setup();
@@ -181,20 +215,40 @@ it("keeps the dynamic note view in a vertical flex host and hides inactive regis
     const host = content.closest<HTMLDivElement>(".registered-workspace-host")!;
     const libraryHost = [...node.querySelectorAll<HTMLDivElement>(".registered-workspace-host")]
       .find(registered => registered !== host)!;
-    expect(host.parentElement).toBe(node.querySelector("main"));
+    const main = node.querySelector("main")!;
+    expect(host.parentElement).toBe(main);
+    expect(main.classList.contains("retained-surface-stage")).toBe(true);
     expect(host.hidden).toBe(true);
-    expect(getComputedStyle(host).display).toBe("none");
+    expect(host.hasAttribute("inert")).toBe(true);
+    expect(host.dataset.retainedActive).toBe("false");
+    expect(getComputedStyle(host).visibility).toBe("hidden");
+    expect(getComputedStyle(host).contentVisibility).toBe("hidden");
+    expect(getComputedStyle(host).display).not.toBe("none");
+
     await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="笔记"]')!.click());
     expect(host.hidden).toBe(false);
+    expect(host.hasAttribute("inert")).toBe(false);
+    expect(host.dataset.retainedActive).toBe("true");
     expect(getComputedStyle(host).display).toBe("flex");
     expect(getComputedStyle(host).flexDirection).toBe("column");
     expect(getComputedStyle(host).minHeight).toBe("0");
+    expect(getComputedStyle(host).visibility).not.toBe("hidden");
     expect(libraryHost.hidden).toBe(true);
-    expect(getComputedStyle(libraryHost).display).toBe("none");
+    expect(libraryHost.hasAttribute("inert")).toBe(true);
+    expect(libraryHost.dataset.retainedActive).toBe("false");
+    expect(getComputedStyle(libraryHost).visibility).toBe("hidden");
+    expect(getComputedStyle(libraryHost).contentVisibility).toBe("hidden");
+
     await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click());
-    expect(getComputedStyle(host).display).toBe("none");
+    expect(host.hidden).toBe(true);
+    expect(host.hasAttribute("inert")).toBe(true);
+    expect(getComputedStyle(host).visibility).toBe("hidden");
+    expect(getComputedStyle(host).contentVisibility).toBe("hidden");
+
     await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="笔记"]')!.click());
     expect(node.querySelector('[data-note-view="fixture"]')).toBe(content);
+    expect(host.hidden).toBe(false);
+    expect(host.hasAttribute("inert")).toBe(false);
     expect(getComputedStyle(host).display).toBe("flex");
   } finally {styles.remove();}
 });
@@ -363,4 +417,103 @@ it("wires role-based sourceActions alongside legacy reading fallback and rejects
     expect(caught).toMatchObject({code: "plugin_view_invalid"});
     await act(async () => isolated.deactivate(`invalid_source_actions_${index}`));
   }
+});
+
+it("isolates hidden background plugin views from unrelated switches and keeps libraryHost callbacks stable", async () => {
+  const workbench = createRuntimePluginWorkbench({storage: localStorage});
+  const manifest = decodePluginManifest({formatVersion: 1, id: "iso_reader", version: "1.0.0", apiVersion: 1,
+    entry: "assets/index.js", styles: [], uiRuntime: WORKBENCH_UI_RUNTIME,
+    dependencies: {required: [], optional: []}, provides: [{id: "source.catalog", version: 1}], consumes: {required: [], optional: []}});
+  let latestHost: PluginWorkspaceHostProps | undefined;
+  const libraryRenders = vi.fn();
+  const secondaryRenders = vi.fn();
+  const tertiaryRenders = vi.fn();
+  const activate: RuntimePluginModule["activate"] = context => {
+    context.registerView({
+      id: "library", title: "Catalog", sourceRole: "reader",
+      render: props => {
+        libraryRenders(props.active);
+        latestHost = props.workspace;
+        return <div data-view="library">{props.active ? "on" : "off"}</div>;
+      },
+    });
+  };
+  const node = document.createElement("div"); document.body.append(node);
+  const root = createRoot(node); roots.push(root);
+  await act(async () => root.render(<WorkbenchApp composition={assembleWorkbench([])} runtimePlugins={workbench}/>));
+  await act(() => workbench.activate({
+    plugins: [{manifest, module: {activate}, entryUrl: "/iso/index.js", styles: []}],
+    bindings: [], unavailableOptional: [],
+  }));
+  await act(async () => {
+    workbench.views.register("iso_secondary", {id: "secondary", title: "Secondary", render: props => { secondaryRenders(props.active); return <div>secondary</div>; }});
+    workbench.views.register("iso_tertiary", {id: "tertiary", title: "Tertiary", render: props => { tertiaryRenders(props.active); return <div>tertiary</div>; }});
+  });
+
+  // Start on library, capture initial libraryHost callback identities, then switch away to secondary.
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Catalog"]')!.click());
+  expect(latestHost).toBeDefined();
+  const initialCallbacks = {
+    onNavigateTab: latestHost!.onNavigateTab,
+    onSessionsChanged: latestHost!.onSessionsChanged,
+    onSourceOpened: latestHost!.onSourceOpened,
+    onItemOpened: latestHost!.onItemOpened,
+  };
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Secondary"]')!.click());
+
+  // Library is now hidden (active: false); switching among other views must cause 0 library rerenders.
+  libraryRenders.mockClear();
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Tertiary"]')!.click());
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click());
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Secondary"]')!.click());
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Tertiary"]')!.click());
+  expect(libraryRenders).not.toHaveBeenCalled();
+
+  // While secondary is hidden, switching between tertiary and settings must cause 0 secondary rerenders.
+  secondaryRenders.mockClear();
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click());
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Tertiary"]')!.click());
+  expect(secondaryRenders).not.toHaveBeenCalled();
+
+  // Returning to library rerenders it once and preserves libraryHost callback identities.
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Catalog"]')!.click());
+  expect(libraryRenders).toHaveBeenCalledExactlyOnceWith(true);
+  expect(latestHost!.onNavigateTab).toBe(initialCallbacks.onNavigateTab);
+  expect(latestHost!.onSessionsChanged).toBe(initialCallbacks.onSessionsChanged);
+  expect(latestHost!.onSourceOpened).toBe(initialCallbacks.onSourceOpened);
+  expect(latestHost!.onItemOpened).toBe(initialCallbacks.onItemOpened);
+
+  // Visit Plugin Hub once so it stays mounted in the background, then leave it.
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="插件中心"]')!.click());
+  await vi.waitFor(() => expect(effects.pluginHubRenders).toHaveBeenLastCalledWith(true, expect.any(Function)));
+  const pluginHubCallback = effects.pluginHubRenders.mock.lastCall?.[1];
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Catalog"]')!.click());
+  expect(effects.pluginHubRenders).toHaveBeenLastCalledWith(false, pluginHubCallback);
+
+  // While Plugin Hub is hidden in the background, switching views and library tabs must cause 0 PluginHubWorkspace rerenders.
+  effects.pluginHubRenders.mockClear();
+  await act(async () => latestHost!.onNavigateTab("pdf:1"));
+  await act(async () => latestHost!.onNavigateTab("library"));
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Secondary"]')!.click());
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Tertiary"]')!.click());
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Catalog"]')!.click());
+  expect(effects.pluginHubRenders).not.toHaveBeenCalled();
+
+  // Visit Settings and Notes once so both stay retained in the background, then leave them.
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="设置"]')!.click());
+  await vi.waitFor(() => expect(effects.settingsRenders).toHaveBeenLastCalledWith(true));
+  await act(async () => { window.dispatchEvent(new Event("research-assistant:open-notes")); });
+  await vi.waitFor(() => expect(effects.noteWorkspaceRenders).toHaveBeenLastCalledWith(true));
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Catalog"]')!.click());
+  expect(effects.settingsRenders).toHaveBeenLastCalledWith(false);
+  expect(effects.noteWorkspaceRenders).toHaveBeenLastCalledWith(false);
+
+  // While Settings and CoreNoteWorkspace are hidden, unrelated switches must cause 0 rerenders.
+  effects.settingsRenders.mockClear();
+  effects.noteWorkspaceRenders.mockClear();
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Secondary"]')!.click());
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Tertiary"]')!.click());
+  await act(async () => node.querySelector<HTMLButtonElement>('button[aria-label="Catalog"]')!.click());
+  expect(effects.settingsRenders).not.toHaveBeenCalled();
+  expect(effects.noteWorkspaceRenders).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from "react";
+import {memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from "react";
 import {readingNoteDisplayTitle, type NoteLink, type NotePageId} from "@research-assistant/core/notes";
 import type {NoteRevisionSummary} from "@research-assistant/data/notes";
 import {useNotesClient, useNotesVersion} from "../NotesClient";
@@ -31,11 +31,13 @@ export type {CoreNoteWorkspaceProps} from "@research-assistant/workbench-sdk/not
 
 /** The production single-document owner, used by floating notes and by the
  * workbench without a note manager. It has no catalog, filter or bulk UI. */
-export function CoreNoteWorkspace(props: CoreNoteWorkspaceProps) {
+const MemoCoreNoteWorkspace = memo(function CoreNoteWorkspace(props: CoreNoteWorkspaceProps): React.JSX.Element {
   const embedded = props.embedded !== false;
   const Host = embedded ? OwnedCoreNoteWorkspaceHost : CoreNoteWorkspaceHost;
   return <Host {...props} embedded={embedded}><HostedCoreNoteWorkspaceContent {...props} embedded={embedded}/></Host>;
-}
+});
+
+export const CoreNoteWorkspace = MemoCoreNoteWorkspace as unknown as ((props: CoreNoteWorkspaceProps) => React.JSX.Element) & typeof MemoCoreNoteWorkspace;
 
 function HostedCoreNoteWorkspaceContent(props: CoreNoteWorkspaceProps) {
   const shared = useCoreNoteWorkspaceHost();

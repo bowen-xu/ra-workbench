@@ -1,0 +1,37 @@
+/* Shared retained-surface stage and surface hiding primitives.
+ * Hidden retained surfaces keep their DOM/React state mounted while skipping
+ * paint/layout via content-visibility: hidden + visibility: hidden + inert. */
+.retained-surface-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.retained-surface-stage > .retained-surface,
+.retained-surface {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  contain: layout style;
+}
+
+/* Explicitly preserve display (overriding UA `[hidden] { display: none }` and
+ * single-class legacy `[hidden] { display: none }` rules) so Chromium uses
+ * `content-visibility: hidden` subtree skipping instead of tearing down layout
+ * boxes on every view switch. */
+.retained-surface-stage > .retained-surface[hidden],
+.retained-surface-stage > .retained-surface[data-retained-active="false"],
+.retained-surface[hidden],
+.retained-surface[data-retained-active="false"] {
+  display: flex;
+  visibility: hidden;
+  content-visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}

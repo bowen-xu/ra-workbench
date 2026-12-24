@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useState } from "react";
 import { Blocks, Box, Database, Keyboard, Monitor, Moon, Search, Settings2, SlidersHorizontal, Sun, Unplug, X } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem, UiTooltip } from "../../ui";
 import { AppUpdateControl } from "../../components/AppUpdateControl";
@@ -198,7 +198,7 @@ function PluginSettingsDirectory({
   </>;
 }
 
-export function SettingsWorkspace({ onOpenApiSettings, onOpenPluginHub, pluginSettingsRequest, active: visible = true, browserCaptureAvailable = false, pluginManagement, pluginManagementPreview = false }: {
+export const SettingsWorkspace = memo(function SettingsWorkspace({ onOpenApiSettings, onOpenPluginHub, pluginSettingsRequest, active: visible = true, browserCaptureAvailable = false, pluginManagement, pluginManagementPreview = false }: {
   readonly onOpenApiSettings: (trigger: HTMLButtonElement) => void;
   readonly onOpenPluginHub?: () => void;
   readonly pluginSettingsRequest?: {readonly pluginId: string; readonly token: number};
@@ -300,4 +300,4 @@ export function SettingsWorkspace({ onOpenApiSettings, onOpenPluginHub, pluginSe
       </div>)}
     </div>
   </section>;
-}
+});

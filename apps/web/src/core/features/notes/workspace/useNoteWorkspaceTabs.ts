@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NotePageId, NoteLifecycleStatus } from "@research-assistant/core/notes";
 import { openPreviewTab, type PreviewTab } from "../../../components/workspace-tabs/previewTabs";
 import { usePublishWorkspaceTabs } from "../../../components/workspace-tabs/WorkspaceTabs";
@@ -39,10 +39,10 @@ export function useNoteWorkspaceTabs(options: {
     documents.current.add(options.documentPageId);
     pin(options.documentPageId);
   }, [options.documentPageId]);
-  function pin(id: string): void {
+  const pin = useCallback((id: string): void => {
     pinned.current.add(id);
     setTabs(current => current.map(tab => tab.id === id ? { ...tab, preview: false } : tab));
-  }
+  }, []);
   useEffect(() => { if (options.pinnedPageId) pin(options.pinnedPageId); }, [options.pinnedPageId]);
   useEffect(() => {
     if (!options.page || !options.enabled) return;
@@ -67,7 +67,7 @@ export function useNoteWorkspaceTabs(options: {
     window.addEventListener(NOTE_PAGES_DELETED, deleted);
     return () => { window.removeEventListener(NOTE_METADATA_CHANGED, committed); window.removeEventListener(NOTE_PAGES_DELETED, deleted); };
   }, [options.enabled]);
-  async function closeDeleted(ids: readonly string[]): Promise<void> {
+  const closeDeleted = useCallback(async (ids: readonly string[]): Promise<void> => {
     const current = live.current, deleted = new Set(ids);
     const affected = current.tabs.filter(tab => deleted.has(tab.id));
     if (!affected.length) return;
@@ -96,8 +96,8 @@ export function useNoteWorkspaceTabs(options: {
           latest.options.active ? documents.current.has(selected ?? "") ? "document" : "workspace" : undefined);
       }
     }
-  }
-  async function close(id: string): Promise<void> {
+  }, []);
+  const close = useCallback(async (id: string): Promise<void> => {
     if (!await live.current.options.prepare(id as NotePageId)) return;
     const current = live.current;
     const index = current.tabs.findIndex(tab => tab.id === id);
@@ -112,18 +112,19 @@ export function useNoteWorkspaceTabs(options: {
     setTabs(remaining);
     pinned.current.delete(id); documents.current.delete(id); statuses.current.delete(id);
     current.options.onClose?.(remaining.map(tab => tab.id), next, current.options.active ? documents.current.has(next ?? "") ? "document" : "workspace" : undefined);
-  }
-  async function home(): Promise<boolean> {
+  }, []);
+  const home = useCallback(async (): Promise<boolean> => {
     if (!await live.current.options.prepare()) return false;
     live.current.options.clear();
     live.current.options.onHome?.();
     return true;
-  }
+  }, []);
   usePublishWorkspaceTabs("notes", [{id:"notes:home",owner:"notes",title:"返回笔记首页",home:true,active:options.active && (!options.page || options.homeActive === true),select:()=>{void home().catch(reason=>notify.error(String(reason)));}}, ...tabs.map(tab => ({
     id: `notes:${tab.id}`, owner: "notes", destination: tab.id, presentation: documents.current.has(tab.id) ? "document" : "workspace", title: tab.title, preview: tab.preview,
     active: options.active && !options.homeActive && options.page?.id === tab.id, dirty: options.page?.id === tab.id && options.dirty,
     select: () => { void live.current.options.open(tab.id as NotePageId).catch(reason => notify.error(String(reason))); },
     close: () => { void close(tab.id).catch(reason => notify.error(String(reason))); }, pin: () => pin(tab.id),
   } as const))], options.enabled);
-  return { pin, closeDeleted, home, retainedIds: tabs.map(tab => tab.id) };
+  const retainedIds = useMemo(() => tabs.map(tab => tab.id), [tabs]);
+  return useMemo(() => ({ pin, closeDeleted, home, retainedIds }), [pin, closeDeleted, home, retainedIds]);
 }

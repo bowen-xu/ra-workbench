@@ -324,3 +324,37 @@ it("lets view switches pass with a recovery checkpoint while saving, and reports
   await act(async () => { releaseSave(); });
   expect(await getReaderCloseCoordinator().prepareScope({ kind: "all" })).toBe(true);
 });
+
+it("keeps TextDocumentsHost surface element stable across unrelated owner switches and marks hidden surfaces inert", async () => {
+  const memory = new Map<string, string>();
+  const surfaces: unknown[] = [];
+  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  let deactivate!: () => void;
+  function Shell({ owner }: { readonly owner: "notes" | "settings" | "library" }) {
+    const docs = useTextDocuments(owner);
+    deactivate = docs.deactivate;
+    surfaces.push(docs.surface);
+    return <>{docs.surface}</>;
+  }
+  await act(async () => root!.render(<Shell owner="notes" />));
+  await act(async () => { openTextDocument({ id: "iso-doc", path: "iso.md", owner: "notes", content: "hello" }); });
+  const hostEl = host.querySelector<HTMLDivElement>(".text-documents-host")!;
+  const docEl = host.querySelector<HTMLDivElement>(".text-document-host")!;
+  expect(hostEl.hidden).toBe(false);
+  expect(hostEl.hasAttribute("inert")).toBe(false);
+  expect(docEl.hidden).toBe(false);
+  expect(docEl.hasAttribute("inert")).toBe(false);
+
+  await act(async () => deactivate());
+  expect(hostEl.hidden).toBe(true);
+  expect(hostEl.hasAttribute("inert")).toBe(true);
+  expect(hostEl.dataset.retainedActive).toBe("false");
+  expect(docEl.hidden).toBe(true);
+  expect(docEl.hasAttribute("inert")).toBe(true);
+
+  const surfaceAfterHide = surfaces.at(-1);
+  await act(async () => root!.render(<Shell owner="settings" />));
+  await act(async () => root!.render(<Shell owner="library" />));
+  expect(surfaces.at(-1)).toBe(surfaceAfterHide);
+  expect(memory.size).toBe(0);
+});
