@@ -100,6 +100,7 @@ import * as source173 from "../../fonts/service.mts";
 import * as source174 from "../../agent/conversation-bootstrap.mts";
 import * as source175 from "../../agent/history-window.mts";
 import * as source176 from "../../user-dictionary.mts";
+import * as source177 from "../../dictionary-manager.mts";
 export const commandExecutors = {
   "list_runtime_plugin_packages": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_runtime_plugin_packages", payload); return source0.listRuntimePluginPackages(context.application.state("RuntimePluginCatalog"));},
   "list_managed_plugins": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_managed_plugins", payload); return source1.listManagedPlugins(context.application.state("RuntimePluginCatalog"));},
@@ -419,4 +420,8 @@ export const commandExecutors = {
   "list_user_dictionary_words": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("list_user_dictionary_words", payload); return source176.listUserDictionaryWords(context.application.state("AppStore"));},
   "add_user_dictionary_word": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("add_user_dictionary_word", payload); return source176.addUserDictionaryWord(context.application.state("AppStore"), args.word);},
   "remove_user_dictionary_word": (context: CommandContext, payload: Uint8Array) => {const args = decodeCommandArguments("remove_user_dictionary_word", payload); return source176.removeUserDictionaryWord(context.application.state("AppStore"), args.word);},
+  "get_dictionary_status": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("get_dictionary_status", payload); return source177.getDictionaryStatus(context.application.state("DictionaryManager"));},
+  "download_dictionary": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("download_dictionary", payload); return source177.downloadDictionary(context.application.state("DictionaryManager"));},
+  "cancel_dictionary_download": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("cancel_dictionary_download", payload); return source177.cancelDictionaryDownload(context.application.state("DictionaryManager"));},
+  "delete_dictionary_assets": (context: CommandContext, payload: Uint8Array) => {decodeCommandArguments("delete_dictionary_assets", payload); return source177.deleteDictionaryAssets(context.application.state("DictionaryManager"));},
 } as const;

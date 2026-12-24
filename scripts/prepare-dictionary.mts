@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { extractDictionaryArchive } from "./extract-dictionary-archive.mts";
-import { SUGGESTION_SCHEMA, spellingRank, stripWord, writeSpellingIndex } from "./dictionary-suggestions.mts";
+import { SUGGESTION_RANKING_POLICY, SUGGESTION_SCHEMA, spellingRank, stripWord, writeSpellingIndex } from "./dictionary-suggestions.mts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const ECDICT_REF = "bc015ed2e24a7abef49fc6dbbb7fe32c1dadaf8b";
@@ -179,7 +179,9 @@ export async function prepareDictionary(): Promise<void> {
       && manifest.format === FORMAT && manifest.corpus === CORPUS && manifest.schema === "entry-tuples-v1" && manifest.ref === ECDICT_REF
       && manifest.sourceSha256 === EXPANDED_CSV_SHA256 && manifest.sourceArchiveSha256 === ARCHIVE_SHA256 && manifest.fallbackSha256 === CSV_SHA256
       && manifest.entryCount === 3403176 && manifest.primaryEntryCount === 3402564 && manifest.fallbackEntryCount === 612
-      && manifest.suggestions?.schema === SUGGESTION_SCHEMA && typeof manifest.suggestions.files === "object"
+      && manifest.suggestions?.schema === SUGGESTION_SCHEMA
+      && manifest.suggestions?.rankingPolicy === SUGGESTION_RANKING_POLICY
+      && typeof manifest.suggestions.files === "object"
       && Object.keys(manifest.files).length === 256) {
       let valid = true;
       const files: Array<[string, Loose]> = [

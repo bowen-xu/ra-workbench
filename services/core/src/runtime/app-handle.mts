@@ -25,6 +25,7 @@ import type {RuntimePluginCatalog} from '../runtime-plugins/index.mts';
 import type {PluginDataService} from '../plugin-data/service.mts';
 import type {BrowserConnector} from '../browser-connector/index.mts';
 import type {PluginCacheService} from '../runtime-plugins/cache/service.mts';
+import type {DictionaryManager} from '../dictionary-manager.mts';
 
 /** Same unique owners registered by the original bootstrap; no renderer-controlled registry. */
 export interface ApplicationServices {
@@ -37,6 +38,7 @@ export interface ApplicationServices {
   ContentGcManager:ContentGcManager;NoteExportAssetReader:NoteExportAssetReader;
   NoteTransferManager:NoteTransferManager;NoteAssetManager:NoteAssetManager;NoteExportJobs:NoteExportJobs;
   RuntimePluginCatalog:RuntimePluginCatalog;PluginDataService:PluginDataService;PluginCacheService:PluginCacheService;BrowserConnector:BrowserConnector;
+  DictionaryManager:DictionaryManager;
 }
 export interface AppHandle extends AppStoreApplication {
   appDataDirectory():string;appConfigurationDirectory():string;appConfigDirectory():string;appCacheDirectory():string;

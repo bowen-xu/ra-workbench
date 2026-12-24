@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { buildDictionary } from "./prepare-dictionary.mts";
+import { SUGGESTION_RANKING_POLICY, SUGGESTION_SCHEMA, spellingRank } from "./dictionary-suggestions.mts";
+import { publishDictionaryPackage } from "./publish-dictionary.mts";
 
 type Loose = Record<string, any>;
 
@@ -73,5 +75,58 @@ describe("ECDICT asset generation", () => {
       }
       expect(await buildDictionary(csv,output,"notice")).toEqual(manifest);
     } finally { await rm(root,{recursive:true,force:true}); }
+  });
+  it("includes unranked exam-syllabus tagged words in spelling index while rejecting untagged, dirty-tag, or NaN-collins entries", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ecdict-exam-tags-"));
+    try {
+      const csv = join(root, "source.csv"), output = join(root, "output");
+      await writeFile(
+        csv,
+        "word,translation,frq,bnc,collins,oxford,tag\n"
+        + "are,是,0,0,,,gk\n"
+        + "agglomerate,凝聚,0,0,,,gre\n"
+        + "aesthetical,审美的,0,0,,,toefl\n"
+        + "bedclothes,寝具,0,0,,,gk\n"
+        + "common,常见,0,0,,,gre zk\n"
+        + "oxfordword,牛津词,0,0,,1,\n"
+        + "collinsword,柯林斯词,0,0,3,,\n"
+        + "asdf,按键测试,0,0,,,\n"
+        + "dirtytag,脏标签,0,0,,,custom toString\n"
+        + "nancollins,异常星级,0,0,invalid,,\n",
+      );
+      const manifest = await buildDictionary(csv, output, "notice");
+      expect(manifest.suggestions.schema).toBe(SUGGESTION_SCHEMA);
+      expect(manifest.suggestions.rankingPolicy).toBe(SUGGESTION_RANKING_POLICY);
+      expect(manifest.suggestions.spellingWordCount).toBe(7);
+
+      const sp03 = JSON.parse(await readFile(join(output, "spelling-03.json"), "utf8"));
+      const sp06 = JSON.parse(await readFile(join(output, "spelling-06.json"), "utf8"));
+      const sp10 = JSON.parse(await readFile(join(output, "spelling-10.json"), "utf8"));
+      const sp11 = JSON.parse(await readFile(join(output, "spelling-11.json"), "utf8"));
+      expect(sp03).toEqual([["are", 50_008]]);
+      expect(sp06).toEqual([["common", 50_007]]);
+      expect(sp10).toEqual([["oxfordword", 50_006], ["bedclothes", 50_008]]);
+      expect(sp11).toEqual([
+        ["collinsword", 50_003],
+        ["aesthetical", 50_013],
+        ["agglomerate", 50_014],
+      ]);
+
+      // Unranked words without Collins/Oxford/exam tag or with non-whitelisted tags must stay excluded.
+      expect(manifest.suggestions.files["spelling-04.json"]).toBeUndefined();
+      expect(manifest.suggestions.files["spelling-08.json"]).toBeUndefined();
+      expect(spellingRank({ frq: "0", bnc: "0", collins: undefined, oxford: undefined, tag: undefined }, "asdf")).toBeUndefined();
+      expect(spellingRank({ frq: "0", bnc: "0", collins: "not-a-number", oxford: "", tag: "constructor" }, "dirtytag")).toBeUndefined();
+      expect(spellingRank({ frq: "0", bnc: "0", collins: "", oxford: "", tag: "gk" }, "are")).toBe(50_008);
+
+      // Publishing rejects a stale manifest whose suggestions lack the current rankingPolicy.
+      const manifestPath = join(output, "manifest.json");
+      const staleManifest = JSON.parse(await readFile(manifestPath, "utf8")) as Loose;
+      delete staleManifest.suggestions.rankingPolicy;
+      await writeFile(manifestPath, JSON.stringify(staleManifest));
+      await expect(
+        publishDictionaryPackage({ sourceDirectory: output, outputDirectory: join(root, "published"), prepareIfMissing: false }),
+      ).rejects.toThrow("DICTIONARY_PUBLISH_SUGGESTIONS_INVALID");
+    } finally { await rm(root, { recursive: true, force: true }); }
   });
 });

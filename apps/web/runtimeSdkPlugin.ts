@@ -1,5 +1,6 @@
 import type {Plugin} from "vite";
-import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {lstatSync, readdirSync, readFileSync, realpathSync} from "node:fs";
 import path from "node:path";
 import {createRequire} from "node:module";
 import {fileURLToPath} from "node:url";
@@ -7,7 +8,9 @@ import {fileURLToPath} from "node:url";
 const require = createRequire(import.meta.url);
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const prefix = "virtual:workbench-runtime-sdk/";
-const surfacePath = fileURLToPath(new URL("../../.dependencies/sdk/tooling/runtime-sdk-surface.json", import.meta.url));
+const sdkDirectory = fileURLToPath(new URL("../../.dependencies/sdk", import.meta.url));
+const installedSdkScopeDirectory = fileURLToPath(new URL("./node_modules/@research-assistant", import.meta.url));
+const surfacePath = path.join(sdkDirectory, "tooling/runtime-sdk-surface.json");
 
 interface SurfaceEntry {
   readonly name: string;
@@ -56,6 +59,97 @@ const sharedIdentityModules = new Set([
   "packages/data/src/hbs/documentPort.ts", "packages/data/src/hbs/documentPreservationPort.ts",
   "packages/core/src/agent/promptTemplate.ts",
 ].map(source => path.join(path.dirname(require.resolve("@research-assistant/" + source.split("/")[1])), source.slice(source.indexOf("/src/") + 5).replace(/\.ts$/u, ".js"))));
+
+function hashInstalledSdkPackageFiles(
+  hash: ReturnType<typeof createHash>,
+  directory: string,
+  prefixPath: string,
+): void {
+  let entries;
+  try {
+    entries = readdirSync(directory, {withFileTypes: true}).sort((left, right) => left.name.localeCompare(right.name, "en"));
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+    const fullPath = path.join(directory, entry.name);
+    const relativePath = prefixPath ? `${prefixPath}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      hashInstalledSdkPackageFiles(hash, fullPath, relativePath);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    if (entry.name !== "package.json" && !/\.(?:m?js|cjs)$/u.test(entry.name)) continue;
+    try {
+      hash.update("installed:");
+      hash.update(relativePath);
+      hash.update("\0");
+      hash.update(readFileSync(fullPath));
+      hash.update("\0");
+    } catch {
+      // Skip unreadable entries so partial installs never abort dev server startup.
+    }
+  }
+}
+
+function hashInstalledSdkScope(hash: ReturnType<typeof createHash>, scopeDirectory: string): void {
+  let entries;
+  try {
+    entries = readdirSync(scopeDirectory).sort((left, right) => left.localeCompare(right, "en"));
+  } catch {
+    return;
+  }
+  const nodeModulesSegment = `${path.sep}node_modules${path.sep}`;
+  for (const name of entries) {
+    if (name.startsWith(".")) continue;
+    const entryPath = path.join(scopeDirectory, name);
+    try {
+      const stat = lstatSync(entryPath);
+      const targetPath = stat.isSymbolicLink() ? realpathSync(entryPath) : entryPath;
+      // Only include installed packages inside node_modules (skipping live workspace links).
+      if (stat.isSymbolicLink() && !targetPath.includes(nodeModulesSegment)) continue;
+      hashInstalledSdkPackageFiles(hash, targetPath, name);
+    } catch {
+      // Ignore broken or missing package entries.
+    }
+  }
+}
+
+export function computeSdkDepsFingerprint(
+  directory = sdkDirectory,
+  installedScope: string | undefined = directory === sdkDirectory ? installedSdkScopeDirectory : undefined,
+): string {
+  const hash = createHash("sha256");
+  for (const relativePath of ["sdk-artifacts.json", "tooling/runtime-sdk-surface.json"]) {
+    const filePath = path.join(directory, relativePath);
+    try {
+      hash.update(relativePath);
+      hash.update("\0");
+      hash.update(readFileSync(filePath));
+      hash.update("\0");
+    } catch {
+      // Missing local SDK manifest falls back to a stable digest without failing startup.
+    }
+  }
+  if (installedScope !== undefined) {
+    hashInstalledSdkScope(hash, installedScope);
+  }
+  return hash.digest("hex").slice(0, 12);
+}
+
+/** Local SDK tarballs keep version 0.1.0 across `pnpm sdk:sync`, so Vite's
+ * lockfile/config dep hash would stay identical even after SDK exports change.
+ * Folding the synced SDK artifact manifest, runtime surface, and actual
+ * installed `@research-assistant/*` package bytes into a zero-hook plugin name
+ * forces Vite's `getConfigHash` to invalidate stale server pre-bundles and
+ * rotate `?v=` browser cache-busters automatically. */
+export function sdkDepsFingerprintPlugin(
+  directory = sdkDirectory,
+  installedScope?: string,
+): Plugin {
+  return {name: `workbench-sdk-deps-fingerprint:${computeSdkDepsFingerprint(directory, installedScope)}`};
+}
 
 /** The static comparison product consumes the same SDK values from the same
  * Core modules. Derive this binding from the runtime facade table, rather than

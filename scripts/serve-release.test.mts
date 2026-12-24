@@ -22,14 +22,18 @@ async function start(t: TestContext, files: Readonly<Record<string, string>>) {
   });
   const port = (server.address() as AddressInfo).port;
   // The raw path reaches the server, unlike a path normalized by fetch.
-  const raw = (pathname: string, method = 'GET') => new Promise<{status: number; body: string}>((resolve, reject) => {
+  const rawWithHeaders = (pathname: string, method = 'GET') => new Promise<{status: number; body: string; headers: Record<string, string | string[] | undefined>}>((resolve, reject) => {
     const client = request({host: '127.0.0.1', port, path: pathname, method}, response => {
       let body = '';
-      response.setEncoding('utf8').on('data', chunk => {body += chunk;}).on('end', () => resolve({status: response.statusCode ?? 0, body}));
+      response.setEncoding('utf8').on('data', chunk => {body += chunk;}).on('end', () => resolve({status: response.statusCode ?? 0, body, headers: response.headers}));
     });
     client.on('error', reject).end();
   });
-  return {parent, root, raw};
+  const raw = async (pathname: string, method = 'GET') => {
+    const {status, body} = await rawWithHeaders(pathname, method);
+    return {status, body};
+  };
+  return {parent, root, raw, rawWithHeaders};
 }
 
 test('the service directory is the passed one, or this project\'s own dist', () => {
@@ -59,4 +63,26 @@ test('the plugin list is read for every request', async t => {
   await writeFile(path.join(root, 'plugins/notes/0.1.0.rax'), 'not a zip');
   const index = JSON.parse((await raw('/plugins/index.json')).body) as {issues: {file: string; code: string}[]};
   assert.deepEqual(index.issues.map(issue => [issue.file, issue.code]), [['notes/0.1.0.rax', 'plugin_archive_invalid']]);
+});
+test('offline dictionary manifest and gzipped archive are served with accurate content types', async t => {
+  const {rawWithHeaders} = await start(t, {
+    'dictionary/ecdict-v2/latest.json': '{"schemaVersion":1,"version":"ecdict-v2"}',
+    'dictionary/ecdict-v2/ecdict-v2.tar.gz': 'gzip-bytes',
+  });
+  const manifest = await rawWithHeaders('/dictionary/ecdict-v2/latest.json');
+  assert.equal(manifest.status, 200);
+  assert.equal(manifest.body, '{"schemaVersion":1,"version":"ecdict-v2"}');
+  assert.equal(manifest.headers['content-type'], 'application/json; charset=utf-8');
+  assert.equal(manifest.headers['cache-control'], 'no-store');
+
+  const archive = await rawWithHeaders('/dictionary/ecdict-v2/ecdict-v2.tar.gz');
+  assert.equal(archive.status, 200);
+  assert.equal(archive.body, 'gzip-bytes');
+  assert.equal(archive.headers['content-type'], 'application/gzip');
+  assert.equal(archive.headers['content-length'], String(Buffer.byteLength('gzip-bytes')));
+
+  const head = await rawWithHeaders('/dictionary/ecdict-v2/ecdict-v2.tar.gz', 'HEAD');
+  assert.equal(head.status, 200);
+  assert.equal(head.body, '');
+  assert.equal(head.headers['content-length'], String(Buffer.byteLength('gzip-bytes')));
 });

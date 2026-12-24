@@ -2,20 +2,62 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { DictionaryDownloadStatus } from "@research-assistant/core/dictionary";
 import { LocalStorageSettings } from "./LocalStorageSettings";
 
 const gateway = vi.hoisted(() => ({ getReport: vi.fn(), scan: vi.fn(), clean: vi.fn(), cancel: vi.fn() }));
 const models = vi.hoisted(() => ({ getModelStorage: vi.fn(), deleteModels: vi.fn() }));
+const dictionaryListeners = vi.hoisted(() => new Set<(status: DictionaryDownloadStatus) => void>());
+const dictionary = vi.hoisted(() => ({
+  getStatus: vi.fn(),
+  startDownload: vi.fn(),
+  cancelDownload: vi.fn(),
+  deleteDictionary: vi.fn(),
+  subscribeStatus: vi.fn((listener: (status: DictionaryDownloadStatus) => void) => {
+    dictionaryListeners.add(listener);
+    return () => { dictionaryListeners.delete(listener); };
+  }),
+  promptDownload: vi.fn(),
+}));
 const platform = vi.hoisted(() => ({ desktop: true }));
 vi.mock("../../services/doclingGateway", () => ({ getDoclingGateway: () => models }));
 vi.mock("../../services/contentStorageGateway", () => ({ getContentStorageGateway: () => gateway }));
+vi.mock("../../services/dictionaryDownloadCoordinator", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../services/dictionaryDownloadCoordinator")>();
+  return {
+    ...actual,
+    getDictionaryDownloadGateway: () => dictionary,
+  };
+});
 vi.mock("../../runtime/appRuntime", () => ({ hasPlatformCapabilities: () => true }));
 vi.mock("../../runtime/platformCore", () => ({ isDesktopRuntime: () => platform.desktop }));
+
+function makeDictionaryStatus(overrides: Partial<DictionaryDownloadStatus> = {}): DictionaryDownloadStatus {
+  return {
+    state: "not_installed",
+    source: null,
+    installedVersion: null,
+    progressPercent: 0,
+    downloadedBytes: 0,
+    totalBytes: 0,
+    processedShards: 0,
+    totalShards: 0,
+    installedBytes: 0,
+    lastError: null,
+    ...overrides,
+  };
+}
+
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.clearAllMocks();
+  dictionaryListeners.clear();
   platform.desktop = true;
   models.getModelStorage.mockResolvedValue({ totalBytes: 0, downloading: false });
+  dictionary.getStatus.mockResolvedValue(makeDictionaryStatus());
+  dictionary.startDownload.mockResolvedValue(makeDictionaryStatus({ state: "downloading", progressPercent: 10 }));
+  dictionary.cancelDownload.mockResolvedValue(true);
+  dictionary.deleteDictionary.mockResolvedValue(makeDictionaryStatus());
   gateway.getReport.mockResolvedValue({ totalBytes: 300, totalObjectCount: 10, currentReferencedBytes: 120, historyOnlyBytes: 90, pinnedHistoryBytes: 20, pinnedHistoryObjectCount: 1, graceBytes: 60, reclaimableBytes: 30, reclaimableObjectCount: 2, availableBytes: 1024, backfillStatus: "complete", isLowDiskSpace: false });
   gateway.clean.mockResolvedValue({ deletedBytes: 30, deletedObjectCount: 2, prunedRevisionCount: 0 });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
@@ -87,4 +129,59 @@ it("includes Docling page cache in storage totals and refreshes after cleanup", 
   await act(async () => button("清理").click());
   expect(gateway.clean).toHaveBeenCalledWith(false);
   expect(host.textContent).toContain("300 B 已使用");
+});
+
+it("displays offline dictionary usage, supports download/cancel, and deletes only after confirmation", async () => {
+  const ready = makeDictionaryStatus({
+    state: "ready",
+    source: "local",
+    installedVersion: "ecdict-v2",
+    progressPercent: 100,
+    installedBytes: 2048,
+  });
+  dictionary.getStatus.mockResolvedValue(ready);
+  const confirm = vi.fn(() => false);
+  window.confirm = confirm;
+  dictionary.deleteDictionary.mockImplementation(async () => {
+    const empty = makeDictionaryStatus();
+    dictionary.getStatus.mockResolvedValue(empty);
+    return empty;
+  });
+
+  await act(async () => root.render(<LocalStorageSettings />));
+  expect(host.textContent).toContain("离线词库 (ecdict-v2)");
+  expect(host.textContent).toContain("2.3 KiB 已使用");
+  expect(button("删除词库")?.getAttribute("data-slot")).toBe("button");
+
+  // Cancelling confirmation preserves dictionary.
+  await act(async () => button("删除词库").click());
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(dictionary.deleteDictionary).not.toHaveBeenCalled();
+
+  // Confirming deletes dictionary and switches button to '下载词库'.
+  confirm.mockReturnValue(true);
+  await act(async () => button("删除词库").click());
+  expect(dictionary.deleteDictionary).toHaveBeenCalledOnce();
+  expect(host.textContent).toContain("300 B 已使用");
+  expect(button("下载词库")).toBeDefined();
+
+  // Clicking '下载词库' starts download and live status updates show progress + '中止'.
+  const downloading = makeDictionaryStatus({
+    state: "downloading",
+    progressPercent: 50,
+    downloadedBytes: 75 * 1024 * 1024,
+    totalBytes: 150 * 1024 * 1024,
+  });
+  dictionary.startDownload.mockImplementation(async () => {
+    for (const listener of dictionaryListeners) listener(downloading);
+    return downloading;
+  });
+  await act(async () => button("下载词库").click());
+  expect(dictionary.startDownload).toHaveBeenCalledOnce();
+  expect(host.textContent).toContain("正在下载离线词库… 50%");
+  expect(host.querySelector('[data-slot="progress"]')).not.toBeNull();
+  expect(button("中止")).toBeDefined();
+
+  await act(async () => button("中止").click());
+  expect(dictionary.cancelDownload).toHaveBeenCalledOnce();
 });

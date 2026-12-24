@@ -19,6 +19,7 @@ import * as commandSource27 from "../../notes/linked-agent-context.mts";
 import * as commandSource35 from "../desktop-lifecycle.mts";
 import * as commandSource36 from "../../fonts/service.mts";
 import * as commandSource37 from "../../user-dictionary.mts";
+import * as commandSource38 from "../../dictionary-manager.mts";
 export const applicationCommands = [
   {order: 109, name: "hbs_read_document", guard: null, handler: commandSource0.hbsReadDocument},
   {order: 110, name: "hbs_commit_document", guard: null, handler: commandSource0.hbsCommitDocument},
@@ -134,4 +135,8 @@ export const applicationCommands = [
   {order: 542, name: "list_user_dictionary_words", guard: null, handler: commandSource37.listUserDictionaryWords},
   {order: 543, name: "add_user_dictionary_word", guard: null, handler: commandSource37.addUserDictionaryWord},
   {order: 544, name: "remove_user_dictionary_word", guard: null, handler: commandSource37.removeUserDictionaryWord},
+  {order: 545, name: "get_dictionary_status", guard: null, handler: commandSource38.getDictionaryStatus},
+  {order: 546, name: "download_dictionary", guard: null, handler: commandSource38.downloadDictionary},
+  {order: 547, name: "cancel_dictionary_download", guard: null, handler: commandSource38.cancelDictionaryDownload},
+  {order: 548, name: "delete_dictionary_assets", guard: null, handler: commandSource38.deleteDictionaryAssets},
 ] as const;

@@ -75,7 +75,8 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
   private commandContext(app: StartupApplication, resources: WindowResources): CommandContext {
     const platform = this;
     const webview: HistoryWaitWebview = {resources, windowResources: this.windowResources};
-    return {...this.commandPorts, application: app, webview, webviewLifetime: resources.lifetime.signal,
+    const dictionary = app.tryState('DictionaryManager')?.assets ?? this.commandPorts.dictionary;
+    return {...this.commandPorts, dictionary, application: app, webview, webviewLifetime: resources.lifetime.signal,
       get updates() {
         if (platform.updater === undefined) throw Object.assign(new Error('CORE_UPDATER_PLATFORM_NOT_CONNECTED'), {code: 'CORE_UPDATER_PLATFORM_NOT_CONNECTED'});
         return platform.updater;
@@ -129,6 +130,7 @@ export class ElectronCorePlatform implements DesktopBootstrapPlatform {
         });
         this.application = app;
         await setup(app);
+        app.tryState('DictionaryManager')?.setBundledAssets(this.commandPorts.dictionary);
         const commandNames = bindings.map(binding => binding.name);
         return {run: async handler => {
           this.onRunEvent = handler;

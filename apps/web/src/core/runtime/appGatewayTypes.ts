@@ -16,6 +16,7 @@ export interface AppGateways {
   noteTextSessionGateway: import("../features/notes/editor/noteTextEditorSession").NoteTextSessionGateway;
   textPatchGateway: import("../features/agent/textPatchGateway").TextPatchGateway;
   getDictionaryGateway: import("@research-assistant/core/dictionary").DictionaryGateway<AbortSignal>;
+  getDictionaryDownloadGateway: import("@research-assistant/core/dictionary").DictionaryDownloadGateway;
   getWordExplanationGateway: import("@research-assistant/core/dictionary").WordExplanationGateway<AbortSignal>;
   getWordExplanationStore: import("@research-assistant/core/dictionary").WordExplanationStore;
   agentContextGateway: import("../services/agentContextGateway").AgentContextGateway;

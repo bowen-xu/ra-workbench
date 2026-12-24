@@ -1,6 +1,6 @@
 {
   "name": "@research-assistant/workbench-project",
-  "version": "0.8.15",
+  "version": "0.8.16",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.9.0",
@@ -52,6 +52,7 @@
     "models:fetch": "node scripts/fetch-docling-models.mts",
     "models:prepare": "node scripts/docling-models.mts",
     "dictionary:prepare": "node scripts/prepare-dictionary.mts",
+    "dictionary:publish": "node scripts/publish-dictionary.mts",
     "check:content": "node scripts/check-content.mts",
     "check:data-compaction-failures": "node scripts/check-data-compaction-failures.mts",
     "check:data-workspace-prepare": "node scripts/check-data-workspace-prepare.mts",

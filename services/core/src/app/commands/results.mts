@@ -157,6 +157,7 @@ import {ConversationBootstrapSerde as codec234} from "../../agent/conversation-b
 import {HistoryWindowResponseSerde as codec235} from "../../agent/history-window.mts";
 import {CheckDictionaryWordsResultSerde as codec236, SuggestDictionaryWordResultSerde as codec237} from "../../dictionary.mts";
 import {UserDictionaryEntrySerde as codec238} from "../../user-dictionary.mts";
+import {DictionaryDownloadStatusSerde as codec239} from "../../dictionary-manager.mts";
 export const commandResultCodecs = {
   "list_runtime_plugin_packages": {kind: 'json', codec: defineSerde<CommandResult<"list_runtime_plugin_packages">>({kind: 'ref', resolve: () => codec0.shape})},
   "list_managed_plugins": {kind: 'json', codec: defineSerde<CommandResult<"list_managed_plugins">>({kind: 'ref', resolve: () => codec1.shape})},
@@ -473,4 +474,8 @@ export const commandResultCodecs = {
   "list_user_dictionary_words": {kind: 'json', codec: defineSerde<CommandResult<"list_user_dictionary_words">>({kind: 'array', item: {kind: 'ref', resolve: () => codec238.shape}})},
   "add_user_dictionary_word": {kind: 'json', codec: defineSerde<CommandResult<"add_user_dictionary_word">>({kind: 'ref', resolve: () => codec238.shape})},
   "remove_user_dictionary_word": {kind: 'json', codec: defineSerde<CommandResult<"remove_user_dictionary_word">>({kind: 'bool'})},
+  "get_dictionary_status": {kind: 'json', codec: defineSerde<CommandResult<"get_dictionary_status">>({kind: 'ref', resolve: () => codec239.shape})},
+  "download_dictionary": {kind: 'json', codec: defineSerde<CommandResult<"download_dictionary">>({kind: 'ref', resolve: () => codec239.shape})},
+  "cancel_dictionary_download": {kind: 'json', codec: defineSerde<CommandResult<"cancel_dictionary_download">>({kind: 'bool'})},
+  "delete_dictionary_assets": {kind: 'json', codec: defineSerde<CommandResult<"delete_dictionary_assets">>({kind: 'ref', resolve: () => codec239.shape})},
 } as const;

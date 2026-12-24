@@ -71,3 +71,21 @@ it("uses icon buttons and accessible hints for legacy action and cancel options"
     expect(retry).toHaveBeenCalledOnce(); expect(back).toHaveBeenCalledOnce();
   } finally {await act(async () => {notify.dismiss(id); root.unmount();}); host.remove();}
 });
+
+it("maps download, abort, and later labels to distinct semantic icons", async () => {
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host), id = "semantic-download-icons-test";
+  try {
+    await act(async () => {root.render(<AppToaster/>);});
+    await act(async () => {notify.info("需要下载离线英文词库", {id, actions: [
+      {id: "download", label: "立即下载", onClick: vi.fn()},
+      {id: "later", label: "暂不", onClick: vi.fn()},
+      {id: "abort", label: "中止", onClick: vi.fn()},
+      {id: "abort-download", label: "中止下载", onClick: vi.fn()},
+    ]});});
+    await vi.waitFor(() => expect(document.querySelector('button[aria-label="立即下载"]')).not.toBeNull());
+    expect(document.querySelector('button[aria-label="立即下载"] svg')?.getAttribute("class")).toContain("lucide-download");
+    expect(document.querySelector('button[aria-label="暂不"] svg')?.getAttribute("class")).toContain("lucide-x");
+    expect(document.querySelector('button[aria-label="中止"] svg')?.getAttribute("class")).toContain("lucide-square");
+    expect(document.querySelector('button[aria-label="中止下载"] svg')?.getAttribute("class")).toContain("lucide-square");
+  } finally {await act(async () => {notify.dismiss(id); root.unmount();}); host.remove();}
+});

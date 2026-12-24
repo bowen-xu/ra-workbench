@@ -8,6 +8,33 @@ import {
 import { getAppRuntime } from "../runtime/appRuntime";
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
 
+export const DICTIONARY_NOT_INSTALLED_CODE = "DICTIONARY_NOT_INSTALLED";
+
+let dictionaryGatewayCacheEpoch = 0;
+
+/** Invalidates all renderer-side dictionary manifest/shard caches without holding gateway references. */
+export function invalidateDictionaryGatewayCaches(): void {
+  dictionaryGatewayCacheEpoch += 1;
+}
+
+export function isDictionaryNotInstalledError(error: unknown): boolean {
+  if (isRecord(error) && (error.code === DICTIONARY_NOT_INSTALLED_CODE || error.code === "dictionary_not_installed")) {
+    return true;
+  }
+  const message = typeof error === "string"
+    ? error
+    : error instanceof Error
+      ? error.message
+      : isRecord(error) && typeof error.message === "string"
+        ? error.message
+        : "";
+  return message.includes("本地词库资源缺失");
+}
+
+function createDictionaryNotInstalledError(message: string): Error & { code: string } {
+  return Object.assign(new Error(message), { code: DICTIONARY_NOT_INSTALLED_CODE });
+}
+
 async function fetchDictionaryAsset(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (!isDesktopRuntime()) return globalThis.fetch(input, init);
   init?.signal?.throwIfAborted();
@@ -17,7 +44,19 @@ async function fetchDictionaryAsset(input: RequestInfo | URL, init?: RequestInit
   const name = path.slice(prefix.length);
   let text: unknown;
   try { text = await invoke<unknown>("read_dictionary_asset", { name }); }
-  catch (error) { throw new Error(typeof error === "string" ? error : "本地词库不可用，请重新准备词库。"); }
+  catch (error) {
+    const message = typeof error === "string"
+      ? error
+      : error instanceof Error
+        ? error.message
+        : isRecord(error) && typeof error.message === "string"
+          ? error.message
+          : "本地词库不可用，请重新准备词库。";
+    if (isDictionaryNotInstalledError(error) || message.includes("本地词库资源缺失")) {
+      throw createDictionaryNotInstalledError(message);
+    }
+    throw new Error(message);
+  }
   init?.signal?.throwIfAborted();
   if (typeof text !== "string") throw new Error("本地词库响应格式无效。");
   return new Response(text);
@@ -97,34 +136,55 @@ export function createDictionaryGateway(
   const useDesktopCoreCommands = fetchAsset === undefined && baseUrl === undefined && override === undefined;
   const resolvedFetch = fetchAsset ?? fetchDictionaryAsset;
   const resolvedBaseUrl = baseUrl ?? "/dictionary/ecdict-v2/";
+  let cacheEpoch = dictionaryGatewayCacheEpoch;
   let manifest: Manifest | undefined;
   let coreWords: ReadonlySet<string> | null | undefined;
   const cache = new Map<string, Record<string, unknown>>();
   const keySetCache = new Map<string, { readonly base: ReadonlySet<string>; readonly expandedOnly: ReadonlySet<string> }>();
   const spellingCache = new Map<string, readonly (readonly [string, number])[]>();
 
+  function ensureFreshCache(): number {
+    if (cacheEpoch !== dictionaryGatewayCacheEpoch) {
+      cacheEpoch = dictionaryGatewayCacheEpoch;
+      manifest = undefined;
+      coreWords = undefined;
+      cache.clear();
+      keySetCache.clear();
+      spellingCache.clear();
+    }
+    return cacheEpoch;
+  }
+
   async function readAsset(path: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
     const response = await resolvedFetch(`${resolvedBaseUrl}${path}`, { ...(signal ? { signal } : {}) });
-    if (!response.ok) throw new Error("本地词库不可用，请重新准备词库后重试。");
+    if (!response.ok) {
+      if (path === "manifest.json" && response.status === 404) {
+        throw createDictionaryNotInstalledError("本地词库资源缺失，请重新准备词库。");
+      }
+      throw new Error("本地词库不可用，请重新准备词库后重试。");
+    }
     return new Uint8Array(await response.arrayBuffer());
   }
 
   async function loadOptionalManifest(signal?: AbortSignal): Promise<Manifest | null> {
+    const epoch = ensureFreshCache();
     if (manifest) return manifest;
     signal?.throwIfAborted();
     const response = await resolvedFetch(`${resolvedBaseUrl}manifest.json`, { ...(signal ? { signal } : {}) });
     if (!response.ok) return null;
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.length > 100_000) throw new Error("本地词库索引过大。");
-    manifest = decodeManifest(JSON.parse(new TextDecoder().decode(bytes)) as unknown);
-    return manifest;
+    const decoded = decodeManifest(JSON.parse(new TextDecoder().decode(bytes)) as unknown);
+    if (epoch === dictionaryGatewayCacheEpoch) manifest = decoded;
+    return decoded;
   }
 
   async function loadCoreWords(loadedManifest: Manifest, signal?: AbortSignal): Promise<ReadonlySet<string> | null> {
+    const epoch = ensureFreshCache();
     if (coreWords !== undefined) return coreWords;
     const suggestionFiles = loadedManifest.suggestions;
     if (!suggestionFiles || Object.keys(suggestionFiles).length === 0) {
-      coreWords = null;
+      if (epoch === dictionaryGatewayCacheEpoch) coreWords = null;
       return null;
     }
     const core = new Set<string>();
@@ -140,7 +200,7 @@ export function createDictionaryGateway(
       }
       for (const row of value as [string, number][]) core.add(row[0]);
     }
-    coreWords = core;
+    if (epoch === dictionaryGatewayCacheEpoch) coreWords = core;
     return core;
   }
 
@@ -149,12 +209,13 @@ export function createDictionaryGateway(
     key: string,
     signal?: AbortSignal,
   ): Promise<{ readonly base: ReadonlySet<string>; readonly expandedOnly: ReadonlySet<string> }> {
+    const epoch = ensureFreshCache();
     const cached = keySetCache.get(key);
     if (cached) return cached;
     const file = loadedManifest.files[key];
     if (!file) {
       const empty = { base: new Set<string>(), expandedOnly: new Set<string>() };
-      keySetCache.set(key, empty);
+      if (epoch === dictionaryGatewayCacheEpoch) keySetCache.set(key, empty);
       return empty;
     }
     const loadedCore = await loadCoreWords(loadedManifest, signal);
@@ -173,21 +234,24 @@ export function createDictionaryGateway(
       }
     }
     const tiers = { base, expandedOnly };
-    keySetCache.set(key, tiers);
+    if (epoch === dictionaryGatewayCacheEpoch) keySetCache.set(key, tiers);
     return tiers;
   }
 
   async function slot(word: string, signal?: AbortSignal): Promise<DictionarySlot | undefined> {
     signal?.throwIfAborted();
-    if (!manifest) {
+    const epoch = ensureFreshCache();
+    let activeManifest = manifest;
+    if (!activeManifest) {
       const bytes = await readAsset("manifest.json", signal);
       if (bytes.length > 100_000) throw new Error("本地词库索引过大。");
-      manifest = decodeManifest(JSON.parse(new TextDecoder().decode(bytes)) as unknown);
+      activeManifest = decodeManifest(JSON.parse(new TextDecoder().decode(bytes)) as unknown);
+      if (epoch === dictionaryGatewayCacheEpoch) manifest = activeManifest;
     }
     const key = (await digest(new TextEncoder().encode(word))).slice(0, 2);
-    const file = manifest.files[key];
+    const file = activeManifest.files[key];
     if (!file) return undefined;
-    let data = cache.get(key);
+    let data = epoch === dictionaryGatewayCacheEpoch ? cache.get(key) : undefined;
     if (!data) {
       const bytes = await readAsset(`${key}.json`, signal);
       if (bytes.length !== file.bytes || await digest(bytes) !== file.sha256) throw new Error("本地词库校验失败，请重新准备词库。");
@@ -196,16 +260,19 @@ export function createDictionaryGateway(
       data = decoded;
     }
     signal?.throwIfAborted();
-    cache.delete(key);
-    cache.set(key, data);
-    if (cache.size > 4) {
-      const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
+    if (epoch === dictionaryGatewayCacheEpoch) {
+      cache.delete(key);
+      cache.set(key, data);
+      if (cache.size > 4) {
+        const oldest = cache.keys().next().value;
+        if (oldest !== undefined) cache.delete(oldest);
+      }
     }
     return Object.hasOwn(data, word) ? decodeSlot(data[word]) : undefined;
   }
 
   async function spellingRows(length: number, signal?: AbortSignal): Promise<readonly (readonly [string, number])[]> {
+    const epoch = ensureFreshCache();
     const name = `spelling-${String(length).padStart(2, "0")}.json`, file = manifest?.suggestions?.[name];
     if (!file) return [];
     let rows = spellingCache.get(name);
@@ -217,8 +284,11 @@ export function createDictionaryGateway(
         && typeof row[0] === "string" && /^[a-z]{3,32}$/.test(row[0]) && row[0].length === length && typeof row[1] === "number" && Number.isFinite(row[1]) && row[1] > 0)) throw new Error("本地拼写候选索引格式无效。");
       rows = value as [string, number][];
     }
-    signal?.throwIfAborted(); spellingCache.delete(name); spellingCache.set(name, rows);
-    if (spellingCache.size > 4) { const oldest = spellingCache.keys().next().value; if (oldest !== undefined) spellingCache.delete(oldest); }
+    signal?.throwIfAborted();
+    if (epoch === dictionaryGatewayCacheEpoch) {
+      spellingCache.delete(name); spellingCache.set(name, rows);
+      if (spellingCache.size > 4) { const oldest = spellingCache.keys().next().value; if (oldest !== undefined) spellingCache.delete(oldest); }
+    }
     return rows;
   }
 

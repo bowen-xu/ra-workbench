@@ -558,4 +558,8 @@ export const commandArgumentCodecs = {
   "list_user_dictionary_words": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
   "add_user_dictionary_word": defineSerde<{readonly "word": Parameters<typeof source176.addUserDictionaryWord>[1]}>({kind: 'struct', denyUnknown: false, fields: {"word": {shape: {kind: 'string'}}}}),
   "remove_user_dictionary_word": defineSerde<{readonly "word": Parameters<typeof source176.removeUserDictionaryWord>[1]}>({kind: 'struct', denyUnknown: false, fields: {"word": {shape: {kind: 'string'}}}}),
+  "get_dictionary_status": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
+  "download_dictionary": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
+  "cancel_dictionary_download": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
+  "delete_dictionary_assets": defineSerde<Record<string, never>>({kind: 'struct', denyUnknown: false, fields: {}}),
 } as const;

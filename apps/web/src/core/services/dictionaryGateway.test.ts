@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../runtime/platformCore", () => ({ invoke: vi.fn(), isDesktopRuntime: vi.fn(() => false) }));
 import { selectAppRuntime } from "../runtime/appRuntime";
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
-import { createDictionaryGateway, createUserDictionaryGateway } from "./dictionaryGateway";
+import {
+  createDictionaryGateway,
+  createUserDictionaryGateway,
+  DICTIONARY_NOT_INSTALLED_CODE,
+  invalidateDictionaryGatewayCaches,
+  isDictionaryNotInstalledError,
+} from "./dictionaryGateway";
 
 function lexicon(words: Record<string, unknown>, spelling: readonly (readonly [string,number])[] = []) {
   const assets = new Map<string, string>();
@@ -255,5 +261,60 @@ describe("local ECDICT gateway", () => {
     expect(invoke).toHaveBeenCalledWith("list_user_dictionary_words", {});
     expect(invoke).toHaveBeenCalledWith("add_user_dictionary_word", { word: "BibTeX" });
     expect(invoke).toHaveBeenCalledWith("remove_user_dictionary_word", { word: "bibtex" });
+  });
+
+  it("marks missing dictionary asset errors with DICTIONARY_NOT_INSTALLED on desktop and browser", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(invoke).mockRejectedValueOnce("本地词库资源缺失，请重新准备词库");
+    let caughtDesktop: unknown;
+    try {
+      await createDictionaryGateway().lookup("cat");
+    } catch (error) {
+      caughtDesktop = error;
+    }
+    expect(isDictionaryNotInstalledError(caughtDesktop)).toBe(true);
+    expect((caughtDesktop as { code?: string }).code).toBe(DICTIONARY_NOT_INSTALLED_CODE);
+
+    vi.mocked(isDesktopRuntime).mockReturnValue(false);
+    const missingFetch = vi.fn(async () => new Response("not found", { status: 404 }));
+    let caughtBrowser: unknown;
+    try {
+      await createDictionaryGateway(missingFetch, "/missing/").lookup("cat");
+    } catch (error) {
+      caughtBrowser = error;
+    }
+    expect(isDictionaryNotInstalledError(caughtBrowser)).toBe(true);
+    expect((caughtBrowser as { code?: string }).code).toBe(DICTIONARY_NOT_INSTALLED_CODE);
+  });
+
+  it("drops cached manifest and shards after invalidateDictionaryGatewayCaches so deletions and re-downloads take effect", async () => {
+    const initial = lexicon({ algorithm: { e: [["algorithm", "", "旧版算法", "", ""]], l: [] } });
+    let currentAssets: Map<string, string> | null = initial.assets;
+    const dynamicFetch = vi.fn(async (url: RequestInfo | URL) => {
+      const text = currentAssets?.get(String(url));
+      return new Response(text ?? "not found", { status: text ? 200 : 404 });
+    });
+    const gateway = createDictionaryGateway(dynamicFetch, "/dictionary/");
+
+    // 1) Initial lookup populates manifest + shard cache.
+    expect((await gateway.lookup("algorithm")).entries[0]?.translation).toBe("旧版算法");
+
+    // 2) Deleting dictionary assets + invalidating caches must NOT serve stale cached entry.
+    currentAssets = null;
+    invalidateDictionaryGatewayCaches();
+    let afterDeleteError: unknown;
+    try {
+      await gateway.lookup("algorithm");
+    } catch (error) {
+      afterDeleteError = error;
+    }
+    expect(isDictionaryNotInstalledError(afterDeleteError)).toBe(true);
+    expect((afterDeleteError as { code?: string }).code).toBe(DICTIONARY_NOT_INSTALLED_CODE);
+
+    // 3) Re-downloading fresh assets + invalidating caches loads the new manifest & shards cleanly.
+    const refreshed = lexicon({ algorithm: { e: [["algorithm", "", "新版算法", "", ""]], l: [] } });
+    currentAssets = refreshed.assets;
+    invalidateDictionaryGatewayCaches();
+    expect((await gateway.lookup("algorithm")).entries[0]?.translation).toBe("新版算法");
   });
 });

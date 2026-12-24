@@ -1,4 +1,4 @@
-import {constants, existsSync} from 'node:fs';
+import {constants} from 'node:fs';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {mkdir, open, readFile, realpath, rm, type FileHandle} from 'node:fs/promises';
@@ -10,7 +10,6 @@ import {lockDescriptor} from '../packages/node-runtime/src/file-lock.mts';
 import {buildDesktopDevelopmentGeneration} from './desktop-development-generation.mts';
 import {desktopDevelopmentLauncher} from './desktop-development-launcher.mts';
 import {DesktopDevelopmentSupervisor, type DevelopmentApplication} from './desktop-development-supervisor.mts';
-import {prepareDictionary} from './prepare-dictionary.mts';
 
 const DEFAULT_DEVELOPMENT_PORT = 5173;
 const PORT_PROBE_ATTEMPTS = 100;
@@ -95,13 +94,6 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
   let metadata: {version: string};
   try {metadata = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {version: string};}
   catch (cause) {await profileLock.close(); throw cause;}
-  if (!existsSync(path.join(root, 'apps/web/public/dictionary/ecdict-v2/manifest.json'))) {
-    try {
-      await prepareDictionary();
-    } catch (cause) {
-      console.warn(`[desktop-development] offline dictionary (ecdict-v2) could not be prepared: ${cause instanceof Error ? cause.message : String(cause)}`);
-    }
-  }
   let port = explicitPort ?? await selectDevelopmentPort();
   let renderer = `http://127.0.0.1:${port}`;
   let server: Awaited<ReturnType<typeof createServer>> | undefined;
@@ -137,7 +129,8 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
   const activeServer = server;
   const finished = Promise.withResolvers<number>();
   let check: ((action: string, pageId?: string, payload?: Record<string, unknown>) => Promise<unknown>) | undefined;
-  let closing: Promise<void> | undefined, timer: ReturnType<typeof setTimeout> | undefined, stopRequested = false;
+  let closing: Promise<void> | undefined, timer: ReturnType<typeof setTimeout> | undefined, sdkTimer: ReturnType<typeof setTimeout> | undefined;
+  let sdkRestarting: Promise<void> | undefined, pendingSdkRestart = false, stopRequested = false;
   const emit = (event: DevelopmentEvent) => {console.log('[desktop-development] ' + JSON.stringify(event)); options.onEvent?.(event);};
   const supervisor = new DesktopDevelopmentSupervisor<string>({
     build: () => buildDesktopDevelopmentGeneration(root),
@@ -224,17 +217,59 @@ export async function startElectronDevelopment(options: ElectronDevelopmentOptio
     ...['packages/node-runtime', 'packages/agent-core', 'packages/data-runtime', 'packages/tiny-skia'].flatMap(directory => [directory + '/src', directory + '/package.json', directory + '/tsconfig.json', directory + '/tsconfig.build.json']),
     'packages/workbench-capabilities'];
   const selected = roots.map(file => path.join(root, file));
+  const sdkWatchFiles = ['.dependencies/sdk/sdk-artifacts.json', '.dependencies/sdk/installation.json', '.dependencies/sdk/tooling/runtime-sdk-surface.json']
+    .map(file => path.join(root, file));
+  const runSdkRestart = async (): Promise<void> => {
+    if (closing !== undefined) return;
+    if (sdkRestarting !== undefined) {
+      pendingSdkRestart = true;
+      return sdkRestarting;
+    }
+    const operation = (async () => {
+      try {
+        console.log('[desktop-development] local SDK sync detected; restarting Vite dev server with refreshed dependency optimization');
+        await activeServer.restart(true);
+        if (closing !== undefined) return;
+        attachWatchers();
+        supervisor.rebuild();
+      } catch (cause) {
+        emit({kind: 'build-error', message: cause instanceof Error ? cause.message : 'DESKTOP_DEV_SDK_RESTART_FAILED'});
+      }
+    })();
+    sdkRestarting = operation;
+    try {await operation;}
+    finally {
+      if (sdkRestarting === operation) sdkRestarting = undefined;
+      if (pendingSdkRestart && closing === undefined) {
+        pendingSdkRestart = false;
+        void runSdkRestart();
+      }
+    }
+  };
   const changed = (file: string) => {
-    if (closing !== undefined || !selected.some(root => file === root || file.startsWith(root + path.sep))) return;
+    if (closing !== undefined) return;
+    if (sdkWatchFiles.includes(file)) {
+      if (sdkTimer !== undefined) clearTimeout(sdkTimer);
+      sdkTimer = setTimeout(() => {sdkTimer = undefined; void runSdkRestart();}, 300);
+      return;
+    }
+    if (!selected.some(rootPath => file === rootPath || file.startsWith(rootPath + path.sep))) return;
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(() => {timer = undefined; supervisor.rebuild();}, 120);
   };
-  activeServer.watcher.add(selected); activeServer.watcher.on('all', (_event, file) => changed(path.resolve(file)));
+  const attachWatchers = () => {
+    activeServer.watcher.add([...selected, ...sdkWatchFiles]);
+    activeServer.watcher.on('all', (_event, file) => changed(path.resolve(file)));
+  };
+  attachWatchers();
   async function close(): Promise<void> {
     stopRequested = true;
     if (closing !== undefined) return closing;
     const operation = (async () => {
       if (timer !== undefined) clearTimeout(timer);
+      if (sdkTimer !== undefined) clearTimeout(sdkTimer);
+      pendingSdkRestart = false;
+      if (sdkRestarting !== undefined) await sdkRestarting.catch(() => {});
       try {await supervisor.close(); await activeServer.close(); finished.resolve(0);}
       finally {await profileLock.close();}
     })();

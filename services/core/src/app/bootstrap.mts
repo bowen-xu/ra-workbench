@@ -28,6 +28,7 @@ import {DoclingServiceManager, DoclingPreparation, scheduleStartupService} from 
 import {ContentGcManager, scheduleStartupMaintenance} from '../content/index.mts';
 import {NoteExportAssetReader, NoteTransferManager, NoteAssetManager} from '../notes/index.mts';
 import {NoteExportJobs} from '../note-export/index.mts';
+import {DictionaryManager} from '../dictionary-manager.mts';
 const STARTUP_TIMINGS = process.env.RESEARCH_ASSISTANT_STARTUP_TIMINGS === '1';
 const startupStarted = performance.now();
 function startupMark(name: string): void {if (STARTUP_TIMINGS) console.error(`[core-startup] ${name} ${(performance.now() - startupStarted).toFixed(1)}ms`);}
@@ -115,6 +116,9 @@ async function setup(platform: DesktopBootstrapPlatform, app: StartupApplication
   app.manage('ContentGcManager', content);
   app.manage('NoteTransferManager', new NoteTransferManager());
   app.manage('NoteAssetManager', new NoteAssetManager()); app.manage('NoteExportJobs', new NoteExportJobs());
+  const dictionary = DictionaryManager.fromApp(app);
+  resources.startBackground(() => dictionary.createShutdownDisposable());
+  app.manage('DictionaryManager', dictionary);
   scheduleStartupService(startupStore, startupDocling);
   startupMark('setup-complete');
   if (DEBUG_ASSERTIONS && DEVELOPMENT_DATA) await platform.startDevelopmentApiHost(app);
