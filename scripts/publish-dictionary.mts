@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createGzip} from 'node:zlib';
 import {ECDICT_REF, prepareDictionary} from './prepare-dictionary.mts';
-import {SUGGESTION_SCHEMA} from './dictionary-suggestions.mts';
+import {SUGGESTION_RANKING_POLICY, SUGGESTION_SCHEMA} from './dictionary-suggestions.mts';
 
 const WORKBENCH_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXPECTED_CORPUS = 'stardict-with-base-fallback-v1';
@@ -42,6 +42,7 @@ interface RawManifest {
   readonly files?: Record<string, {readonly bytes?: unknown; readonly sha256?: unknown}>;
   readonly suggestions?: {
     readonly schema?: unknown;
+    readonly rankingPolicy?: unknown;
     readonly files?: Record<string, {readonly bytes?: unknown; readonly sha256?: unknown}>;
   };
 }
@@ -135,7 +136,11 @@ async function verifySourceFiles(sourceDirectory: string): Promise<{
     expectedEntries.push([`${key}.json`, {bytes: entry.bytes, sha256: entry.sha256}]);
   }
   if (manifest.suggestions !== undefined) {
-    if (manifest.suggestions.schema !== SUGGESTION_SCHEMA || !manifest.suggestions.files || typeof manifest.suggestions.files !== 'object') {
+    if (
+      manifest.suggestions.schema !== SUGGESTION_SCHEMA
+      || manifest.suggestions.rankingPolicy !== SUGGESTION_RANKING_POLICY
+      || !manifest.suggestions.files || typeof manifest.suggestions.files !== 'object'
+    ) {
       throw new Error('DICTIONARY_PUBLISH_SUGGESTIONS_INVALID');
     }
     for (const [name, entry] of Object.entries(manifest.suggestions.files)) {
