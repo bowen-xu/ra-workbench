@@ -79,11 +79,11 @@ export class RuntimePluginCatalog implements AsyncDisposable {
   bundledPackages(): Promise<Discovered> {const root = this.root ?? this.shared.bundledRoot; return root === null ? Promise.resolve([]) : discover(root);}
   discover(): Promise<RuntimePluginListing> {return this.shared.discovery.run(async () => (await this.discoverLocked()).listing);}
   /** Returns the verified managed-plugin listing from this process's startup
-   * scan without re-hashing immutable package directories when no mutable
-   * bundled/development root is attached. */
+   * scan without re-hashing immutable package directories when no unpackaged
+   * bundled/development plugin packages are present. */
   startupListing(): Promise<RuntimePluginListing> {
     return this.shared.discovery.run(async () => {
-      if (this.root === null && this.shared.bundledRoot === null && this.shared.management !== null && this.shared.startupListing !== null) {
+      if (this.shared.management !== null && this.shared.startupListing !== null && (await this.bundledPackages()).length === 0) {
         return this.shared.startupListing;
       }
       return (await this.discoverLocked()).listing;

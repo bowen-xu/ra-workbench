@@ -35,7 +35,7 @@ export async function findReadProvider(
   operationName: string,
   valueFormat?: 'exact-json',
 ): Promise<PluginData | undefined> {
-  const listing = await host.catalog.discover();
+  const listing = await host.catalog.startupListing();
   for (const pkg of listing.packages) {
     const candidate = await host.declaration(pkg.packageKey);
     if (candidate === undefined || chain.includes(candidate.pluginId)) continue;
