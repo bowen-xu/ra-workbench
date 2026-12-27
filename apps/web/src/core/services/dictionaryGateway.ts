@@ -7,6 +7,12 @@ import {
 } from "@research-assistant/core/dictionary";
 import { getAppRuntime } from "../runtime/appRuntime";
 import { invoke, isDesktopRuntime } from "../runtime/platformCore";
+import {
+  decodeBrowserSpellLexiconV3,
+  decodeV3SpellFileMeta,
+  gunzipBytes,
+  type BrowserSpellLexiconV3,
+} from "./spellLexiconV3";
 
 export const DICTIONARY_NOT_INSTALLED_CODE = "DICTIONARY_NOT_INSTALLED";
 
@@ -154,9 +160,12 @@ export function createDictionaryGateway(
   const useDesktopCoreCommands = fetchAsset === undefined && baseUrl === undefined && override === undefined;
   const resolvedFetch = fetchAsset ?? fetchDictionaryAsset;
   const resolvedBaseUrl = baseUrl ?? "/dictionary/ecdict-v2/";
+  const resolvedV3BaseUrl = baseUrl === undefined ? "/dictionary/ecdict-v3/" : undefined;
   let cacheEpoch = dictionaryGatewayCacheEpoch;
   let manifest: Manifest | undefined;
   let coreWords: ReadonlySet<string> | null | undefined;
+  let v3SpellLexicon: BrowserSpellLexiconV3 | null | undefined;
+  let v3SpellLexiconInFlight: Promise<BrowserSpellLexiconV3 | null> | undefined;
   const cache = new Map<string, Record<string, unknown>>();
   const keySetCache = new Map<string, { readonly base: ReadonlySet<string>; readonly expandedOnly: ReadonlySet<string> }>();
   const spellingCache = new Map<string, readonly (readonly [string, number])[]>();
@@ -166,11 +175,57 @@ export function createDictionaryGateway(
       cacheEpoch = dictionaryGatewayCacheEpoch;
       manifest = undefined;
       coreWords = undefined;
+      v3SpellLexicon = undefined;
+      v3SpellLexiconInFlight = undefined;
       cache.clear();
       keySetCache.clear();
       spellingCache.clear();
     }
     return cacheEpoch;
+  }
+
+  async function loadOptionalV3SpellLexicon(signal?: AbortSignal): Promise<BrowserSpellLexiconV3 | null> {
+    if (!resolvedV3BaseUrl || isDesktopRuntime()) return null;
+    const epoch = ensureFreshCache();
+    if (v3SpellLexicon !== undefined) return v3SpellLexicon;
+    signal?.throwIfAborted();
+    if (!v3SpellLexiconInFlight) {
+      v3SpellLexiconInFlight = (async (): Promise<BrowserSpellLexiconV3 | null> => {
+        try {
+          const manifestResp = await resolvedFetch(`${resolvedV3BaseUrl}manifest.json`);
+          if (!manifestResp.ok) {
+            if (epoch === dictionaryGatewayCacheEpoch) v3SpellLexicon = null;
+            return null;
+          }
+          const manifestBytes = new Uint8Array(await manifestResp.arrayBuffer());
+          if (manifestBytes.length > 100_000) return null;
+          const spellMeta = decodeV3SpellFileMeta(JSON.parse(new TextDecoder().decode(manifestBytes)) as unknown);
+          if (!spellMeta) {
+            if (epoch === dictionaryGatewayCacheEpoch) v3SpellLexicon = null;
+            return null;
+          }
+          const gzResp = await resolvedFetch(`${resolvedV3BaseUrl}spell-lexicon.bin.gz`);
+          if (!gzResp.ok) return null;
+          const gzBytes = new Uint8Array(await gzResp.arrayBuffer());
+          if (gzBytes.length !== spellMeta.bytes || (await digest(gzBytes)) !== spellMeta.sha256) {
+            throw new Error("本地 v3 拼写词库校验失败，请重新准备词库。");
+          }
+          const rawBytes = await gunzipBytes(gzBytes);
+          const decoded = decodeBrowserSpellLexiconV3(rawBytes);
+          if (epoch === dictionaryGatewayCacheEpoch) v3SpellLexicon = decoded;
+          return decoded;
+        } catch {
+          return null;
+        } finally {
+          if (epoch === dictionaryGatewayCacheEpoch) {
+            v3SpellLexiconInFlight = undefined;
+          }
+        }
+      })();
+    }
+    const loaded = await v3SpellLexiconInFlight;
+    signal?.throwIfAborted();
+    return loaded;
   }
 
   async function readAsset(path: string, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
@@ -403,6 +458,8 @@ export function createDictionaryGateway(
         if (useDesktopCoreCommands && isDesktopRuntime()) {
           return invoke<DictionaryCheckWordsResult>("check_dictionary_words", { words: [] });
         }
+        const loadedV3 = await loadOptionalV3SpellLexicon(signal);
+        if (loadedV3) return { unknown: [], extended: [], available: true };
         const loadedManifest = await loadOptionalManifest(signal);
         return { unknown: [], extended: [], available: loadedManifest !== null };
       }
@@ -417,6 +474,17 @@ export function createDictionaryGateway(
           if (!response.available) return { unknown: [], extended: [], available: false };
           unknown.push(...response.unknown);
           if (response.extended) extended.push(...response.extended);
+        }
+        return { unknown, extended, available: true };
+      }
+      const loadedV3 = await loadOptionalV3SpellLexicon(signal);
+      if (loadedV3) {
+        const unknown: string[] = [];
+        const extended: string[] = [];
+        for (const word of unique) {
+          const tier = loadedV3.classifyWord(word);
+          if (tier === "unknown") unknown.push(word);
+          else if (tier === "expanded") extended.push(word);
         }
         return { unknown, extended, available: true };
       }
@@ -459,6 +527,44 @@ export function createDictionaryGateway(
         const response = await invoke<DictionarySuggestWordResult>("suggest_dictionary_word", { word: query, limit });
         signal?.throwIfAborted();
         return response;
+      }
+      const loadedV3 = await loadOptionalV3SpellLexicon(signal);
+      if (loadedV3) {
+        const stripped = stripDictionaryWord(query);
+        const spellingTarget = /^[a-z]{3,32}$/u.test(query)
+          ? query
+          : /^[a-z]{3,32}$/u.test(stripped)
+            ? stripped
+            : "";
+        if (!spellingTarget) return { word: query, suggestions: [], available: true };
+        const maxDist = spellingTarget.length >= 7 ? 2 : 1;
+        const candidates: { word: string; distance: number; rank: number }[] = [];
+        const scanV3Distance = (distLimit: number): void => {
+          for (
+            let length = Math.max(3, spellingTarget.length - distLimit);
+            length <= Math.min(32, spellingTarget.length + distLimit);
+            length += 1
+          ) {
+            for (const [candidateWord, rank] of loadedV3.getRankedBucket(length)) {
+              if (candidateWord === query) continue;
+              const distance = dictionaryEditDistance(spellingTarget, candidateWord, distLimit);
+              if (distance <= distLimit) {
+                candidates.push({ word: candidateWord, distance, rank });
+              }
+            }
+          }
+        };
+        scanV3Distance(maxDist);
+        if (candidates.length === 0 && maxDist === 1 && spellingTarget.length >= 5) {
+          scanV3Distance(2);
+        }
+        candidates.sort((a, b) => a.distance - b.distance || a.rank - b.rank || a.word.localeCompare(b.word, "en"));
+        signal?.throwIfAborted();
+        return {
+          word: query,
+          suggestions: candidates.slice(0, limit).map((item) => ({ word: item.word, kind: "spelling" as const })),
+          available: true,
+        };
       }
       const loadedManifest = await loadOptionalManifest(signal);
       if (!loadedManifest) return { word: query, suggestions: [], available: false };

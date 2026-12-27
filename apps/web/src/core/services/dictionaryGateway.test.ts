@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("../runtime/platformCore", () => ({ invoke: vi.fn(), isDesktopRuntime: vi.fn(() => false) }));
 import { selectAppRuntime } from "../runtime/appRuntime";
@@ -337,5 +338,93 @@ describe("local ECDICT gateway", () => {
     currentAssets = refreshed.assets;
     invalidateDictionaryGatewayCaches();
     expect((await gateway.lookup("algorithm")).entries[0]?.translation).toBe("新版算法");
+  });
+
+  it("prefers compact ecdict-v3 spell-lexicon.bin.gz in browser/preview mode without fetching or parsing ecdict-v2 JSON shards", async () => {
+    // Build a minimal valid RASPLV03 binary with baseWords=["are","work"], expandedWords=["are","rareword","work"], ranked=[["work",10],["word",20]]
+    function encodeFrontCoded(words: readonly string[]): Uint8Array {
+      const chunks: number[] = [];
+      let prev = "";
+      for (const word of words) {
+        let p = 0;
+        while (p < prev.length && p < word.length && prev.charCodeAt(p) === word.charCodeAt(p)) p += 1;
+        const suffix = word.slice(p);
+        chunks.push(p, suffix.length, ...Array.from(suffix, (ch) => ch.charCodeAt(0)));
+        prev = word;
+      }
+      return Uint8Array.from(chunks);
+    }
+    const baseBytes = encodeFrontCoded(["are", "work"]);
+    // 1 block of 3 expanded words: first word length + chars, then prefix/suffix pairs
+    const expandedWords = ["are", "rareword", "work"];
+    const expChunks: number[] = [expandedWords[0]!.length, ...Array.from(expandedWords[0]!, (c) => c.charCodeAt(0))];
+    let expPrev = expandedWords[0]!;
+    for (const w of expandedWords.slice(1)) {
+      let p = 0;
+      while (p < expPrev.length && p < w.length && expPrev.charCodeAt(p) === w.charCodeAt(p)) p += 1;
+      const suf = w.slice(p);
+      expChunks.push(p, suf.length, ...Array.from(suf, (c) => c.charCodeAt(0)));
+      expPrev = w;
+    }
+    const expandedBytes = Uint8Array.from(expChunks);
+    // Ranked bucket for length 4: "word" (rank 20), "work" (rank 10) sorted lexicographically
+    const rankedPayload = Uint8Array.from([
+      0, ..."word".split("").map((c) => c.charCodeAt(0)), 20,
+      3, "k".charCodeAt(0), 10,
+    ]);
+    const rankedHeader = new Uint8Array(9 + rankedPayload.length);
+    const rankedHeaderView = new DataView(rankedHeader.buffer);
+    rankedHeader[0] = 4;
+    rankedHeaderView.setUint32(1, 2, true);
+    rankedHeaderView.setUint32(5, rankedPayload.length, true);
+    rankedHeader.set(rankedPayload, 9);
+
+    const rawBin = new Uint8Array(40 + baseBytes.length + expandedBytes.length + rankedHeader.length);
+    rawBin.set(Uint8Array.from("RASPLV03", (c) => c.charCodeAt(0)), 0);
+    const headerView = new DataView(rawBin.buffer);
+    headerView.setUint32(8, 3, true); // formatVersion
+    headerView.setUint32(12, 64, true); // blockSize
+    headerView.setUint32(16, 2, true); // baseWordCount
+    headerView.setUint32(20, baseBytes.length, true);
+    headerView.setUint32(24, 3, true); // expandedWordCount
+    headerView.setUint32(28, 1, true); // expandedBlockCount
+    headerView.setUint32(32, expandedBytes.length, true);
+    headerView.setUint32(36, 1, true); // rankedBucketCount
+    rawBin.set(baseBytes, 40);
+    rawBin.set(expandedBytes, 40 + baseBytes.length);
+    rawBin.set(rankedHeader, 40 + baseBytes.length + expandedBytes.length);
+
+    const gz = gzipSync(rawBin);
+    const v3Manifest = JSON.stringify({
+      format: 3,
+      version: "ecdict-v3",
+      schema: "hybrid-sqlite-frontcoding-v3",
+      files: {
+        "spell-lexicon.bin.gz": {
+          bytes: gz.byteLength,
+          sha256: createHash("sha256").update(gz).digest("hex"),
+        },
+      },
+    });
+
+    const v3Fetch = vi.fn(async (url: RequestInfo | URL) => {
+      const path = String(url);
+      if (path === "/dictionary/ecdict-v3/manifest.json") return new Response(v3Manifest, { status: 200 });
+      if (path === "/dictionary/ecdict-v3/spell-lexicon.bin.gz") return new Response(gz, { status: 200 });
+      return new Response("not found", { status: 404 });
+    });
+
+    invalidateDictionaryGatewayCaches();
+    const gateway = createDictionaryGateway(v3Fetch);
+    const checkResult = await gateway.checkWords(["are", "work", "rareword", "misspelledxyz"]);
+    expect(checkResult).toEqual({
+      available: true,
+      unknown: ["misspelledxyz"],
+      extended: ["rareword"],
+    });
+    const suggestResult = await gateway.suggestWord("worp", { limit: 5 });
+    expect(suggestResult.available).toBe(true);
+    expect(suggestResult.suggestions.map((s) => s.word)).toEqual(["work", "word"]);
+    expect(v3Fetch.mock.calls.every(([u]) => String(u).startsWith("/dictionary/ecdict-v3/"))).toBe(true);
   });
 });
