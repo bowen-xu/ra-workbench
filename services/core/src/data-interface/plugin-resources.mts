@@ -88,15 +88,30 @@ export async function queryRowsMapped<Value>(statement: Statement, resource: Acc
   policy: RowPolicy, order: readonly number[] | undefined, decode: (value: unknown, index: number) => DataValue,
   map: (fields: DataValue[]) => Value): Promise<Value[]> {
   try {await statement.bind(call.arguments.map(sqlValue));} catch (cause) {throw sqlFailure(resource, 'query', cause);}
+  const columnCount = resource.grant().columns.length;
+  const decodeRow = (rawRow: unknown): Value => {
+    if (!Array.isArray(rawRow)) throw sqlFailure(resource, 'read', new Error('invalid_column_type'));
+    const fields: DataValue[] = Array.from({length: columnCount}, () => ({kind: 'null', value: null}));
+    if (order === undefined) {
+      for (let index = 0; index < columnCount; index++) fields[index] = decode(rawRow[index], index);
+    } else {
+      for (const index of order) fields[index] = decode(rawRow[index], index);
+    }
+    return map(fields);
+  };
   const rows: Value[] = [];
-  while (true) {
-    let row: unknown;
-    try {row = await statement.get({rowMode: 'array'});} catch (cause) {throw sqlFailure(resource, 'read', cause);}
-    if (row === undefined) break;
-    if (!Array.isArray(row)) throw sqlFailure(resource, 'read', new Error('invalid_column_type'));
-    const fields: DataValue[] = Array.from({length: resource.grant().columns.length}, () => ({kind: 'null', value: null}));
-    for (const index of order ?? fields.map((_, index) => index)) fields[index] = decode(row[index], index);
-    rows.push(map(fields)); if (policy === 'firstOptional' || policy === 'firstRequired') break;
+  if (policy === 'all' && statement.allArrays !== undefined) {
+    let rawRows: unknown[][];
+    try {rawRows = await statement.allArrays();} catch (cause) {throw sqlFailure(resource, 'read', cause);}
+    for (let index = 0; index < rawRows.length; index++) rows.push(decodeRow(rawRows[index]));
+  } else {
+    while (true) {
+      let row: unknown;
+      try {row = await statement.get({rowMode: 'array'});} catch (cause) {throw sqlFailure(resource, 'read', cause);}
+      if (row === undefined) break;
+      rows.push(decodeRow(row));
+      if (policy === 'firstOptional' || policy === 'firstRequired') break;
+    }
   }
   if (!rows.length && policy === 'firstRequired') throw sqlFailure(resource, 'read', new Error('query_returned_no_rows'));
   return rows;

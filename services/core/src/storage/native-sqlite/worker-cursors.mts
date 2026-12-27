@@ -38,6 +38,7 @@ export class WorkerStatement implements Statement, AsyncDisposable {
   }
   async get<T = Record<string, unknown>>(options?: {rowMode: 'array'}): Promise<T | undefined> {return row<T>(await this.execute('get', [], options?.rowMode === 'array'), options?.rowMode === 'array');}
   async all<T = Record<string, unknown>>(values?: readonly unknown[], options?: {rowMode: 'array'}): Promise<T[]> {return rows<T>(await this.execute('all', values === undefined ? [] : [values], options?.rowMode === 'array'), options?.rowMode === 'array');}
+  async allArrays(values?: readonly unknown[]): Promise<unknown[][]> {return rows<unknown[]>(await this.execute('all', values === undefined ? [] : [values], true), true);}
   async run(...values: unknown[]): Promise<MutationResult> {return mutation(await this.execute('run', values));}
   async *iterate(...values: unknown[]): AsyncIterableIterator<Record<string, unknown>> {
     try {await this.bind(...values); for (;;) {const row = await this.get(); if (row === undefined) return; yield row;}}

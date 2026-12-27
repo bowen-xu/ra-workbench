@@ -45,6 +45,8 @@ export interface Statement {
   get(): Promise<SqlRow | undefined>;
   get(options: {rowMode: 'array'}): Promise<SqlRow | unknown[] | undefined>;
   all(): Promise<SqlRow[]>;
+  /** Batched positional row read in a single worker round-trip when supported. */
+  allArrays?(values?: readonly unknown[]): Promise<unknown[][]>;
   /** Existing driver's positional reads; absent on a worker-owned connection. */
   allSync?(values: SqlBindValue[], options: {rowMode: 'array'}): unknown[][];
   getSync?(values: SqlBindValue[], options: {rowMode: 'array'}): unknown[] | undefined;

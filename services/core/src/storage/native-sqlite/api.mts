@@ -49,15 +49,21 @@ export function asynchronous(fn: ForeignFunction, args: readonly unknown[]): Pro
     else resolve(value);
   }));
 }
-export function copyBytes(pointer: unknown, length: number, offset = 0): Buffer {
-  if (length === 0) return Buffer.alloc(0);
+const UTF8_DECODER = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
+function decodeByteSlice(pointer: unknown, length: number, offset = 0): Uint8Array {
+  if (length === 0) return new Uint8Array(0);
   if (!Number.isSafeInteger(length) || length < 0 || !Number.isSafeInteger(offset) || offset < 0 || pointer == null) throw new NativeSqliteError(20, 'column_bytes');
-  const value: unknown = koffi.decode(pointer, offset, koffi.array('uint8_t', length));
-  if (value instanceof Uint8Array) return Buffer.from(value);
-  if (Array.isArray(value) && value.every(byte => typeof byte === 'number' && Number.isInteger(byte) && byte >= 0 && byte <= 255)) return Buffer.from(value);
+  const value: unknown = koffi.decode(pointer, offset, 'uint8_t', length);
+  if (value instanceof Uint8Array) return value;
+  if (Array.isArray(value) && value.every(byte => typeof byte === 'number' && Number.isInteger(byte) && byte >= 0 && byte <= 255)) return Uint8Array.from(value);
   throw new NativeSqliteError(20, 'column_bytes');
 }
+export function copyBytes(pointer: unknown, length: number, offset = 0): Buffer {
+  if (length === 0) return Buffer.alloc(0);
+  return Buffer.from(decodeByteSlice(pointer, length, offset));
+}
 export function readText(pointer: unknown, length: number): string {
-  try {return new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(copyBytes(pointer, length));}
+  if (length === 0) return '';
+  try {return UTF8_DECODER.decode(decodeByteSlice(pointer, length));}
   catch (cause) {throw new NativeSqliteError(20, 'invalid_column_type', {cause});}
 }

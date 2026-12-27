@@ -18,8 +18,16 @@ async function nextArray(statement: Statement): Promise<unknown[] | undefined> {
   return row;
 }
 export async function allArrays(statement: Statement, values: readonly unknown[]): Promise<unknown[][]> {
-  if (statement.allSync !== undefined) return statement.allSync(values.map(binding), {rowMode: 'array'});
-  await statement.bind(values);
+  const bound = values.map(binding);
+  if (statement.allSync !== undefined) return statement.allSync(bound, {rowMode: 'array'});
+  if (statement.allArrays !== undefined) {
+    const rawRows = await statement.allArrays(bound);
+    for (const row of rawRows) {
+      if (!Array.isArray(row)) throw new NativeSqliteError(20, 'invalid_column_type');
+    }
+    return rawRows;
+  }
+  await statement.bind(bound);
   const rows: unknown[][] = [];
   for (;;) {const row = await nextArray(statement); if (row === undefined) return rows; rows.push(row);}
 }

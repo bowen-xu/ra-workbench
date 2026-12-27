@@ -338,10 +338,9 @@ export class NativeStatement {
     else if(value instanceof RegExp){this.bindValue(index,String(value));return;}
     else throw new TypeError('SQLITE_BIND_VALUE_INVALID');this.owner.check(code,'bind');
   }
-  private next(rawTyped: true): Promise<TypedSqlRow | undefined>;
-  private next(rawTyped?: false): Promise<SqlValue[] | undefined>;
-  private async next(rawTyped=false): Promise<SqlValue[] | TypedSqlRow | undefined> {
-    if (!await this.step()) return;
+  private readRow(rawTyped: true): TypedSqlRow;
+  private readRow(rawTyped?: false): SqlValue[];
+  private readRow(rawTyped=false): SqlValue[] | TypedSqlRow {
     const api=this.owner.api;
     const row:SqlValue[]=[], columns: {name: string; type: SqlStorageType}[] | undefined=rawTyped?[]:undefined;
     for (const [index, column] of this.columns.entries()) {
@@ -363,14 +362,27 @@ export class NativeStatement {
     }
     return columns===undefined?row:{values:row,columns};
   }
+  private next(rawTyped: true): Promise<TypedSqlRow | undefined>;
+  private next(rawTyped?: false): Promise<SqlValue[] | undefined>;
+  private async next(rawTyped=false): Promise<SqlValue[] | TypedSqlRow | undefined> {
+    if (!await this.step()) return;
+    return rawTyped ? this.readRow(true) : this.readRow(false);
+  }
   getTyped():Promise<TypedSqlRow|undefined>{return this.owner.exclusive(()=>this.next(true));}
-  private async step(): Promise<boolean> {
-    this.active(); if (this.done) return false;
-    this.stepped=true;
-    const code=await asynchronous(this.owner.api.step,[this.handle]);
+  private finishStep(code: number): boolean {
     if(code===101){this.done=true;this.owner.check(0,'step');return false;}
     if(code!==100){this.stepFailed=true;this.owner.check(code,'step');throw new NativeSqliteError(21,'step_result');}
     this.owner.check(0,'step'); return true;
+  }
+  private async step(): Promise<boolean> {
+    this.active(); if (this.done) return false;
+    this.stepped=true;
+    return this.finishStep(await asynchronous(this.owner.api.step,[this.handle]));
+  }
+  private stepSync(): boolean {
+    this.active(); if (this.done) return false;
+    this.stepped=true;
+    return this.finishStep(this.owner.api.step(this.handle) as number);
   }
   streamTextColumn(descriptor: number, signal?: AbortSignal | SharedArrayBuffer, maxBytes?: number): Promise<TextColumnStreamResult> {
     return this.owner.exclusive(async () => {
@@ -392,8 +404,12 @@ export class NativeStatement {
       return statementCount(this.owner.api.statementStatus(this.handle, counter, reset ? 1 : 0));
     });
   }
-  get<T=Row>(options?:{rowMode:'array'}):Promise<T|undefined>{return this.owner.exclusive(async()=>{const row=await this.next();if(row===undefined)return;const value=options?.rowMode==='array'?row:Object.fromEntries(this.columns.map((column,index)=>[column.name,row[index]]));return value as T;});}
-  all<T=Row>(values?: readonly unknown[], options?: {rowMode: 'array'}):Promise<T[]>{return this.owner.exclusive(async()=>{if(values!==undefined)await this.bind(values);const rows:T[]=[];for(;;){const row=await this.get<T>(options);if(row===undefined)return rows;rows.push(row);}});}
+  private projectRow<T>(row: SqlValue[], options?: {rowMode: 'array'}): T {
+    return (options?.rowMode==='array'?row:Object.fromEntries(this.columns.map((column,index)=>[column.name,row[index]]))) as T;
+  }
+  get<T=Row>(options?:{rowMode:'array'}):Promise<T|undefined>{return this.owner.exclusive(async()=>{const row=await this.next();if(row===undefined)return;return this.projectRow<T>(row,options);});}
+  all<T=Row>(values?: readonly unknown[], options?: {rowMode: 'array'}):Promise<T[]>{return this.owner.exclusive(async()=>{if(values!==undefined)await this.bind(values);const rows:T[]=[];if(!this.readonly){for(;;){const row=await this.next();if(row===undefined)return rows;rows.push(this.projectRow<T>(row,options));}}const SYNC_BATCH_ROWS=64,SYNC_SLICE_MS=4;for(;;){const t0=performance.now();if(!await this.step())return rows;rows.push(this.projectRow<T>(this.readRow(false),options));if(performance.now()-t0>=2)continue;const sliceStart=performance.now();for(let i=1;i<SYNC_BATCH_ROWS;i++){if(!this.stepSync())return rows;rows.push(this.projectRow<T>(this.readRow(false),options));if(performance.now()-sliceStart>=SYNC_SLICE_MS)break;}}});}
+  allArrays(values?: readonly unknown[]): Promise<unknown[][]> {return this.all<unknown[]>(values, {rowMode: 'array'});}
   run(...values: unknown[]):Promise<RunResult>{return this.runWithAdmission(values,true);}
   /** Internal owner path avoids reserving the same direct run twice. */
   runWithAdmission(values: readonly unknown[], admit: boolean): Promise<RunResult>{return this.owner.exclusive(async()=>{const reservation=admit?this.owner.reserveMutation():undefined;try{if(values.length)await this.bind(...values);while(await this.next()!==undefined){}await this.owner.observeExtent();const changes=Number(this.owner.api.changes(this.owner.handle));if(!Number.isSafeInteger(changes)||changes<0)throw new RangeError('SQLITE_CHANGES_PRECISION_LOSS');return{lastID:this.owner.readInteger(this.owner.api.lastId(this.owner.handle)),changes};}finally{reservation?.close();}});}
